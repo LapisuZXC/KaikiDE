@@ -26,7 +26,9 @@ for required in \
 done
 
 ver_out="$(/usr/bin/kaiki version)"
-want_ver="kaiki $(/src/scripts/version.sh /src)"
+# Step 1 builds the in-tree PKGBUILD as is, so the binary carries its pkgver;
+# install.sh is what stamps a checkout's git version (scripts/version.sh).
+want_ver="kaiki $(sed -n 's/^pkgver=//p' "$SRC_COPY/packaging/PKGBUILD")"
 echo "Installed: $ver_out"
 if [[ "$ver_out" != "$want_ver" ]]; then
     echo "clean-arch: unexpected kaiki version: $ver_out (want $want_ver)" >&2
