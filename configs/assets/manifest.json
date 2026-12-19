@@ -40,11 +40,11 @@
     "kind": "logo",
     "theme": "yomi",
     "filename": "yomi.png",
-    "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-04-29_Pepper-design_by-David-Revoy.jpg",
-    "author": "David Revoy (Pepper&Carrot)",
-    "license": "CC-BY-4.0",
-    "sha256": "540a9f990705a3e55001f2d2988b4dccd9d3b508aaa1c19865ef77df2f9df021",
-    "changes": "Pepper from the 2017 design sheet: cropped, pencil lines extracted into an alpha mask, scaled to 512x512; kaiki tints it to the theme accent"
+    "url": "https://github.com/LapisuZXC/KaikiDE",
+    "author": "LapisuZXC (KaikiDE)",
+    "license": "MIT",
+    "sha256": "a85e09c36dd38d17bbd2caf9daa85d6712607cb925ccf66d55a2c2c5ae16b7f6",
+    "changes": "Original drawing made for KaikiDE: a jiangshi with Arch-logo spirit flames, white lines on transparency at 512x512, stored as a gray+alpha mask; kaiki tints it to the theme accent"
   },
   {
     "kind": "logo",

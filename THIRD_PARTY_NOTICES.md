@@ -27,12 +27,15 @@ Bundled visual assets under `configs/wallpapers/` and `configs/logos/` carry the
 
 ## Fastfetch logos — CC-BY-4.0
 
-The fastfetch logos are derived from sketches by David Revoy (Pepper&Carrot), licensed under Creative Commons Attribution 4.0 International (CC-BY-4.0) — https://creativecommons.org/licenses/by/4.0/.
+The `kage` and `shiro` fastfetch logos are derived from sketches by David Revoy (Pepper&Carrot), licensed under Creative Commons Attribution 4.0 International (CC-BY-4.0) — https://creativecommons.org/licenses/by/4.0/.
 
 **Changes:** each sketch was cropped to one character, its pencil lines extracted into an alpha mask (grayscale, level, negate, light dilation so strokes survive a 22-column render) and scaled to 512×512 with ImageMagick. KaikiDE paints the mask in the active theme's accent color when it writes the fastfetch config. SHA-256 sums of the derived files are in `configs/assets/manifest.json`.
 
 | File | Character | Source |
 |---|---|---|
 | `configs/logos/kage.png` | Carrot (emotion study) | https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-08-10_Carrot-emotion-study_by-David-Revoy.jpg |
-| `configs/logos/yomi.png` | Pepper (design sheet) | https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-04-29_Pepper-design_by-David-Revoy.jpg |
 | `configs/logos/shiro.png` | Shichimi (quick sketch) | https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-01-14_shichimi-quick-sketch_by-David-Revoy.jpg |
+
+## Original art
+
+`configs/logos/yomi.png`, the Yomi fastfetch logo (a jiangshi with spirit flames), is an original drawing by LapisuZXC made for KaikiDE and is covered by the project's MIT license. KaikiDE paints it in the active theme's accent color, like the other logos.
