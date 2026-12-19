@@ -29,8 +29,30 @@ flowchart LR
 6. **Opt-in fenced `~/.bashrc` and `~/.bash_profile` blocks:** shell rc files change only on request: `--with-shell` (oh-my-bash clone + `~/.bashrc` block) and `--with-autostart` (`~/.bash_profile` block). Without them the report lists both as `skipped (opt-in)`, and blocks injected by an earlier run are left as they are. `upsertFencedBlock` injects or updates `# >>> kaiki shell >>> ... # <<< kaiki shell <<<` in `~/.bashrc` without touching existing `OSH_THEME`, aliases, or toolchains (checking `[[ -z "${OSH:-}" ]]` / `[[ -z "${STARSHIP_SHELL:-}" ]]` at runtime), and `# >>> kaiki uwsm >>> ... # <<< kaiki uwsm <<<` in `~/.bash_profile` to auto-start Hyprland on TTY1 login via `uwsm check may-start && exec systemd-cat -t uwsm_start uwsm start hyprland-uwsm.desktop`.
 7. **Consent before writing:** without `--yes`, `deploy apply` in a terminal prints the dry-run plan and asks `[y/N]`; outside a terminal (checked with `TCGETS`, so `/dev/null` does not count) it refuses with exit 2. `--yes` confirms the plan only; it never turns on the shell or autostart steps.
 8. **UWSM session & `hyprlock`/`hypridle` (`ADR-0007`):** user units in `packaging/systemd/` bind to `graphical-session.target` for **`uwsm`** (`uwsm start hyprland-uwsm.desktop`), `apply` enables `kaikid.service`, `kaiki-shell.service`, and `hypridle.service` (when present), and `hypr-kaiki.lua` keeps a guarded `hl.on("hyprland.start", ...)` fallback (`UWSM_FINALIZE_VARNAMES` unset) for non-UWSM launches alongside `misc.allow_session_lock_restore = true`.
-9. **Questions in `install.sh`:** before deploy, the installer asks about the shell setup and TTY1 autostart (`--with-shell`/`--skip-shell`, `--with-autostart`/`--skip-autostart`); after deploy it asks whether to build `hyprimate` (about 130 MB download, 720 MB on disk, several minutes of compilation). `--yes` and `--with-hyprimate` build without asking; `--skip-hyprimate` skips. The build runs in user space, so a skipped or failed build never fails the install: native Hyprland animations stay active and `kaiki anim build-hyprimate` retries later.
+9. **Questions in `install.sh`:** before deploy, the installer asks about the shell setup and TTY1 autostart (`--with-shell`/`--skip-shell`, `--with-autostart`/`--skip-autostart`); after deploy it asks whether to build `hyprimate` (about 130 MB download, 720 MB on disk, several minutes of compilation). `--yes` and `--with-hyprimate` build without asking; `--skip-hyprimate` skips. The build runs in user space, so a skipped or failed build never fails the install: native Hyprland animations stay active and `kaiki anim build-hyprimate` retries later. After deploy it also imports the theme repositories in `THEME_REPOS` (by default [`kaiki-theme-base`](https://github.com/LapisuZXC/kaiki-theme-base), Yomi's default wallpaper; see `docs/theme.md`): `--skip-theme-repos` skips them and `--theme-repo=URL` adds one, such as `kaiki-theme-extra` with the fan themes. The import needs the network; a failed one never fails the install.
 10. **Arch packaging (`packaging/PKGBUILD`):** builds CGO-free `kaiki` and `kaikid` from a source tarball (`KaikiDE-<pkgver>.tar.gz`, see [`release.md`](release.md)), installs Quickshell QML under `/etc/xdg/quickshell/kaiki/` and user units under `/usr/lib/systemd/user/`, and pulls required official Arch runtime dependencies including mandatory `base` fonts (`ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji`, `ttf-nerd-fonts-symbols`, `noto-fonts-cjk`). Rule: every program the starter configs start or bind (`awww`, `hyprlock`, `hypridle`, `uwsm`, `thunar`, `grim`, `slurp`, `wireplumber`, `brightnessctl`, `libnotify`, `papirus-icon-theme`) is a hard dependency, so a fresh install never references a missing program. Optional packages only add theme targets or tools. `bibata-cursor-theme` stays optional because it is AUR-only; without it the session uses the default cursor.
+
+## Update
+
+`scripts/update.sh` updates an install from the checkout it was installed from:
+
+1. It refuses when the checkout has uncommitted changes or local commits, or is not on a branch that tracks a remote.
+2. It fetches, lists the new commits and asks (`--yes` skips the question); `--check` only reports (exit 10 when there is an update) and `--dry-run` shows the plan.
+3. It merges `--ff-only`, then runs the pulled `install.sh` with the install-time choices kept: `--skip-shell --skip-autostart --skip-hyprimate`. Deploy still writes starter configs only where they are missing.
+4. It regenerates the active theme (`kaiki theme switch`) and prints any `Kept your previous …` lines, then the old and new version.
+
+The script runs as one function called on its last line, because the pull may rewrite the script while bash is reading it. It warns when another `kaiki` (a `make install` copy in `~/.local/bin`) comes before `/usr/bin/kaiki` in `PATH`.
+
+## Uninstall and what stays behind
+
+`kaiki deploy rollback` restores the files of the latest snapshot and removes the starter configs, fenced shell blocks and `~/.oh-my-bash` that deploy created. Then disable the user units, remove the package and delete `~/.config/kaiki`, `~/.local/share/kaiki` and `~/.cache/kaiki` (README, "Uninstall"). What is left is what theme targets wrote into app configs, because a theme switch is not a deploy and has no snapshot:
+
+- theme files of the apps: `~/.config/hypr/theme.lua`, `waybar/theme.css`, `kitty/theme.conf`, `rofi/theme.rasi`, `swaync/theme.css`, `nvim/colors/kaiki.lua`, `starship.toml`, `fastfetch/config.jsonc`, `hyprlock.conf`, the GTK, Qt/KDE, zathura, swayimg and mpv configs;
+- `~/.config/fontconfig/conf.d/99-kaiki-theme.conf`, which keeps remapping fonts until it is deleted;
+- `~/.local/share/themes/kaiki-*`, `~/.local/share/color-schemes/Kaiki*` and `~/.local/share/fonts/kaiki/`;
+- for every config you had before, its original as `<file>.kaiki-backup` next to it (`docs/theme.md`, "User configs are kept"); rename it back to restore it.
+
+`sudo pacman -R kaiki-de` keeps the dependencies; `sudo pacman -Rns kaiki-de` also removes those nothing else needs.
 
 ## Opt-in `greetd` (`tuigreet`) setup
 
@@ -48,7 +70,8 @@ user = "greeter"
 ## Commands
 
 ```sh
-./scripts/install.sh [--yes] [--dry-run] [--profile=base,extras] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [pkg_user.lst]
+./scripts/install.sh [--yes] [--dry-run] [--profile=base,extras] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--skip-theme-repos] [--theme-repo=URL] [pkg_user.lst]
+./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base,extras] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki deploy [--json] pack [--dry-run] [--only=themes,wm,apps,packages] <path>
