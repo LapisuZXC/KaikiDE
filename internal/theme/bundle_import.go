@@ -75,9 +75,10 @@ func (s *Service) commitImportedBundle(
 	assets stagedBundleAssets,
 	opts ImportOptions,
 ) (ImportReport, error) {
-	exists := s.themeExists(targetID)
+	existing := s.existingThemeCopy(targetID)
+	exists := existing != ""
 	if exists && !opts.Force {
-		return ImportReport{}, fmt.Errorf("%w: theme %q (use --force or --as)", ErrAlreadyExists, targetID)
+		return ImportReport{}, &themeExistsError{id: targetID, existing: existing, bundle: filepath.Base(cleanSrc)}
 	}
 	rep := ImportReport{
 		ThemeID:     targetID,
@@ -421,14 +422,6 @@ func isEmblemExt(ext string) bool {
 
 func isLogoExt(ext string) bool {
 	return ext == ".png"
-}
-
-func (s *Service) themeExists(id string) bool {
-	if isBuiltinTheme(id) {
-		return true
-	}
-	_, ok := existingFile(s.deps.UserThemesDir, id+".json")
-	return ok
 }
 
 func (s *Service) backupBeforeOverwrite(id string, exists bool) (string, error) {

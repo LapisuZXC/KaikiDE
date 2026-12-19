@@ -437,6 +437,10 @@ ColumnLayout {
             color: panel.statusIsError ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.muted : "#666670")
             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
             font.pixelSize: 11
+            // Errors such as an import collision name the theme and its
+            // existing copy after a fixed prefix; one elided line hid them.
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
