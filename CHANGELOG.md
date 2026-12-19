@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Themes
+- Kage has a new fastfetch logo: an original drawing of a jiangshi with spirit flames, replacing the Pepper&Carrot sketch.
+
 ## 0.1.0
 
 ### Keybinds
