@@ -73,9 +73,10 @@ make help         # all targets
 
 ## Assets and licenses
 
-- **Wallpapers, icons and emblems** must come from verified non-AI sources. Record each in `configs/assets/manifest.json` and `THIRD_PARTY_NOTICES.md`, with its author and license.
-- **No copyrighted art,** and nothing personal: no home paths, usernames or monitor names.
-- **Dependencies, fonts and assets** must be compatible with the MIT license.
+- **Wallpapers, logos, icons and emblems** need a known origin. Record each in `configs/assets/manifest.json` and `THIRD_PARTY_NOTICES.md` with its source URL and author, and its license when it has one. AI-generated art is fine when it is marked as such.
+- **Respect the author's terms.** Do not add art whose author forbids redistribution, or that someone asked to take down. Art with unclear terms (fan art, wallpapers from aggregator sites) belongs in a separate theme bundle that users import with `kaiki theme import`, not in this repository.
+- **Nothing personal:** no home paths, usernames or monitor names.
+- **Dependencies and fonts** must be compatible with the MIT license. Bundled art keeps its own terms, recorded in `THIRD_PARTY_NOTICES.md`.
 
 ## Docs
 

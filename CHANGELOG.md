@@ -43,6 +43,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - `kaiki diag health` no longer reports on the git repository in the current directory; its JSON output has no `git` key.
 
 ### Docs
+- The asset rule is looser: bundled art needs a recorded source and author (and license when it has one) and must not be art its author forbids redistributing; art with unclear terms goes in separate theme bundles.
 - Docs describe only what the code does: `local.yaml` is a reserved machine-local file name that KaikiDE does not read yet, and the UI mode is chosen per call with `kaiki ui --mode`, not in config.
 - `rofi` is documented as the default launcher, `hyprlock` as the installed lock screen, and 18 theme targets everywhere.
 

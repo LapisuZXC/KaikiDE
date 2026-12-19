@@ -11,7 +11,7 @@ flowchart LR
 
 ## Structure and invariants
 
-1. **Repo manifests vs. user collection:** Repository manifests (`ManifestEntry`) record author, license, and source URL for bundled/curated assets (0% AI-generated as a repository/agent guideline). User-imported wallpapers live in `$XDG_DATA_HOME/kaiki/wallpapers/<theme>/` (default `~/.local/share/kaiki/wallpapers/<theme>/`), and `kaiki assets import` accepts any valid local image the user chooses.
+1. **Repo manifests vs. user collection:** Repository manifests (`ManifestEntry`) record the source URL, author and, when there is one, the license of each bundled asset (see "Assets and licenses" in `CONTRIBUTING.md`). User-imported wallpapers live in `$XDG_DATA_HOME/kaiki/wallpapers/<theme>/` (default `~/.local/share/kaiki/wallpapers/<theme>/`), and `kaiki assets import` accepts any valid local image the user chooses.
 2. **Validation and import (`ImportWallpaper`):**
    - Checks the extension (`.png`, `.jpg`, `.jpeg`, `.webp`), size (`<= 40 MiB`), resolution (`>= 1920x1080` by default), and color mode via `platform/imgmeta` (strictly `RGB` or `RGBA`; grayscale/paletted images are rejected).
    - Sanitizes the file name and deduplicates already imported files by SHA-256 (importing the same file twice is idempotent).

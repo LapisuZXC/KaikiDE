@@ -51,7 +51,7 @@ Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode a
 
 ## Configuration and data layers
 
-1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults for `base` and `extras`, the paranormal theme line (`kage`, `yomi`, `shiro`), config templates, and CC0/public-domain wallpapers with a source manifest (0% AI assets).
+1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults for `base` and `extras`, the paranormal theme line (`kage`, `yomi`, `shiro`), config templates, and bundled wallpapers and logos with a source manifest.
 2. **Idempotent user config pack (`~/.config/kaiki/`):** a non-fork personal layer with explicit **replace/override** files (`hypr/user.lua`, `templates/*.tmpl`, `waybar/config.jsonc`, `anim.json`, `overlay.json`, `hypridle.conf`) and **additive/alongside** extensions (`themes/*.json`, `wallpapers/<theme>/`, `emblems/`, `logos/`, `pkg_user.lst`).
 3. **User data (`~/.local/share/kaiki/`):** the personal wallpaper collection (`wallpapers/<theme>/`, including files added by drag-and-drop), the locally built `hyprimate.so`, and its `abi.json`.
 4. **Reserved machine-local file (`~/.config/kaiki/local.yaml`):** packs never export or overwrite it, so it is safe for settings that belong to one machine. KaikiDE does not read it yet; monitors and other machine-specific Hyprland settings go in `hypr/user.lua`.

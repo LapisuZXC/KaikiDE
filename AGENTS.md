@@ -19,5 +19,5 @@ KaikiDE is a desktop environment for **Arch Linux + Wayland + Hyprland 0.57+ (Lu
 5. **Write the test first** for any logic or bug fix, through the external `<pkg>_test` package.
 6. **Use English everywhere** in the repository, and write comments that explain *why*.
 7. **Keep docs in step.** When behavior, a module or a boundary changes, update `docs/` in the same change.
-8. **Assets come from verified non-AI sources** with their author and license recorded. Never add copyrighted art.
+8. **Record where every bundled asset comes from:** its source URL and author, and its license when it has one. Never add art whose author forbids redistribution; art with unclear terms goes in a separate theme bundle, not this repository.
 9. **Never edit `main` directly.** Use `<type>/<short-description>` branches and Conventional Commits.
