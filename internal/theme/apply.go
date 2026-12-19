@@ -36,6 +36,8 @@ type ApplyReport struct {
 	Skipped int            `json:"skipped"`
 	Failed  int            `json:"failed"`
 	Results []TargetResult `json:"results"`
+	// Backups lists the copies kept of user configs that targets replaced.
+	Backups []string `json:"backups,omitempty"`
 }
 
 type targetEnv struct {
@@ -45,6 +47,14 @@ type targetEnv struct {
 	wallpaper   string
 	themeIDs    []string
 	waylandLive bool
+	// guard writes files outside KaikiDE's own directories; nil writes directly.
+	guard *writeGuard
+}
+
+// writeFile is how a target writes a file: a config the user wrote is kept as
+// <name>.kaiki-backup before it is replaced (see writeGuard).
+func (e targetEnv) writeFile(path string, data []byte) error {
+	return e.guard.write(path, data)
 }
 
 type target interface {
@@ -78,6 +88,7 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 	results := runTargets(ctx, targets, resolved, env, opts.DryRun)
 
 	rep := summarizeReport(resolved, opts.DryRun, results)
+	rep.Backups = env.guard.takeBackups()
 	if opts.DryRun {
 		return rep, nil
 	}
@@ -127,6 +138,7 @@ func (s *Service) buildTargetEnv(t ResolvedTheme, st State) targetEnv {
 		wallpaper:   wp,
 		themeIDs:    ids,
 		waylandLive: s.deps.WaylandDisplay != "",
+		guard:       newWriteGuard(s.deps),
 	}
 }
 
