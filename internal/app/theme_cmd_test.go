@@ -151,6 +151,10 @@ func TestRunCLIThemeDeleteDryRunAndExecute(t *testing.T) {
 // directory per bundle, here a wallpaper pack for the built-in yomi.
 func themeBaseRepo(t *testing.T) string {
 	t.Helper()
+	// makepkg's check() runs the tests in a clean chroot without git.
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
 	repo := filepath.Join(t.TempDir(), "kaiki-theme-base")
 	wp := filepath.Join(repo, "yomi", "wallpapers")
 	if err := os.MkdirAll(wp, 0o750); err != nil {
