@@ -40,7 +40,7 @@ components:
   platformIPC:
     in: platform/ipc
 
-  # Session D-Bus adapter (godbus/dbus/v5) for notifications and SwayNC DND: leaf package.
+  # Session D-Bus adapter (godbus/dbus/v5) for notifications, SwayNC DND and the fcitx5 controller: leaf package.
   platformDBus:
     in: platform/dbus
 
@@ -80,6 +80,10 @@ components:
   overlay:
     in: overlay
 
+  # Input language menu: xkb layouts (Hyprland) merged with fcitx5 input methods.
+  lang:
+    in: lang
+
   # Interactive launcher menus (power, wifi, keybinds, clip) behind the Picker seam.
   menu:
     in: menu
@@ -112,6 +116,7 @@ deps:
       - overlay
       - power
       - menu
+      - lang
       - tui
       - deploy
   diag:
@@ -134,6 +139,10 @@ deps:
   menu:
     mayDependOn:
       - platformHyprIPC
+  lang:
+    mayDependOn:
+      - platformHyprIPC
+      - platformDBus
   tui:
     mayDependOn:
       - protocol

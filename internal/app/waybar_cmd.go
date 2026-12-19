@@ -15,8 +15,9 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
-// pomodoro and theme stream updates from kaikid; battery prints one line per run.
-const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|battery>"
+// pomodoro and theme stream updates from kaikid, lang streams on its own; battery
+// prints one line per run.
+const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|lang|battery>"
 
 const (
 	waybarInitialBackoff = 500 * time.Millisecond
@@ -31,6 +32,9 @@ func runWaybar(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	if len(args) == 1 && args[0] == "battery" {
 		return runWaybarBattery(stdout, stderr)
+	}
+	if len(args) == 1 && args[0] == "lang" {
+		return runWaybarLang(ctx, stdout, stderr)
 	}
 	if len(args) != 1 || (args[0] != "pomodoro" && args[0] != "theme") {
 		_, _ = fmt.Fprintln(stderr, waybarUsage)

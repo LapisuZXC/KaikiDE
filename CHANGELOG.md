@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Waybar
+- The language button opens a dropdown of input languages instead of cycling, and shows `JP` while fcitx5's mozc is active: it lists Hyprland's xkb layouts together with the input methods of fcitx5's current group when fcitx5 runs. Scroll still switches; `kaiki lang` lists and switches from a terminal. fcitx5 stays optional. An existing `~/.config/waybar/config.jsonc` keeps the old `hyprland/language` button; use the `custom/lang` module from the default config to get the dropdown.
+
 ### Themes
 - Yomi has a new fastfetch logo: an original drawing of a jiangshi with spirit flames, replacing the Pepper&Carrot sketch.
 

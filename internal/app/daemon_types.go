@@ -16,6 +16,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
@@ -256,7 +257,9 @@ func decodeRequiredParams(raw json.RawMessage, dst any) *protocol.RPCError {
 
 func mapDomainRPCError(err error) *protocol.RPCError {
 	switch {
-	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, calendar.ErrInvalidVault, os.ErrNotExist):
+	case errors.Is(err, lang.ErrUnavailable):
+		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
+	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
 	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, overlay.ErrInvalidState):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}

@@ -1,4 +1,4 @@
-// Package dbus isolates the session D-Bus client (godbus/dbus/v5) for notifications and SwayNC DND.
+// Package dbus isolates the session D-Bus client (godbus/dbus/v5) for notifications, SwayNC DND and the fcitx5 controller.
 package dbus
 
 import (
