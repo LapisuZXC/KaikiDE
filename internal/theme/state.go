@@ -17,7 +17,8 @@ func writeFileAtomic(path string, data []byte) error {
 	return renameio.WriteFile(path, data, 0o600)
 }
 
-// CurrentID returns the active theme ID from state.json or the first default theme.
+// CurrentID returns the active theme ID from state.json, else default_theme
+// from theme.json (a fresh install or a new machine), else the first theme.
 func (s *Service) CurrentID() (string, error) {
 	ids, err := s.DiscoverIDs()
 	if err != nil {
@@ -29,6 +30,9 @@ func (s *Service) CurrentID() (string, error) {
 	st := s.LoadState()
 	if st.Theme != "" && slices.Contains(ids, st.Theme) {
 		return st.Theme, nil
+	}
+	if def := s.LoadSettings().DefaultTheme; def != "" && slices.Contains(ids, def) {
+		return def, nil
 	}
 	return ids[0], nil
 }
@@ -62,6 +66,23 @@ func (s *Service) ResolveTargetID(target string) (string, error) {
 	}
 	nextIdx := (idx + step + len(ids)) % len(ids)
 	return ids[nextIdx], nil
+}
+
+// LoadSettings reads theme.json; a missing or broken file means no settings,
+// because a typo in a settings file must not keep the desktop from starting.
+func (s *Service) LoadSettings() Settings {
+	if s.deps.SettingsFile == "" {
+		return Settings{}
+	}
+	raw, err := os.ReadFile(filepath.Clean(s.deps.SettingsFile))
+	if err != nil {
+		return Settings{}
+	}
+	var st Settings
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return Settings{}
+	}
+	return st
 }
 
 // LoadState reads state.json (returns an empty State without error when missing).

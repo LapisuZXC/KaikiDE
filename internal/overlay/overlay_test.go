@@ -112,9 +112,9 @@ func TestManagerRejectsCorruptOverlayState(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	stateFile := filepath.Join(home, ".cache", "kaiki", "overlay.json")
+	stateFile := filepath.Join(home, ".config", "kaiki", "overlay.json")
 	if err := os.MkdirAll(filepath.Dir(stateFile), 0o750); err != nil {
-		t.Fatalf("mkdir cache: %v", err)
+		t.Fatalf("mkdir config: %v", err)
 	}
 	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
 

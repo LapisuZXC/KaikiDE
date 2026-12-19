@@ -91,8 +91,10 @@ func unwrapExtractedPackDir(tmpDir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrInvalidPack, err)
 	}
-	if _, err := os.Stat(filepath.Join(realTmp, "pack.yaml")); err == nil {
-		return realTmp, nil
+	for _, manifest := range []string{"pack.json", "pack.yaml"} {
+		if _, err := os.Stat(filepath.Join(realTmp, manifest)); err == nil {
+			return realTmp, nil
+		}
 	}
 	entries, err := os.ReadDir(realTmp)
 	if err != nil {

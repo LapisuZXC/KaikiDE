@@ -71,7 +71,7 @@ func TestApplyRejectsInvalidWCAGBeforeWritingAnyFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".config", "kitty", "theme.conf")); !os.IsNotExist(err) {
 		t.Errorf("invalid theme must not write any target config files")
 	}
-	if _, err := os.Stat(filepath.Join(home, ".cache", "kaiki", "state.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(home, ".local", "state", "kaiki", "state.json")); !os.IsNotExist(err) {
 		t.Errorf("invalid theme must not write state.json")
 	}
 }

@@ -25,10 +25,11 @@ export HOME="$TMP_ROOT/home"
 export XDG_RUNTIME_DIR="$TMP_ROOT/run"
 export XDG_CONFIG_HOME="$TMP_ROOT/config"
 export XDG_CACHE_HOME="$TMP_ROOT/cache"
+export XDG_STATE_HOME="$TMP_ROOT/state"
 export XDG_DATA_HOME="$TMP_ROOT/data"
 unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
 
-mkdir -p -m 0700 "$HOME" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
+mkdir -p -m 0700 "$HOME" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME"
 
 "$KAIKI" version >/dev/null
 "$KAIKI" theme list >/dev/null

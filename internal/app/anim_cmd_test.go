@@ -68,6 +68,7 @@ func setupAnimCLIEnv(t *testing.T) string {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "state"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
 	t.Setenv("WAYLAND_DISPLAY", "")

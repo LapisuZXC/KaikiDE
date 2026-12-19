@@ -10,6 +10,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ### Shell
 - Every new kitty window opens with `fastfetch` when fastfetch is installed and the `--with-shell` block is in `~/.bashrc`; shells nested in that window stay quiet.
 
+### Config
+- Settings, state and cache follow XDG. `~/.config/kaiki/` holds only settings, all JSON: `overlay.json` moves there from `~/.cache/kaiki/`, and `targets.yaml` and `local.yaml` become `targets.json` and `local.json`. The active theme and wallpapers (`state.json`), `pomodoro.json`, `calendar.json` and the theme write ledger (`written.json`) move to `~/.local/state/kaiki/`. `~/.cache/kaiki/` keeps only files KaikiDE rebuilds, so clearing it no longer resets the theme or the clock.
+- The first `kaiki` or `kaikid` run after the update copies your files to the new places, converting the YAML ones to JSON; the old copies are kept and nothing is overwritten.
+- New setting `default_theme` in `~/.config/kaiki/theme.json`: the theme a fresh install or a new machine starts with.
+- `kaiki pack export` writes `pack.json` and carries `theme.json`; packs exported by 0.1 (`pack.yaml`, `targets.yaml`) still apply.
+
 ## 0.1.0
 
 ### Keybinds

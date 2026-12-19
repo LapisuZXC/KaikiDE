@@ -52,6 +52,7 @@ func RunCLIWithInput(ctx context.Context, args []string, in Input, stdout, stder
 		_, _ = fmt.Fprintf(stdout, "kaiki %s\n", Version)
 		return 0
 	}
+	migrateLayout(args, stderr)
 	return dispatchCLICommand(ctx, args[0], args[1:], in, stdout, stderr)
 }
 
