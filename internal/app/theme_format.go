@@ -67,4 +67,16 @@ func formatApplyReport(w io.Writer, rep theme.ApplyReport) {
 		}
 		_, _ = fmt.Fprintf(w, "  [%-7s] %-12s (%dms)\n", r.Status, r.Name, r.DurationMS)
 	}
+	for _, backup := range rep.Backups {
+		_, _ = fmt.Fprintf(w, "Kept your previous %s as %s\n", backupBase(backup), backup)
+	}
+}
+
+// backupBase is the file a backup was taken of: foo.kaiki-backup and
+// foo.kaiki-backup.2 both belong to foo.
+func backupBase(backup string) string {
+	if i := strings.LastIndex(backup, ".kaiki-backup"); i >= 0 {
+		return backup[:i]
+	}
+	return backup
 }
