@@ -31,6 +31,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`protocol.md`](protocol.md) — the `kaiki.sock` contract (`internal/protocol`) and Unix socket transport (`platform/ipc`)
 - [`calendar.md`](calendar.md) — Obsidian Daily Notes, time blocks, Pomodoro, `platform/dbus`, and `platform/watch`
 - [`daemon.md`](daemon.md) — the `kaikid` daemon, adaptive scheduler, and streaming `kaiki waybar`
+- [`power.md`](power.md) — the Waybar battery cup and caffeine mode (`kaiki caffeine`)
 - [`overlay.md`](overlay.md) — Quickshell click-through overlays (`desktop-clock`, `activate-linux`) and `internal/overlay` config/RPC
 - [`menu.md`](menu.md) — system menus domain (`power`, `wifi`, `keybinds`, `clip`) and the `dmenu` adapter (`fuzzel`/`rofi`/`wofi`)
 - [`tui.md`](tui.md) — keyboard TUI (`fast` mode) over `kaiki.sock` and the `--picker=tui` picker

@@ -6,7 +6,7 @@ KaikiDE consists of **two CGO-free Go binaries** (`kaiki`, `kaikid`) plus a thin
 flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
-        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu"]
+        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power"]
         Platform["internal/platform\nhypripc · kittyipc · imgmeta\ndbus · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end

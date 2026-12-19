@@ -72,6 +72,10 @@ components:
   calendar:
     in: calendar
 
+  # Battery status and caffeine mode (a systemd idle inhibitor) for the Waybar cup: leaf package.
+  power:
+    in: power
+
   # Click-through overlay state (desktop-clock styles and activate-linux) behind the Surface seam.
   overlay:
     in: overlay
@@ -106,6 +110,7 @@ deps:
       - anim
       - calendar
       - overlay
+      - power
       - menu
       - tui
       - deploy

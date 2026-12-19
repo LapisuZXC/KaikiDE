@@ -382,8 +382,6 @@ fi
     || { echo "showcase: deploy into the throwaway HOME failed:" >&2; tail -n 20 "$H/.deploy.log" >&2; exit 1; }
 "${base_env[@]}" kaiki anim apply >/dev/null 2>&1 || true
 
-# The default bar shows the Wi-Fi network name; the showcase must not.
-sed -i 's/"format-wifi": "NET {essid}"/"format-wifi": "NET wifi"/' "$H/.config/waybar/config.jsonc"
 # A plain Neovim with the generated colorscheme, not anyone's personal setup.
 cat >"$H/.config/nvim/init.lua" <<'LUA'
 vim.o.termguicolors = true

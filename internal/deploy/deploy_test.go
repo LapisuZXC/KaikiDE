@@ -414,8 +414,10 @@ func TestApplyDefaultBundlePreservesExistingFiles(t *testing.T) {
 	if got := readStr(t, filepath.Join(cfgDir, "waybar", "style.css")); !strings.Contains(got, `@import "theme.css";`) {
 		t.Errorf("starter waybar style.css invalid:\n%s", got)
 	}
-	if got := readStr(t, filepath.Join(cfgDir, "waybar", "config.jsonc")); !strings.Contains(got, `"idle_inhibitor"`) {
-		t.Errorf("starter waybar config.jsonc missing idle_inhibitor:\n%s", got)
+	// The battery cup toggles caffeine mode, and one button serves themes and the hub.
+	if got := readStr(t, filepath.Join(cfgDir, "waybar", "config.jsonc")); !strings.Contains(got, `"on-click": "kaiki caffeine toggle"`) ||
+		!strings.Contains(got, `"on-click-right": "kaiki ui wallpaper"`) || strings.Contains(got, `"idle_inhibitor"`) {
+		t.Errorf("starter waybar config.jsonc: want the caffeine cup and the merged theme button:\n%s", got)
 	}
 
 	if _, err := svc.Rollback(context.Background(), deploy.RollbackOptions{}); err != nil {

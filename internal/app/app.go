@@ -79,6 +79,7 @@ func cliCommands(in Input) []cliCommand {
 		{"pomodoro", "Pomodoro timer: status, toggle, presets", runPomodoro},
 		{"overlay", "Desktop clock and other overlays", runOverlay},
 		{"waybar", "Status modules for Waybar", runWaybar},
+		{"caffeine", "Keep the screen awake: no idle lock or blanking", runCaffeine},
 		{"assets", "List and import bundled art with its license", runAssets},
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
 		{"pack", "Export or apply a portable config pack", runPack},

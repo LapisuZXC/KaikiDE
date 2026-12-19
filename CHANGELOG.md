@@ -14,6 +14,13 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### CLI
 - `kaiki help` lists every command with a one-line summary; an unknown command points to it.
+- `kaiki caffeine <status|toggle|on|off>` keeps the screen awake through a systemd idle inhibitor that hypridle honors.
+
+### Waybar
+- The default bar is now a row of floating islands: a launcher, workspaces, the clock with Pomodoro, CPU, memory and temperature, volume, keyboard layout, brightness, network, the battery, the theme button, notifications and the tray.
+- The battery is a coffee cup (`kaiki waybar battery`); a click toggles caffeine mode, which fills the cup. It replaces the separate idle inhibitor button.
+- One button for looks: the theme switcher on the left click, the configuration hub on the right, and the wallpaper on scroll.
+- The Wi-Fi network name is shown only in the tooltip.
 
 ### Packaging and releases
 - `packaging/PKGBUILD` builds from a reproducible source tarball (`scripts/source-tarball.sh`) and runs the tests in `check()`.

@@ -1,10 +1,13 @@
+/* KaikiDE Waybar: floating islands, legible on dark and light wallpapers.
+   Colors are the theme palette from theme.css (regenerated on every theme switch). */
 @import "theme.css";
 
 * {
-  font-family: "JetBrainsMono Nerd Font", sans-serif;
-  font-size: 12px;
+  font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+  font-size: 11.5px;
   font-weight: 600;
   min-height: 0;
+  border: none;
 }
 
 window#waybar {
@@ -12,64 +15,188 @@ window#waybar {
   color: @fg0;
 }
 
+tooltip {
+  background: alpha(@bg0, 0.94);
+  border: 1px solid @accent1;
+  border-radius: 10px;
+  color: @fg0;
+}
+
+tooltip label {
+  color: @fg0;
+  padding: 4px 6px;
+}
+
+#custom-launcher,
 #workspaces,
 #window,
 #clock,
-#custom-pomodoro,
-#custom-theme,
-#cpu,
-#memory,
+#hardware,
 #pulseaudio,
+#language,
+#backlight,
 #network,
-#battery,
-#idle_inhibitor,
+#custom-battery,
+#custom-theme,
+#custom-notification,
 #tray {
-  background: @bg1;
+  background: alpha(@bg0, 0.92);
   color: @fg0;
-  border: 1px solid @border_in;
-  border-radius: 12px;
-  padding: 4px 12px;
+  border: 1px solid alpha(@accent1, 0.42);
+  border-radius: 999px;
+  padding: 2px 10px;
+  margin: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  transition: all 0.2s ease;
 }
 
-#workspaces button {
-  color: @fg1;
-  padding: 0 6px;
-  border-radius: 8px;
+#custom-launcher {
+  color: @accent1;
+  font-size: 14px;
+  padding: 2px 11px 2px 10px;
 }
-
-#workspaces button.active {
+#custom-launcher:hover {
   background: @accent1;
   color: @accent1_fg;
+}
+
+#workspaces {
+  padding: 2px 5px;
+}
+#workspaces button {
+  color: @fg1;
+  background: transparent;
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin: 2px 2px;
+  transition: all 0.2s ease;
+}
+#workspaces button:hover {
+  background: alpha(@bg2, 0.9);
+  color: @fg0;
+}
+#workspaces button.active {
+  background: linear-gradient(135deg, @accent1, @accent2);
+  color: @accent1_fg;
+  padding: 1px 13px;
+  font-weight: 800;
+}
+#workspaces button.urgent {
+  background: @err;
+  color: @bg0;
+}
+
+#window {
+  color: @fg1;
+  border-color: alpha(@border_in, 0.85);
+}
+window#waybar.empty #window {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+#clock {
+  color: @fg0;
+  font-weight: 700;
+  padding: 2px 14px;
+  border-color: alpha(@accent1, 0.55);
+}
+#clock:hover {
+  border-color: @accent1;
+  color: @accent1;
+}
+#custom-pomodoro {
+  font-weight: 800;
+  padding: 2px 11px;
+}
+#custom-pomodoro.focus {
+  color: @accent1;
+  border-color: @accent1;
+}
+#custom-pomodoro.break {
+  color: @ok;
+  border-color: @ok;
+}
+#custom-pomodoro.paused {
+  color: @warn;
+  border-color: @warn;
+}
+#custom-pomodoro.idle {
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Hardware monitoring island */
+#hardware {
+  padding: 2px 10px;
+  border-color: alpha(@border_in, 0.95);
+}
+#cpu, #memory, #temperature {
+  padding: 0 5px;
+  background: transparent;
+  color: @fg0;
+}
+#cpu { color: @accent1; }
+#memory { color: @accent2; }
+#temperature { color: @fg1; }
+#temperature.critical { color: @err; font-weight: 800; }
+
+#pulseaudio {
+  color: @fg0;
+}
+#pulseaudio.muted {
+  color: @muted;
+}
+
+#language {
+  color: @accent2;
+  font-weight: 800;
+}
+
+#backlight { color: @fg1; }
+#network { color: @info; padding: 2px 10px; }
+#network.disconnected { color: @err; }
+
+/* The battery as a coffee cup; click toggles caffeine mode, which fills the cup. */
+#custom-battery { color: @ok; }
+#custom-battery:hover { border-color: @accent1; }
+#custom-battery.charging { color: @info; }
+#custom-battery.warning { color: @warn; }
+#custom-battery.critical { color: @err; border-color: @err; }
+#custom-battery.caffeine {
+  background: @accent1;
+  color: @accent1_fg;
+  border-color: @accent1;
+}
+#custom-battery.caffeine.critical {
+  background: @err;
+  border-color: @err;
 }
 
 #custom-theme {
   color: @accent1;
-  border-color: @accent1;
+  font-weight: 800;
+  padding: 2px 11px;
+}
+#custom-theme:hover {
+  background: @accent1;
+  color: @accent1_fg;
 }
 
-#custom-pomodoro.focus {
+#custom-notification {
   color: @accent2;
+  font-size: 13px;
+  padding: 2px 10px;
+}
+#custom-notification:hover {
   border-color: @accent2;
 }
 
-#battery.warning {
-  color: @warn;
-}
-
-#battery.critical {
-  color: @err;
-}
-
-#idle_inhibitor {
-  font-size: 13px;
-}
-
-#idle_inhibitor.deactivated {
-  color: @fg1;
-}
-
-#idle_inhibitor.activated {
-  background: @accent1;
-  color: @accent1_fg;
-  border-color: @accent1;
+#tray {
+  padding: 2px 9px;
+  border-color: alpha(@border_in, 0.85);
 }

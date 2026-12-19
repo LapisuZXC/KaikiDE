@@ -137,9 +137,10 @@ func themeWaybarPayload(t theme.ResolvedTheme) protocol.WaybarPayload {
 		text = t.ID
 	}
 	return protocol.WaybarPayload{
-		Text:    text,
-		Alt:     t.Variant,
-		Tooltip: fmt.Sprintf("%s (%s · %s)", t.Label, t.ID, t.Variant),
+		Text: text,
+		Alt:  t.Variant,
+		// The bar's theme button also opens the configuration hub (default config.jsonc).
+		Tooltip: fmt.Sprintf("%s (%s · %s)\nLeft click: themes · Right click: configuration hub · Scroll: wallpaper", t.Label, t.ID, t.Variant),
 		Class:   t.Variant,
 	}
 }

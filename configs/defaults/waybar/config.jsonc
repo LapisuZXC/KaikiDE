@@ -1,12 +1,16 @@
+// KaikiDE Waybar: floating islands. Colors come from theme.css, which
+// `kaiki theme switch` regenerates; style.css only uses its @define-color names.
 {
   "layer": "top",
   "position": "top",
-  "height": 34,
-  "margin-top": 8,
-  "margin-left": 12,
-  "margin-right": 12,
-  "spacing": 8,
+  "height": 32,
+  "margin-top": 6,
+  "margin-left": 10,
+  "margin-right": 10,
+  "spacing": 6,
+
   "modules-left": [
+    "custom/launcher",
     "hyprland/workspaces"
   ],
   "modules-center": [
@@ -14,79 +18,163 @@
     "custom/pomodoro"
   ],
   "modules-right": [
-    "cpu",
-    "memory",
+    "group/hardware",
     "pulseaudio",
+    "hyprland/language",
+    "backlight",
     "network",
-    "battery",
-    "idle_inhibitor",
+    "custom/battery",
     "custom/theme",
+    "custom/notification",
     "tray"
   ],
+
+  "custom/launcher": {
+    "format": "󰣇",
+    "tooltip-format": "Applications (rofi)",
+    "on-click": "pkill rofi || rofi -show drun"
+  },
+
   "hyprland/workspaces": {
     "disable-scroll": false,
-    "all-outputs": false,
-    "format": "{name}"
+    "all-outputs": true,
+    "on-click": "activate",
+    "format": "{name}",
+    "persistent-workspaces": {
+      "*": 5
+    }
   },
-  "hyprland/window": {
-    "max-length": 36,
-    "separate-outputs": true
-  },
+
   "clock": {
     "interval": 30,
-    "format": "{:%H:%M · %a %d %b}",
-    "tooltip-format": "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
-    "on-click": "kaiki calendar open"
+    "format": "󰥔 {:%H:%M  ·  %a %d %b}",
+    "tooltip-format": "Click: calendar, tasks and Pomodoro\n\n<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
+    "on-click": "kaiki ui calendar"
   },
+
   "custom/pomodoro": {
     "exec": "kaiki waybar pomodoro",
     "return-type": "json",
     "on-click": "kaiki pomodoro toggle",
-    "on-click-right": "kaiki pomodoro reset"
+    "on-click-right": "kaiki ui calendar"
   },
+
+  "group/hardware": {
+    "orientation": "horizontal",
+    "modules": [
+      "cpu",
+      "memory",
+      "temperature"
+    ]
+  },
+
+  "cpu": {
+    "interval": 3,
+    "format": " {usage}%"
+  },
+
+  "memory": {
+    "interval": 5,
+    "format": " {percentage}%",
+    "tooltip-format": "RAM: {used:0.1f}G / {total:0.1f}G ({percentage}%)\nSwap: {swapUsed:0.1f}G / {swapTotal:0.1f}G"
+  },
+
+  "temperature": {
+    "interval": 5,
+    "critical-threshold": 82,
+    "format": " {temperatureC}°",
+    "tooltip-format": "Temperature: {temperatureC}°C"
+  },
+
+  "pulseaudio": {
+    "scroll-step": 5,
+    "format": "{icon} {volume}%",
+    "format-bluetooth": "󰂯 {volume}%",
+    "format-muted": "󰝟 mute",
+    "format-icons": {
+      "headphone": "󰋋",
+      "hands-free": "󰋎",
+      "headset": "󰋎",
+      "default": ["󰕿", "󰖀", "󰕾"]
+    },
+    "tooltip-format": "{desc}\nVolume: {volume}%\nClick: mute · Scroll: ±5%",
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+
+  "hyprland/language": {
+    // "{}" takes the format-<lang> label below (lang is the layout's short
+    // description: "en" for us, "ru", "ja"); other layouts show their name.
+    "format": "{}",
+    "format-en": "EN",
+    "format-ru": "RU",
+    "format-ja": "JP",
+    "tooltip-format": "{long}\nClick: next layout",
+    "on-click": "hyprctl switchxkblayout all next"
+  },
+
+  "backlight": {
+    "format": "{icon} {percent}%",
+    "format-icons": ["󰃞", "󰃟", "󰃠"],
+    "tooltip-format": "Brightness {percent}%\nScroll: ±5%",
+    "on-scroll-up": "brightnessctl s 5%+",
+    "on-scroll-down": "brightnessctl s 5%-",
+    "min-brightness": 2
+  },
+
+  "network": {
+    "format-wifi": "󰤨",
+    "format-ethernet": "󰈀",
+    "format-disconnected": "󰤭",
+    "tooltip-format-wifi": "{essid} ({signalStrength}%)\nIP: {ipaddr}/{cidr}\nClick: Wi-Fi menu",
+    "tooltip-format-ethernet": "{ifname}: {ipaddr}/{cidr}\nClick: Wi-Fi menu",
+    "tooltip-format-disconnected": "Offline\nClick: Wi-Fi menu",
+    "on-click": "kaiki menu wifi"
+  },
+
+  // The battery as a coffee cup: full while caffeine mode keeps the screen awake.
+  // Waybar reruns `exec` right after a click, and `kaiki caffeine` sends signal 10
+  // (SIGRTMIN+10) after a toggle from a keybind or a terminal.
+  "custom/battery": {
+    "exec": "kaiki waybar battery",
+    "return-type": "json",
+    "interval": 30,
+    "signal": 10,
+    "on-click": "kaiki caffeine toggle"
+  },
+
+  // One button for looks: themes on the left click, the configuration hub on the right.
   "custom/theme": {
     "exec": "kaiki waybar theme",
     "return-type": "json",
     "on-click": "kaiki ui theme",
-    "on-click-right": "kaiki theme switch next"
+    "on-click-right": "kaiki ui wallpaper",
+    "on-scroll-up": "kaiki theme wallpaper next",
+    "on-scroll-down": "kaiki theme wallpaper prev"
   },
-  "cpu": {
-    "interval": 5,
-    "format": "CPU {usage}%"
-  },
-  "memory": {
-    "interval": 5,
-    "format": "MEM {percentage}%"
-  },
-  "pulseaudio": {
-    "format": "VOL {volume}%",
-    "format-muted": "MUTED",
-    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
-  },
-  "network": {
-    "format-wifi": "NET {essid}",
-    "format-ethernet": "ETH {ifname}",
-    "format-disconnected": "OFFLINE",
-    "on-click": "kaiki menu wifi"
-  },
-  "battery": {
-    "format": "BAT {capacity}%",
-    "states": {
-      "warning": 25,
-      "critical": 12
-    }
-  },
-  "idle_inhibitor": {
+
+  "custom/notification": {
+    "tooltip-format": "Notifications (click: open · right click: Do Not Disturb)",
     "format": "{icon}",
     "format-icons": {
-      "activated": "󰅶",
-      "deactivated": "󰾪"
+      "notification": "󱅫",
+      "none": "󰂚",
+      "dnd-notification": "󰂛",
+      "dnd-none": "󰪑",
+      "inhibited-notification": "󱅫",
+      "inhibited-none": "󰂚",
+      "dnd-inhibited-notification": "󰂛",
+      "dnd-inhibited-none": "󰪑"
     },
-    "tooltip-format-activated": "Caffeinated: ON (idle lock & suspend inhibited)",
-    "tooltip-format-deactivated": "Caffeinated: OFF (click to keep screen awake)",
-    "signal": 9
+    "return-type": "json",
+    "exec-if": "which swaync-client",
+    "exec": "swaync-client -swb",
+    "on-click": "swaync-client -t -sw",
+    "on-click-right": "swaync-client -d -sw",
+    "escape": true
   },
+
   "tray": {
-    "spacing": 8
+    "icon-size": 15,
+    "spacing": 6
   }
 }

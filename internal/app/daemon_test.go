@@ -172,7 +172,7 @@ func TestWaybarThemeStreamReceivesSwitchEvent(t *testing.T) {
 	}()
 
 	lines, cancelWB, wbDone := startTestWaybar(t, "theme")
-	if initial := nextWaybarPayload(t, lines); !strings.Contains(initial.Tooltip, "kage") {
+	if initial := nextWaybarPayload(t, lines); !strings.Contains(initial.Tooltip, "kage") || !strings.Contains(initial.Tooltip, "Right click: configuration hub") {
 		t.Fatalf("initial theme payload = %+v, want kage", initial)
 	}
 
