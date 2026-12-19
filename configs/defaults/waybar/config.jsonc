@@ -21,7 +21,6 @@
     "group/hardware",
     "pulseaudio",
     "hyprland/language",
-    "backlight",
     "network",
     "custom/battery",
     "custom/theme",
@@ -110,15 +109,6 @@
     "format-ja": "JP",
     "tooltip-format": "{long}\nClick: next layout",
     "on-click": "hyprctl switchxkblayout all next"
-  },
-
-  "backlight": {
-    "format": "{icon} {percent}%",
-    "format-icons": ["󰃞", "󰃟", "󰃠"],
-    "tooltip-format": "Brightness {percent}%\nScroll: ±5%",
-    "on-scroll-up": "brightnessctl s 5%+",
-    "on-scroll-down": "brightnessctl s 5%-",
-    "min-brightness": 2
   },
 
   "network": {

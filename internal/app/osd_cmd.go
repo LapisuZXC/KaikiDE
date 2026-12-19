@@ -1,0 +1,82 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/osd"
+)
+
+const osdUsage = "Usage: kaiki osd [--dry-run] <volume|brightness> <up|down|mute>"
+
+func runOSD(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if isHelpArgs(args) {
+		_, _ = fmt.Fprintln(stdout, osdUsage)
+		_, _ = fmt.Fprintln(stdout, "\nChanges the volume (wpctl) or the screen brightness (brightnessctl) and shows")
+		_, _ = fmt.Fprintln(stdout, "the new level in the shell's on-screen display. The media keys call it.")
+		_, _ = fmt.Fprintln(stdout, "Brightness has no mute.")
+		return 0
+	}
+	fs := flag.NewFlagSet("osd", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dryRun := fs.Bool("dry-run", false, "print the commands instead of running them")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 2 {
+		_, _ = fmt.Fprintln(stderr, osdUsage)
+		return 2
+	}
+	kind, action := osd.Kind(fs.Arg(0)), osd.Action(fs.Arg(1))
+	apply, read, err := osd.Commands(kind, action)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki osd: %v\n%s\n", err, osdUsage)
+		return 2
+	}
+	if *dryRun {
+		printOSDPlan(stdout, kind, apply, read)
+		return 0
+	}
+	return applyOSD(ctx, kind, action, stdout, stderr)
+}
+
+func printOSDPlan(w io.Writer, kind osd.Kind, apply, read []string) {
+	_, _ = fmt.Fprintf(w, "would run: %s\n", strings.Join(apply, " "))
+	if read != nil {
+		_, _ = fmt.Fprintf(w, "would run: %s\n", strings.Join(read, " "))
+	}
+	_, _ = fmt.Fprintf(w, "would run: qs ipc -c kaiki call osd level %s <percent> <muted>\n", kind)
+}
+
+func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, stdout, stderr io.Writer) int {
+	level, err := osd.Service{Runner: execRunner{}}.Apply(ctx, kind, action)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki osd: %v\n", err)
+		return 1
+	}
+	muted := ""
+	if level.Muted {
+		muted = " muted"
+	}
+	_, _ = fmt.Fprintf(stdout, "%s %d%%%s\n", level.Kind, level.Percent, muted)
+	// The change already happened; a shell that is down or not installed only
+	// costs the popup, so the key press still succeeds.
+	if err := showOSD(ctx, level); err != nil && !errors.Is(err, errNoQuickshell) {
+		_, _ = fmt.Fprintf(stderr, "kaiki osd: the shell did not show the level: %v\n", err)
+	}
+	return 0
+}
+
+var errNoQuickshell = errors.New("quickshell (qs) is not installed")
+
+func showOSD(ctx context.Context, level osd.Level) error {
+	bin, err := findQuickshellBin()
+	if err != nil {
+		return errNoQuickshell
+	}
+	if _, errOut, err := (execRunner{}).Run(ctx, bin, osd.ShowArgs(level)...); err != nil {
+		return fmt.Errorf("qs ipc: %w (%s)", err, strings.TrimSpace(errOut))
+	}
+	return nil
+}

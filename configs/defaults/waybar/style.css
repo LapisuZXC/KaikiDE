@@ -34,7 +34,6 @@ tooltip label {
 #hardware,
 #pulseaudio,
 #language,
-#backlight,
 #network,
 #custom-battery,
 #custom-theme,
@@ -157,7 +156,6 @@ window#waybar.empty #window {
   font-weight: 800;
 }
 
-#backlight { color: @fg1; }
 #network { color: @info; padding: 2px 12px 2px 8px; } /* the Nerd Font wifi glyph carries extra space on its left */
 #network.disconnected { color: @err; }
 

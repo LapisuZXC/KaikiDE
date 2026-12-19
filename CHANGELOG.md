@@ -9,6 +9,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### Shell
 - Every new kitty window opens with `fastfetch` when fastfetch is installed and the `--with-shell` block is in `~/.bashrc`; shells nested in that window stay quiet.
+- The volume and brightness keys show an on-screen display: a themed pill with an icon, a level bar and the percentage that fades out after 1.5 s, with a distinct muted state. The keys call the new `kaiki osd <volume|brightness> <up|down|mute>`. Existing installs keep their `hypr/keybinds/media.lua`; copy the new one from the defaults to get the OSD.
+- The default Waybar of a new install drops the brightness cell; brightness is on the keys. An existing `waybar/config.jsonc` keeps its cell.
 
 ## 0.1.0
 

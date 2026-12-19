@@ -6,14 +6,14 @@ KaikiDE consists of **two CGO-free Go binaries** (`kaiki`, `kaikid`) plus a thin
 flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
-        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power"]
+        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd"]
         Platform["internal/platform\nhypripc · kittyipc · imgmeta\ndbus · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
 
     CLI["kaiki (CGO-free)\nCLI · ui dispatcher · TUI (fast mode)"]
     Daemon["kaikid (CGO-free, resident)\nPomodoro · SwayNC D-Bus · fsnotify\noverlay state & theme engine"]
-    UI["Quickshell QML shell/ (pretty mode)\npanels · desktop-clock · activate-linux"]
+    UI["Quickshell QML shell/ (pretty mode)\npanels · desktop-clock · activate-linux · OSD"]
     Waybar["Waybar (stream, no fork/exec)"]
     Hypr["Hyprland 0.57 (Lua) + hyprimate"]
 
@@ -38,6 +38,8 @@ Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <pan
 - **`fast`** — the keyboard TUI (`kaiki tui`) in a terminal.
 
 Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode and falls back to `kaiki tui` when Quickshell is unavailable. Both frontends sit on the same domain logic behind `kaiki.sock`.
+
+The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD with `qs ipc call osd level`; see [`overlay.md`](overlay.md#volume-and-brightness-osd).
 
 ## Principles (`codebase-design` vocabulary)
 
