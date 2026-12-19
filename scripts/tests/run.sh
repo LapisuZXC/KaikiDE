@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Tests for the release helper scripts: version.sh and check-changelog.sh.
+# Each case builds a throwaway git repo, so nothing here touches this checkout.
+set -euo pipefail
+
+SCRIPTS="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+
+expect() { # name, want, got
+    if [[ "$2" == "$3" ]]; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1: want '$2', got '$3'"
+        fails=$((fails + 1))
+    fi
+}
+
+expect_match() { # name, regex, got
+    if [[ "$3" =~ $2 ]]; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1: '$3' does not match /$2/"
+        fails=$((fails + 1))
+    fi
+}
+
+new_repo() { # dir pkgver
+    mkdir -p "$1/packaging"
+    printf 'pkgname=kaiki-de\npkgver=%s\npkgrel=1\n' "$2" >"$1/packaging/PKGBUILD"
+    git -C "$1" init -q
+    git -C "$1" -c user.name=t -c user.email=t@example.invalid add -A
+    git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -qm init
+}
+
+commit() { # dir file
+    echo "$RANDOM" >>"$1/$2"
+    git -C "$1" add -A
+    git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -qm "change $2"
+}
+
+# --- version.sh ---
+r="$tmp/v"
+new_repo "$r" 0.1.0
+commit "$r" a
+expect_match "no tag yet: 0.0.0 plus the commit count" '^0\.0\.0\.r2\.g[0-9a-f]{7}$' "$("$SCRIPTS/version.sh" "$r")"
+
+git -C "$r" tag v0.1.0
+expect "on a clean tag: the release version" "0.1.0" "$("$SCRIPTS/version.sh" "$r")"
+
+echo edit >>"$r/a"
+expect_match "a dirty tree is marked" '^0\.1\.0\.r0\.g[0-9a-f]{7}\.dirty$' "$("$SCRIPTS/version.sh" "$r")"
+git -C "$r" checkout -q -- a
+
+commit "$r" b
+commit "$r" c
+hash="$(git -C "$r" rev-parse --short=7 HEAD)"
+expect "two commits after the tag" "0.1.0.r2.g${hash}" "$("$SCRIPTS/version.sh" "$r")"
+
+# pacman must order these: release < later commits < next release.
+v1="$("$SCRIPTS/version.sh" "$r")"
+if command -v vercmp >/dev/null; then
+    expect "vercmp 0.1.0 < $v1" "-1" "$(vercmp 0.1.0 "$v1")"
+    expect "vercmp $v1 < 0.2.0" "-1" "$(vercmp "$v1" 0.2.0)"
+fi
+
+n="$tmp/nogit"
+mkdir -p "$n/packaging"
+printf 'pkgver=0.3.0\n' >"$n/packaging/PKGBUILD"
+expect "without git: pkgver" "0.3.0" "$("$SCRIPTS/version.sh" "$n")"
+
+# --- check-changelog.sh ---
+c="$tmp/c"
+mkdir -p "$c/packaging"
+printf 'pkgver=0.2.0\n' >"$c/packaging/PKGBUILD"
+cl() { printf '# Changelog\n\n%s\n' "$1" >"$c/CHANGELOG.md"; "$SCRIPTS/check-changelog.sh" "$c" "${@:2}" >/dev/null 2>&1 && echo pass || echo fail; }
+
+expect "Unreleased on top passes" pass "$(cl $'## Unreleased\n- x\n\n## 0.1.0\n- y')"
+expect "the pkgver section on top passes" pass "$(cl $'## 0.2.0\n- x\n\n## 0.1.0\n- y')"
+expect "an old version on top fails (pkgver bumped, section not renamed)" fail "$(cl $'## 0.1.0\n- y')"
+expect "two Unreleased sections fail" fail "$(cl $'## Unreleased\n- x\n\n## Unreleased\n- z')"
+expect "--release needs the pkgver section on top" fail "$(cl $'## Unreleased\n- x\n\n## 0.1.0\n- y' --release)"
+expect "--release with the pkgver section passes" pass "$(cl $'## 0.2.0\n- x' --release)"
+expect "--release with an empty section fails" fail "$(cl $'## 0.2.0\n\n## 0.1.0\n- y' --release)"
+
+if [[ "$fails" -gt 0 ]]; then
+    echo "scripts: $fails failure(s)"
+    exit 1
+fi
+echo "scripts: OK"

@@ -90,10 +90,17 @@ make help         # all targets
 - **Commits.** Use [Conventional Commits](https://www.conventionalcommits.org/) in the imperative mood, for example `feat(theme): apply targets in parallel`.
 - **Discuss big changes first.** For a new feature or an architectural change, open an issue before writing code.
 - **Show what you changed.** For visible changes, include a screenshot or a short recording in the pull request.
+- **Add a CHANGELOG line.** Every change a user would notice gets a line under `## Unreleased` in `CHANGELOG.md`, in the matching `###` group, in the same pull request. Refactors, tests and CI need none. `make check` fails when the top section is neither `## Unreleased` nor the current `pkgver`.
+
+## Versions
+
+- **A version is a tag on `main`,** `v<major>.<minor>.<patch>`; `main` between tags is the next version in progress. How to cut one: [`docs/release.md`](docs/release.md).
+- **Numbers.** While KaikiDE is `0.x`, a fix bumps the last number (`0.1.1`) and a feature or a breaking change bumps the middle one (`0.2.0`).
+- **Builds from a checkout carry their commit.** `scripts/version.sh` gives `0.1.0` on the tag, `0.1.0.r5.gbdc695d` five commits later and `.dirty` with uncommitted edits; `make build`, `install.sh` and `kaiki version` use it, so two builds with different code never share a version.
 
 ## Reporting bugs and security issues
 
-- **Bugs.** Use the issue templates. Include the output of `kaiki diag health`.
+- **Bugs.** Use the issue templates. Include the output of `kaiki diag health`; its first line names the `kaiki` version.
 - **Security issues.** Do not open a public issue; follow [`SECURITY.md`](SECURITY.md).
 
 By contributing you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

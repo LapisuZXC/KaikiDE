@@ -38,6 +38,10 @@ jobs:
           fi
           echo "PKGVER=${pkgver}" >>"$GITHUB_ENV"
 
+      # The top CHANGELOG section must be "## <pkgver>" and not empty: it becomes the notes.
+      - name: Check the changelog has this release
+        run: ./scripts/check-changelog.sh --release
+
       - name: Build the source tarball
         run: |
           ./scripts/source-tarball.sh dist

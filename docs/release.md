@@ -11,16 +11,37 @@ KaikiDE is released as a source tarball on GitHub. It is installed from a checko
 
 `check()` runs `go test ./...`, so a package never builds from a tree whose tests fail.
 
+## Versions
+
+A release is a tag `v<pkgver>` on `main`; `pkgver` in `packaging/PKGBUILD` is the version of the last or next release. Every other build carries its commit, from [`scripts/version.sh`](../scripts/version.sh):
+
+| Build | Version |
+|---|---|
+| exactly the tag `v0.1.0`, no local edits | `0.1.0` |
+| 5 commits after `v0.1.0`, at commit `bdc695d` | `0.1.0.r5.gbdc695d` |
+| the same with uncommitted edits | `0.1.0.r5.gbdc695d.dirty` |
+| before the first tag | `0.0.0.r<commits>.g<hash>` |
+
+- `make build` (and so `make install`) links it into `kaiki version` and `kaikid version`.
+- `scripts/install.sh` builds the package with it: it copies `PKGBUILD` with that `pkgver` into a scratch directory and names the tarball after it (`KAIKI_PKGVER`), so `packaging/` is left untouched. pacman orders these versions: `0.1.0` < `0.1.0.r5.g…` < `0.2.0`.
+- `kaiki diag health` shows it on its first line, for bug reports.
+- Without git (a release tarball) the script prints `pkgver`.
+
+## The changelog
+
+`CHANGELOG.md` is written by hand. A change a user would notice adds a line under `## Unreleased` in the same pull request (see `CONTRIBUTING.md`). `make check` runs `scripts/check-changelog.sh`: the top section must be `## Unreleased` or `## <pkgver>`, and there is at most one `## Unreleased`.
+
 ## Cutting a release
 
 1. Set `pkgver` in `packaging/PKGBUILD` (and reset `pkgrel=1`).
 2. Rename `## Unreleased` in `CHANGELOG.md` to the version; the release notes are that section.
 3. Merge to `main`, then push a tag `v<pkgver>`.
+4. Right after the tag, add an empty `## Unreleased` at the top of `CHANGELOG.md` for the next version.
 
 The [`release`](../.github/workflows/release.yml) workflow then:
 
 1. runs `make check smoke`;
-2. fails if the tag does not match `pkgver`;
+2. fails if the tag does not match `pkgver`, or if the top `CHANGELOG.md` section is not a non-empty `## <pkgver>` (`scripts/check-changelog.sh --release`);
 3. builds the tarball and `SHA256SUMS`;
 4. builds the package from that tarball, with its real checksum, in a clean `archlinux:base-devel` container;
 5. publishes the release with the tarball and `SHA256SUMS`.

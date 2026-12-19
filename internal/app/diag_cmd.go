@@ -70,6 +70,7 @@ func runDiagHealth(ctx context.Context, svc *diag.Service, args []string, asJSON
 	if err != nil {
 		return diagError(stderr, err)
 	}
+	rep.KaikiVersion = Version
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatHealth(w, rep) })
 }
 

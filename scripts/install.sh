@@ -96,16 +96,25 @@ if [[ "$SKIP_PKG" -eq 0 ]]; then
     # cmake builds hyprimate; it is cheap to install even if that step is skipped.
     run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" base-devel go git cmake
     # The PKGBUILD builds from a source tarball; make it from this checkout so the
-    # package matches what is on disk, uncommitted edits included. SRCDEST points
-    # makepkg at it even when makepkg.conf sets another source cache.
+    # package matches what is on disk, uncommitted edits included. The package
+    # carries this checkout's version (scripts/version.sh): 0.1.0 on a release
+    # tag, 0.1.0.r5.g<hash> five commits later, so two different builds never
+    # share a version. It is built in a scratch dir from a copy of the PKGBUILD
+    # with that pkgver, leaving packaging/ untouched; SRCDEST points makepkg at
+    # the tarball even when makepkg.conf sets another source cache.
+    pkg_version="$("$REPO_ROOT/scripts/version.sh")"
+    echo "kaiki-install: building kaiki-de ${pkg_version}"
     if [[ "$DRY_RUN" -eq 1 ]]; then
-        printf '[dry-run] %q %q\n' "$REPO_ROOT/scripts/source-tarball.sh" "$REPO_ROOT/packaging"
-        printf '[dry-run] (cd %q && SRCDEST=%q makepkg %s)\n' "$REPO_ROOT/packaging" "$REPO_ROOT/packaging" "${MAKEPKG_FLAGS[*]}"
+        printf '[dry-run] KAIKI_PKGVER=%q %q <scratch-dir>\n' "$pkg_version" "$REPO_ROOT/scripts/source-tarball.sh"
+        printf '[dry-run] (cd <scratch-dir> && SRCDEST=<scratch-dir> makepkg %s)  # PKGBUILD with pkgver=%s\n' "${MAKEPKG_FLAGS[*]}" "$pkg_version"
     else
-        "$REPO_ROOT/scripts/source-tarball.sh" "$REPO_ROOT/packaging" >/dev/null
+        pkg_build="$(mktemp -d)"
+        trap 'rm -rf "$pkg_build"' EXIT
+        sed "s/^pkgver=.*/pkgver=${pkg_version}/" "$REPO_ROOT/packaging/PKGBUILD" >"$pkg_build/PKGBUILD"
+        KAIKI_PKGVER="$pkg_version" "$REPO_ROOT/scripts/source-tarball.sh" "$pkg_build" >/dev/null
         (
-            cd "$REPO_ROOT/packaging"
-            SRCDEST="$REPO_ROOT/packaging" makepkg "${MAKEPKG_FLAGS[@]}"
+            cd "$pkg_build"
+            SRCDEST="$pkg_build" makepkg "${MAKEPKG_FLAGS[@]}"
         )
     fi
 fi

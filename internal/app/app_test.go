@@ -249,3 +249,27 @@ func TestRunDaemonVersion(t *testing.T) {
 		t.Errorf("stdout = %q, want kaikid version", stdout.String())
 	}
 }
+
+func TestRunCLIDiagHealthReportsKaikiVersion(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"diag", "--json", "health"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("diag health: code=%d stderr=%q", code, stderr.String())
+	}
+	var rep struct {
+		KaikiVersion string `json:"kaiki_version"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil || rep.KaikiVersion != app.Version {
+		t.Fatalf("kaiki_version = %q (%v), want %q\n%s", rep.KaikiVersion, err, app.Version, stdout.String())
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"diag", "health"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("diag health text: code=%d", code)
+	}
+	if !strings.Contains(stdout.String(), "kaiki="+app.Version) {
+		t.Errorf("text health lacks kaiki=%s:\n%s", app.Version, stdout.String())
+	}
+}

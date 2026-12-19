@@ -62,7 +62,7 @@ func formatHealth(w io.Writer, rep diag.HealthReport) {
 	if rep.KaikiSocketPresent {
 		sockStatus = "UP"
 	}
-	_, _ = fmt.Fprintf(w, "=== HYPRLAND & KAIKID ===\n  hyprland=%s  kaiki.sock=%s\n", ver, sockStatus)
+	_, _ = fmt.Fprintf(w, "=== HYPRLAND & KAIKID ===\n  kaiki=%s  hyprland=%s  kaiki.sock=%s\n", rep.KaikiVersion, ver, sockStatus)
 	_, _ = fmt.Fprintln(w, "\n=== DAEMONS ===")
 	names := make([]string, 0, len(rep.Daemons))
 	for name := range rep.Daemons {

@@ -14,6 +14,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### CLI
 - `kaiki help` lists every command with a one-line summary; an unknown command points to it.
+- Builds from a checkout carry their commit: `0.1.0.r5.gbdc695d` five commits after `v0.1.0`, with `.dirty` for uncommitted edits (`scripts/version.sh`). `make build`, `install.sh` and the package use it, and `kaiki diag health` shows it.
 - `kaiki caffeine <status|toggle|on|off>` keeps the screen awake through a systemd idle inhibitor that hypridle honors.
 
 ### Waybar

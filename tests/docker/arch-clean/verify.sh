@@ -26,9 +26,10 @@ for required in \
 done
 
 ver_out="$(/usr/bin/kaiki version)"
+want_ver="kaiki $(/src/scripts/version.sh /src)"
 echo "Installed: $ver_out"
-if [[ "$ver_out" != "kaiki 0.1.0" ]]; then
-    echo "clean-arch: unexpected kaiki version: $ver_out" >&2
+if [[ "$ver_out" != "$want_ver" ]]; then
+    echo "clean-arch: unexpected kaiki version: $ver_out (want $want_ver)" >&2
     exit 1
 fi
 

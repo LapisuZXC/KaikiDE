@@ -10,6 +10,9 @@ import (
 
 // HealthReport aggregates KaikiDE session health checks.
 type HealthReport struct {
+	// KaikiVersion is the build version of the kaiki binary (set by the caller),
+	// so a bug report names the exact commit it was built from.
+	KaikiVersion       string          `json:"kaiki_version"`
 	HyprVersion        string          `json:"hypr_version"`
 	KaikiSocketPresent bool            `json:"kaiki_socket_present"`
 	Daemons            map[string]bool `json:"daemons"`

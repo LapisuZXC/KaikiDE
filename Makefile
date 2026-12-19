@@ -18,9 +18,14 @@ COVER_FLAGS := -covermode=atomic -coverpkg=./internal/...
 
 SHELL_DIR ?= $(HOME)/.config/quickshell/kaiki
 
+# The build version (scripts/version.sh): the release on a clean tag, else
+# <tag>.r<commits>.g<hash>[.dirty], so two different builds never share one.
+VERSION ?= $(shell ./scripts/version.sh 2>/dev/null || echo 0.0.0-dev)
+LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
+
 .DEFAULT_GOAL := help
 
-.PHONY: showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
+.PHONY: script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -31,8 +36,8 @@ help:
 
 ## build: build CGO-free bin/kaiki and bin/kaikid
 build:
-	CGO_ENABLED=0 $(GO) build -o bin/kaiki ./cmd/kaiki
-	CGO_ENABLED=0 $(GO) build -o bin/kaikid ./cmd/kaikid
+	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o bin/kaiki ./cmd/kaiki
+	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o bin/kaikid ./cmd/kaikid
 
 ## install: build and install kaiki, kaikid, and built-in wallpapers
 install: build install-wallpapers
@@ -102,8 +107,13 @@ coverage:
 govulncheck:
 	$(GOVULNCHECK) ./...
 
-## check: run full pre-commit checks (vet, lint, arch-lint, test)
-check: vet lint arch-lint test
+## script-test: test the release helper scripts and check CHANGELOG.md against pkgver
+script-test:
+	./scripts/tests/run.sh
+	./scripts/check-changelog.sh
+
+## check: run full pre-commit checks (vet, lint, arch-lint, test, script-test)
+check: vet lint arch-lint test script-test
 
 # Install tool of pinned version matching current Go toolchain.
 define ensure

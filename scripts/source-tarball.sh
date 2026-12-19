@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Writes KaikiDE-<pkgver>.tar.gz, the source tarball packaging/PKGBUILD builds from.
+# Writes KaikiDE-<pkgver>.tar.gz, the source tarball packaging/PKGBUILD builds from
+# ($KAIKI_PKGVER, when set, replaces pkgver in the name).
 #
 # The release workflow runs it on a clean tag checkout to produce the release asset;
 # install.sh and the clean-Arch test run it on the working tree, so a local build
@@ -21,7 +22,9 @@ cd "$REPO_ROOT"
 # A checkout owned by another user (the clean-Arch container) is still ours to read.
 git_ro() { git -c safe.directory="$REPO_ROOT" "$@"; }
 
-pkgver="$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)"
+# KAIKI_PKGVER names a build from a checkout (scripts/version.sh); a release
+# uses pkgver from packaging/PKGBUILD.
+pkgver="${KAIKI_PKGVER:-$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)}"
 if [[ -z "$pkgver" ]]; then
     echo "source-tarball: no pkgver in packaging/PKGBUILD" >&2
     exit 1
