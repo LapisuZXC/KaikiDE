@@ -11,6 +11,11 @@ SKIP_PKG=0
 SKIP_AUR=0
 PROFILE="base"
 PKG_LIST=""
+# Theme repositories imported after deploy. Their art cannot ship in KaikiDE
+# itself (see "Assets and licenses" in CONTRIBUTING.md), so it lives in its own
+# repositories, as HyDE keeps its theme galleries. kaiki-theme-base belongs to a
+# clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
+THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
 # Opt-in steps: ask (prompt unless --yes or --dry-run), yes (--with-*), no (--skip-*).
 HYPRIMATE="ask"
 SHELL_SETUP="ask"
@@ -26,6 +31,9 @@ Options:
   --profile=LIST      Deploy profile(s): base or base,extras (default: base)
   --skip-pkg          Skip building/installing packaging/PKGBUILD via makepkg
   --skip-aur          Skip installing AUR packages from pkg_user.lst
+  --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Yomi's wallpaper)
+  --theme-repo=URL    Also import this theme repository, e.g.
+                      https://github.com/LapisuZXC/kaiki-theme-extra (fan themes)
   --with-shell        Set up bash with oh-my-bash and Starship (edits ~/.bashrc) without asking
   --skip-shell        Leave ~/.bashrc and ~/.oh-my-bash alone
   --with-autostart    Start Hyprland on TTY1 login (edits ~/.bash_profile) without asking
@@ -42,6 +50,8 @@ while [[ $# -gt 0 ]]; do
         --dry-run|-n)   DRY_RUN=1 ;;
         --skip-pkg)     SKIP_PKG=1 ;;
         --skip-aur)     SKIP_AUR=1 ;;
+        --skip-theme-repos) THEME_REPOS=() ;;
+        --theme-repo=*) THEME_REPOS+=("${1#*=}") ;;
         --with-shell)   SHELL_SETUP="yes" ;;
         --skip-shell)   SHELL_SETUP="no" ;;
         --with-autostart) AUTOSTART="yes" ;;
@@ -220,6 +230,9 @@ KAIKI_BIN="$(command -v kaiki || true)"
 if [[ -z "$KAIKI_BIN" ]]; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
         printf '[dry-run] kaiki %s\n' "${DEPLOY_ARGS[*]}"
+        for repo in "${THEME_REPOS[@]}"; do
+            printf '[dry-run] kaiki theme import %s\n' "$repo"
+        done
         if [[ "$HYPRIMATE" != "no" ]]; then
             printf '[dry-run] kaiki anim build-hyprimate && kaiki anim apply --quiet\n'
         fi
@@ -230,6 +243,16 @@ if [[ -z "$KAIKI_BIN" ]]; then
 fi
 
 "$KAIKI_BIN" "${DEPLOY_ARGS[@]}"
+
+# A theme repository needs the network; a failed import leaves the built-in
+# themes as they are, so it never fails the install.
+for repo in "${THEME_REPOS[@]}"; do
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        printf '[dry-run] %s theme import %s\n' "$KAIKI_BIN" "$repo"
+    elif ! "$KAIKI_BIN" theme import "$repo"; then
+        echo "kaiki-install: could not import $repo; retry later with: kaiki theme import $repo" >&2
+    fi
+done
 
 # hyprimate is KaikiDE's signature animation engine (ADR-0003). It is built in user space,
 # so a skipped or failed build only leaves native animations and never fails the install.

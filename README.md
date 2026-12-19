@@ -35,6 +35,11 @@ What the project values, in order: **looks**, **usability**, **customizability**
 | `yomi` | Yomi · Noctara Dusk | `dark` | Twilight violet dusk, pale lavender & rose accents |
 | `shiro` | Shiro · Ink Wash | `light` | Sumi-e warm washi paper, slate charcoal & cinnabar |
 
+More art lives in theme repositories, apart from KaikiDE because it comes from third parties:
+
+- [`kaiki-theme-base`](https://github.com/LapisuZXC/kaiki-theme-base) adds Yomi's default wallpaper; the installer imports it.
+- [`kaiki-theme-extra`](https://github.com/LapisuZXC/kaiki-theme-extra) holds fan themes (Hatsune Miku, Kasane Teto, Red Priest). Import it yourself with `kaiki theme import https://github.com/LapisuZXC/kaiki-theme-extra`, or pass `--theme-repo=` that URL to the installer.
+
 ## Quick Install (Arch Linux)
 
 ```sh
@@ -55,6 +60,7 @@ At the end the installer offers to build the `hyprimate` physics animation plugi
   - `--with-autostart` adds a TTY1 Hyprland autostart block to `~/.bash_profile`.
   - Without autostart, start the session with `uwsm start hyprland-uwsm.desktop` or from your display manager.
 - **User services:** `kaikid`, `kaiki-shell` and `hypridle` are enabled with `systemctl --user`.
+- **Theme repositories:** `kaiki-theme-base` is imported from GitHub (`--skip-theme-repos` to skip). Its wallpaper goes to `~/.local/share/kaiki/wallpapers/yomi/`.
 - **Optional:** the `hyprimate` build in `~/.local/share/kaiki/hyprimate/`.
 
 ### Uninstall
