@@ -2,11 +2,11 @@
 
 A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired by [HyDE](https://github.com/HyDE-Project/HyDE): a complete, themed session built from Waybar, rofi, SwayNC, kitty and hyprlock.
 
-![Kage, the dark monochrome theme: kaiki help, fastfetch with the theme's logo, and Neovim](docs/media/kage.webp)
+![Yomi, the dusk violet theme with its default wallpaper: fastfetch with the theme's logo, kaiki help, and Neovim](docs/media/yomi.webp)
 
-| Yomi · configuration hub and notifications | Shiro · theme selector |
+| Kage · configuration hub and notifications | Shiro · theme selector |
 |---|---|
-| ![Yomi theme with its default wallpaper: the configuration hub next to the notification center](docs/media/yomi-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
+| ![Kage, the dark monochrome theme: the configuration hub next to the notification center](docs/media/kage-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
 
 <sub>Bundled art and its licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Yomi's wallpaper comes from [`kaiki-theme-base`](https://github.com/LapisuZXC/kaiki-theme-base).</sub>
 
