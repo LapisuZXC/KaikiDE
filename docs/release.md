@@ -55,4 +55,4 @@ The [`release`](../.github/workflows/release.yml) workflow then:
 - `page`: a demo page (`page/index.html`) with WebP copies of everything in the output dir.
 - `hold`: starts the session and waits, writing its environment to `session.env`, for debugging the scene.
 
-The README uses `kage`, `yomi-hub` and `shiro-themes`; convert them before committing, for example `magick kage.png -strip -quality 88 docs/media/kage.webp`.
+The README uses `yomi`, `kage-hub` and `shiro-themes`; convert them before committing, for example `magick yomi.png -strip -quality 88 docs/media/yomi.webp`.
