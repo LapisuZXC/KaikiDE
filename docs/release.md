@@ -1,6 +1,6 @@
 # Releases and packaging
 
-KaikiDE is released as a source tarball on GitHub. It is installed from a checkout with `scripts/install.sh`, which builds `packaging/PKGBUILD` locally. KaikiDE is not published to the AUR.
+KaikiDE is released as a source tarball on GitHub. It is installed from a checkout with `scripts/install.sh`, which builds `packaging/PKGBUILD` locally. KaikiDE is not published to the AUR. An installed KaikiDE is updated from the same checkout with `scripts/update.sh` (see the README), which pulls `--ff-only` and reruns `install.sh` with the install-time choices kept.
 
 ## The source tarball
 

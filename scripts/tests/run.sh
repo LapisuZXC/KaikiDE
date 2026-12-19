@@ -84,6 +84,51 @@ expect "--release needs the pkgver section on top" fail "$(cl $'## Unreleased\n-
 expect "--release with the pkgver section passes" pass "$(cl $'## 0.2.0\n- x' --release)"
 expect "--release with an empty section fails" fail "$(cl $'## 0.2.0\n\n## 0.1.0\n- y' --release)"
 
+# --- update.sh ---
+# An upstream repo and a clone of it, each holding the scripts under test; the
+# clone's install.sh and kaiki are stubs that record how they were called.
+up="$tmp/up"
+mkdir -p "$up/scripts" "$up/packaging"
+cp "$SCRIPTS/update.sh" "$SCRIPTS/version.sh" "$up/scripts/"
+printf '#!/usr/bin/env bash\necho "install $*" >>"$UPDATE_LOG"\n' >"$up/scripts/install.sh"
+chmod +x "$up/scripts/install.sh"
+printf 'pkgver=0.1.0\n' >"$up/packaging/PKGBUILD"
+git -C "$up" init -q -b main
+git -C "$up" add -A
+git -C "$up" -c user.name=t -c user.email=t@example.invalid commit -qm init
+git -C "$up" tag v0.1.0
+git clone -q "$up" "$tmp/co"
+co="$tmp/co"
+stubs="$tmp/stubs"
+mkdir -p "$stubs"
+printf '#!/usr/bin/env bash\necho "kaiki $*" >>"$UPDATE_LOG"\n' >"$stubs/kaiki"
+chmod +x "$stubs/kaiki"
+export UPDATE_LOG="$tmp/update.log"
+upd() { PATH="$stubs:$PATH" "$co/scripts/update.sh" "$@" 2>&1; }
+
+expect_match "up to date" 'is up to date' "$(upd)"
+expect "--check when up to date exits 0" 0 "$(upd --check >/dev/null; echo $?)"
+
+commit "$up" feature
+expect "--check with a new commit exits 10" 10 "$(upd --check >/dev/null; echo $?)"
+before="$(git -C "$co" rev-parse HEAD)"
+expect_match "--dry-run lists the new commit" 'change feature' "$(upd --dry-run)"
+expect "--dry-run leaves HEAD" "$before" "$(git -C "$co" rev-parse HEAD)"
+expect "--dry-run runs nothing" "" "$(cat "$UPDATE_LOG" 2>/dev/null)"
+
+echo edit >>"$co/scripts/version.sh"
+expect "uncommitted changes refuse" 1 "$(upd --yes >/dev/null; echo $?)"
+git -C "$co" checkout -q -- scripts/version.sh
+
+out="$(upd --yes)"
+expect "--yes pulls" "$(git -C "$up" rev-parse HEAD)" "$(git -C "$co" rev-parse HEAD)"
+expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --yes" "$(sed -n 1p "$UPDATE_LOG")"
+expect "the active theme is regenerated" "kaiki theme switch" "$(sed -n 2p "$UPDATE_LOG")"
+expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$out"
+
+commit "$co" local
+expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"
+
 if [[ "$fails" -gt 0 ]]; then
     echo "scripts: $fails failure(s)"
     exit 1

@@ -63,6 +63,16 @@ At the end the installer offers to build the `hyprimate` physics animation plugi
 - **Theme repositories:** `kaiki-theme-base` is imported from GitHub (`--skip-theme-repos` to skip). Its wallpaper goes to `~/.local/share/kaiki/wallpapers/yomi/`.
 - **Optional:** the `hyprimate` build in `~/.local/share/kaiki/hyprimate/`.
 
+### Update
+
+```sh
+cd KaikiDE
+./scripts/update.sh --check      # is there anything new? (exit 10 when there is)
+./scripts/update.sh              # pull, rebuild the package, redeploy, regenerate the theme
+```
+
+The update pulls the branch you cloned with `--ff-only` and refuses when the checkout has uncommitted changes or local commits. It then runs `install.sh` with your install-time choices kept (the shell, autostart and hyprimate steps are skipped) and regenerates the active theme. Like the install, deploy writes starter configs only where you have none, so configs you already have are not replaced.
+
 ### Uninstall
 
 ```sh

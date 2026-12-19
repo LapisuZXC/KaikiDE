@@ -34,6 +34,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Screenshots of the built-in themes, the configuration hub with the notification center, and the theme selector (`docs/media/`), recorded by `scripts/showcase/showcase.sh` in an isolated nested session that also builds a demo page.
 
 ### Installer
+- `scripts/update.sh` updates an installed KaikiDE from its checkout: it pulls with `--ff-only` (refusing over local changes), rebuilds and reinstalls through `install.sh` with the install-time choices kept, and regenerates the active theme. `--check` only reports whether an update is available, `--dry-run` shows the incoming commits and the plan.
 - The installer imports the `kaiki-theme-base` theme repository (Yomi's default wallpaper) after deploy; `--skip-theme-repos` skips it and `--theme-repo=URL` adds another, such as `kaiki-theme-extra` with the fan themes. A failed import never fails the install.
 - The default file manager is Thunar (GTK, themed by the GTK target) instead of Dolphin.
 - Programs the starter configs start or bind (`awww`, `hyprlock`, `hypridle`, `uwsm`, `thunar`, `wireplumber`, `brightnessctl`, `libnotify`, `papirus-icon-theme`) are now hard dependencies.
