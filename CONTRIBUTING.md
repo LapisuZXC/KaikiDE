@@ -87,6 +87,7 @@ make help         # all targets
 ## Branches, commits and pull requests
 
 - **Branches.** Work on a branch named `<type>/<short-description>`, for example `fix/keybinds-order`.
+- **`main` is protected.** Changes reach it only through a pull request: no direct pushes, no force pushes. A pull request is merged once CI is green: `check` (vet, lint, arch-lint, tests, smoke) and `arch-clean` (a package build and deploy in a clean Arch container).
 - **Commits.** Use [Conventional Commits](https://www.conventionalcommits.org/) in the imperative mood, for example `feat(theme): apply targets in parallel`.
 - **Discuss big changes first.** For a new feature or an architectural change, open an issue before writing code.
 - **Show what you changed.** For visible changes, include a screenshot or a short recording in the pull request.
