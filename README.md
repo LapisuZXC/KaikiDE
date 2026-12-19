@@ -12,8 +12,6 @@ A desktop environment for **Arch Linux + Hyprland 0.57 (Lua config)**, inspired 
 
 ## Why KaikiDE
 
-If you like HyDE, three things set KaikiDE apart:
-
 - **Physics animations out of the box.** The installer builds the [`hyprimate`](https://github.com/JustinBacher/hyprimate) plugin, and each theme picks the animation style. When a Hyprland update breaks the plugin's ABI, the session falls back to native animations instead of failing.
 - **Safe to try.** Nothing outside your home directory changes except packages. Your existing configs are never overwritten, your shell rc files change only if you agree, and `kaiki deploy rollback` restores the snapshot taken before the install. No bootloader, display manager or `pacman.conf` edits.
 - **One daemon, own panels.** Theme switching, wallpapers, animations, fonts, the keybind reference and clipboard history are Quickshell panels fed by `kaikid`, not a collection of scripts.
@@ -51,6 +49,8 @@ cd KaikiDE
 
 At the end the installer offers to build the `hyprimate` physics animation plugin in user space. The build downloads about 130 MB and takes several minutes. Skip it with `--skip-hyprimate`; native Hyprland animations are used until you run `kaiki anim build-hyprimate`.
 
+After you log in, `SUPER + /` lists every keybind and `kaiki help` every command.
+
 ### What the install changes
 
 - **Packages:** `kaiki-de` and its dependencies via `pacman`. This is the only step that uses `sudo`.
@@ -80,50 +80,6 @@ kaiki deploy rollback               # restore the files of the latest deploy sna
 systemctl --user disable kaikid.service kaiki-shell.service hypridle.service
 sudo pacman -R kaiki-de
 rm -rf ~/.config/kaiki ~/.local/share/kaiki ~/.cache/kaiki   # theme state, snapshots, hyprimate build
-```
-
-### Default keybinds
-
-`SUPER + /` opens the full reference, generated from the live binds. The essentials:
-
-| Keys | Action |
-|---|---|
-| `SUPER + Return` / `D` / `E` | Terminal (kitty) / app launcher (rofi) / file manager (Thunar) |
-| `SUPER + Q` / `V` / `F` | Close / float / fullscreen the window (`SHIFT + F` maximizes) |
-| `SUPER + arrows` | Focus; with `CTRL` move, with `CTRL + SHIFT` swap, with `ALT` resize |
-| `SUPER + 1…0` | Workspace 1–10; with `SHIFT` move the window there |
-| `SUPER + S` | Scratchpad; `SUPER + SHIFT + S` sends the window there |
-| `Print` or `SUPER + P` | Screenshot of an area (`SHIFT` for the full screen), saved to `~/Pictures/Screenshots` and copied |
-| `SUPER + SHIFT + T` / `W` | Theme switcher / wallpaper and settings hub |
-| `SUPER + SHIFT + V` / `C` | Clipboard history / calendar and Pomodoro |
-| `SUPER + L` / `M` / `N` | Lock / power menu / notifications |
-
-Keybinds live in one Lua module per group in `~/.config/hypr/keybinds/`; edit them there.
-
-### Everyday Commands
-
-```sh
-kaiki help                        # every command with one line each
-kaiki theme switch [kage|yomi|shiro|next|prev]
-kaiki theme wallpaper [next|prev]
-kaiki theme export <id> [out.kaiki-theme.tar.gz]
-kaiki theme import <archive|dir|git-url> [--force] [--as=<new-id>]
-kaiki pack export <dir|out.kaiki-pack.tar.gz> [--only=themes,wm,apps,packages]
-kaiki pack apply [--dry-run] [--only=...] <dir|archive.kaiki-pack.tar.gz>
-kaiki deploy status
-kaiki deploy rollback
-kaiki diag health
-```
-
-## Development & Verification
-
-```sh
-make build       # CGO_ENABLED=0 build of bin/kaiki and bin/kaikid
-make test        # go test -race ./...
-make lint        # golangci-lint
-make arch-lint   # module boundary check (.go-arch-lint.yml)
-make check smoke # full pre-commit check + live binary/IPC smoke test
-./tests/docker/arch-clean/run.sh  # clean Arch container build & deploy verification
 ```
 
 Documentation lives in [`docs/README.md`](docs/README.md); how to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md) (agents also read [`AGENTS.md`](AGENTS.md)). Released under the [MIT License](LICENSE).

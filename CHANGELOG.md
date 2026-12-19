@@ -30,7 +30,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - A tag `v<pkgver>` publishes a GitHub release with the source tarball and `SHA256SUMS`, after building the package from that tarball in a clean Arch container.
 
 ### README
-- Opens with what KaikiDE is and what sets it apart from HyDE, and lists the default keybinds.
+- Opens with what KaikiDE is and what sets it apart from HyDE. It stays short: keybinds are in `SUPER + /` and the comments of `~/.config/hypr/keybinds/*.lua`, commands in `kaiki help` and `docs/`, development in `CONTRIBUTING.md`.
 - Screenshots of the built-in themes, the configuration hub with the notification center, and the theme selector (`docs/media/`), recorded by `scripts/showcase/showcase.sh` in an isolated nested session that also builds a demo page.
 
 ### Installer
