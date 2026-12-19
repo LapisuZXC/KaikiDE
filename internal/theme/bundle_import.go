@@ -46,6 +46,9 @@ func (s *Service) Import(ctx context.Context, srcPath string, opts ImportOptions
 	if err != nil {
 		return ImportReport{}, err
 	}
+	if isPackRoot(stageRoot) {
+		return s.importWallpaperPack(ctx, stageRoot, cleanSrc, opts)
+	}
 	targetID, raw, assets, err := s.validateStagedBundle(stageRoot, cleanSrc, opts)
 	if err != nil {
 		return ImportReport{}, err
@@ -253,8 +256,13 @@ func isSafeBundleRelPath(name string) bool {
 	return true
 }
 
+// isBundleRoot reports whether dir holds a theme (theme.json) or a wallpaper pack (pack.json).
+func isBundleRoot(dir string) bool {
+	return pathExists(filepath.Join(dir, "theme.json")) || isPackRoot(dir)
+}
+
 func unwrapBundleRoot(root string) (string, error) {
-	if pathExists(filepath.Join(root, "theme.json")) {
+	if isBundleRoot(root) {
 		return root, nil
 	}
 	entries, err := os.ReadDir(root)
@@ -263,11 +271,11 @@ func unwrapBundleRoot(root string) (string, error) {
 	}
 	if len(entries) == 1 && entries[0].IsDir() {
 		sub := filepath.Join(root, entries[0].Name())
-		if pathExists(filepath.Join(sub, "theme.json")) {
+		if isBundleRoot(sub) {
 			return sub, nil
 		}
 	}
-	return "", fmt.Errorf("%w: missing theme.json in bundle root", ErrInvalidBundle)
+	return "", fmt.Errorf("%w: missing theme.json or %s in bundle root", ErrInvalidBundle, packFile)
 }
 
 func (s *Service) validateStagedBundle(stageRoot, srcPath string, opts ImportOptions) (string, RawTheme, stagedBundleAssets, error) {

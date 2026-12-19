@@ -10,6 +10,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### Themes
 - Each theme has its own fastfetch logo (`"fastfetch": {"logo", "width", "tint"}`), shown in kitty through the `kitty-direct` logo type. The built-in themes ship line drawings by David Revoy (Pepper&Carrot, CC-BY 4.0), tinted to the theme's accent on every switch. User logos go in `~/.local/share/kaiki/logos/`; theme bundles and `kaiki pack` carry them.
+- Wallpaper packs and theme repositories: a bundle with `pack.json` adds wallpapers to an existing theme, built-in ones included, and can make one of them the theme's wallpaper. `kaiki theme import <git-url>` clones a theme repository and imports every theme and pack in it, so art that cannot ship with KaikiDE lives in its own repository, as in HyDE.
 - Fix: a theme import refused for an id collision says which theme collided and where it lives, for example `theme "yomi" already exists as a built-in theme (bundle yomi.tar.gz carries that id)`, and the theme panel wraps the message instead of cutting it after "theme already exists:". A bundle's file name need not match the theme inside it, so the cut message read like a failure of the wrong theme.
 - Fix: Neovim loads the `kaiki` colorscheme again. Theme icons (Nerd Font glyphs) were written to `kaiki_palette.lua` as `\U...` escapes that Lua rejects, so the palette failed to load and Neovim fell back to another colorscheme.
 

@@ -91,7 +91,7 @@ kaiki help                        # every command with one line each
 kaiki theme switch [kage|yomi|shiro|next|prev]
 kaiki theme wallpaper [next|prev]
 kaiki theme export <id> [out.kaiki-theme.tar.gz]
-kaiki theme import <archive|dir> [--force] [--as=<new-id>]
+kaiki theme import <archive|dir|git-url> [--force] [--as=<new-id>]
 kaiki pack export <dir|out.kaiki-pack.tar.gz> [--only=themes,wm,apps,packages]
 kaiki pack apply [--dry-run] [--only=...] <dir|archive.kaiki-pack.tar.gz>
 kaiki deploy status

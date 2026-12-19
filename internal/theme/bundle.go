@@ -62,6 +62,10 @@ type ImportReport struct {
 	Logos       int    `json:"logos"`
 	Fonts       int    `json:"fonts"`
 	Cursors     int    `json:"cursors"`
+	// Pack is set for a wallpaper pack, which adds wallpapers to ThemeID.
+	Pack bool `json:"pack,omitempty"`
+	// DefaultWallpaper is the pack wallpaper now selected for ThemeID, if any.
+	DefaultWallpaper string `json:"default_wallpaper,omitempty"`
 }
 
 type bundleEntry struct {

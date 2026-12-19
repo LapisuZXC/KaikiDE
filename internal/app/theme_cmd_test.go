@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -141,5 +144,102 @@ func TestRunCLIThemeDeleteDryRunAndExecute(t *testing.T) {
 	var rep theme.DeleteReport
 	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil || rep.DryRun || !rep.CleanedState {
 		t.Fatalf("delete report = (%+v, %v)", rep, err)
+	}
+}
+
+// themeBaseRepo makes a git repository laid out like a theme repository: one
+// directory per bundle, here a wallpaper pack for the built-in yomi.
+func themeBaseRepo(t *testing.T) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "kaiki-theme-base")
+	wp := filepath.Join(repo, "yomi", "wallpapers")
+	if err := os.MkdirAll(wp, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		filepath.Join(repo, "README.md"):         "theme repo\n",
+		filepath.Join(repo, "yomi", "pack.json"): `{"theme": "yomi", "default": "katana.png"}`,
+		filepath.Join(wp, "katana.png"):          "png",
+	}
+	for path, body := range files {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", "-A"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init"},
+	} {
+		//nolint:gosec // G204: fixed git binary and test-owned arguments.
+		cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", repo}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return repo
+}
+
+func isolateThemeHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	return home
+}
+
+// A theme repository is imported by its URL, as HyDE imports its theme
+// galleries: every bundle directory in it is installed.
+func TestRunCLIThemeImportFromGitURL(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repo := themeBaseRepo(t)
+	home := isolateThemeHome(t)
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "import", "file://" + repo}, &stdout, &stderr); code != 0 {
+		t.Fatalf("import: code=%d stderr=%q", code, stderr.String())
+	}
+	want := filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "yomi", "katana.png")
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("pack wallpaper not installed: %v", err)
+	}
+	if out := stdout.String(); !strings.Contains(out, "wallpaper pack for yomi") || !strings.Contains(out, "katana.png") {
+		t.Errorf("output does not report the pack and its default:\n%s", out)
+	}
+}
+
+// A local checkout of the same repository imports the same way.
+func TestRunCLIThemeImportFromCheckoutDir(t *testing.T) {
+	repo := themeBaseRepo(t)
+	isolateThemeHome(t)
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "import", "--dry-run", repo}, &stdout, &stderr); code != 0 {
+		t.Fatalf("import: code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Dry-run import wallpaper pack for yomi") {
+		t.Errorf("unexpected output:\n%s", stdout.String())
+	}
+}
+
+func TestRunCLIThemeImportBadGitURL(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	isolateThemeHome(t)
+	var stdout, stderr bytes.Buffer
+	missing := "file://" + filepath.Join(t.TempDir(), "missing")
+	if code := app.RunCLI(context.Background(), []string{"theme", "import", missing}, &stdout, &stderr); code != 1 {
+		t.Fatalf("code=%d, want 1 (stderr=%q)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "clone") {
+		t.Errorf("stderr does not say the clone failed: %q", stderr.String())
 	}
 }

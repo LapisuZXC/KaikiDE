@@ -84,34 +84,79 @@ func runThemeImport(ctx context.Context, svc *theme.Service, args []string, asJS
 	if !ok {
 		return 2
 	}
-	if absSrc, err := filepath.Abs(srcPath); err == nil {
-		srcPath = absSrc
+	srcPath, cleanup, err := resolveImportSource(ctx, srcPath)
+	if err != nil {
+		return themeError(stderr, err)
 	}
+	defer cleanup()
 
+	bundles := findThemeBundles(srcPath)
+	if len(bundles) > 1 && opts.AsID != "" {
+		_, _ = fmt.Fprintf(stderr, "kaiki theme import: --as needs a single bundle; %s holds %d\n", srcPath, len(bundles))
+		return 2
+	}
+	reports := make([]theme.ImportReport, 0, len(bundles))
+	for _, bundle := range bundles {
+		rep, err := importThemeBundle(ctx, svc, bundle, opts)
+		if err != nil {
+			return themeError(stderr, err)
+		}
+		reports = append(reports, rep)
+	}
+	var payload any = reports
+	if len(reports) == 1 {
+		payload = reports[0]
+	}
+	return writeOutput(stdout, stderr, asJSON, payload, func(w io.Writer) {
+		for _, rep := range reports {
+			formatImportReport(w, rep)
+		}
+	})
+}
+
+// resolveImportSource turns a theme repository URL into a fresh clone and a
+// local path into an absolute one (the daemon resolves it from another cwd).
+func resolveImportSource(ctx context.Context, src string) (string, func(), error) {
+	if isThemeRepoURL(src) {
+		return cloneThemeRepo(ctx, src)
+	}
+	if abs, err := filepath.Abs(src); err == nil {
+		src = abs
+	}
+	return src, func() {}, nil
+}
+
+func importThemeBundle(ctx context.Context, svc *theme.Service, path string, opts theme.ImportOptions) (theme.ImportReport, error) {
 	var rep theme.ImportReport
 	used, err := tryDaemonCall(ctx, protocol.MethodThemeImport, themeImportParams{
-		Path:   srcPath,
+		Path:   path,
 		Force:  opts.Force,
 		As:     opts.AsID,
 		DryRun: opts.DryRun,
 	}, &rep)
 	if !used {
-		rep, err = svc.Import(ctx, srcPath, opts)
+		rep, err = svc.Import(ctx, path, opts)
 	}
-	if err != nil {
-		return themeError(stderr, err)
+	return rep, err
+}
+
+func formatImportReport(w io.Writer, rep theme.ImportReport) {
+	mode := "Imported"
+	if rep.DryRun {
+		mode = "Dry-run import"
 	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) {
-		mode := "Imported"
-		if rep.DryRun {
-			mode = "Dry-run import"
+	if rep.Pack {
+		_, _ = fmt.Fprintf(w, "%s wallpaper pack for %s (wallpapers=%d)\n", mode, rep.ThemeID, rep.Wallpapers)
+		if rep.DefaultWallpaper != "" {
+			_, _ = fmt.Fprintf(w, "  %s wallpaper: %s\n", rep.ThemeID, filepath.Base(rep.DefaultWallpaper))
 		}
-		_, _ = fmt.Fprintf(
-			w,
-			"%s theme %s (wallpapers=%d emblems=%d logos=%d fonts=%d cursors=%d overwritten=%v)\n",
-			mode, rep.ThemeID, rep.Wallpapers, rep.Emblems, rep.Logos, rep.Fonts, rep.Cursors, rep.Overwritten,
-		)
-	})
+		return
+	}
+	_, _ = fmt.Fprintf(
+		w,
+		"%s theme %s (wallpapers=%d emblems=%d logos=%d fonts=%d cursors=%d overwritten=%v)\n",
+		mode, rep.ThemeID, rep.Wallpapers, rep.Emblems, rep.Logos, rep.Fonts, rep.Cursors, rep.Overwritten,
+	)
 }
 
 func parseThemeImportArgs(args []string, stderr io.Writer) (string, theme.ImportOptions, bool) {
@@ -133,7 +178,7 @@ func parseThemeImportArgs(args []string, stderr io.Writer) (string, theme.Import
 		}
 	}
 	if len(pos) != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] import <archive|dir> [--force] [--as=<new-id>] [--dry-run]")
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] import <archive|dir|git-url> [--force] [--as=<new-id>] [--dry-run]")
 		return "", theme.ImportOptions{}, false
 	}
 	return pos[0], opts, true
