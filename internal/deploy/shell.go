@@ -23,6 +23,13 @@ func kaikiShellBlock() string {
     if command -v starship >/dev/null 2>&1 && [[ -z "${STARSHIP_SHELL:-}" ]]; then
         eval "$(starship init bash)"
     fi
+    # Greet each new kitty window with fastfetch. The key is per kitty instance and
+    # window, so a nested shell (tmux, bash in bash) stays quiet while a window
+    # opened from this shell still gets its own greeting.
+    if [[ -n "${KITTY_WINDOW_ID:-}" && "${KAIKI_FASTFETCH_SHOWN:-}" != "${KITTY_PID:-}:${KITTY_WINDOW_ID}" ]] && command -v fastfetch >/dev/null 2>&1; then
+        export KAIKI_FASTFETCH_SHOWN="${KITTY_PID:-}:${KITTY_WINDOW_ID}"
+        fastfetch
+    fi
 fi
 ` + shellEndMark
 }

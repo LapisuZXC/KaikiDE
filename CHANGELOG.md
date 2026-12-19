@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Shell
+- Every new kitty window opens with `fastfetch` when fastfetch is installed and the `--with-shell` block is in `~/.bashrc`; shells nested in that window stay quiet.
+
 ## 0.1.0
 
 ### Keybinds
