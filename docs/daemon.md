@@ -1,0 +1,19 @@
+# The `kaikid` daemon and the streaming `kaiki waybar` adapter
+
+`kaikid` (CGO-free, original RSS target ~8–14 MB; budgets per [ADR-0004](adr/0004-rice-first-priorities.md)) is KaikiDE's resident background daemon serving `$XDG_RUNTIME_DIR/kaiki.sock` (NDJSON JSON-RPC 2.0 + pub-sub, see [`protocol.md`](protocol.md)).
+
+## `kaikid` lifecycle
+
+1. Starts `platform/ipc.Server` on `$XDG_RUNTIME_DIR/kaiki.sock` (or `--socket=<path>`) with mode `0600` and protection against a second instance (`ErrAlreadyRunning`).
+2. Registers all `v1/*` methods: `ping`, `theme.{list,current,switch}`, `anim.{status,apply}`, `calendar.{vaults,set_vault,day,month,add,toggle,delete}`, `pomodoro.{status,toggle,reset,skip,preset}`.
+3. Connects to the session D-Bus (`platform/dbus`) on a best-effort basis for SwayNC notifications; keeps working without D-Bus.
+4. Starts two background goroutines:
+   - **Adaptive scheduler:** the Pomodoro ticker switches between `1s` (timer `running`) and `15s` (`idle`/`paused`), waking immediately on a `v1/pomodoro.*` RPC; a separate ticker calls `calendar.CheckReminders` every `20s`.
+   - **Vault watcher (`platform/watch`):** watches the active vault's Daily Notes directory with a `250ms` debounce and publishes `TopicCalendar` (`file_changed`) on external saves from Obsidian; `v1/calendar.set_vault` restarts the watch on the new directory.
+5. On `SIGINT`/`SIGTERM`, cancels background loops, waits for handlers via `srv.Shutdown(ctx)` (5s timeout), and removes `kaiki.sock`.
+
+## CLI and the zero-fork Waybar stream
+
+- `kaiki calendar` and `kaiki pomodoro` route calls to a live `kaiki.sock` and transparently fall back to a local `calendar.Service` when `kaikid` is not running.
+- `kaiki theme switch` and `kaiki anim apply` also go through `kaiki.sock` when the daemon is alive, so Waybar subscribers update instantly.
+- `kaiki waybar <pomodoro|theme>` keeps one persistent connection to `kaiki.sock` (**no fork/exec per tick**): it subscribes to the topic, requests a fresh state snapshot, and prints `WaybarPayload` frames line by line to `stdout`. When `kaikid` restarts, it reconnects with exponential backoff (`500ms` → `5s`).

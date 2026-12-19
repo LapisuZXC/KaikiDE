@@ -1,0 +1,145 @@
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/LapisuZXC/KaikiDE/internal/app"
+	"github.com/LapisuZXC/KaikiDE/internal/diag"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
+)
+
+func TestRunCLIThemeListValidateAndCurrent(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
+	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_DATA_HOME", tmp+"/data")
+	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "list"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("theme list code=%d err=%q", code, stderr.String())
+	}
+	var list []theme.Summary
+	if err := json.Unmarshal(stdout.Bytes(), &list); err != nil || len(list) != 3 {
+		t.Fatalf("theme list = (%+v, %v), want 3", list, err)
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "current"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("theme current code=%d err=%q", code, stderr.String())
+	}
+	var cur theme.ResolvedTheme
+	if err := json.Unmarshal(stdout.Bytes(), &cur); err != nil || cur.ID != "kage" {
+		t.Errorf("theme current = (%+v, %v), want kage", cur, err)
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"theme", "validate"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "[ OK ] yomi") {
+		t.Errorf("theme validate code=%d out=%q err=%q", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestRunCLIThemeSwitchFlagOrdersAndDiagValidate(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
+	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_DATA_HOME", tmp+"/data")
+	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	for _, args := range [][]string{
+		{"theme", "--json", "switch", "--dry-run", "yomi"},
+		{"theme", "--json", "switch", "yomi", "--dry-run", "--no-notify"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), args, &stdout, &stderr); code != 0 {
+			t.Fatalf("RunCLI(%v) code=%d err=%q", args, code, stderr.String())
+		}
+		var rep theme.ApplyReport
+		if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil || !rep.DryRun || rep.ThemeID != "yomi" {
+			t.Errorf("RunCLI(%v) report = (%+v, %v)", args, rep, err)
+		}
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"diag", "--json", "validate"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("diag validate code=%d err=%q", code, stderr.String())
+	}
+	var valRep diag.ValidateReport
+	if err := json.Unmarshal(stdout.Bytes(), &valRep); err != nil || !valRep.OK {
+		t.Errorf("diag validate report = (%+v, %v)", valRep, err)
+	}
+}
+
+func TestRunCLIThemeRejectsBadArgs(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range [][]string{
+		{"theme", "unknown"},
+		{"theme", "list", "extra"},
+		{"theme", "current", "extra"},
+		{"theme", "validate", "a", "b"},
+		{"theme", "switch", "a", "b"},
+		{"theme", "switch", "--unknown-flag"},
+		{"theme", "wallpaper", "a", "b"},
+		{"theme", "wallpaper", "--unknown-flag"},
+		{"theme", "delete"},
+		{"theme", "delete", "a", "b"},
+		{"theme", "delete", "--unknown-flag"},
+		{"diag", "validate", "extra"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), args, &stdout, &stderr); code != 2 {
+			t.Errorf("RunCLI(%v) code = %d, want 2 (stderr=%q)", args, code, stderr.String())
+		}
+	}
+}
+
+func TestRunCLIThemeDeleteDryRunAndExecute(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
+	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_DATA_HOME", tmp+"/data")
+	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	svc := theme.New(theme.Deps{
+		HomeDir:   tmp,
+		ConfigDir: tmp + "/config",
+		CacheDir:  tmp + "/cache/kaiki",
+		DataDir:   tmp + "/data/kaiki",
+		StateFile: tmp + "/cache/kaiki/state.json",
+	})
+	if err := svc.SaveState(theme.State{Theme: "legacy-cli"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "delete", "legacy-cli", "--dry-run"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("dry-run delete code=%d err=%q", code, stderr.String())
+	}
+	var dry theme.DeleteReport
+	if err := json.Unmarshal(stdout.Bytes(), &dry); err != nil || !dry.DryRun || !dry.CleanedState {
+		t.Fatalf("dry-run report = (%+v, %v)", dry, err)
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "delete", "legacy-cli"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("delete code=%d err=%q", code, stderr.String())
+	}
+	var rep theme.DeleteReport
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil || rep.DryRun || !rep.CleanedState {
+		t.Fatalf("delete report = (%+v, %v)", rep, err)
+	}
+}

@@ -1,0 +1,172 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls
+
+ColumnLayout {
+    id: panel
+    property var kaiki: null
+    property var shellRoot: null
+    property var allItems: []
+    property var filteredItems: []
+    property int selectedIdx: 0
+
+    spacing: 10
+
+    function loadClip() {
+        if (!kaiki) return;
+        kaiki.call("v1/clip.list", null, function(res) {
+            allItems = res || [];
+            applyFilter();
+        });
+    }
+
+    function applyFilter() {
+        var q = searchField.text.trim().toLowerCase();
+        if (!q) {
+            filteredItems = allItems;
+            selectedIdx = 0;
+            return;
+        }
+        var out = [];
+        for (var i = 0; i < allItems.length; i++) {
+            var it = allItems[i];
+            if ((it.preview || "").toLowerCase().indexOf(q) >= 0) out.push(it);
+        }
+        filteredItems = out;
+        selectedIdx = 0;
+    }
+
+    function moveSelection(delta) {
+        if (!filteredItems || filteredItems.length === 0) return;
+        var len = filteredItems.length;
+        selectedIdx = (selectedIdx + delta + len) % len;
+        clipList.positionViewAtIndex(selectedIdx, ListView.Contain);
+    }
+
+    function copySelected() {
+        if (!kaiki || !filteredItems || selectedIdx < 0 || selectedIdx >= filteredItems.length) return;
+        kaiki.call("v1/clip.copy", { raw_line: filteredItems[selectedIdx].raw_line }, function() {
+            if (panel.shellRoot) panel.shellRoot.activePanel = "";
+        });
+    }
+
+    onKaikiChanged: {
+        if (kaiki) loadClip();
+    }
+
+    Component.onCompleted: searchField.forceActiveFocus()
+    onActiveFocusChanged: {
+        if (activeFocus) searchField.forceActiveFocus();
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        TextField {
+            id: searchField
+            Layout.fillWidth: true
+            placeholderText: "Filter clipboard history... (↑↓ select · Enter copy)"
+            color: kaiki ? kaiki.fg0 : "#ededf0"
+            font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+            font.pixelSize: 13
+            background: Rectangle {
+                radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
+                color: kaiki ? kaiki.bg0 : "#09090b"
+                border.width: 1
+                border.color: searchField.activeFocus ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
+            }
+            onTextChanged: panel.applyFilter()
+            Keys.onUpPressed: function(ev) { panel.moveSelection(-1); ev.accepted = true; }
+            Keys.onDownPressed: function(ev) { panel.moveSelection(1); ev.accepted = true; }
+            Keys.onReturnPressed: function(ev) { panel.copySelected(); ev.accepted = true; }
+            Keys.onEnterPressed: function(ev) { panel.copySelected(); ev.accepted = true; }
+            Keys.onEscapePressed: function(ev) { if (panel.shellRoot) panel.shellRoot.activePanel = ""; ev.accepted = true; }
+        }
+
+        Rectangle {
+            width: 82; height: 34; radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
+            color: wipeM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg2 : "#19191e")
+            border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
+            Text { anchors.centerIn: parent; text: "Wipe"; color: wipeM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+            MouseArea {
+                id: wipeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (!kaiki) return;
+                    kaiki.call("v1/clip.wipe", null, function() { panel.loadClip(); });
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: clipList
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        spacing: 6
+        model: panel.filteredItems
+
+        delegate: Rectangle {
+            required property var modelData
+            required property int index
+            property bool isFocused: panel.selectedIdx === index
+            width: clipList.width
+            height: 42
+            radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
+            color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
+            border.width: isFocused ? 2 : 1
+            border.color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+
+                Text {
+                    visible: !!modelData.is_image
+                    text: "[IMG " + (modelData.dims || modelData.format || "") + "]"
+                    color: kaiki ? kaiki.accent2 : "#8e9099"
+                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+
+                Text {
+                    text: modelData.preview || ""
+                    color: kaiki ? kaiki.fg0 : "#ededf0"
+                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    width: 24; height: 24; radius: 5; z: 2
+                    color: delClipM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : "transparent"
+                    Text { anchors.centerIn: parent; text: "✕"; color: delClipM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11 }
+                    MouseArea {
+                        id: delClipM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (!kaiki) return;
+                            kaiki.call("v1/clip.delete", { raw_line: modelData.raw_line }, function() { panel.loadClip(); });
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                id: rowM
+                anchors.fill: parent
+                anchors.rightMargin: 36
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: panel.selectedIdx = index
+                onClicked: {
+                    panel.selectedIdx = index;
+                    panel.copySelected();
+                }
+            }
+        }
+    }
+}

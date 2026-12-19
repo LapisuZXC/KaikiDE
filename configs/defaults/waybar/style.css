@@ -1,0 +1,75 @@
+@import "theme.css";
+
+* {
+  font-family: "JetBrainsMono Nerd Font", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 0;
+}
+
+window#waybar {
+  background: transparent;
+  color: @fg0;
+}
+
+#workspaces,
+#window,
+#clock,
+#custom-pomodoro,
+#custom-theme,
+#cpu,
+#memory,
+#pulseaudio,
+#network,
+#battery,
+#idle_inhibitor,
+#tray {
+  background: @bg1;
+  color: @fg0;
+  border: 1px solid @border_in;
+  border-radius: 12px;
+  padding: 4px 12px;
+}
+
+#workspaces button {
+  color: @fg1;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+
+#workspaces button.active {
+  background: @accent1;
+  color: @accent1_fg;
+}
+
+#custom-theme {
+  color: @accent1;
+  border-color: @accent1;
+}
+
+#custom-pomodoro.focus {
+  color: @accent2;
+  border-color: @accent2;
+}
+
+#battery.warning {
+  color: @warn;
+}
+
+#battery.critical {
+  color: @err;
+}
+
+#idle_inhibitor {
+  font-size: 13px;
+}
+
+#idle_inhibitor.deactivated {
+  color: @fg1;
+}
+
+#idle_inhibitor.activated {
+  background: @accent1;
+  color: @accent1_fg;
+  border-color: @accent1;
+}

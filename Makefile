@@ -1,0 +1,128 @@
+# KaikiDE Makefile: all Go binaries (kaiki, kaikid) build with CGO_ENABLED=0; pretty GUI runs via Quickshell QML.
+GO            ?= go
+DESTDIR       ?=
+PREFIX        ?= $(HOME)/.local
+BINDIR        ?= $(PREFIX)/bin
+TOOLS_BIN     ?= $(shell $(GO) env GOPATH)/bin
+GOLANGCI_LINT ?= $(TOOLS_BIN)/golangci-lint
+GO_ARCH_LINT  ?= $(TOOLS_BIN)/go-arch-lint
+GOVULNCHECK   ?= $(TOOLS_BIN)/govulncheck
+
+include tools.mk
+
+TEST_RUNNER ?= $(GO) test
+TEST_FLAGS  ?=
+LINT_FLAGS  ?=
+
+COVER_FLAGS := -covermode=atomic -coverpkg=./internal/...
+
+SHELL_DIR ?= $(HOME)/.config/quickshell/kaiki
+
+.DEFAULT_GOAL := help
+
+.PHONY: showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
+
+## help: list available targets
+help:
+	@printf 'KaikiDE (kaiki)\n\nUsage: make <target>\n\n'
+	@grep -hE '^## [-a-zA-Z0-9_/]+: ' $(MAKEFILE_LIST) | sed 's/^## //' | \
+		awk '{ i = index($$0, ": "); name = substr($$0, 1, i - 1); desc = substr($$0, i + 2); \
+			if (system("[ -t 1 ]") == 0) printf "  \033[36m%-18s\033[0m %s\n", name, desc; else printf "  %-18s %s\n", name, desc }'
+
+## build: build CGO-free bin/kaiki and bin/kaikid
+build:
+	CGO_ENABLED=0 $(GO) build -o bin/kaiki ./cmd/kaiki
+	CGO_ENABLED=0 $(GO) build -o bin/kaikid ./cmd/kaikid
+
+## install: build and install kaiki, kaikid, and built-in wallpapers
+install: build install-wallpapers
+	install -Dm755 bin/kaiki $(BINDIR)/kaiki
+	install -Dm755 bin/kaikid $(BINDIR)/kaikid
+
+## install-pkg: install binaries, Quickshell QML, wallpapers, and systemd user units into $(DESTDIR)
+install-pkg: build
+	install -Dm755 bin/kaiki $(DESTDIR)/usr/bin/kaiki
+	install -Dm755 bin/kaikid $(DESTDIR)/usr/bin/kaikid
+	install -dm755 $(DESTDIR)/etc/xdg/quickshell/kaiki
+	install -Dm644 shell/*.qml $(DESTDIR)/etc/xdg/quickshell/kaiki/
+	for dir in configs/wallpapers/*/; do \
+		theme=$$(basename "$$dir"); \
+		install -dm755 $(DESTDIR)/usr/share/kaiki/wallpapers/$$theme; \
+		install -Dm644 "$$dir"* $(DESTDIR)/usr/share/kaiki/wallpapers/$$theme/; \
+	done
+	install -Dm644 packaging/systemd/kaikid.service $(DESTDIR)/usr/lib/systemd/user/kaikid.service
+	install -Dm644 packaging/systemd/kaiki-shell.service $(DESTDIR)/usr/lib/systemd/user/kaiki-shell.service
+
+## install-shell: install Quickshell QML files into $(SHELL_DIR)
+install-shell:
+	mkdir -p $(SHELL_DIR)
+	install -Dm644 shell/*.qml $(SHELL_DIR)/
+
+## install-wallpapers: install built-in OSS wallpapers into empty user theme dirs
+install-wallpapers:
+	for dir in configs/wallpapers/*/; do \
+		theme=$$(basename "$$dir"); \
+		dest="$(HOME)/.local/share/kaiki/wallpapers/$$theme"; \
+		install -dm755 "$$dest"; \
+		if [ -z "$$(find "$$dest" -maxdepth 1 -type f 2>/dev/null)" ]; then \
+			install -Dm644 "$$dir"* "$$dest/"; \
+		fi; \
+	done
+
+## smoke: build and run live binary CLI + daemon IPC smoke test
+smoke: build
+	./scripts/smoke.sh ./bin
+
+## vet: run go vet across the repo
+vet:
+	$(GO) vet ./...
+
+## lint: run golangci-lint
+lint:
+	$(GOLANGCI_LINT) run $(LINT_FLAGS) ./...
+
+## arch-lint: check module boundaries via go-arch-lint
+arch-lint:
+	$(GO_ARCH_LINT) check
+
+## test: run unit tests with race detector (-race)
+test:
+	$(TEST_RUNNER) -race $(TEST_FLAGS) ./...
+
+## test-integration: run integration tests when present
+test-integration:
+	@if [ -d tests/integration ]; then $(TEST_RUNNER) -race -count=1 -tags=integration $(TEST_FLAGS) ./tests/integration/...; else echo "no tests/integration directory"; fi
+
+## coverage: measure coverage across ./internal/...
+coverage:
+	$(GO) test $(COVER_FLAGS) -coverprofile=coverage.out ./...
+	$(GO) tool cover -func=coverage.out | tail -n 1
+
+## govulncheck: scan code and dependencies for vulnerabilities
+govulncheck:
+	$(GOVULNCHECK) ./...
+
+## check: run full pre-commit checks (vet, lint, arch-lint, test)
+check: vet lint arch-lint test
+
+# Install tool of pinned version matching current Go toolchain.
+define ensure
+@bin="$(TOOLS_BIN)/$(1)"; \
+if [ "$$($(GO) version -m "$$bin" 2>/dev/null | awk '$$1=="mod"{print $$3}')" = "$(2)" ] \
+	&& [ "$$($(GO) version -m "$$bin" 2>/dev/null | sed -n '1s/^.*: //p')" = "$$($(GO) env GOVERSION)" ]; then :; \
+else echo "install $(1) $(2)"; rm -f "$$bin"; GOBIN="$(TOOLS_BIN)" $(GO) install $(3)@$(2); fi
+endef
+
+## tools: install pinned golangci-lint, go-arch-lint, and govulncheck
+tools:
+	$(call ensure,golangci-lint,$(GOLANGCI_LINT_VERSION),github.com/golangci/golangci-lint/v2/cmd/golangci-lint)
+	$(call ensure,go-arch-lint,$(GO_ARCH_LINT_VERSION),github.com/fe3dback/go-arch-lint)
+	$(call ensure,govulncheck,$(GOVULNCHECK_VERSION),golang.org/x/vuln/cmd/govulncheck)
+
+## clean: remove local build artifacts
+clean:
+	rm -rf bin coverage.out coverage.tmp govulncheck.json
+
+## showcase-test: test the OBS client used to record README media (Python stdlib)
+showcase-test:
+	python3 -I scripts/showcase/test_obsws.py

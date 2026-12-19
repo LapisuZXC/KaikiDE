@@ -1,0 +1,63 @@
+{
+  "id": "kage",
+  "order": 10,
+  "short": "KGE",
+  "label": "Kage · Obsidian Monochrome",
+  "variant": "dark",
+  "icon_glyph": "󰖔",
+  "wallpaper_dir": "wallpapers/kage",
+  "default_wallpaper": "01-hiroshige-full-moon.jpg",
+  "fastfetch": {
+    "logo": "kage.png",
+    "tint": true
+  },
+  "cursor": "Bibata-Modern-Classic",
+  "cursor_size": 24,
+  "icon_themes": [
+    "Papirus-Dark",
+    "Adwaita"
+  ],
+  "clock": {
+    "style": "editorial",
+    "position": "top-center",
+    "size": "M"
+  },
+  "ui": {
+    "radius": 14,
+    "border_width": 1,
+    "glow_intensity": 0.16,
+    "layout": "glass"
+  },
+  "anim": {
+    "window_style": "smoke",
+    "intensity": "full",
+    "speed": "smooth"
+  },
+  "fonts": {
+    "ui": "JetBrainsMono Nerd Font",
+    "mono": "JetBrainsMono Nerd Font",
+    "cjk": "Noto Sans CJK JP",
+    "size": 10,
+    "packages": [
+      "ttf-jetbrains-mono-nerd",
+      "noto-fonts-cjk"
+    ]
+  },
+  "colors": {
+    "bg0": "#09090b",
+    "bg1": "#111114",
+    "bg2": "#19191e",
+    "border_in": "#27272e",
+    "fg0": "#ededf0",
+    "fg1": "#a4a4ae",
+    "muted": "#666670",
+    "accent1": "#dcdcde",
+    "accent2": "#8e9099",
+    "accent1_fg": "#09090b",
+    "ok": "#8fb89d",
+    "warn": "#cfc096",
+    "err": "#cf8c8c",
+    "info": "#99a8bd",
+    "purple": "#a9a2bc"
+  }
+}

@@ -1,0 +1,113 @@
+package protocol
+
+import "encoding/json"
+
+// Versioned JSON-RPC v1 method catalog for kaiki.sock.
+const (
+	MethodPing        = "v1/ping"
+	MethodSubscribe   = "v1/subscribe"
+	MethodUnsubscribe = "v1/unsubscribe"
+	MethodEvent       = "v1/event"
+
+	MethodThemeList         = "v1/theme.list"
+	MethodThemeCurrent      = "v1/theme.current"
+	MethodThemeSwitch       = "v1/theme.switch"
+	MethodThemeWallpaper    = "v1/theme.wallpaper"
+	MethodThemeSetWallpaper = "v1/theme.set_wallpaper"
+	MethodThemeFontsList    = "v1/theme.fonts_list"
+	MethodThemeFontsSet     = "v1/theme.fonts_set"
+	MethodThemeFontsImport  = "v1/theme.fonts_import"
+	MethodThemeFontsDelete  = "v1/theme.fonts_delete"
+	MethodThemeExport       = "v1/theme.export"
+	MethodThemeImport       = "v1/theme.import"
+	MethodThemeDelete       = "v1/theme.delete"
+
+	MethodAnimStatus = "v1/anim.status"
+	MethodAnimApply  = "v1/anim.apply"
+	MethodAnimSet    = "v1/anim.set"
+
+	MethodAssetsList   = "v1/assets.list"
+	MethodAssetsImport = "v1/assets.import"
+
+	MethodClipList   = "v1/clip.list"
+	MethodClipCopy   = "v1/clip.copy"
+	MethodClipDelete = "v1/clip.delete"
+	//nolint:gosec // G101: JSON-RPC method name, not a credential.
+	MethodClipWipe     = "v1/clip.wipe"
+	MethodKeybindsList = "v1/keybinds.list"
+
+	MethodCalendarVaults   = "v1/calendar.vaults"
+	MethodCalendarSetVault = "v1/calendar.set_vault"
+	MethodCalendarDay      = "v1/calendar.day"
+	MethodCalendarMonth    = "v1/calendar.month"
+	MethodCalendarAdd      = "v1/calendar.add"
+	MethodCalendarToggle   = "v1/calendar.toggle"
+	MethodCalendarDelete   = "v1/calendar.delete"
+
+	MethodPomodoroStatus = "v1/pomodoro.status"
+	MethodPomodoroToggle = "v1/pomodoro.toggle"
+	MethodPomodoroReset  = "v1/pomodoro.reset"
+	MethodPomodoroSkip   = "v1/pomodoro.skip"
+	MethodPomodoroPreset = "v1/pomodoro.preset"
+
+	MethodOverlayStatus = "v1/overlay.status"
+	MethodOverlaySet    = "v1/overlay.set"
+	MethodOverlayToggle = "v1/overlay.toggle"
+)
+
+// Topic identifies a streaming server event topic on kaiki.sock.
+type Topic string
+
+// Supported subscription topics on kaiki.sock (ADR-0002).
+const (
+	TopicTheme    Topic = "theme"
+	TopicPomodoro Topic = "pomodoro"
+	TopicCalendar Topic = "calendar"
+	TopicAssets   Topic = "assets"
+	TopicAnim     Topic = "anim"
+	TopicOverlay  Topic = "overlay"
+)
+
+// ValidTopic reports whether a topic is part of the v1 protocol.
+func ValidTopic(t Topic) bool {
+	switch t {
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay:
+		return true
+	default:
+		return false
+	}
+}
+
+// PingResult describes the `v1/ping` reply containing daemon and protocol versions.
+type PingResult struct {
+	Version         string `json:"version"`
+	ProtocolVersion string `json:"protocol_version"`
+	UptimeSec       int64  `json:"uptime_sec"`
+}
+
+// SubscribeParams supplies topics for `v1/subscribe` or `v1/unsubscribe`.
+type SubscribeParams struct {
+	Topics []Topic `json:"topics"`
+}
+
+// SubscribeResult returns the sorted active subscriptions for the connection.
+type SubscribeResult struct {
+	Topics []Topic `json:"topics"`
+}
+
+// Event describes the payload of a `v1/event` server push notification.
+type Event struct {
+	Topic     Topic           `json:"topic"`
+	Type      string          `json:"type"`
+	Timestamp string          `json:"timestamp"`
+	Data      json.RawMessage `json:"data,omitempty"`
+}
+
+// WaybarPayload describes the standard JSON frame for streaming Waybar custom modules.
+type WaybarPayload struct {
+	Text       string `json:"text"`
+	Alt        string `json:"alt,omitempty"`
+	Tooltip    string `json:"tooltip,omitempty"`
+	Class      string `json:"class,omitempty"`
+	Percentage int    `json:"percentage,omitempty"`
+}

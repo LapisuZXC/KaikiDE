@@ -1,0 +1,91 @@
+# Complexity and cleanliness thresholds are enforced strictly (see CONTRIBUTING.md).
+# Relaxing limits requires an intentional, reviewed change.
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - err113
+    - errorlint
+    - funlen
+    - gochecknoglobals
+    - gochecknoinits
+    - gocognit
+    - gocyclo
+    - godot
+    - gosec
+    - misspell
+    - nestif
+    - noctx
+    - nolintlint
+    - revive
+    - testpackage
+    - unparam
+  settings:
+    depguard:
+      rules:
+        gotk4-only-in-ui:
+          # GTK4 (CGO) is forbidden across core binaries and internal packages (0% CGO).
+          files: ["$all", "!**/cmd/kaiki-ui/**", "!**/internal/ui/**"]
+          deny:
+            - pkg: github.com/diamondburned/gotk4
+              desc: gotk4 (CGO) is restricted to kaiki-ui; core binaries must remain 0% CGO
+        dbus-adapter:
+          # Isolate D-Bus client behind platform/dbus so transport/fakes stay in one package.
+          files: ["$all", "!**/internal/platform/dbus/**"]
+          deny:
+            - pkg: github.com/godbus/dbus
+              desc: only internal/platform/dbus talks to godbus directly
+        fsnotify-adapter:
+          # Isolate filesystem watcher behind platform/watch.
+          files: ["$all", "!**/internal/platform/watch/**"]
+          deny:
+            - pkg: github.com/fsnotify/fsnotify
+              desc: only internal/platform/watch talks to fsnotify directly
+        tui-only-in-tui:
+          # Keep bubbletea/bubbles/lipgloss scoped to internal/tui.
+          files: ["$all", "!**/internal/tui/**"]
+          deny:
+            - pkg: github.com/charmbracelet/bubbletea
+              desc: bubbletea is restricted to internal/tui
+            - pkg: github.com/charmbracelet/bubbles
+              desc: bubbles is restricted to internal/tui
+            - pkg: github.com/charmbracelet/lipgloss
+              desc: lipgloss is restricted to internal/tui
+    gocyclo:
+      min-complexity: 10
+    gocognit:
+      min-complexity: 15
+    nestif:
+      min-complexity: 4
+    funlen:
+      lines: 60
+      statements: 40
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go$
+        linters:
+          - gocyclo
+          - gocognit
+          - funlen
+          - err113
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/LapisuZXC/KaikiDE

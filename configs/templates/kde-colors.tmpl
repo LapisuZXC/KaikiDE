@@ -1,0 +1,26 @@
+[General]
+ColorScheme=Kaiki
+Name=Kaiki ({{ .Label }})
+AccentColor={{ rgbCSV .Colors.Accent1 }}
+LastUsedCustomAccentColor={{ rgbCSV .Colors.Accent1 }}
+
+[Icons]
+Theme={{ .IconTheme }}
+
+[Colors:Window]
+BackgroundNormal={{ rgbCSV .Colors.BG0 }}
+BackgroundAlternate={{ rgbCSV .Colors.BG1 }}
+ForegroundNormal={{ rgbCSV .Colors.FG0 }}
+ForegroundInactive={{ rgbCSV .Colors.Muted }}
+DecorationFocus={{ rgbCSV .Colors.Accent1 }}
+DecorationHover={{ rgbCSV .Colors.Accent2 }}
+
+[Colors:View]
+BackgroundNormal={{ rgbCSV .Colors.BG1 }}
+BackgroundAlternate={{ rgbCSV .Colors.BG2 }}
+ForegroundNormal={{ rgbCSV .Colors.FG0 }}
+DecorationFocus={{ rgbCSV .Colors.Accent1 }}
+
+[Colors:Selection]
+BackgroundNormal={{ rgbCSV .Colors.Accent1 }}
+ForegroundNormal={{ rgbCSV .Colors.Accent1FG }}

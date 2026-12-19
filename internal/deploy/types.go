@@ -1,0 +1,191 @@
+// Package deploy implements declarative profile application, shell setup, and snapshot rollback.
+package deploy
+
+import (
+	"context"
+	"errors"
+)
+
+const (
+	// ProfileBase is the core desktop deployment profile.
+	ProfileBase = "base"
+	// ProfileExtras enables optional extra components (such as activate-linux).
+	ProfileExtras = "extras"
+
+	// PackModuleThemes selects theme definitions, fonts, cursors, wallpapers, emblems, and fastfetch logos.
+	PackModuleThemes = "themes"
+	// PackModuleWM selects Hyprland user hooks, Waybar, animations, overlays, and hypridle.
+	PackModuleWM = "wm"
+	// PackModuleApps selects user app templates and declarative targets.
+	PackModuleApps = "apps"
+	// PackModulePackages selects user extra package lists.
+	PackModulePackages = "packages"
+
+	defaultOMBRepo = "https://github.com/ohmybash/oh-my-bash.git"
+	shellBeginMark = "# >>> kaiki shell >>>"
+	shellEndMark   = "# <<< kaiki shell <<<"
+	uwsmBeginMark  = "# >>> kaiki uwsm >>>"
+	uwsmEndMark    = "# <<< kaiki uwsm <<<"
+)
+
+var (
+	// ErrUnknownProfile is returned when an unsupported deploy profile is requested.
+	ErrUnknownProfile = errors.New("unknown deploy profile")
+	// ErrNoSnapshots is returned when rollback is requested with no recorded snapshots.
+	ErrNoSnapshots = errors.New("no deploy snapshots found")
+	// ErrSnapshotNotFound is returned when a requested snapshot ID does not exist.
+	ErrSnapshotNotFound = errors.New("deploy snapshot not found")
+	// ErrInvalidHome is returned when HomeDir or ConfigDir is missing.
+	ErrInvalidHome = errors.New("home and config directories are required")
+	// ErrMissingGit is returned when oh-my-bash must be cloned without git installed.
+	ErrMissingGit = errors.New("git binary not found")
+	// ErrInvalidPack is returned when a config pack path is invalid or contains unsafe symlinks.
+	ErrInvalidPack = errors.New("invalid config pack path")
+)
+
+// Runner executes external commands needed during deploy or status checks.
+type Runner interface {
+	Run(ctx context.Context, name string, args ...string) (string, string, error)
+}
+
+// Deps holds injected paths and platform adapters for deploy operations.
+type Deps struct {
+	HomeDir    string
+	ConfigDir  string
+	DataDir    string
+	CacheDir   string
+	RuntimeDir string
+	OMBRepo    string
+	Version    string
+	Runner     Runner
+	LookPath   func(string) (string, error)
+	ApplyTheme func(ctx context.Context, dryRun bool) error
+	ApplyAnim  func(ctx context.Context, dryRun bool) error
+}
+
+// ApplyOptions controls deploy apply behavior.
+// Shell and Autostart are opt-in: shell rc files and session autostart change only on request.
+type ApplyOptions struct {
+	Profiles    []string
+	DryRun      bool
+	Shell       bool // oh-my-bash and the fenced ~/.bashrc block
+	Autostart   bool // TTY1 Hyprland autostart in ~/.bash_profile
+	SkipOMB     bool
+	SkipSystemd bool
+}
+
+// RollbackOptions controls deploy rollback behavior.
+type RollbackOptions struct {
+	SnapshotID string
+	DryRun     bool
+}
+
+// PackOptions controls idempotent config pack application.
+type PackOptions struct {
+	Path         string
+	DryRun       bool
+	Modules      []string
+	ExcludeLocal bool
+}
+
+// PackReport summarizes a config pack apply run.
+type PackReport struct {
+	PackPath   string         `json:"pack_path"`
+	PackName   string         `json:"pack_name,omitempty"`
+	Modules    []string       `json:"modules,omitempty"`
+	DryRun     bool           `json:"dry_run"`
+	SnapshotID string         `json:"snapshot_id,omitempty"`
+	Replaced   int            `json:"replaced"`
+	Added      int            `json:"added"`
+	Actions    []ActionResult `json:"actions"`
+}
+
+// PackExportOptions controls modular DE pack export.
+type PackExportOptions struct {
+	Output      string
+	Name        string
+	Description string
+	Modules     []string
+}
+
+// PackExportReport summarizes a modular DE pack export run.
+type PackExportReport struct {
+	Output  string   `json:"output"`
+	Name    string   `json:"name"`
+	Archive bool     `json:"archive"`
+	Modules []string `json:"modules"`
+	Files   int      `json:"files"`
+	Paths   []string `json:"paths,omitempty"`
+}
+
+// PackModuleSpec configures one module inside pack.yaml.
+type PackModuleSpec struct {
+	Enabled  *bool  `yaml:"enabled,omitempty"`
+	Strategy string `yaml:"strategy,omitempty"`
+}
+
+// PackManifest describes a portable modular DE pack in pack.yaml.
+type PackManifest struct {
+	Version     int                       `yaml:"version"`
+	Name        string                    `yaml:"name"`
+	Description string                    `yaml:"description,omitempty"`
+	Modules     map[string]PackModuleSpec `yaml:"modules,omitempty"`
+}
+
+// ActionResult records the outcome of a single deploy or rollback step.
+type ActionResult struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Path   string `json:"path,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// ApplyReport summarizes a deploy apply run.
+type ApplyReport struct {
+	Profiles   []string       `json:"profiles"`
+	DryRun     bool           `json:"dry_run"`
+	SnapshotID string         `json:"snapshot_id,omitempty"`
+	OMBCloned  bool           `json:"omb_cloned"`
+	Actions    []ActionResult `json:"actions"`
+}
+
+// RollbackReport summarizes a deploy rollback run.
+type RollbackReport struct {
+	SnapshotID string         `json:"snapshot_id"`
+	DryRun     bool           `json:"dry_run"`
+	Restored   int            `json:"restored"`
+	Removed    int            `json:"removed"`
+	OMBRemoved bool           `json:"omb_removed"`
+	Actions    []ActionResult `json:"actions"`
+}
+
+// StatusReport summarizes the current deployment and environment readiness.
+type StatusReport struct {
+	Configured     bool              `json:"configured"`
+	Profiles       []string          `json:"profiles,omitempty"`
+	LatestSnapshot string            `json:"latest_snapshot,omitempty"`
+	SnapshotCount  int               `json:"snapshot_count"`
+	OMBInstalled   bool              `json:"omb_installed"`
+	BashrcFenced   bool              `json:"bashrc_fenced"`
+	SystemdEnabled map[string]bool   `json:"systemd_enabled"`
+	Fonts          map[string]string `json:"fonts,omitempty"`
+}
+
+// BackupEntry describes one backed-up target path inside a snapshot.
+type BackupEntry struct {
+	TargetPath    string `json:"target_path"`
+	BackupRelPath string `json:"backup_rel_path,omitempty"`
+	Existed       bool   `json:"existed"`
+	Mode          uint32 `json:"mode,omitempty"`
+}
+
+// SnapshotManifest stores the reversible state captured before a deploy apply run.
+type SnapshotManifest struct {
+	ID        string        `json:"id"`
+	CreatedAt string        `json:"created_at"`
+	Profiles  []string      `json:"profiles"`
+	OMBCloned bool          `json:"omb_cloned"`
+	HomeDir   string        `json:"home_dir"`
+	Files     []BackupEntry `json:"files"`
+}

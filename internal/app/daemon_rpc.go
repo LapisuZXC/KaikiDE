@@ -1,0 +1,359 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/overlay"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
+)
+
+func (d *daemonRuntime) registerHandlers() {
+	d.srv.Handle(protocol.MethodPing, d.rpcPing)
+	d.registerThemeHandlers()
+	d.registerAssetsHandlers()
+	d.registerAnimHandlers()
+	d.registerCalendarHandlers()
+	d.registerPomodoroHandlers()
+	d.registerOverlayHandlers()
+	d.registerClipHandlers()
+	d.registerKeybindsHandlers()
+}
+
+func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	return protocol.PingResult{
+		Version:         Version,
+		ProtocolVersion: protocol.ProtocolVersion,
+		UptimeSec:       int64(time.Since(d.startedAt).Seconds()),
+	}, nil
+}
+
+func (d *daemonRuntime) registerThemeHandlers() {
+	d.srv.Handle(protocol.MethodThemeList, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		items, err := d.themeSvc.List()
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		return items, nil
+	})
+	d.srv.Handle(protocol.MethodThemeCurrent, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		id, err := d.themeSvc.CurrentID()
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		t, err := d.themeSvc.Load(id)
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		return t, nil
+	})
+	d.srv.Handle(protocol.MethodThemeSwitch, d.rpcThemeSwitch)
+	d.srv.Handle(protocol.MethodThemeWallpaper, d.rpcThemeWallpaper)
+	d.srv.Handle(protocol.MethodThemeSetWallpaper, d.rpcThemeSetWallpaper)
+	d.srv.Handle(protocol.MethodThemeFontsList, d.rpcThemeFontsList)
+	d.srv.Handle(protocol.MethodThemeFontsSet, d.rpcThemeFontsSet)
+	d.srv.Handle(protocol.MethodThemeFontsImport, d.rpcThemeFontsImport)
+	d.srv.Handle(protocol.MethodThemeFontsDelete, d.rpcThemeFontsDelete)
+	d.srv.Handle(protocol.MethodThemeExport, d.rpcThemeExport)
+	d.srv.Handle(protocol.MethodThemeImport, d.rpcThemeImport)
+	d.srv.Handle(protocol.MethodThemeDelete, d.rpcThemeDelete)
+}
+
+func (d *daemonRuntime) rpcThemeSwitch(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p themeSwitchParams
+	if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	d.themeMu.Lock()
+	defer d.themeMu.Unlock()
+	rep, err := d.themeSvc.Apply(ctx, p.Target, theme.ApplyOptions{
+		DryRun:   p.DryRun,
+		NoNotify: p.NoNotify,
+	})
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	if !p.DryRun {
+		d.notifyThemeSwitched(ctx, rep.ThemeID)
+	}
+	return rep, nil
+}
+
+func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string) {
+	resolved, err := d.themeSvc.Load(themeID)
+	if err != nil {
+		return
+	}
+	if d.overlayMgr != nil {
+		if synced, syncErr := d.overlayMgr.ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock)); syncErr == nil {
+			d.publishEvent(protocol.TopicOverlay, "theme_synced", synced)
+		}
+	}
+	d.syncThemeAnimations(ctx, resolved)
+	d.publishEvent(protocol.TopicTheme, "switched", themeWaybarPayload(resolved))
+}
+
+func clockPresetFromTheme(c theme.ClockConfig) overlay.ClockPreset {
+	return overlay.ClockPreset{
+		Style:    overlay.ClockStyle(c.Style),
+		Position: overlay.ClockPosition(c.Position),
+		Size:     overlay.ClockSize(c.Size),
+	}
+}
+
+func (d *daemonRuntime) syncThemeAnimations(ctx context.Context, resolved theme.ResolvedTheme) {
+	if d.animSvc == nil {
+		return
+	}
+	d.animMu.Lock()
+	rep, err := d.animSvc.ApplyThemePreset(ctx, resolved.ID, animPresetFromTheme(resolved.Anim), anim.ApplyOptions{Quiet: true})
+	d.animMu.Unlock()
+	if err == nil {
+		d.publishEvent(protocol.TopicAnim, "theme_synced", rep)
+	}
+}
+
+func animPresetFromTheme(a theme.AnimConfig) anim.ThemePreset {
+	return anim.ThemePreset{
+		Engine:        anim.Engine(a.Engine),
+		WindowStyle:   anim.WindowStyle(a.WindowStyle),
+		Intensity:     anim.Intensity(a.Intensity),
+		Speed:         anim.Speed(a.Speed),
+		DragEnabled:   a.DragEnabled,
+		BorderShimmer: a.BorderShimmer,
+		BlurEnabled:   a.BlurEnabled,
+	}
+}
+
+func applyThemeClockDefaults(mgr *overlay.Manager, resolved theme.ResolvedTheme) {
+	if mgr == nil {
+		return
+	}
+	mgr.ApplyThemeClockDefaults(
+		overlay.ClockStyle(resolved.Clock.Style),
+		overlay.ClockPosition(resolved.Clock.Position),
+		overlay.ClockSize(resolved.Clock.Size),
+	)
+}
+
+func (d *daemonRuntime) registerAnimHandlers() {
+	d.srv.Handle(protocol.MethodAnimStatus, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		st, err := d.animSvc.Status(ctx)
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		return st, nil
+	})
+	d.srv.Handle(protocol.MethodAnimApply, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p animApplyParams
+		if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		d.animMu.Lock()
+		defer d.animMu.Unlock()
+		rep, err := d.animSvc.Apply(ctx, anim.ApplyOptions{
+			DryRun:       p.DryRun,
+			Quiet:        p.Quiet,
+			ReloadPlugin: p.ReloadPlugin,
+		})
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		if !p.DryRun {
+			d.publishEvent(protocol.TopicAnim, "applied", rep)
+		}
+		return rep, nil
+	})
+	d.srv.Handle(protocol.MethodAnimSet, d.rpcAnimSet)
+}
+
+func (d *daemonRuntime) registerCalendarHandlers() {
+	d.srv.Handle(protocol.MethodCalendarVaults, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		active, vaults, err := d.calSvc.ActiveVault()
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		return calendarVaultsResult{Active: active, Vaults: vaults}, nil
+	})
+	d.srv.Handle(protocol.MethodCalendarSetVault, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p calendarSetVaultParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		v, err := d.calSvc.SetActiveVault(p.Name)
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		signalNonBlocking(d.watchResetCh)
+		d.publishEvent(protocol.TopicCalendar, "vault_changed", v)
+		return v, nil
+	})
+	d.srv.Handle(protocol.MethodCalendarDay, d.rpcCalendarDay)
+	d.srv.Handle(protocol.MethodCalendarMonth, d.rpcCalendarMonth)
+	d.srv.Handle(protocol.MethodCalendarAdd, d.rpcCalendarAdd)
+	d.srv.Handle(protocol.MethodCalendarToggle, d.rpcCalendarToggle)
+	d.srv.Handle(protocol.MethodCalendarDelete, d.rpcCalendarDelete)
+}
+
+func (d *daemonRuntime) rpcCalendarDay(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p calendarDayParams
+	if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	day := p.Day
+	if day == "" {
+		day = time.Now().Format("2006-01-02")
+	}
+	items, err := d.calSvc.LoadDayItems(day)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return calendarDayResult{Day: day, Items: items}, nil
+}
+
+func (d *daemonRuntime) rpcCalendarMonth(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p calendarMonthParams
+	if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	if p.Year == 0 && p.Month == 0 {
+		now := time.Now()
+		p.Year = now.Year()
+		p.Month = int(now.Month())
+	}
+	markers, err := d.calSvc.MonthMarkers(p.Year, p.Month)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return calendarMonthResult{Year: p.Year, Month: p.Month, Markers: markers}, nil
+}
+
+func (d *daemonRuntime) rpcCalendarAdd(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p calendarAddParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	day := p.Day
+	if day == "" {
+		day = time.Now().Format("2006-01-02")
+	}
+	item, err := d.calSvc.AddItem(day, p.Title, p.Time)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	d.publishEvent(protocol.TopicCalendar, "added", map[string]any{"day": day, "item": item})
+	return item, nil
+}
+
+func (d *daemonRuntime) rpcCalendarToggle(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p calendarLineParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	if p.LineIdx == nil {
+		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "line_idx is required"}
+	}
+	item, err := d.calSvc.ToggleItem(p.Day, *p.LineIdx)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	d.publishEvent(protocol.TopicCalendar, "toggled", map[string]any{"day": p.Day, "item": item})
+	return item, nil
+}
+
+func (d *daemonRuntime) rpcCalendarDelete(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p calendarLineParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	if p.LineIdx == nil {
+		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "line_idx is required"}
+	}
+	if err := d.calSvc.DeleteItem(p.Day, *p.LineIdx); err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	res := calendarDeleteResult{Deleted: true, Day: p.Day, LineIdx: *p.LineIdx}
+	d.publishEvent(protocol.TopicCalendar, "deleted", res)
+	return res, nil
+}
+
+func (d *daemonRuntime) registerPomodoroHandlers() {
+	d.srv.Handle(protocol.MethodPomodoroStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		st, err := d.calSvc.PomodoroStatus()
+		if err != nil {
+			return nil, mapDomainRPCError(err)
+		}
+		return st, nil
+	})
+	d.srv.Handle(protocol.MethodPomodoroToggle, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		return d.mutatePomodoro("toggled", d.calSvc.PomodoroToggle)
+	})
+	d.srv.Handle(protocol.MethodPomodoroReset, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		return d.mutatePomodoro("reset", d.calSvc.PomodoroReset)
+	})
+	d.srv.Handle(protocol.MethodPomodoroSkip, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		return d.mutatePomodoro("skipped", d.calSvc.PomodoroSkip)
+	})
+	d.srv.Handle(protocol.MethodPomodoroPreset, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p pomodoroPresetParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		return d.mutatePomodoro("preset", func() (calendar.PomodoroState, error) {
+			return d.calSvc.PomodoroSetPreset(p.FocusMin, p.BreakMin)
+		})
+	})
+}
+
+func (d *daemonRuntime) mutatePomodoro(evType string, fn func() (calendar.PomodoroState, error)) (any, *protocol.RPCError) {
+	st, err := fn()
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	signalNonBlocking(d.pomoWakeCh)
+	d.publishEvent(protocol.TopicPomodoro, evType, pomodoroWaybarPayload(st))
+	return st, nil
+}
+
+func (d *daemonRuntime) handlePomodoroTick(ctx context.Context) {
+	st, tr, err := d.calSvc.PomodoroTick()
+	if err != nil {
+		return
+	}
+	if tr != nil {
+		d.notifyTransition(ctx, *tr)
+		d.publishEvent(protocol.TopicPomodoro, "transition", pomodoroWaybarPayload(st))
+		return
+	}
+	if st.Status == "running" {
+		d.publishEvent(protocol.TopicPomodoro, "tick", pomodoroWaybarPayload(st))
+	}
+}
+
+func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.PomodoroTransition) {
+	if d.dbusClient == nil {
+		return
+	}
+	notifyCtx, cancel := context.WithTimeout(ctx, dbusNotifyTimeout)
+	defer cancel()
+	_, _ = d.dbusClient.Notify(notifyCtx, dbus.Notification{
+		AppName: "kaiki",
+		Summary: tr.Summary,
+		Body:    tr.Body,
+		Icon:    "alarm-symbolic",
+		Urgency: dbus.UrgencyNormal,
+	})
+}
+
+func (d *daemonRuntime) handleReminders(ctx context.Context) {
+	fired, err := d.calSvc.CheckReminders(ctx)
+	if err != nil || len(fired) == 0 {
+		return
+	}
+	d.publishEvent(protocol.TopicCalendar, "reminder", fired)
+}

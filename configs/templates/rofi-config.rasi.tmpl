@@ -1,0 +1,136 @@
+/* Split-card Rofi launcher configuration managed by KaikiDE */
+configuration {
+    modi: "drun,run";
+    show-icons: true;
+    display-drun: "󰀻";
+    display-run: "";
+    drun-display-format: "{name}";
+    hover-select: true;
+    me-select-entry: "";
+    me-accept-entry: "MousePrimary";
+}
+
+@import "theme.rasi"
+
+* {
+    font: "{{ .Fonts.UI }} {{ .Fonts.Size }}";
+    background-color: transparent;
+    text-color: @fg0;
+    margin: 0;
+    padding: 0;
+}
+
+window {
+    width: 680px;
+    border: 2px solid;
+    border-color: @accent1;
+    border-radius: @ui-radius;
+    background-color: @bg0;
+    location: center;
+    anchor: center;
+}
+
+mainbox {
+    orientation: horizontal;
+    children: [ "imagebox", "listbox" ];
+    background-color: @bg0;
+}
+
+imagebox {
+    width: 230px;
+    padding: 16px;
+    background-color: @bg1;
+    background-image: @banner-image;
+    orientation: vertical;
+    children: [ "dummy", "mode-switcher" ];
+}
+
+dummy {
+    expand: true;
+    background-color: transparent;
+}
+
+mode-switcher {
+    orientation: horizontal;
+    spacing: 8px;
+    background-color: transparent;
+}
+
+button {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: @bg0;
+    text-color: @fg1;
+    cursor: pointer;
+}
+
+button selected {
+    background-color: @accent1;
+    text-color: @accent1-fg;
+}
+
+listbox {
+    orientation: vertical;
+    padding: 14px;
+    spacing: 10px;
+    background-color: @bg0;
+    children: [ "inputbar", "listview" ];
+}
+
+inputbar {
+    padding: 9px 12px;
+    spacing: 10px;
+    border-radius: 10px;
+    border: 1.5px solid;
+    border-color: @accent1;
+    background-color: @bg1;
+    children: [ "prompt", "entry" ];
+}
+
+prompt {
+    text-color: @accent1;
+    font: "{{ .Fonts.UI }} Bold 12";
+}
+
+entry {
+    placeholder: "Search apps...";
+    placeholder-color: @muted;
+    text-color: @fg0;
+    cursor: text;
+}
+
+listview {
+    lines: 7;
+    columns: 1;
+    spacing: 4px;
+    fixed-height: true;
+    scrollbar: false;
+    cycle: true;
+}
+
+element {
+    padding: 8px 10px;
+    spacing: 10px;
+    border-radius: 10px;
+    background-color: transparent;
+    text-color: @fg1;
+    cursor: pointer;
+}
+
+element selected.normal {
+    background-color: @bg2;
+    border: 0 0 0 3px;
+    border-color: @accent1;
+    text-color: @fg0;
+}
+
+element-icon {
+    size: 26px;
+    cursor: inherit;
+}
+
+element-text {
+    vertical-align: 0.5;
+    text-color: inherit;
+    cursor: inherit;
+}

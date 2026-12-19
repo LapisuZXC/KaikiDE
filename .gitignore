@@ -1,0 +1,28 @@
+# Worktrees and specs (never committed).
+.worktrees/
+.local/
+
+# Built binaries and check artifacts.
+bin/
+coverage.out
+coverage.tmp
+govulncheck.json
+*.test
+
+# Machine-specific settings, the maintainer's agent workflow and skills, and the local wallpaper collection.
+AGENTS.local.md
+.agents/
+local.toml
+local.yaml
+configs/local.yaml
+wallpapers/personal/
+
+# makepkg outputs and the source tarball install.sh builds from.
+packaging/src/
+packaging/pkg/
+packaging/*.pkg.tar.*
+packaging/*.tar.gz
+dist/
+
+# Python bytecode (scripts/showcase)
+__pycache__/

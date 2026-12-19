@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+# HyDE-style Arch Linux bootstrap installer for KaikiDE.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+YES=0
+DRY_RUN=0
+SKIP_PKG=0
+SKIP_AUR=0
+PROFILE="base"
+PKG_LIST=""
+# Opt-in steps: ask (prompt unless --yes or --dry-run), yes (--with-*), no (--skip-*).
+HYPRIMATE="ask"
+SHELL_SETUP="ask"
+AUTOSTART="ask"
+
+usage() {
+    cat <<'EOF'
+Usage: ./scripts/install.sh [options] [pkg_user.lst]
+
+Options:
+  --yes               Non-interactive confirmation (passes --noconfirm to pacman/makepkg)
+  --dry-run           Print planned commands and pass --dry-run to kaiki deploy apply
+  --profile=LIST      Deploy profile(s): base or base,extras (default: base)
+  --skip-pkg          Skip building/installing packaging/PKGBUILD via makepkg
+  --skip-aur          Skip installing AUR packages from pkg_user.lst
+  --with-shell        Set up bash with oh-my-bash and Starship (edits ~/.bashrc) without asking
+  --skip-shell        Leave ~/.bashrc and ~/.oh-my-bash alone
+  --with-autostart    Start Hyprland on TTY1 login (edits ~/.bash_profile) without asking
+  --skip-autostart    Leave ~/.bash_profile alone; start Hyprland yourself
+  --with-hyprimate    Build hyprimate physics animations without asking
+  --skip-hyprimate    Do not build hyprimate (native Hyprland animations are used)
+  -h, --help          Show this help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --yes|-y)       YES=1 ;;
+        --dry-run|-n)   DRY_RUN=1 ;;
+        --skip-pkg)     SKIP_PKG=1 ;;
+        --skip-aur)     SKIP_AUR=1 ;;
+        --with-shell)   SHELL_SETUP="yes" ;;
+        --skip-shell)   SHELL_SETUP="no" ;;
+        --with-autostart) AUTOSTART="yes" ;;
+        --skip-autostart) AUTOSTART="no" ;;
+        --with-hyprimate) HYPRIMATE="yes" ;;
+        --skip-hyprimate) HYPRIMATE="no" ;;
+        --profile=*)    PROFILE="${1#*=}" ;;
+        --profile)      shift; [[ $# -gt 0 ]] || { usage >&2; exit 2; }; PROFILE="$1" ;;
+        -h|--help)      usage; exit 0 ;;
+        -*)             echo "install.sh: unknown option $1" >&2; usage >&2; exit 2 ;;
+        *)
+            if [[ -n "$PKG_LIST" ]]; then
+                echo "install.sh: unexpected extra argument $1" >&2
+                exit 2
+            fi
+            PKG_LIST="$1"
+            ;;
+    esac
+    shift
+done
+
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    echo "install.sh: run as a regular user (do not use sudo or root); makepkg forbids root." >&2
+    exit 1
+fi
+
+if [[ ! -f /etc/arch-release ]]; then
+    echo "install.sh: /etc/arch-release not found; Arch Linux is required." >&2
+    exit 1
+fi
+
+run_cmd() {
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        printf '[dry-run] %s\n' "$*"
+        return 0
+    fi
+    "$@"
+}
+
+PACMAN_FLAGS=(--needed)
+MAKEPKG_FLAGS=(-si --needed)
+if [[ "$YES" -eq 1 ]]; then
+    PACMAN_FLAGS+=(--noconfirm)
+    MAKEPKG_FLAGS+=(--noconfirm)
+fi
+
+if command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qi 'nvidia'; then
+    echo "kaiki-install: NVIDIA GPU detected — ensure nvidia-open/nvidia-dkms and nvidia_drm.modeset=1 are configured."
+fi
+
+if [[ "$SKIP_PKG" -eq 0 ]]; then
+    # cmake builds hyprimate; it is cheap to install even if that step is skipped.
+    run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" base-devel go git cmake
+    # The PKGBUILD builds from a source tarball; make it from this checkout so the
+    # package matches what is on disk, uncommitted edits included. SRCDEST points
+    # makepkg at it even when makepkg.conf sets another source cache.
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        printf '[dry-run] %q %q\n' "$REPO_ROOT/scripts/source-tarball.sh" "$REPO_ROOT/packaging"
+        printf '[dry-run] (cd %q && SRCDEST=%q makepkg %s)\n' "$REPO_ROOT/packaging" "$REPO_ROOT/packaging" "${MAKEPKG_FLAGS[*]}"
+    else
+        "$REPO_ROOT/scripts/source-tarball.sh" "$REPO_ROOT/packaging" >/dev/null
+        (
+            cd "$REPO_ROOT/packaging"
+            SRCDEST="$REPO_ROOT/packaging" makepkg "${MAKEPKG_FLAGS[@]}"
+        )
+    fi
+fi
+
+detect_aur_helper() {
+    if command -v paru >/dev/null 2>&1; then
+        echo paru
+    elif command -v yay >/dev/null 2>&1; then
+        echo yay
+    fi
+}
+
+bootstrap_paru() {
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        printf '[dry-run] bootstrap paru-bin from AUR\n'
+        return 0
+    fi
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+    trap 'rm -rf "$tmp_dir"' RETURN
+    git clone --depth=1 https://aur.archlinux.org/paru-bin.git "$tmp_dir/paru-bin"
+    (
+        cd "$tmp_dir/paru-bin"
+        makepkg "${MAKEPKG_FLAGS[@]}"
+    )
+}
+
+if [[ -n "$PKG_LIST" ]]; then
+    if [[ ! -f "$PKG_LIST" ]]; then
+        echo "install.sh: package list not found: $PKG_LIST" >&2
+        exit 1
+    fi
+    mapfile -t user_pkgs < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PKG_LIST")
+    repo_pkgs=()
+    aur_pkgs=()
+    for pkg in "${user_pkgs[@]}"; do
+        if pacman -Si "$pkg" >/dev/null 2>&1; then
+            repo_pkgs+=("$pkg")
+        else
+            aur_pkgs+=("$pkg")
+        fi
+    done
+
+    if [[ ${#repo_pkgs[@]} -gt 0 ]]; then
+        run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" "${repo_pkgs[@]}"
+    fi
+    if [[ ${#aur_pkgs[@]} -gt 0 && "$SKIP_AUR" -eq 0 ]]; then
+        helper="$(detect_aur_helper)"
+        if [[ -z "$helper" ]]; then
+            if [[ "$YES" -eq 1 || "$DRY_RUN" -eq 1 ]]; then
+                bootstrap_paru
+                helper="paru"
+            else
+                read -r -p "Install paru AUR helper for (${aur_pkgs[*]})? [y/N] " ans
+                if [[ "$ans" =~ ^[Yy]$ ]]; then
+                    bootstrap_paru
+                    helper="paru"
+                fi
+            fi
+        fi
+        if [[ -n "${helper:-}" ]]; then
+            run_cmd "$helper" -S "${PACMAN_FLAGS[@]}" "${aur_pkgs[@]}"
+        else
+            echo "kaiki-install: skipping AUR packages (${aur_pkgs[*]}) without paru/yay." >&2
+        fi
+    fi
+fi
+
+if command -v fc-cache >/dev/null 2>&1; then
+    run_cmd fc-cache -f
+fi
+
+# want <ask|yes|no> <question>: --yes and --dry-run take the default (yes) without asking.
+want() {
+    case "$1" in
+        yes) return 0 ;;
+        no)  return 1 ;;
+    esac
+    if [[ "$YES" -eq 1 || "$DRY_RUN" -eq 1 ]]; then
+        return 0
+    fi
+    local ans
+    read -r -p "$2 [Y/n] " ans
+    [[ ! "$ans" =~ ^[Nn] ]]
+}
+
+DEPLOY_ARGS=(deploy apply "--profile=$PROFILE")
+# Shell rc files and session autostart change only with consent (ADR-0008).
+if want "$SHELL_SETUP" "Set up bash with oh-my-bash and the Starship prompt? (edits ~/.bashrc)"; then
+    DEPLOY_ARGS+=(--with-shell)
+fi
+if want "$AUTOSTART" "Start Hyprland automatically when you log in on TTY1? (edits ~/.bash_profile)"; then
+    DEPLOY_ARGS+=(--with-autostart)
+fi
+if [[ "$YES" -eq 1 ]]; then
+    DEPLOY_ARGS+=(--yes)
+fi
+if [[ "$DRY_RUN" -eq 1 ]]; then
+    DEPLOY_ARGS+=(--dry-run)
+fi
+
+KAIKI_BIN="$(command -v kaiki || true)"
+if [[ -z "$KAIKI_BIN" ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        printf '[dry-run] kaiki %s\n' "${DEPLOY_ARGS[*]}"
+        if [[ "$HYPRIMATE" != "no" ]]; then
+            printf '[dry-run] kaiki anim build-hyprimate && kaiki anim apply --quiet\n'
+        fi
+        exit 0
+    fi
+    echo "install.sh: kaiki binary not found in PATH after packaging step." >&2
+    exit 1
+fi
+
+"$KAIKI_BIN" "${DEPLOY_ARGS[@]}"
+
+# hyprimate is KaikiDE's signature animation engine (ADR-0003). It is built in user space,
+# so a skipped or failed build only leaves native animations and never fails the install.
+if want "$HYPRIMATE" "Build hyprimate physics animations? Downloads ~130 MB, uses ~720 MB, takes several minutes."; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        printf '[dry-run] %s anim build-hyprimate && %s anim apply --quiet\n' "$KAIKI_BIN" "$KAIKI_BIN"
+    elif "$KAIKI_BIN" anim build-hyprimate; then
+        "$KAIKI_BIN" anim apply --quiet || true
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+            # Capture instead of piping into head: an early-closing reader would SIGPIPE kaiki
+            # and, under pipefail, abort an install whose build already succeeded.
+            status_out="$("$KAIKI_BIN" anim status 2>/dev/null || true)"
+            engine_line="$(grep -m1 '^Engine:' <<<"$status_out" || true)"
+            echo "kaiki-install: animations: ${engine_line:-status unavailable (see: kaiki anim status)}"
+        else
+            echo "kaiki-install: hyprimate built; physics animations activate at your next Hyprland login."
+        fi
+    else
+        echo "kaiki-install: hyprimate build failed; native Hyprland animations stay active." >&2
+        echo "kaiki-install: retry later with: kaiki anim build-hyprimate" >&2
+    fi
+else
+    echo "kaiki-install: hyprimate skipped; build it any time with: kaiki anim build-hyprimate"
+fi

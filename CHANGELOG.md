@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes are recorded here. `0.1.0` is the first tagged release; the pre-release history below covers development before it.
+
+## 0.1.0
+
+### Keybinds
+- New default binds: fullscreen and maximize, move, swap and resize windows from the keyboard, toggle split, workspace 10, a scratchpad, workspace scrolling, and screenshots (`Print` / `SUPER + P` for an area, with `SHIFT` for the full screen) saved to `~/Pictures/Screenshots` and copied to the clipboard.
+- `grim` and `slurp` are required dependencies for the screenshot binds.
+
+### Themes
+- Each theme has its own fastfetch logo (`"fastfetch": {"logo", "width", "tint"}`), shown in kitty through the `kitty-direct` logo type. The built-in themes ship line drawings by David Revoy (Pepper&Carrot, CC-BY 4.0), tinted to the theme's accent on every switch. User logos go in `~/.local/share/kaiki/logos/`; theme bundles and `kaiki pack` carry them.
+- Fix: Neovim loads the `kaiki` colorscheme again. Theme icons (Nerd Font glyphs) were written to `kaiki_palette.lua` as `\U...` escapes that Lua rejects, so the palette failed to load and Neovim fell back to another colorscheme.
+
+### CLI
+- `kaiki help` lists every command with a one-line summary; an unknown command points to it.
+
+### Packaging and releases
+- `packaging/PKGBUILD` builds from a reproducible source tarball (`scripts/source-tarball.sh`) and runs the tests in `check()`.
+- A tag `v<pkgver>` publishes a GitHub release with the source tarball and `SHA256SUMS`, after building the package from that tarball in a clean Arch container.
+
+### README
+- Opens with what KaikiDE is and what sets it apart from HyDE, and lists the default keybinds.
+- Screenshots of the three built-in themes (`docs/media/`), recorded by `scripts/showcase/showcase.sh shots`.
+
+### Installer
+- The default file manager is Thunar (GTK, themed by the GTK target) instead of Dolphin.
+- Programs the starter configs start or bind (`awww`, `hyprlock`, `hypridle`, `uwsm`, `thunar`, `wireplumber`, `brightnessctl`, `libnotify`, `papirus-icon-theme`) are now hard dependencies.
+- `kaiki deploy apply` shows its plan and asks before writing; outside a terminal it requires `--yes`.
+- Shell setup (`--with-shell`) and TTY1 autostart (`--with-autostart`) are opt-in; `install.sh` asks for each.
+- README sections "What the install changes" and "Uninstall".
+- `scripts/install.sh` offers to build `hyprimate` (`--with-hyprimate` / `--skip-hyprimate`); a failed build keeps native animations.
+- `kaiki anim build-hyprimate` builds a pinned upstream commit (`--ref` to override) and verifies toolchain archive checksums.
+
+### Diagnostics
+- `kaiki diag health` no longer reports on the git repository in the current directory; its JSON output has no `git` key.
+
+### Docs
+- Docs describe only what the code does: `local.yaml` is a reserved machine-local file name that KaikiDE does not read yet, and the UI mode is chosen per call with `kaiki ui --mode`, not in config.
+- `rofi` is documented as the default launcher, `hyprlock` as the installed lock screen, and 18 theme targets everywhere.
+
+### Keybind reference
+- Read Hyprland 0.57 Lua binds, whose `hyprctl` dispatcher is opaque, through bind `description`s.
+- Order entries by config order and group them by a `[Group|Subgroup]` description prefix.
+- Split the default keybinds into per-group modules under `hypr/keybinds/`.
+
+## Pre-release history
+
+The project was developed as a Go replacement for an earlier Python + GTK3 prototype, migrating one live surface at a time (strangler fig).
+
+- **Phase 0:** `kaiki` skeleton, linters, `Makefile`, docs and ADRs.
+- **Phase 1:** Hyprland IPC client (`platform/hypripc`) and `kaiki diag`.
+- **Phase 2:** atomic writes, kitty IPC, theme engine (`internal/theme`), asset manifest (`internal/assets`), animations (`internal/anim`).
+- **Phase 3:** `kaiki.sock` protocol, D-Bus, calendar with Pomodoro, `kaikid` daemon.
+- **Phase 4:** overlays, menus, and the `bubbletea` TUI. The `gotk4` UI was later retired by ADR-0006 and the pure-Go overlays by ADR-0007.
+- **Live cutover (M0–M4):** the installed `kaiki`/`kaikid` binaries replaced prototype scripts for Waybar, Pomodoro, diagnostics, menus, themes, wallpapers, the desktop clock, and animations.
+- **M5:** Quickshell QML UI ([ADR-0006](docs/adr/0006-quickshell-pretty-ui-and-templates.md)), user-overridable theme templates, Arch `PKGBUILD`, and `internal/deploy` with clean-Arch Docker verification.
+- **M6.1:** the `kage`, `yomi`, and `shiro` themes with verified non-AI assets; theme `clock`/`ui` style bundles.
+- **M6.2:** UWSM session autostart, `hyprlock` and `hypridle`.
+- **M6.3:** HyDE-style default bundle with snapshot rollback, config packs, and Quickshell overlays ([ADR-0007](docs/adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md)).
+- **M6.4:** theme fonts across built-in targets, declarative `targets.yaml`, portable theme bundles, and `pack.yaml` DE packs.
+- **M6.5 (partial):** MIT license, CI, README, English-only sources, and a squashed public history.

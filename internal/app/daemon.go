@@ -1,0 +1,268 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/assets"
+	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/menu"
+	"github.com/LapisuZXC/KaikiDE/internal/overlay"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/watch"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
+)
+
+const (
+	pomoActiveTickInterval = 1 * time.Second
+	pomoIdleTickInterval   = 15 * time.Second
+	reminderCheckInterval  = 20 * time.Second
+	vaultWatchDebounce     = 250 * time.Millisecond
+	daemonShutdownTimeout  = 5 * time.Second
+	dbusNotifyTimeout      = 3 * time.Second
+)
+
+type daemonRuntime struct {
+	srv          *ipc.Server
+	themeSvc     *theme.Service
+	assetsSvc    *assets.Service
+	animSvc      *anim.Service
+	calSvc       *calendar.Service
+	menuSvc      *menu.Service
+	overlayMgr   *overlay.Manager
+	dbusClient   *dbus.Client
+	stderr       io.Writer
+	startedAt    time.Time
+	themeMu      sync.Mutex
+	assetsMu     sync.Mutex
+	animMu       sync.Mutex
+	pomoWakeCh   chan struct{}
+	watchResetCh chan struct{}
+}
+
+// RunDaemon runs the 24/7 kaikid daemon (IPC server, adaptive Pomodoro ticker, reminders, and fsnotify watcher).
+func RunDaemon(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if handleDaemonMetaArgs(args, stdout) {
+		return 0
+	}
+	sockPath, ok := parseDaemonFlags(args, stderr)
+	if !ok {
+		return 2
+	}
+	if sockPath == "" {
+		var err error
+		sockPath, err = ipc.SocketPath(os.Getenv("XDG_RUNTIME_DIR"))
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "kaikid: %v\n", err)
+			return 1
+		}
+	}
+	return serveDaemon(ctx, sockPath, stderr)
+}
+
+func handleDaemonMetaArgs(args []string, stdout io.Writer) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "version", "--version":
+		_, _ = fmt.Fprintf(stdout, "kaikid %s\n", Version)
+		return true
+	case "help", "-h", "--help":
+		_, _ = fmt.Fprintln(stdout, "kaikid — KaikiDE 24/7 background daemon (0% CGO)")
+		_, _ = fmt.Fprintln(stdout, "Usage: kaikid [--socket=<path>] | kaikid version")
+		return true
+	default:
+		return false
+	}
+}
+
+func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
+	dbusClient, closeDBus := connectOptionalDBus()
+	defer closeDBus()
+
+	d := newDaemonRuntime(sockPath, dbusClient, stderr)
+	d.registerHandlers()
+
+	serveErrCh := make(chan error, 1)
+	go func() {
+		serveErrCh <- d.srv.Serve(ctx)
+	}()
+
+	select {
+	case <-d.srv.Ready():
+	case err := <-serveErrCh:
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "kaikid: %v\n", err)
+			return 1
+		}
+		return 0
+	case <-ctx.Done():
+		return shutdownDaemonServer(d.srv, serveErrCh, stderr)
+	}
+
+	loopCtx, cancelLoops := context.WithCancel(ctx)
+	var bgWG sync.WaitGroup
+	bgWG.Add(2)
+	go func() {
+		defer bgWG.Done()
+		d.runScheduler(loopCtx)
+	}()
+	go func() {
+		defer bgWG.Done()
+		d.runVaultWatcher(loopCtx)
+	}()
+
+	var exitCode int
+	select {
+	case <-ctx.Done():
+		cancelLoops()
+		exitCode = shutdownDaemonServer(d.srv, serveErrCh, stderr)
+	case err := <-serveErrCh:
+		cancelLoops()
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "kaikid: %v\n", err)
+			exitCode = 1
+		}
+	}
+	bgWG.Wait()
+	return exitCode
+}
+
+func shutdownDaemonServer(srv *ipc.Server, serveErrCh <-chan error, stderr io.Writer) int {
+	shutCtx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutCtx); err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaikid: shutdown: %v\n", err)
+		return 1
+	}
+	if err := <-serveErrCh; err != nil && !errors.Is(err, context.Canceled) {
+		_, _ = fmt.Fprintf(stderr, "kaikid: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer) *daemonRuntime {
+	var calNotifier calendar.Notifier
+	if dbusClient != nil {
+		calNotifier = dbusCalendarNotifier{client: dbusClient}
+	}
+	themeSvc := buildThemeService()
+	overlayMgr := buildOverlayManager()
+	if id, err := themeSvc.CurrentID(); err == nil {
+		if resolved, loadErr := themeSvc.Load(id); loadErr == nil {
+			applyThemeClockDefaults(overlayMgr, resolved)
+		}
+	}
+	hyprClient, _, _ := connectHyprFromEnv()
+	var hyprMenu menu.HyprClient
+	if hyprClient != nil {
+		hyprMenu = hyprClient
+	}
+	return &daemonRuntime{
+		srv:          ipc.NewServer(sockPath),
+		themeSvc:     themeSvc,
+		assetsSvc:    buildAssetsService(),
+		animSvc:      buildAnimService(),
+		calSvc:       buildCalendarService(calNotifier),
+		menuSvc:      menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu}),
+		overlayMgr:   overlayMgr,
+		dbusClient:   dbusClient,
+		stderr:       stderr,
+		startedAt:    time.Now(),
+		pomoWakeCh:   make(chan struct{}, 1),
+		watchResetCh: make(chan struct{}, 1),
+	}
+}
+
+func (d *daemonRuntime) runScheduler(ctx context.Context) {
+	pomoTimer := time.NewTimer(d.nextPomoInterval())
+	defer pomoTimer.Stop()
+	remTicker := time.NewTicker(reminderCheckInterval)
+	defer remTicker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-d.pomoWakeCh:
+			resetTimer(pomoTimer, d.nextPomoInterval())
+		case <-pomoTimer.C:
+			d.handlePomodoroTick(ctx)
+			pomoTimer.Reset(d.nextPomoInterval())
+		case <-remTicker.C:
+			d.handleReminders(ctx)
+		}
+	}
+}
+
+func (d *daemonRuntime) nextPomoInterval() time.Duration {
+	if st, err := d.calSvc.PomodoroStatus(); err == nil && st.Status == "running" {
+		return pomoActiveTickInterval
+	}
+	return pomoIdleTickInterval
+}
+
+func (d *daemonRuntime) runVaultWatcher(ctx context.Context) {
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		dir, err := d.calSvc.ActiveDailyDir()
+		// ActiveDailyDir checks vault containment, blocks _private and symlinks via calendar.DailyFolderPath.
+		if err != nil || ensureDir(dir) != nil {
+			if !waitForResetOrDelay(ctx, d.watchResetCh, 5*time.Second) {
+				return
+			}
+			continue
+		}
+		if !d.watchSingleDir(ctx, dir) {
+			return
+		}
+	}
+}
+
+func (d *daemonRuntime) watchSingleDir(ctx context.Context, dir string) bool {
+	w, err := watch.New([]string{dir}, vaultWatchDebounce)
+	if err != nil {
+		return waitForResetOrDelay(ctx, d.watchResetCh, 2*time.Second)
+	}
+	watchCtx, cancel := context.WithCancel(ctx)
+	doneCh := make(chan struct{})
+	go func() {
+		defer close(doneCh)
+		_ = w.Run(watchCtx, func(changedPath string) {
+			if !isWatchableDailyNote(changedPath) {
+				return
+			}
+			d.publishEvent(protocol.TopicCalendar, "file_changed", map[string]string{"path": changedPath})
+		})
+	}()
+
+	select {
+	case <-ctx.Done():
+		cancel()
+		<-doneCh
+		return false
+	case <-d.watchResetCh:
+		cancel()
+		<-doneCh
+		return true
+	case <-doneCh:
+		cancel()
+		return waitForResetOrDelay(ctx, d.watchResetCh, 2*time.Second)
+	}
+}
+
+func (d *daemonRuntime) publishEvent(topic protocol.Topic, evType string, payload any) {
+	_ = d.srv.Publish(topic, evType, payload)
+}

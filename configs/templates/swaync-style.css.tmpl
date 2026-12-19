@@ -1,0 +1,110 @@
+@import "theme.css";
+
+* {
+    font-family: "{{ .Fonts.UI }}", "{{ .Fonts.CJK }}", sans-serif;
+    font-size: 12px;
+}
+
+.control-center {
+    background: alpha(@bg0, 0.92);
+    border: 1.5px solid alpha(@accent1, 0.65);
+    border-radius: {{ .UI.Radius }}px;
+    color: @fg0;
+    padding: 10px;
+}
+
+.control-center .notification-row:focus,
+.control-center .notification-row:hover {
+    background: transparent;
+}
+
+.notification {
+    background: alpha(@bg1, 0.94);
+    border: 1px solid @border_in;
+    border-left: 3px solid @accent1;
+    border-radius: 11px;
+    padding: 8px 10px;
+    margin: 4px 0;
+    color: @fg0;
+}
+
+.notification.critical {
+    border-left-color: @err;
+}
+
+.summary {
+    color: @fg0;
+    font-weight: 700;
+}
+
+.body {
+    color: @fg1;
+}
+
+.time {
+    color: @muted;
+}
+
+.widget-title {
+    color: @fg0;
+    font-size: 14px;
+    font-weight: 800;
+    margin: 4px 6px 8px;
+}
+
+.widget-title > button {
+    background: @bg2;
+    color: @accent1;
+    border: 1px solid @border_in;
+    border-radius: 8px;
+    padding: 4px 10px;
+}
+
+.widget-title > button:hover {
+    background: @accent1;
+    color: @accent1_fg;
+}
+
+.widget-dnd {
+    margin: 4px 6px 8px;
+    color: @fg1;
+}
+
+.widget-dnd > switch {
+    background: @bg2;
+    border-radius: 999px;
+    border: 1px solid @border_in;
+}
+
+.widget-dnd > switch:checked {
+    background: @accent1;
+}
+
+.widget-volume,
+.widget-backlight {
+    background: @bg1;
+    border: 1px solid @border_in;
+    border-radius: 10px;
+    padding: 6px 10px;
+    margin: 4px 4px;
+    color: @accent2;
+}
+
+.widget-mpris {
+    background: @bg1;
+    border: 1px solid @border_in;
+    border-radius: 10px;
+    padding: 8px;
+    margin: 4px;
+}
+
+scale trough {
+    background: @bg2;
+    border-radius: 999px;
+    min-height: 6px;
+}
+
+scale highlight {
+    background: linear-gradient(90deg, @accent1, @accent2);
+    border-radius: 999px;
+}

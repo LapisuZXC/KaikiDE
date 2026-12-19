@@ -1,0 +1,63 @@
+{
+  "id": "shiro",
+  "order": 30,
+  "short": "SHR",
+  "label": "Shiro · Ink Wash",
+  "variant": "light",
+  "icon_glyph": "󰌁",
+  "wallpaper_dir": "wallpapers/shiro",
+  "default_wallpaper": "01-tohaku-pine-trees.jpg",
+  "fastfetch": {
+    "logo": "shiro.png",
+    "tint": true
+  },
+  "cursor": "Bibata-Modern-Ice",
+  "cursor_size": 24,
+  "icon_themes": [
+    "Papirus-Light",
+    "Adwaita"
+  ],
+  "clock": {
+    "style": "japanese",
+    "position": "top-center",
+    "size": "M"
+  },
+  "ui": {
+    "radius": 6,
+    "border_width": 1,
+    "glow_intensity": 0.0,
+    "layout": "ledger"
+  },
+  "anim": {
+    "window_style": "paper",
+    "intensity": "reduced",
+    "speed": "normal"
+  },
+  "fonts": {
+    "ui": "JetBrainsMono Nerd Font",
+    "mono": "JetBrainsMono Nerd Font",
+    "cjk": "Noto Sans CJK JP",
+    "size": 10,
+    "packages": [
+      "ttf-jetbrains-mono-nerd",
+      "noto-fonts-cjk"
+    ]
+  },
+  "colors": {
+    "bg0": "#eeede9",
+    "bg1": "#e4e2dc",
+    "bg2": "#d8d5ce",
+    "border_in": "#bdb9b0",
+    "fg0": "#16171a",
+    "fg1": "#45474f",
+    "muted": "#6f727d",
+    "accent1": "#2b303a",
+    "accent2": "#8c4a46",
+    "accent1_fg": "#f5f4f0",
+    "ok": "#2d6a4f",
+    "warn": "#8a5a18",
+    "err": "#9e3a3a",
+    "info": "#365578",
+    "purple": "#5c477a"
+  }
+}

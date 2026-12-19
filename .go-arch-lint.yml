@@ -1,0 +1,141 @@
+# KaikiDE module boundaries. Every new package must be assigned to a component
+# and allowed dependency edges in the same change, or `make arch-lint` fails.
+# Leaf packages without internal dependencies have no `deps` entry.
+version: 3
+workdir: internal
+
+allow:
+  depOnAnyVendor: true
+  deepScan: false
+
+excludeFiles:
+  - "^.*_test\\.go$"
+
+components:
+  # Composition root for binaries (kaiki, kaikid): wires modules and platform without business logic.
+  app:
+    in: app
+
+  # Image metadata reader (PNG/JPEG/WebP dimensions, aspect ratio, color mode): leaf package.
+  platformImgMeta:
+    in: platform/imgmeta
+
+  # WCAG 2.1 contrast math, hex parsing, and palette transforms: leaf package.
+  platformWCAG:
+    in: platform/wcag
+
+  # Native Kitty Unix socket client (DCS @kitty-cmd): leaf package without internal deps.
+  platformKittyIPC:
+    in: platform/kittyipc
+
+  # Native Hyprland 0.57 (Lua) Unix socket client: leaf package without internal deps.
+  platformHyprIPC:
+    in: platform/hypripc
+
+  # Primary external IPC seam kaiki.sock (NDJSON JSON-RPC 2.0 + events): leaf package.
+  protocol:
+    in: protocol
+
+  # Unix domain socket transport (server/client + non-blocking pub-sub) over protocol.
+  platformIPC:
+    in: platform/ipc
+
+  # Session D-Bus adapter (godbus/dbus/v5) for notifications and SwayNC DND: leaf package.
+  platformDBus:
+    in: platform/dbus
+
+  # Filesystem watcher adapter built on fsnotify with debounce and atomic rename handling: leaf package.
+  platformWatch:
+    in: platform/watch
+
+  # Embedded theme schemas and templates (configs/ at repo root for go:embed).
+  configsFiles:
+    in: ../configs
+
+  # Native KaikiDE diagnostics: Hyprland IPC, WCAG, asset checks, screenshots, health, reload, logs, MIME.
+  diag:
+    in: diag
+
+  # Wallpaper catalog and local import.
+  assets:
+    in: assets
+
+  # Theme engine: schemas, inheritance, WCAG validation, and parallel target adapters.
+  theme:
+    in: theme
+
+  # Animation engine: hyprimate first-class, ABI stamp/fallback, animations.lua generator, and compiler.
+  anim:
+    in: anim
+
+  # Obsidian Daily Notes calendar (non-destructive Markdown), Pomodoro, and reminders.
+  calendar:
+    in: calendar
+
+  # Click-through overlay state (desktop-clock styles and activate-linux) behind the Surface seam.
+  overlay:
+    in: overlay
+
+  # Interactive launcher menus (power, wifi, keybinds, clip) behind the Picker seam.
+  menu:
+    in: menu
+
+  # Keyboard TUI (bubbletea + bubbles + lipgloss, 0% CGO) over kaiki.sock with local fallback.
+  tui:
+    in: tui
+
+  # Declarative Arch install, base/extras profiles, shell integration, and snapshot rollback.
+  deploy:
+    in: deploy
+
+deps:
+  platformIPC:
+    mayDependOn:
+      - protocol
+  app:
+    mayDependOn:
+      - protocol
+      - platformIPC
+      - platformDBus
+      - platformWatch
+      - platformHyprIPC
+      - platformKittyIPC
+      - diag
+      - assets
+      - theme
+      - anim
+      - calendar
+      - overlay
+      - menu
+      - tui
+      - deploy
+  diag:
+    mayDependOn:
+      - platformHyprIPC
+      - platformImgMeta
+      - platformWCAG
+  assets:
+    mayDependOn:
+      - platformImgMeta
+  theme:
+    mayDependOn:
+      - configsFiles
+      - platformWCAG
+      - platformHyprIPC
+      - platformKittyIPC
+  anim:
+    mayDependOn:
+      - platformHyprIPC
+  menu:
+    mayDependOn:
+      - platformHyprIPC
+  tui:
+    mayDependOn:
+      - protocol
+      - platformIPC
+      - menu
+      - theme
+      - calendar
+  deploy:
+    mayDependOn:
+      - configsFiles

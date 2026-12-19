@@ -1,0 +1,58 @@
+# Animation module (`internal/anim`) and `hyprimate`
+
+The module implements [ADR-0003](adr/0003-hyprimate-abi-fallback.md): `hyprimate` is the default first-class engine (`engine=auto`), and any ABI change after `pacman -Syu` automatically and safely falls back to native Hyprland bezier curves with a user notification.
+
+## Data flow
+
+```mermaid
+flowchart LR
+  CFG["~/.config/kaiki/anim.json"] --> SVC["anim.Service"]
+  ABI["~/.local/share/kaiki/hyprimate/abi.json + hyprimate.so"] --> RES["ResolveEngine"]
+  HYPR["platform/hypripc (Version/Plugins)"] --> RES
+  SVC --> RES
+  RES -->|ABI ok| HYPRLUA["RenderAnimationsLua (hyprimate + invariants)"]
+  RES -->|ABI mismatch / missing .so| NATLUA["RenderAnimationsLua (native bezier)"]
+  RES -->|Fallback| NOTIFY["Notifier (SwayNC)"]
+  HYPRLUA --> OUT["~/.cache/kaiki/animations.lua"]
+  NATLUA --> OUT
+  OUT --> RELOAD["hypripc PluginLoad/Unload + Reload"]
+```
+
+## `hyprimate` invariants
+
+With `hyprimate` active, the generator guarantees five rules (without them the plugin crashes or ignores transparent/maximized windows):
+
+1. `decoration.wobble.enabled = false` — native wobble is incompatible with `hyprimate` (always kept outside the plugin-loaded gate so the plugin can load).
+2. `decoration.inactive_opacity = 1.0` — semi-transparent inactive windows bypass the deformation (applied inside the `hl.get_loaded_plugins()` gate; native `0.96` applies when unloaded).
+3. `hl.window_rule({ name = "hyprimate-no-window-blur", match = { class = "negative:^kitty$" }, no_blur = true })` when `blur_enabled = true` (or `.*` when `blur_enabled = false`) — disables blur on windows that require `CWindow::shouldBlur() == false` for deformation while preserving frosted-glass blur for Kitty and Wayland layers (gated behind `hl.get_loaded_plugins()`).
+4. `plugin.hyprimate.workspace.enabled = false`, `during_workspace_switch = false`, `workspace_movement = false` — native `slide` on workspaces without 3D shaders (wrapped in `if hyprimate_loaded then ... end` so an unloaded plugin never causes `unknown config key` errors at startup).
+5. `suppress_event = "maximize"` in `~/.config/hypr/hyprland.lua` — checked by `kaiki anim status`.
+
+## ABI & runtime fallback layers
+
+1. **Full `abiHash` verification:** `abi.json` records `abi_hash` from `Hyprland --version` (`Version ABI string`), and `ResolveEngine` compares it against `j/version`'s `abiHash` (catching library ABI bumps such as `hyprgraphics` even when the Hyprland tag and commit stay unchanged).
+2. **Symlink resolution (`RUNPATH`):** `ResolveEngine` resolves symlinks on `hyprimate.so` via `filepath.EvalSymlinks` so `$ORIGIN/wasmtime` resolves relative to the real binary directory.
+3. **Lua `hl.get_loaded_plugins()` gate:** `animations.lua` checks whether `hyprimate` is loaded before registering `plugin.hyprimate.*` keys, and notifies on `hyprland.start` if `hyprctl plugin load` fails.
+4. **Live `PluginLoad` rollback:** if `Apply` fails to load `hyprimate.so` at runtime, it automatically rewrites `animations.lua` with native bezier curves, reloads Hyprland, and sends a fallback notification.
+
+## Reproducible user-space build
+
+`kaiki anim build-hyprimate` runs without `sudo` inside `~/.local/share/kaiki/hyprimate/`:
+
+- builds the pinned upstream commit `anim.HyprimateRef`. `--ref=<commit|branch>` tries another one. To bump the pin, build and run the new commit live, then update the constant;
+- verifies the WASI SDK and Wasmtime archives against the pinned `anim.WASISDKSHA256` / `anim.WasmtimeSHA256`, so a replaced release asset aborts the build;
+- checks system tools (`git`, `cmake`, `make`, `c++`, `pkg-config hyprland`, `tar`);
+- downloads (strictly via an HTTPS GitHub allowlist with every redirect checked) and caches WASI SDK 25.0 and the Wasmtime 51 C API in `toolchain/`;
+- builds `hyprimate.so` with `CMAKE_INSTALL_PREFIX=~/.local/share/kaiki/hyprimate`, `CMAKE_INSTALL_LIBDIR=.`, `CMAKE_INSTALL_DATADIR=~/.local/share/kaiki/hyprimate/share`, and an `RPATH` to `libwasmtime.so`, caps parallel C++ compilation based on system RAM (`--jobs` overrides the automatic cap: `1` for `<=8 GiB`, `2` for `<=16 GiB`, `3` for `<=24 GiB`, `4` above), runs `cmake --install` (installing `hyprimate.so`, `wasmtime/libwasmtime.so`, and `share/hyprimate/shaders/`), and writes the `abi.json` stamp (`hyprland_tag`, `hyprland_commit`, `abi_hash`, `so_sha256`, `built_at`) from the installed `Hyprland --version`. If the running Hyprland session has an older `abiHash`, `rebuild-hyprimate` skips live loading and asks for a Hyprland restart.
+
+- **Per-theme presets (`themes.<id>`):** each theme may bundle an `anim` default (`kage` -> `smoke`, `yomi` -> `swarm`, `shiro` -> `paper`), and `kaiki anim set` / `v1/anim.set` stores edits per theme in `~/.config/kaiki/anim.json` (`themes.<id>`), automatically synced on `kaiki theme switch` and resettable via `{ reset_theme: true }`.
+
+## Commands
+
+```bash
+kaiki anim [--json] status
+kaiki anim [--json] apply [--dry-run] [--quiet]
+kaiki anim [--json] set [--engine=auto|hyprimate|native] [--style=cloth] [--intensity=full|reduced|minimal] [--speed=fast|normal|smooth] [--drag=true|false] [--blur=true|false] [--no-apply]
+kaiki anim [--json] build-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
+kaiki anim [--json] rebuild-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
+```

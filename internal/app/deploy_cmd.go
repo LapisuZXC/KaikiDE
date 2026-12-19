@@ -1,0 +1,241 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sort"
+	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/deploy"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
+)
+
+func buildDeployService() *deploy.Service {
+	home, _ := os.UserHomeDir()
+	return deploy.New(deploy.Deps{
+		HomeDir:    home,
+		ConfigDir:  kaikiConfigRoot(),
+		DataDir:    kaikiDataDir(),
+		CacheDir:   kaikiCacheDir(),
+		RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"),
+		OMBRepo:    os.Getenv("KAIKI_OMB_REPO"),
+		Version:    Version,
+		Runner:     execRunner{},
+		LookPath:   exec.LookPath,
+		ApplyTheme: func(ctx context.Context, dryRun bool) error {
+			_, err := buildThemeService().Apply(ctx, "", theme.ApplyOptions{DryRun: dryRun, NoNotify: true})
+			return err
+		},
+		ApplyAnim: func(ctx context.Context, dryRun bool) error {
+			_, err := buildAnimService().Apply(ctx, anim.ApplyOptions{DryRun: dryRun, Quiet: true})
+			return err
+		},
+	})
+}
+
+func runDeploy(ctx context.Context, args []string, in Input, stdout, stderr io.Writer) int {
+	asJSON, args := peelJSONFlag(args)
+	if isHelpArgs(args) {
+		printDeployUsage(stdout)
+		return 0
+	}
+	svc := buildDeployService()
+	switch args[0] {
+	case "status":
+		return runDeployStatus(ctx, svc, args[1:], asJSON, stdout, stderr)
+	case "apply":
+		return runDeployApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
+	case "pack":
+		return runDeployPack(ctx, svc, args[1:], asJSON, stdout, stderr)
+	case "rollback":
+		return runDeployRollback(ctx, svc, args[1:], asJSON, stdout, stderr)
+	default:
+		_, _ = fmt.Fprintf(stderr, "kaiki deploy: unknown subcommand %q\n", args[0])
+		printDeployUsage(stderr)
+		return 2
+	}
+}
+
+func runDeployStatus(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	if !requireNoArgs(args, "Usage: kaiki deploy [--json] status", stderr) {
+		return 2
+	}
+	rep, err := svc.Status(ctx)
+	if err != nil {
+		return deployError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployStatus(w, rep) })
+}
+
+func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
+	const usage = "Usage: kaiki deploy [--json] apply [--profile=base,extras] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]"
+	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	profile := fs.String("profile", "base", "comma-separated profiles (base, extras)")
+	dryRun := fs.Bool("dry-run", false, "plan deploy without modifying files")
+	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
+	withShell := fs.Bool("with-shell", false, "set up oh-my-bash and the ~/.bashrc block")
+	withAutostart := fs.Bool("with-autostart", false, "start Hyprland on TTY1 login via ~/.bash_profile")
+	skipOMB := fs.Bool("skip-omb", false, "with --with-shell: do not clone oh-my-bash")
+	skipSystemd := fs.Bool("skip-systemd", false, "skip systemd user unit enablement")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if !requireNoArgs(fs.Args(), usage, stderr) {
+		return 2
+	}
+	opts := deploy.ApplyOptions{
+		Profiles:    []string{*profile},
+		DryRun:      *dryRun,
+		Shell:       *withShell,
+		Autostart:   *withAutostart,
+		SkipOMB:     *skipOMB,
+		SkipSystemd: *skipSystemd,
+	}
+	if !opts.DryRun && !*yes {
+		if code, ok := confirmDeployPlan(ctx, svc, opts, in, stderr); !ok {
+			return code
+		}
+	}
+	rep, err := svc.Apply(ctx, opts)
+	if err != nil {
+		return deployError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployApply(w, rep) })
+}
+
+// confirmDeployPlan shows the dry-run plan and asks before anything is written. Without a
+// terminal there is nobody to ask, so it refuses rather than change files unasked.
+func confirmDeployPlan(ctx context.Context, svc *deploy.Service, opts deploy.ApplyOptions, in Input, stderr io.Writer) (int, bool) {
+	if !in.Terminal {
+		_, _ = fmt.Fprintln(stderr, "kaiki deploy apply: not running in a terminal; pass --yes to apply non-interactively (or --dry-run to preview)")
+		return 2, false
+	}
+	planOpts := opts
+	planOpts.DryRun = true
+	plan, err := svc.Apply(ctx, planOpts)
+	if err != nil {
+		return deployError(stderr, err), false
+	}
+	formatDeployApply(stderr, plan)
+	if !in.confirm(stderr, "Apply these changes? A snapshot is taken first; undo with kaiki deploy rollback. [y/N] ") {
+		_, _ = fmt.Fprintln(stderr, "kaiki deploy apply: aborted, nothing changed")
+		return 1, false
+	}
+	return 0, true
+}
+
+func runDeployPack(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
+	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki deploy [--json] pack [--dry-run] [--only=themes,wm,apps,packages] <path>")
+		return 2
+	}
+	rep, err := svc.ApplyPack(ctx, deploy.PackOptions{
+		Path:    fs.Arg(0),
+		DryRun:  *dryRun,
+		Modules: splitPackOnlyFlag(*only),
+	})
+	if err != nil {
+		return deployError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
+}
+
+func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	snapshot := fs.String("snapshot", "", "snapshot ID to restore (default: latest)")
+	dryRun := fs.Bool("dry-run", false, "plan rollback without modifying files")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if !requireNoArgs(fs.Args(), "Usage: kaiki deploy [--json] rollback [--snapshot=id] [--dry-run]", stderr) {
+		return 2
+	}
+	rep, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun})
+	if err != nil {
+		return deployError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
+}
+
+func deployError(stderr io.Writer, err error) int {
+	_, _ = fmt.Fprintf(stderr, "kaiki deploy: %v\n", err)
+	if errors.Is(err, deploy.ErrUnknownProfile) || errors.Is(err, deploy.ErrSnapshotNotFound) || errors.Is(err, deploy.ErrInvalidPack) {
+		return 2
+	}
+	return 1
+}
+
+func formatDeployStatus(w io.Writer, rep deploy.StatusReport) {
+	_, _ = fmt.Fprintf(w, "Configured:     %v (profiles=%s)\n", rep.Configured, strings.Join(rep.Profiles, ","))
+	_, _ = fmt.Fprintf(w, "Snapshots:      %d (latest=%s)\n", rep.SnapshotCount, rep.LatestSnapshot)
+	_, _ = fmt.Fprintf(w, "Shell:          oh-my-bash=%v bashrc_fenced=%v\n", rep.OMBInstalled, rep.BashrcFenced)
+	units := make([]string, 0, len(rep.SystemdEnabled))
+	for k := range rep.SystemdEnabled {
+		units = append(units, k)
+	}
+	sort.Strings(units)
+	for _, u := range units {
+		_, _ = fmt.Fprintf(w, "Unit %-19s enabled=%v\n", u+":", rep.SystemdEnabled[u])
+	}
+	fonts := make([]string, 0, len(rep.Fonts))
+	for k := range rep.Fonts {
+		fonts = append(fonts, k)
+	}
+	sort.Strings(fonts)
+	for _, f := range fonts {
+		_, _ = fmt.Fprintf(w, "Font %-24s %s\n", f+":", rep.Fonts[f])
+	}
+}
+
+func formatDeployApply(w io.Writer, rep deploy.ApplyReport) {
+	verb := "Applied"
+	if rep.DryRun {
+		verb = "Dry-run"
+	}
+	_, _ = fmt.Fprintf(w, "%s deploy (profiles=%s snapshot=%s omb_cloned=%v)\n", verb, strings.Join(rep.Profiles, ","), rep.SnapshotID, rep.OMBCloned)
+	for _, a := range rep.Actions {
+		target := a.Path
+		if target == "" {
+			target = a.Detail
+		}
+		_, _ = fmt.Fprintf(w, "  [%-9s] %-14s %s\n", a.Status, a.Name, target)
+	}
+}
+
+func formatDeployPack(w io.Writer, rep deploy.PackReport) {
+	verb := "Applied"
+	if rep.DryRun {
+		verb = "Dry-run"
+	}
+	_, _ = fmt.Fprintf(w, "%s pack %s (replaced=%d added=%d snapshot=%s)\n", verb, rep.PackPath, rep.Replaced, rep.Added, rep.SnapshotID)
+	for _, a := range rep.Actions {
+		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)
+	}
+}
+
+func formatDeployRollback(w io.Writer, rep deploy.RollbackReport) {
+	verb := "Rolled back"
+	if rep.DryRun {
+		verb = "Dry-run rollback"
+	}
+	_, _ = fmt.Fprintf(w, "%s snapshot %s (restored=%d removed=%d omb_removed=%v)\n", verb, rep.SnapshotID, rep.Restored, rep.Removed, rep.OMBRemoved)
+}
+
+func printDeployUsage(w io.Writer) {
+	_, _ = fmt.Fprintln(w, "Usage: kaiki deploy [--json] <status|apply|pack|rollback>")
+}

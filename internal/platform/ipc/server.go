@@ -1,0 +1,275 @@
+// Package ipc implements Unix domain socket transport (NDJSON JSON-RPC 2.0 + pub-sub) for kaiki.sock.
+package ipc
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+)
+
+const (
+	subscriberQueueSize = 32
+	writeTimeout        = 2 * time.Second
+)
+
+// HandlerFunc handles one server-side JSON-RPC method.
+type HandlerFunc func(ctx context.Context, params json.RawMessage) (any, *protocol.RPCError)
+
+// Server handles NDJSON JSON-RPC 2.0 requests and non-blocking pub-sub streams over a Unix socket.
+type Server struct {
+	sockPath string
+
+	handlersMu sync.RWMutex
+	handlers   map[string]HandlerFunc
+
+	subMu       sync.RWMutex
+	sessions    map[*connSession]struct{}
+	ln          net.Listener
+	cancelServe context.CancelFunc
+	started     bool
+	closing     bool
+	droppedEvts atomic.Int64
+
+	ready     chan struct{}
+	readyOnce sync.Once
+	serveDone chan struct{}
+	wg        sync.WaitGroup
+}
+
+type connSession struct {
+	conn    net.Conn
+	writeMu sync.Mutex
+	events  chan []byte
+	topics  map[protocol.Topic]bool
+}
+
+// NewServer creates a new IPC server bound to the given Unix socket path.
+func NewServer(sockPath string) *Server {
+	return &Server{
+		sockPath:  sockPath,
+		handlers:  make(map[string]HandlerFunc),
+		sessions:  make(map[*connSession]struct{}),
+		ready:     make(chan struct{}),
+		serveDone: make(chan struct{}),
+	}
+}
+
+// Ready returns a channel closed as soon as the Unix socket is listening.
+func (s *Server) Ready() <-chan struct{} {
+	return s.ready
+}
+
+// Handle registers a JSON-RPC method handler (for example `v1/ping`).
+func (s *Server) Handle(method string, fn HandlerFunc) {
+	s.handlersMu.Lock()
+	s.handlers[method] = fn
+	s.handlersMu.Unlock()
+}
+
+// Serve binds the Unix socket (cleaning stale sockets, 0600 perms) and serves clients until ctx cancel or Shutdown.
+func (s *Server) Serve(ctx context.Context) error {
+	ln, err := prepareUnixListener(ctx, s.sockPath)
+	if err != nil {
+		return err
+	}
+	serveCtx, ok := s.registerListener(ctx, ln)
+	if !ok {
+		_ = ln.Close()
+		_ = os.Remove(s.sockPath)
+		return nil
+	}
+
+	stopWatch := context.AfterFunc(ctx, func() { s.beginClose() })
+	defer func() {
+		stopWatch()
+		s.beginClose()
+		s.wg.Wait()
+		_ = os.Remove(s.sockPath)
+		close(s.serveDone)
+	}()
+
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			if serveCtx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return fmt.Errorf("accept %s: %w", s.sockPath, err)
+		}
+		s.startSession(serveCtx, conn)
+	}
+}
+
+// Shutdown stops the server, cancels active handlers, closes connections, and removes the socket.
+func (s *Server) Shutdown(ctx context.Context) error {
+	started := s.beginClose()
+	if !started {
+		return nil
+	}
+	select {
+	case <-s.serveDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Server) registerListener(ctx context.Context, ln net.Listener) (context.Context, bool) {
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
+	if s.closing {
+		return nil, false
+	}
+	serveCtx, cancel := context.WithCancel(ctx)
+	s.ln = ln
+	s.cancelServe = cancel
+	s.started = true
+	s.readyOnce.Do(func() { close(s.ready) })
+	return serveCtx, true
+}
+
+func (s *Server) beginClose() bool {
+	s.subMu.Lock()
+	s.closing = true
+	started := s.started
+	ln := s.ln
+	s.ln = nil
+	cancel := s.cancelServe
+	for sess := range s.sessions {
+		_ = sess.conn.Close()
+	}
+	s.subMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if ln != nil {
+		_ = ln.Close()
+	}
+	return started
+}
+
+func (s *Server) startSession(ctx context.Context, conn net.Conn) {
+	sess := &connSession{
+		conn:   conn,
+		events: make(chan []byte, subscriberQueueSize),
+		topics: make(map[protocol.Topic]bool),
+	}
+	s.subMu.Lock()
+	if s.closing {
+		s.subMu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	s.sessions[sess] = struct{}{}
+	// Increment WaitGroup under subMu so wg.Add never races with wg.Wait after setting closing.
+	s.wg.Add(1)
+	s.subMu.Unlock()
+
+	go func() {
+		defer s.wg.Done()
+		s.serveConn(ctx, sess)
+	}()
+}
+
+func (s *Server) serveConn(ctx context.Context, sess *connSession) {
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		for line := range sess.events {
+			if err := sess.writeLine(line); err != nil {
+				_ = sess.conn.Close()
+				return
+			}
+		}
+	}()
+
+	defer func() {
+		s.subMu.Lock()
+		delete(s.sessions, sess)
+		s.subMu.Unlock()
+		// Close conn first so a stalled writer unblocks immediately instead of waiting for writeTimeout.
+		_ = sess.conn.Close()
+		close(sess.events)
+		<-writerDone
+	}()
+
+	reader := bufio.NewReaderSize(sess.conn, 4096)
+	for {
+		line, err := readBoundedLine(reader, MaxLineBytes)
+		if err != nil {
+			if errors.Is(err, ErrLineTooLong) {
+				_ = sess.writeResponse(protocol.NewErrorResponse(nil, protocol.CodeInvalidRequest, "request line exceeds 1 MiB limit", nil))
+			}
+			return
+		}
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		s.handleLine(ctx, sess, line)
+	}
+}
+
+func (s *Server) handleLine(ctx context.Context, sess *connSession, line []byte) {
+	req, rpcErr := protocol.DecodeRequest(line)
+	if rpcErr != nil {
+		_ = sess.writeResponse(protocol.NewErrorResponse(req.ID, rpcErr.Code, rpcErr.Message, nil))
+		return
+	}
+	resp := s.dispatchRequest(ctx, sess, req)
+	if len(req.ID) == 0 {
+		return
+	}
+	_ = sess.writeResponse(resp)
+}
+
+func (s *Server) dispatchRequest(ctx context.Context, sess *connSession, req protocol.Request) protocol.Response {
+	switch req.Method {
+	case protocol.MethodSubscribe:
+		return s.handleSubscribe(sess, req, true)
+	case protocol.MethodUnsubscribe:
+		return s.handleSubscribe(sess, req, false)
+	}
+
+	s.handlersMu.RLock()
+	fn, ok := s.handlers[req.Method]
+	s.handlersMu.RUnlock()
+	if !ok {
+		return protocol.NewErrorResponse(req.ID, protocol.CodeMethodNotFound, "unknown method: "+req.Method, nil)
+	}
+	res, rpcErr := fn(ctx, req.Params)
+	if rpcErr != nil {
+		return protocol.NewErrorResponse(req.ID, rpcErr.Code, rpcErr.Message, rpcErr.Data)
+	}
+	out, err := protocol.NewResultResponse(req.ID, res)
+	if err != nil {
+		return protocol.NewErrorResponse(req.ID, protocol.CodeInternalError, err.Error(), nil)
+	}
+	return out
+}
+
+func (sess *connSession) writeResponse(resp protocol.Response) error {
+	line, err := protocol.EncodeLine(resp)
+	if err != nil {
+		return err
+	}
+	return sess.writeLine(line)
+}
+
+func (sess *connSession) writeLine(line []byte) error {
+	sess.writeMu.Lock()
+	defer sess.writeMu.Unlock()
+	_ = sess.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_, err := sess.conn.Write(line)
+	return err
+}

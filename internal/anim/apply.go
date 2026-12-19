@@ -1,0 +1,276 @@
+package anim
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/google/renameio/v2"
+)
+
+var errPluginLoadFailed = errors.New("hyprimate plugin load failed")
+
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create parent dir: %w", err)
+	}
+	return renameio.WriteFile(path, data, perm)
+}
+
+var suppressMaximizeRe = regexp.MustCompile(`suppress_event\s*=\s*["']maximize["']`)
+
+// StatusReport describes the current animation engine, ABI stamp, and hyprimate plugin state.
+type StatusReport struct {
+	Config               Config     `json:"config"`
+	Resolution           Resolution `json:"resolution"`
+	PluginLoaded         bool       `json:"plugin_loaded"`
+	SuppressMaximizeRule bool       `json:"suppress_maximize_rule"`
+	HyprimateErrors      []string   `json:"hyprimate_errors,omitempty"`
+	OutputLuaPath        string     `json:"output_lua_path"`
+}
+
+// ApplyOptions controls how animations are applied.
+type ApplyOptions struct {
+	DryRun       bool
+	Quiet        bool
+	ReloadPlugin bool
+}
+
+// ApplyReport summarizes animations.lua generation and live Hyprland application.
+type ApplyReport struct {
+	Config        Config     `json:"config"`
+	Resolution    Resolution `json:"resolution"`
+	OutputLuaPath string     `json:"output_lua_path"`
+	DryRun        bool       `json:"dry_run"`
+	Written       bool       `json:"written"`
+	PluginAction  string     `json:"plugin_action,omitempty"`
+	Reloaded      bool       `json:"reloaded"`
+	Notified      bool       `json:"notified"`
+}
+
+// Status returns a diagnostic snapshot of the animation engine, ABI, and hyprimate invariants.
+func (s *Service) Status(ctx context.Context) (StatusReport, error) {
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		return StatusReport{}, err
+	}
+	res := s.ResolveEngine(ctx, cfg)
+	loaded := false
+	var hyprimateErrs []string
+	if s.deps.WaylandDisplay != "" && s.deps.Hypr != nil {
+		loaded = s.isHyprimateLoaded(ctx)
+		hyprimateErrs = s.collectHyprimateConfigErrors(ctx)
+	}
+	return StatusReport{
+		Config:               cfg,
+		Resolution:           res,
+		PluginLoaded:         loaded,
+		SuppressMaximizeRule: s.hasSuppressMaximizeRule(),
+		HyprimateErrors:      hyprimateErrs,
+		OutputLuaPath:        s.OutputLuaPath(),
+	}, nil
+}
+
+// Apply validates config, resolves engine with ABI fallback, writes animations.lua, and reloads Hyprland.
+func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, error) {
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		return ApplyReport{}, err
+	}
+	res := s.ResolveEngine(ctx, cfg)
+	luaSrc := RenderAnimationsLua(cfg, res)
+	outPath := s.OutputLuaPath()
+
+	rep := ApplyReport{
+		Config:        cfg,
+		Resolution:    res,
+		OutputLuaPath: outPath,
+		DryRun:        opts.DryRun,
+	}
+	if opts.DryRun {
+		return rep, nil
+	}
+	if outPath == "" {
+		return rep, fmt.Errorf("%w: cache directory is not configured", ErrInvalidConfig)
+	}
+	if err := writeFileAtomic(outPath, []byte(luaSrc), 0o600); err != nil {
+		return rep, fmt.Errorf("write animations.lua: %w", err)
+	}
+	rep.Written = true
+	rep.Notified = s.maybeNotifyFallback(ctx, res, opts.Quiet)
+
+	if s.deps.WaylandDisplay != "" && s.deps.Hypr != nil {
+		action, syncErr := s.syncLiveHyprland(ctx, res, opts.ReloadPlugin)
+		rep.PluginAction = action
+		if syncErr != nil {
+			if errors.Is(syncErr, errPluginLoadFailed) {
+				return s.fallbackToNativeOnLoadError(ctx, cfg, outPath, rep, opts.Quiet, syncErr)
+			}
+			return rep, syncErr
+		}
+		rep.Reloaded = true
+	}
+	return rep, nil
+}
+
+// ApplyThemePreset resolves the preset for themeID (saved user override first, otherwise themeDefault), saves it, and applies it to Hyprland.
+func (s *Service) ApplyThemePreset(ctx context.Context, themeID string, themeDefault ThemePreset, opts ApplyOptions) (ApplyReport, error) {
+	if err := themeDefault.Validate(); err != nil {
+		return ApplyReport{}, err
+	}
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		return ApplyReport{}, err
+	}
+	base := DefaultConfig()
+	if cfg.Engine != "" {
+		base.Engine = cfg.Engine
+	}
+	preset := themeDefault
+	if override, ok := cfg.Themes[themeID]; ok {
+		preset = override
+	}
+	next := base.WithPreset(preset)
+	next.Themes = cfg.Themes
+	if opts.DryRun {
+		return ApplyReport{
+			Config:        next,
+			Resolution:    s.ResolveEngine(ctx, next),
+			OutputLuaPath: s.OutputLuaPath(),
+			DryRun:        true,
+		}, nil
+	}
+	if err := s.SaveConfig(next); err != nil {
+		return ApplyReport{}, err
+	}
+	return s.Apply(ctx, opts)
+}
+
+func (s *Service) fallbackToNativeOnLoadError(ctx context.Context, cfg Config, outPath string, rep ApplyReport, quiet bool, loadErr error) (ApplyReport, error) {
+	rep.Resolution.EffectiveEngine = EngineNative
+	rep.Resolution.Fallback = true
+	rep.Resolution.FallbackReason = loadErr.Error()
+	nativeLua := RenderAnimationsLua(cfg, rep.Resolution)
+	if err := writeFileAtomic(outPath, []byte(nativeLua), 0o600); err != nil {
+		return rep, fmt.Errorf("write native fallback animations.lua: %w", err)
+	}
+	if err := s.deps.Hypr.Reload(ctx); err != nil {
+		return rep, fmt.Errorf("reload hyprland after fallback: %w", err)
+	}
+	rep.PluginAction = "fallback"
+	rep.Reloaded = true
+	if !rep.Notified {
+		rep.Notified = s.maybeNotifyFallback(ctx, rep.Resolution, quiet)
+	}
+	return rep, nil
+}
+
+func (s *Service) maybeNotifyFallback(ctx context.Context, res Resolution, quiet bool) bool {
+	if !res.Fallback || quiet || s.deps.Notifier == nil {
+		return false
+	}
+	title := "KaikiDE Animations · Native Fallback"
+	body := res.FallbackReason + "\nRun: kaiki anim rebuild-hyprimate"
+	return s.deps.Notifier.Notify(ctx, title, body) == nil
+}
+
+func (s *Service) syncLiveHyprland(ctx context.Context, res Resolution, reloadPlugin bool) (string, error) {
+	loaded := s.isHyprimateLoaded(ctx)
+	if res.SOPath != "" {
+		switch {
+		case res.EffectiveEngine == EngineHyprimate && !loaded:
+			return s.loadHyprimateLive(ctx, res.SOPath)
+		case res.EffectiveEngine == EngineHyprimate && reloadPlugin:
+			return s.reloadHyprimateLive(ctx, res.SOPath)
+		case res.EffectiveEngine == EngineNative && loaded:
+			return s.unloadHyprimateLive(ctx, res.SOPath)
+		}
+	}
+	if err := s.deps.Hypr.Reload(ctx); err != nil {
+		return "", fmt.Errorf("reload hyprland: %w", err)
+	}
+	return "", nil
+}
+
+func (s *Service) unloadHyprimateLive(ctx context.Context, soPath string) (string, error) {
+	if err := s.deps.Hypr.PluginUnload(ctx, soPath); err != nil {
+		return "", fmt.Errorf("unload hyprimate plugin: %w", err)
+	}
+	if err := s.deps.Hypr.Reload(ctx); err != nil {
+		return "unloaded", fmt.Errorf("reload hyprland: %w", err)
+	}
+	return "unloaded", nil
+}
+
+// loadHyprimateLive first applies animations.lua (wobble=false), then loads .so and reloads plugin config.
+func (s *Service) loadHyprimateLive(ctx context.Context, soPath string) (string, error) {
+	if err := s.deps.Hypr.Reload(ctx); err != nil {
+		return "", fmt.Errorf("pre-load reload hyprland: %w", err)
+	}
+	if err := s.deps.Hypr.PluginLoad(ctx, soPath); err != nil {
+		return "", fmt.Errorf("%w: %w", errPluginLoadFailed, err)
+	}
+	if err := s.deps.Hypr.Reload(ctx); err != nil {
+		return "loaded", fmt.Errorf("post-load reload hyprland: %w", err)
+	}
+	return "loaded", nil
+}
+
+func (s *Service) collectHyprimateConfigErrors(ctx context.Context) []string {
+	errs, err := s.deps.Hypr.ConfigErrors(ctx)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range errs {
+		if strings.Contains(strings.ToLower(line), "hyprimate") {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// reloadHyprimateLive unloads the old hyprimate.so and loads the freshly built plugin via a full reload sequence.
+func (s *Service) reloadHyprimateLive(ctx context.Context, soPath string) (string, error) {
+	if err := s.deps.Hypr.PluginUnload(ctx, soPath); err != nil {
+		return "", fmt.Errorf("unload hyprimate plugin: %w", err)
+	}
+	if _, err := s.loadHyprimateLive(ctx, soPath); err != nil {
+		return "", err
+	}
+	return "reloaded", nil
+}
+
+func (s *Service) isHyprimateLoaded(ctx context.Context) bool {
+	plugins, err := s.deps.Hypr.PluginList(ctx)
+	if err != nil {
+		return false
+	}
+	for _, p := range plugins {
+		if strings.Contains(strings.ToLower(p.Name), "hyprimate") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) hasSuppressMaximizeRule() bool {
+	if s.deps.ConfigDir == "" {
+		return false
+	}
+	raw, err := os.ReadFile(filepath.Clean(filepath.Join(s.deps.ConfigDir, "hypr", "hyprland.lua")))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		code, _, _ := strings.Cut(line, "--")
+		if suppressMaximizeRe.MatchString(code) {
+			return true
+		}
+	}
+	return false
+}

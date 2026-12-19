@@ -1,0 +1,530 @@
+package deploy
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	packStrategyReplace  = "replace"
+	packStrategyAdditive = "additive"
+)
+
+type packOp struct {
+	name       string
+	module     string
+	strategy   string
+	src        string
+	dst        string
+	mergeLines bool
+}
+
+func (s *Service) cacheDir() string {
+	if s.deps.CacheDir != "" {
+		return s.deps.CacheDir
+	}
+	return filepath.Join(s.deps.HomeDir, ".cache", "kaiki")
+}
+
+func (s *Service) dataDir() string {
+	if s.deps.DataDir != "" {
+		return s.deps.DataDir
+	}
+	return filepath.Join(s.deps.HomeDir, ".local", "share", "kaiki")
+}
+
+func (s *Service) userShareDir() string {
+	if s.deps.DataDir != "" {
+		clean := filepath.Clean(s.deps.DataDir)
+		if filepath.Base(clean) == "kaiki" {
+			return filepath.Dir(clean)
+		}
+	}
+	return filepath.Join(s.deps.HomeDir, ".local", "share")
+}
+
+// ApplyPack idempotently installs a modular pack.yaml bundle or legacy user config pack with snapshot rollback.
+func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, error) {
+	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
+		return PackReport{}, ErrInvalidHome
+	}
+	rootReal, displayPath, label, cleanup, err := preparePackRoot(opts.Path)
+	if err != nil {
+		return PackReport{}, err
+	}
+	defer cleanup()
+
+	rep, ops, err := s.planPackApply(rootReal, displayPath, label, opts)
+	if err != nil || len(ops) == 0 {
+		return rep, err
+	}
+	return rep, s.commitPackApply(ctx, opts.DryRun, label, ops, &rep)
+}
+
+func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, ops []packOp, rep *PackReport) error {
+	if !dryRun {
+		if snapErr := s.capturePackSnapshot(label, ops, rep); snapErr != nil {
+			return snapErr
+		}
+	}
+	if err := executePackOps(ops, dryRun, rep); err != nil {
+		return err
+	}
+	if !dryRun && hasFontPackOps(ops) {
+		s.refreshFontCache(ctx)
+	}
+	return nil
+}
+
+func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
+	manifest, hasManifest, err := loadPackManifest(rootReal)
+	if err != nil {
+		return PackReport{}, nil, err
+	}
+	activeModules, moduleList, err := resolveActiveModules(manifest, hasManifest, opts.Modules)
+	if err != nil {
+		return PackReport{}, nil, err
+	}
+	ops, err := s.collectPackOps(rootReal, opts.ExcludeLocal || hasManifest, activeModules)
+	if err != nil {
+		return PackReport{}, nil, err
+	}
+	packName := label
+	if hasManifest && strings.TrimSpace(manifest.Name) != "" {
+		packName = strings.TrimSpace(manifest.Name)
+	}
+	return PackReport{
+		PackPath: displayPath,
+		PackName: packName,
+		Modules:  moduleList,
+		DryRun:   opts.DryRun,
+	}, ops, nil
+}
+
+func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackReport) error {
+	targets := make([]string, len(ops))
+	for i, op := range ops {
+		targets[i] = op.dst
+	}
+	snapID := newSnapshotID(time.Now())
+	if err := captureSnapshot(s.backupsDir(), snapID, s.deps.HomeDir, []string{"pack:" + label}, targets); err != nil {
+		return err
+	}
+	rep.SnapshotID = snapID
+	return nil
+}
+
+func hasFontPackOps(ops []packOp) bool {
+	for _, op := range ops {
+		if op.name == "font" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) refreshFontCache(ctx context.Context) {
+	if s.deps.Runner == nil || s.deps.LookPath == nil {
+		return
+	}
+	if _, err := s.deps.LookPath("fc-cache"); err != nil {
+		return
+	}
+	_, _, _ = s.deps.Runner.Run(ctx, "fc-cache", "-f")
+}
+
+func resolvePackRoot(path string) (string, error) {
+	trimmed := strings.TrimSpace(path)
+	if trimmed == "" {
+		return "", fmt.Errorf("%w: empty path", ErrInvalidPack)
+	}
+	abs, err := filepath.Abs(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	realPath, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	info, err := os.Stat(realPath)
+	if err != nil || !info.IsDir() {
+		return "", fmt.Errorf("%w: %s is not a directory", ErrInvalidPack, abs)
+	}
+	return realPath, nil
+}
+
+func (s *Service) collectPackOps(rootReal string, excludeLocal bool, active map[string]string) ([]packOp, error) {
+	ops, err := s.collectSingleFilePackOps(rootReal, excludeLocal, active)
+	if err != nil {
+		return nil, err
+	}
+	ops, err = s.collectDirPackOps(rootReal, active, ops)
+	if err != nil {
+		return nil, err
+	}
+	ops = deduplicatePackOps(ops)
+	slices.SortFunc(ops, func(a, b packOp) int {
+		return strings.Compare(a.dst, b.dst)
+	})
+	return ops, nil
+}
+
+func deduplicatePackOps(ops []packOp) []packOp {
+	seen := make(map[string]bool, len(ops))
+	out := make([]packOp, 0, len(ops))
+	for _, op := range ops {
+		if seen[op.dst] {
+			continue
+		}
+		seen[op.dst] = true
+		out = append(out, op)
+	}
+	return out
+}
+
+func resolveOpStrategy(override, fallback string) string {
+	if override != "" {
+		return override
+	}
+	return fallback
+}
+
+type singleFilePackSpec struct {
+	name       string
+	module     string
+	strategy   string
+	relSrcs    []string
+	dst        string
+	mergeLines bool
+}
+
+func (s *Service) collectSingleFilePackOps(rootReal string, excludeLocal bool, active map[string]string) ([]packOp, error) {
+	specs := s.packSingleFileSpecs()
+	if !excludeLocal {
+		specs = append(specs, singleFilePackSpec{
+			name:     "local-yaml",
+			module:   PackModuleWM,
+			strategy: packStrategyReplace,
+			relSrcs:  []string{"local.yaml"},
+			dst:      filepath.Join(s.deps.ConfigDir, "kaiki", "local.yaml"),
+		})
+	}
+
+	var ops []packOp
+	for _, spec := range specs {
+		override, ok := active[spec.module]
+		if !ok {
+			continue
+		}
+		srcReal, found, err := firstSafePackFile(rootReal, spec.relSrcs)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			continue
+		}
+		strategy := resolveOpStrategy(override, spec.strategy)
+		ops = append(ops, packOp{
+			name:       spec.name,
+			module:     spec.module,
+			strategy:   strategy,
+			src:        srcReal,
+			dst:        spec.dst,
+			mergeLines: spec.mergeLines && strategy == packStrategyAdditive,
+		})
+	}
+	return ops, nil
+}
+
+func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
+	return []singleFilePackSpec{
+		{"hypr-user", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypr", "user.lua"), filepath.Join("hypr", "user.lua")}, filepath.Join(s.deps.ConfigDir, "hypr", "user.lua"), false},
+		{"waybar-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "config.jsonc"), filepath.Join("waybar", "config.jsonc")}, filepath.Join(s.deps.ConfigDir, "waybar", "config.jsonc"), false},
+		{"waybar-style", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "style.css"), filepath.Join("waybar", "style.css")}, filepath.Join(s.deps.ConfigDir, "waybar", "style.css"), false},
+		{"anim-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "anim.json"), "anim.json"}, filepath.Join(s.deps.ConfigDir, "kaiki", "anim.json"), false},
+		{"overlay-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "overlay.json"), "overlay.json"}, filepath.Join(s.cacheDir(), "overlay.json"), false},
+		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false},
+		{"fonts-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "fonts.json"), "fonts.json"}, filepath.Join(s.deps.ConfigDir, "kaiki", "fonts.json"), false},
+		{"targets-config", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "targets.yaml"), "targets.yaml"}, filepath.Join(s.deps.ConfigDir, "kaiki", "targets.yaml"), false},
+		{"pkg-user-list", PackModulePackages, packStrategyAdditive, []string{filepath.Join("packages", "pkg_user.lst"), "pkg_user.lst"}, filepath.Join(s.deps.ConfigDir, "kaiki", "pkg_user.lst"), true},
+	}
+}
+
+func firstSafePackFile(rootReal string, rels []string) (string, bool, error) {
+	for _, rel := range rels {
+		srcReal, ok, err := safePackFile(rootReal, filepath.Join(rootReal, rel))
+		if err != nil {
+			return "", false, err
+		}
+		if ok {
+			return srcReal, true, nil
+		}
+	}
+	return "", false, nil
+}
+
+type dirPackSpec struct {
+	name      string
+	module    string
+	strategy  string
+	relDirs   []string
+	dstDir    string
+	reqExt    string
+	skipName  string
+	recursive bool
+}
+
+func (s *Service) collectDirPackOps(rootReal string, active map[string]string, ops []packOp) ([]packOp, error) {
+	specs := []dirPackSpec{
+		{"template", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "templates"), "templates"}, filepath.Join(s.deps.ConfigDir, "kaiki", "templates"), ".tmpl", "", false},
+		{"theme", PackModuleThemes, packStrategyAdditive, []string{"themes"}, filepath.Join(s.deps.ConfigDir, "kaiki", "themes"), ".json", "fonts.json", false},
+		{"emblem", PackModuleThemes, packStrategyAdditive, []string{filepath.Join("themes", "emblems"), "emblems"}, filepath.Join(s.dataDir(), "emblems"), "", "", false},
+		{"logo", PackModuleThemes, packStrategyAdditive, []string{filepath.Join("themes", "logos"), "logos"}, filepath.Join(s.dataDir(), "logos"), ".png", "", false},
+		{"wallpaper", PackModuleThemes, packStrategyAdditive, []string{filepath.Join("themes", "wallpapers"), "wallpapers"}, filepath.Join(s.dataDir(), "wallpapers"), "", "", true},
+		{"font", PackModuleThemes, packStrategyAdditive, []string{filepath.Join("themes", "fonts"), "fonts"}, filepath.Join(s.userShareDir(), "fonts", "kaiki"), "", "", true},
+		{"cursor", PackModuleThemes, packStrategyAdditive, []string{filepath.Join("themes", "cursors"), "cursors"}, filepath.Join(s.userShareDir(), "icons"), "", "", true},
+	}
+	for _, spec := range specs {
+		override, ok := active[spec.module]
+		if !ok {
+			continue
+		}
+		strategy := resolveOpStrategy(override, spec.strategy)
+		for _, relDir := range spec.relDirs {
+			var added []packOp
+			var err error
+			if spec.recursive {
+				added, err = collectRecursiveDirOps(rootReal, relDir, spec.dstDir, spec.name, spec.module, strategy)
+			} else {
+				added, err = collectFlatDirOps(rootReal, relDir, spec.dstDir, spec.name, spec.module, strategy, spec.reqExt, spec.skipName)
+			}
+			if err != nil {
+				return nil, err
+			}
+			ops = append(ops, added...)
+		}
+	}
+	return ops, nil
+}
+
+func collectFlatDirOps(rootReal, relDir, dstDir, name, module, strategy, reqExt, skipName string) ([]packOp, error) {
+	dirReal, entries, ok, err := readSafePackDir(rootReal, relDir)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var ops []packOp
+	for _, e := range entries {
+		if shouldSkipFlatPackEntry(e.Name(), reqExt, skipName) {
+			continue
+		}
+		srcReal, fileOK, fileErr := safePackFile(rootReal, filepath.Join(dirReal, e.Name()))
+		if fileErr != nil {
+			return nil, fileErr
+		}
+		if fileOK {
+			ops = append(ops, packOp{
+				name:     name,
+				module:   module,
+				strategy: strategy,
+				src:      srcReal,
+				dst:      filepath.Join(dstDir, e.Name()),
+			})
+		}
+	}
+	return ops, nil
+}
+
+func collectRecursiveDirOps(rootReal, relDir, dstDir, name, module, strategy string) ([]packOp, error) {
+	_, entries, ok, err := readSafePackDir(rootReal, relDir)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var ops []packOp
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		added, walkErr := collectRecursiveChildOps(rootReal, filepath.Join(relDir, e.Name()), filepath.Join(dstDir, e.Name()), name, module, strategy)
+		if walkErr != nil {
+			return nil, walkErr
+		}
+		ops = append(ops, added...)
+	}
+	return ops, nil
+}
+
+func collectRecursiveChildOps(rootReal, childRel, childDst, name, module, strategy string) ([]packOp, error) {
+	if _, isSubDir, subErr := safePackDir(rootReal, filepath.Join(rootReal, childRel)); subErr != nil {
+		return nil, subErr
+	} else if isSubDir {
+		return collectRecursiveDirOps(rootReal, childRel, childDst, name, module, strategy)
+	}
+	srcReal, fileOK, fileErr := safePackFile(rootReal, filepath.Join(rootReal, childRel))
+	if fileErr != nil || !fileOK {
+		return nil, fileErr
+	}
+	return []packOp{{
+		name:     name,
+		module:   module,
+		strategy: strategy,
+		src:      srcReal,
+		dst:      childDst,
+	}}, nil
+}
+
+func readSafePackDir(rootReal, relDir string) (string, []os.DirEntry, bool, error) {
+	dirReal, ok, err := safePackDir(rootReal, filepath.Join(rootReal, relDir))
+	if err != nil || !ok {
+		return "", nil, false, err
+	}
+	entries, err := os.ReadDir(dirReal)
+	if err != nil {
+		return "", nil, false, fmt.Errorf("%w: read %s: %w", ErrInvalidPack, dirReal, err)
+	}
+	return dirReal, entries, true, nil
+}
+
+func shouldSkipFlatPackEntry(name, reqExt, skipName string) bool {
+	if strings.HasPrefix(name, ".") || name == skipName {
+		return true
+	}
+	return reqExt != "" && filepath.Ext(name) != reqExt
+}
+
+func safePackPathWithinRoot(rootReal, candidate string) (string, bool, error) {
+	if _, err := os.Lstat(filepath.Clean(candidate)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	resolved, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		return "", false, fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	rel, err := filepath.Rel(rootReal, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false, fmt.Errorf("%w: symlink escapes pack root: %s", ErrInvalidPack, candidate)
+	}
+	return resolved, true, nil
+}
+
+func safePackFile(rootReal, candidate string) (string, bool, error) {
+	resolved, ok, err := safePackPathWithinRoot(rootReal, candidate)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", false, fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	if info.IsDir() {
+		return "", false, nil
+	}
+	return resolved, true, nil
+}
+
+func safePackDir(rootReal, candidate string) (string, bool, error) {
+	resolved, ok, err := safePackPathWithinRoot(rootReal, candidate)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", false, fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	if !info.IsDir() {
+		return "", false, nil
+	}
+	return resolved, true, nil
+}
+
+func executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
+	for _, op := range ops {
+		payload, err := buildPackPayload(op)
+		if err != nil {
+			rep.Actions = append(rep.Actions, ActionResult{
+				Name:   op.name,
+				Status: "failed",
+				Path:   op.dst,
+				Detail: op.strategy,
+				Error:  err.Error(),
+			})
+			return err
+		}
+		status := "applied"
+		if dryRun {
+			status = "dry-run"
+		} else if writeErr := writeAtomic(op.dst, payload, 0o644); writeErr != nil {
+			rep.Actions = append(rep.Actions, ActionResult{
+				Name:   op.name,
+				Status: "failed",
+				Path:   op.dst,
+				Detail: op.strategy,
+				Error:  writeErr.Error(),
+			})
+			return writeErr
+		}
+		if op.strategy == packStrategyReplace {
+			rep.Replaced++
+		} else {
+			rep.Added++
+		}
+		rep.Actions = append(rep.Actions, ActionResult{
+			Name:   op.name,
+			Status: status,
+			Path:   op.dst,
+			Detail: op.strategy,
+		})
+	}
+	return nil
+}
+
+func buildPackPayload(op packOp) ([]byte, error) {
+	raw, err := os.ReadFile(filepath.Clean(op.src))
+	if err != nil {
+		return nil, fmt.Errorf("read pack file %s: %w", op.src, err)
+	}
+	if !op.mergeLines {
+		return raw, nil
+	}
+	existing, err := os.ReadFile(filepath.Clean(op.dst))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return mergePackageList(nil, raw), nil
+		}
+		return nil, fmt.Errorf("read existing package list %s: %w", op.dst, err)
+	}
+	return mergePackageList(existing, raw), nil
+}
+
+func mergePackageList(existing, incoming []byte) []byte {
+	seen := make(map[string]struct{})
+	var lines []string
+	appendUnique := func(raw []byte) {
+		for line := range strings.SplitSeq(string(raw), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" {
+				continue
+			}
+			if _, ok := seen[trimmed]; ok {
+				continue
+			}
+			seen[trimmed] = struct{}{}
+			lines = append(lines, trimmed)
+		}
+	}
+	appendUnique(existing)
+	appendUnique(incoming)
+	if len(lines) == 0 {
+		return nil
+	}
+	return []byte(strings.Join(lines, "\n") + "\n")
+}

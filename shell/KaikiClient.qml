@@ -1,0 +1,236 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+Scope {
+    id: client
+
+    property bool connected: sock.connected
+    property string sockPath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/kaiki.sock"
+
+    // Reactive theme palette (defaults match kage dark until v1/theme.current loads)
+    property string themeId: "kage"
+    property string themeShort: "KGE"
+    property string themeLabel: "Kage · Obsidian Monochrome"
+    property string themeVariant: "dark"
+    property string themeGlyph: "󰖔"
+    property color bg0: "#09090b"
+    property color bg1: "#111114"
+    property color bg2: "#19191e"
+    property color borderIn: "#27272e"
+    property color fg0: "#ededf0"
+    property color fg1: "#a4a4ae"
+    property color muted: "#666670"
+    property color accent1: "#dcdcde"
+    property color accent2: "#8e9099"
+    property color accent1Fg: "#09090b"
+    property color ok: "#8fb89d"
+    property color warn: "#cfc096"
+    property color err: "#cf8c8c"
+    property int uiRadius: 14
+    property int uiBorderWidth: 1
+    property real uiGlowIntensity: 0.16
+    property string uiLayout: "glass"
+    property string fontUI: "JetBrainsMono Nerd Font"
+    property string fontMono: "JetBrainsMono Nerd Font"
+    property string fontCJK: "Noto Sans CJK JP"
+    property int fontSize: 10
+    property var themeClock: ({ style: "editorial", position: "top-center", size: "L", font: "" })
+    property var themeAnim: ({})
+
+    property var themes: []
+    property var pomodoro: ({ status: "idle", phase: "focus", remaining_sec: 1500, focus_min: 25, break_min: 5, sessions_today: 0 })
+    property var animConfig: ({ engine: "auto", window_style: "liquid", intensity: "full", speed: "smooth", drag_enabled: true, native_wobble: true, border_shimmer: true, blur_enabled: true })
+    property string animEffective: "hyprimate"
+    property string animFallbackReason: ""
+    property bool pluginLoaded: false
+    property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" }, activate_linux: { enabled: false, lang: "en" } })
+    property var vaults: []
+    property var activeVault: ({ name: "", path: "", daily_folder: "" })
+
+    property int _nextId: 1
+    property var _pending: ({})
+
+    signal eventReceived(string topic, string eventType, var data)
+
+    function call(method, params, cb) {
+        if (!sock.connected) {
+            if (cb) cb(null, { message: "kaiki.sock disconnected" });
+            return;
+        }
+        var id = client._nextId;
+        client._nextId = id + 1;
+        if (cb) {
+            client._pending[id] = cb;
+        }
+        var payload = { jsonrpc: "2.0", id: id, method: method };
+        if (params !== undefined && params !== null) {
+            payload.params = params;
+        }
+        sock.write(JSON.stringify(payload) + "\n");
+        sock.flush();
+    }
+
+    function refreshAll() {
+        refreshTheme();
+        refreshThemes();
+        refreshPomodoro();
+        refreshAnim();
+        refreshOverlay();
+        refreshVaults();
+    }
+
+    function refreshTheme() {
+        call("v1/theme.current", null, function(res) {
+            if (!res) return;
+            themeId = res.id || "";
+            themeShort = res.short || "";
+            themeLabel = res.label || themeId;
+            themeVariant = res.variant || "dark";
+            themeGlyph = res.icon_glyph || "";
+            var c = res.colors;
+            if (c) {
+                if (c.bg0) bg0 = c.bg0;
+                if (c.bg1) bg1 = c.bg1;
+                if (c.bg2) bg2 = c.bg2;
+                if (c.border_in) borderIn = c.border_in;
+                if (c.fg0) fg0 = c.fg0;
+                if (c.fg1) fg1 = c.fg1;
+                if (c.muted) muted = c.muted;
+                if (c.accent1) accent1 = c.accent1;
+                if (c.accent2) accent2 = c.accent2;
+                if (c.accent1_fg) accent1Fg = c.accent1_fg;
+                if (c.ok) ok = c.ok;
+                if (c.warn) warn = c.warn;
+                if (c.err) err = c.err;
+            }
+            if (res.ui) {
+                if (res.ui.radius !== undefined) uiRadius = res.ui.radius;
+                if (res.ui.border_width !== undefined) uiBorderWidth = res.ui.border_width;
+                if (res.ui.glow_intensity !== undefined) uiGlowIntensity = res.ui.glow_intensity;
+                if (res.ui.layout) uiLayout = res.ui.layout;
+            }
+            if (res.clock) {
+                themeClock = {
+                    style: res.clock.style || "editorial",
+                    position: res.clock.position || "top-center",
+                    size: res.clock.size || "L",
+                    font: res.clock.font || ""
+                };
+            }
+            if (res.fonts) {
+                if (res.fonts.ui) fontUI = res.fonts.ui;
+                if (res.fonts.mono) fontMono = res.fonts.mono;
+                if (res.fonts.cjk) fontCJK = res.fonts.cjk;
+                if (res.fonts.size !== undefined) fontSize = res.fonts.size;
+            }
+            themeAnim = res.anim || ({});
+        });
+    }
+
+    function refreshThemes() {
+        call("v1/theme.list", null, function(res) {
+            if (res) themes = res;
+        });
+    }
+
+    function refreshPomodoro() {
+        call("v1/pomodoro.status", null, function(res) {
+            if (res) pomodoro = res;
+        });
+    }
+
+    function refreshAnim() {
+        call("v1/anim.status", null, function(res) {
+            if (!res) return;
+            if (res.config) animConfig = res.config;
+            if (res.resolution && res.resolution.effective_engine) {
+                animEffective = res.resolution.effective_engine;
+            }
+            animFallbackReason = (res.resolution && res.resolution.fallback_reason) ? res.resolution.fallback_reason : "";
+            pluginLoaded = !!res.plugin_loaded;
+        });
+    }
+
+    function refreshOverlay() {
+        call("v1/overlay.status", null, function(res) {
+            if (res) overlayConfig = res;
+        });
+    }
+
+    function refreshVaults() {
+        call("v1/calendar.vaults", null, function(res) {
+            if (!res) return;
+            if (res.vaults) vaults = res.vaults;
+            if (res.active) activeVault = res.active;
+        });
+    }
+
+    function handleLine(line) {
+        if (!line || !line.trim()) return;
+        var msg;
+        try {
+            msg = JSON.parse(line);
+        } catch (e) {
+            return;
+        }
+        if (msg.id !== undefined && msg.id !== null) {
+            var cb = client._pending[msg.id];
+            if (cb) {
+                delete client._pending[msg.id];
+                cb(msg.result !== undefined ? msg.result : null, msg.error || null);
+            }
+            return;
+        }
+        if (msg.method === "v1/event" && msg.params) {
+            var ev = msg.params;
+            if (ev.topic === "theme") {
+                refreshTheme();
+                refreshThemes();
+                refreshOverlay();
+                refreshAnim();
+            } else if (ev.topic === "pomodoro") {
+                refreshPomodoro();
+            } else if (ev.topic === "anim") {
+                refreshAnim();
+            } else if (ev.topic === "overlay") {
+                refreshOverlay();
+            } else if (ev.topic === "calendar" && ev.type === "vault_changed") {
+                refreshVaults();
+            }
+            client.eventReceived(ev.topic || "", ev.type || "", ev.data || null);
+        }
+    }
+
+    Socket {
+        id: sock
+        path: client.sockPath
+        connected: true
+
+        parser: SplitParser {
+            splitMarker: "\n"
+            onRead: function(line) {
+                client.handleLine(line);
+            }
+        }
+
+        onConnectionStateChanged: {
+            if (sock.connected) {
+                client.call("v1/subscribe", {
+                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay"]
+                }, function() {
+                    client.refreshAll();
+                });
+            } else {
+                client._pending = ({});
+            }
+        }
+    }
+
+    Timer {
+        interval: 1500
+        running: !sock.connected
+        repeat: true
+        onTriggered: sock.connected = true
+    }
+}

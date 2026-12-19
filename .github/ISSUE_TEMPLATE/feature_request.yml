@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a change or a new feature.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How should it work? Mention existing tools that already solve it, if any.
+    validations:
+      required: true
+  - type: dropdown
+    id: value
+    attributes:
+      label: Which value does it serve?
+      description: See docs/adr/0008-de-inspired-by-hyde.md.
+      options:
+        - Looks
+        - Usability
+        - Customizability
+        - Safety / reversibility
+        - Responsiveness
+    validations:
+      required: true

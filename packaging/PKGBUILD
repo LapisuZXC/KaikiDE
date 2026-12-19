@@ -1,0 +1,101 @@
+# Maintainer: LapisuZXC
+pkgname=kaiki-de
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Desktop environment for Arch Linux and Hyprland, inspired by HyDE, with hyprimate physics animations'
+arch=('x86_64')
+url='https://github.com/LapisuZXC/KaikiDE'
+license=('MIT' 'CC-BY-4.0')
+provides=('kaiki-de')
+options=('!debug')
+# Everything the starter configs start or bind is required, so a fresh install never
+# references a missing program. Optional packages only enable extra theme targets or tools.
+depends=(
+  'hyprland'
+  'uwsm'
+  'hyprlock'
+  'hypridle'
+  'quickshell'
+  'waybar'
+  'rofi'
+  'swaync'
+  'libnotify'
+  'awww'
+  'kitty'
+  'thunar'
+  'wl-clipboard'
+  'grim'
+  'slurp'
+  'cliphist'
+  'wireplumber'
+  'brightnessctl'
+  'starship'
+  'bash'
+  'git'
+  'qt6ct'
+  'qt5ct'
+  'adw-gtk-theme'
+  'papirus-icon-theme'
+  'ttf-jetbrains-mono-nerd'
+  'noto-fonts'
+  'noto-fonts-emoji'
+  'ttf-nerd-fonts-symbols'
+  'noto-fonts-cjk'
+)
+optdepends=(
+  'networkmanager: Wi-Fi menu behind the Waybar network module (nmcli)'
+  'bibata-cursor-theme: cursor theme used by the built-in themes (AUR; the default cursor is used without it)'
+  'cmake: build the hyprimate physics animation plugin (kaiki anim build-hyprimate)'
+  'tmux: terminal multiplexer theme target'
+  'neovim: Lua palette and colorscheme target'
+  'fastfetch: themed system info summary'
+  'zathura: document reader theme target'
+  'swayimg: image viewer theme target'
+  'mpv: media player and uosc theme target'
+  'fuzzel: alternative Wayland launcher backend for kaiki menus'
+)
+makedepends=('go')
+_srcname="KaikiDE-${pkgver}"
+source=("${_srcname}.tar.gz::${url}/releases/download/v${pkgver}/${_srcname}.tar.gz")
+# install.sh builds this from a tarball of the local checkout
+# (scripts/source-tarball.sh), whose checksum changes with every edit, so the
+# check is skipped. Release tarballs are verified by SHA256SUMS on the release.
+sha256sums=('SKIP')
+
+prepare() {
+  cd "${srcdir}/${_srcname}"
+  go mod download
+}
+
+build() {
+  cd "${srcdir}/${_srcname}"
+  mkdir -p bin
+  export CGO_ENABLED=0
+  export GOFLAGS='-trimpath -mod=readonly -modcacherw'
+  local ldflags="-s -w -X github.com/LapisuZXC/KaikiDE/internal/app.Version=${pkgver}"
+  go build -ldflags="${ldflags}" -o bin/kaiki ./cmd/kaiki
+  go build -ldflags="${ldflags}" -o bin/kaikid ./cmd/kaikid
+}
+
+check() {
+  cd "${srcdir}/${_srcname}"
+  CGO_ENABLED=0 go test ./...
+}
+
+package() {
+  cd "${srcdir}/${_srcname}"
+  install -Dm755 bin/kaiki "${pkgdir}/usr/bin/kaiki"
+  install -Dm755 bin/kaikid "${pkgdir}/usr/bin/kaikid"
+  install -dm755 "${pkgdir}/etc/xdg/quickshell/kaiki"
+  install -Dm644 shell/*.qml "${pkgdir}/etc/xdg/quickshell/kaiki/"
+  local dir theme
+  for dir in configs/wallpapers/*/; do
+    theme="$(basename "${dir}")"
+    install -dm755 "${pkgdir}/usr/share/kaiki/wallpapers/${theme}"
+    install -Dm644 "${dir}"* "${pkgdir}/usr/share/kaiki/wallpapers/${theme}/"
+  done
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 THIRD_PARTY_NOTICES.md "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_NOTICES.md"
+  install -Dm644 packaging/systemd/kaikid.service "${pkgdir}/usr/lib/systemd/user/kaikid.service"
+  install -Dm644 packaging/systemd/kaiki-shell.service "${pkgdir}/usr/lib/systemd/user/kaiki-shell.service"
+}

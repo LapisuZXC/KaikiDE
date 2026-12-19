@@ -1,0 +1,63 @@
+{
+  "id": "yomi",
+  "order": 20,
+  "short": "YMI",
+  "label": "Yomi · Noctara Dusk",
+  "variant": "dark",
+  "icon_glyph": "󰭄",
+  "wallpaper_dir": "wallpapers/yomi",
+  "default_wallpaper": "01-system-dark-david-revoy.jpg",
+  "fastfetch": {
+    "logo": "yomi.png",
+    "tint": true
+  },
+  "cursor": "Bibata-Modern-Classic",
+  "cursor_size": 24,
+  "icon_themes": [
+    "Papirus-Dark",
+    "Adwaita"
+  ],
+  "clock": {
+    "style": "outline",
+    "position": "top-left",
+    "size": "M"
+  },
+  "ui": {
+    "radius": 4,
+    "border_width": 1,
+    "glow_intensity": 0.24,
+    "layout": "shrine"
+  },
+  "anim": {
+    "window_style": "swarm",
+    "intensity": "full",
+    "speed": "smooth"
+  },
+  "fonts": {
+    "ui": "JetBrainsMono Nerd Font",
+    "mono": "JetBrainsMono Nerd Font",
+    "cjk": "Noto Sans CJK JP",
+    "size": 10,
+    "packages": [
+      "ttf-jetbrains-mono-nerd",
+      "noto-fonts-cjk"
+    ]
+  },
+  "colors": {
+    "bg0": "#0e0d12",
+    "bg1": "#16141d",
+    "bg2": "#1f1d29",
+    "border_in": "#302d3f",
+    "fg0": "#e6e3f0",
+    "fg1": "#aba6bf",
+    "muted": "#6e6a82",
+    "accent1": "#c4b5dc",
+    "accent2": "#d4a6ad",
+    "accent1_fg": "#0e0d12",
+    "ok": "#8fb8a4",
+    "warn": "#dec096",
+    "err": "#d48292",
+    "info": "#93b0cc",
+    "purple": "#b8a3db"
+  }
+}

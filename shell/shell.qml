@@ -1,0 +1,205 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+
+ShellRoot {
+    id: root
+
+    property string activePanel: ""
+    readonly property alias kaikiClient: kaiki
+
+    readonly property var panelMeta: ({
+        calendar:  { title: "Calendar & Pomodoro", width: 840, height: 520, source: "CalendarPanel.qml" },
+        wallpaper: { title: "Configuration Hub",   width: 820, height: 520, source: "WallpaperPanel.qml" },
+        theme:     { title: "Theme Selector",      width: 480, height: 440, source: "ThemePanel.qml" },
+        keybinds:  { title: "Keybind Reference",   width: 760, height: 500, source: "KeybindsPanel.qml" },
+        clip:      { title: "Clipboard History",   width: 680, height: 460, source: "ClipPanel.qml" }
+    })
+
+    function openPanel(panel) {
+        if (panelMeta[panel]) {
+            activePanel = panel;
+        }
+    }
+
+    function togglePanel(panel) {
+        if (!panelMeta[panel]) return;
+        activePanel = (activePanel === panel) ? "" : panel;
+    }
+
+    KaikiClient {
+        id: kaiki
+    }
+
+    DesktopClockOverlay {
+        kaiki: root.kaikiClient
+    }
+
+    ActivateLinuxOverlay {
+        kaiki: root.kaikiClient
+    }
+
+    IpcHandler {
+        target: "kaiki"
+
+        function toggle(panel: string): void {
+            root.togglePanel(panel);
+        }
+
+        function open(panel: string): void {
+            root.openPanel(panel);
+        }
+
+        function close(): void {
+            root.activePanel = "";
+        }
+
+        function current(): string {
+            return root.activePanel;
+        }
+    }
+
+    FloatingWindow {
+        id: win
+        visible: root.activePanel !== ""
+        property var meta: root.panelMeta[root.activePanel] || ({ title: "", width: 640, height: 440, source: "" })
+        implicitWidth: meta.width
+        implicitHeight: meta.height
+        minimumSize: Qt.size(meta.width, meta.height)
+        maximumSize: Qt.size(meta.width, meta.height)
+        title: "KaikiDE · " + meta.title
+        color: "transparent"
+
+        onVisibleChanged: {
+            if (visible) {
+                Qt.callLater(function() {
+                    if (panelLoader.item) {
+                        panelLoader.item.forceActiveFocus();
+                    }
+                });
+            }
+        }
+
+        Rectangle {
+            id: card
+            anchors.fill: parent
+            radius: kaiki.uiRadius
+            color: kaiki.bg1
+            border.width: kaiki.uiBorderWidth
+            border.color: Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.accent1.r, kaiki.accent1.g, kaiki.accent1.b, 0.35))
+            clip: true
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 12
+
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: headerRow.implicitHeight
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.SizeAllCursor
+                        onPressed: win.startSystemMove()
+                    }
+
+                    RowLayout {
+                        id: headerRow
+                        anchors.fill: parent
+                        spacing: 10
+
+                        Text {
+                            text: win.meta.title
+                            color: kaiki.fg0
+                            font.family: kaiki.fontUI
+                            font.pixelSize: 16
+                            font.bold: true
+                            Layout.fillWidth: true
+                        }
+
+                        Rectangle {
+                            visible: kaiki.themeShort !== ""
+                            color: kaiki.bg2
+                            border.width: 1
+                            border.color: kaiki.borderIn
+                            radius: Math.max(4, Math.min(kaiki.uiRadius, 8))
+                            implicitWidth: themeBadgeTxt.implicitWidth + 16
+                            implicitHeight: 26
+
+                            Text {
+                                id: themeBadgeTxt
+                                anchors.centerIn: parent
+                                text: (kaiki.themeGlyph ? kaiki.themeGlyph + " " : "") + kaiki.themeLabel
+                                color: kaiki.accent1
+                                font.family: kaiki.fontUI
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
+                        }
+
+                        Rectangle {
+                            width: 28
+                            height: 28
+                            radius: Math.max(4, Math.min(kaiki.uiRadius, 8))
+                            color: closeMouse.containsMouse ? kaiki.err : kaiki.bg2
+                            border.width: 1
+                            border.color: kaiki.borderIn
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                color: closeMouse.containsMouse ? kaiki.accent1Fg : kaiki.fg1
+                                font.pixelSize: 13
+                                font.bold: true
+                            }
+
+                            MouseArea {
+                                id: closeMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.activePanel = ""
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: kaiki.borderIn
+                }
+
+                Loader {
+                    id: panelLoader
+                    focus: true
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: root.activePanel !== ""
+                    // Initial properties reach the panel at creation, so its bindings never
+                    // see `kaiki` as null and need no hardcoded fallbacks.
+                    readonly property string panelSource: win.meta.source
+                    onPanelSourceChanged: {
+                        // Clearing on close keeps a reopen from first rebuilding the last panel.
+                        if (panelSource) setSource(panelSource, { kaiki: kaiki, shellRoot: root });
+                        else setSource("");
+                    }
+                    onLoaded: {
+                        if (item) {
+                            Qt.callLater(function() { item.forceActiveFocus(); });
+                        }
+                    }
+                }
+            }
+        }
+
+        Shortcut {
+            sequence: "Escape"
+            enabled: win.visible
+            onActivated: root.activePanel = ""
+        }
+    }
+}

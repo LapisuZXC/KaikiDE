@@ -1,0 +1,12 @@
+[Unit]
+Description=KaikiDE Quickshell pretty UI (kaiki-shell)
+PartOf=graphical-session.target
+After=kaikid.service graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/qs -c kaiki
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=graphical-session.target

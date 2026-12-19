@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaikide.local/schemas/v1/envelope.schema.json",
+  "title": "KaikiDE NDJSON JSON-RPC 2.0 Envelope (v1)",
+  "oneOf": [
+    { "$ref": "#/$defs/Request" },
+    { "$ref": "#/$defs/Response" },
+    { "$ref": "#/$defs/Notification" }
+  ],
+  "$defs": {
+    "ID": {
+      "type": ["integer", "string", "null"]
+    },
+    "Request": {
+      "type": "object",
+      "required": ["jsonrpc", "method"],
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "method": { "const": "v1/event" }
+        },
+        "required": ["method"]
+      },
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "$ref": "#/$defs/ID" },
+        "method": { "type": "string", "pattern": "^v1/" },
+        "params": {}
+      }
+    },
+    "RPCError": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "integer" },
+        "message": { "type": "string" },
+        "data": {}
+      }
+    },
+    "Response": {
+      "type": "object",
+      "required": ["jsonrpc", "id"],
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["result"] },
+        { "required": ["error"] }
+      ],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "$ref": "#/$defs/ID" },
+        "result": {},
+        "error": { "$ref": "#/$defs/RPCError" }
+      }
+    },
+    "Notification": {
+      "type": "object",
+      "required": ["jsonrpc", "method", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "method": { "const": "v1/event" },
+        "params": { "$ref": "events.schema.json#/$defs/Event" }
+      }
+    }
+  }
+}

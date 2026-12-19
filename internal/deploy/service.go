@@ -1,0 +1,374 @@
+package deploy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Service orchestrates declarative KaikiDE deployment, status reporting, and rollback.
+type Service struct {
+	deps Deps
+}
+
+// New constructs a Service with safe defaults applied to Deps.
+func New(deps Deps) *Service {
+	if deps.OMBRepo == "" {
+		deps.OMBRepo = defaultOMBRepo
+	}
+	if deps.LookPath == nil {
+		deps.LookPath = exec.LookPath
+	}
+	return &Service{deps: deps}
+}
+
+func (s *Service) backupsDir() string {
+	base := s.deps.DataDir
+	if base == "" {
+		base = filepath.Join(s.deps.HomeDir, ".local", "share", "kaiki")
+	}
+	return filepath.Join(base, "deploy", "backups")
+}
+
+func (s *Service) profileStatePath() string {
+	return filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "profile.json")
+}
+
+// managedTargetPaths lists the files this run may write, for the snapshot. Shell rc files are
+// included only when their opt-in step runs: snapshotting an untouched rc file would let
+// rollback revert, or delete, edits the user made after the deploy.
+func (s *Service) managedTargetPaths(profiles []string, opts ApplyOptions) []string {
+	paths := []string{
+		filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "hypr-kaiki.lua"),
+		s.profileStatePath(),
+	}
+	if opts.Shell {
+		paths = append(paths, filepath.Join(s.deps.HomeDir, ".bashrc"))
+	}
+	if opts.Autostart {
+		paths = append(paths, filepath.Join(s.deps.HomeDir, ".bash_profile"))
+	}
+	if hp := s.hypridlePath(); shouldManageHypridle(hp) {
+		paths = append(paths, hp)
+	}
+	if hasProfile(profiles, ProfileExtras) {
+		paths = append(paths, filepath.Join(s.deps.ConfigDir, "kaiki", "extras.json"))
+	}
+	paths = append(paths, s.missingDefaultPaths()...)
+	return paths
+}
+
+// Apply snapshots existing files and applies the requested KaikiDE profiles.
+func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, error) {
+	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
+		return ApplyReport{}, ErrInvalidHome
+	}
+	profiles, err := ParseProfiles(opts.Profiles)
+	if err != nil {
+		return ApplyReport{}, err
+	}
+	rep := ApplyReport{Profiles: profiles, DryRun: opts.DryRun}
+	if !opts.DryRun {
+		snapID := newSnapshotID(time.Now())
+		if capErr := captureSnapshot(s.backupsDir(), snapID, s.deps.HomeDir, profiles, s.managedTargetPaths(profiles, opts)); capErr != nil {
+			return rep, capErr
+		}
+		rep.SnapshotID = snapID
+	}
+
+	if err := s.applyShell(ctx, opts, &rep); err != nil {
+		return rep, err
+	}
+	if err := s.applyGeneratedFiles(profiles, opts.DryRun, &rep); err != nil {
+		return rep, err
+	}
+	if err := s.applyDefaultBundle(opts.DryRun, &rep); err != nil {
+		return rep, err
+	}
+	s.applyHooksAndUnits(ctx, opts, &rep)
+	return rep, nil
+}
+
+func (s *Service) applyShell(ctx context.Context, opts ApplyOptions, rep *ApplyReport) error {
+	if err := s.applyBash(ctx, opts, rep); err != nil {
+		return err
+	}
+	if !opts.Autostart {
+		rep.Actions = append(rep.Actions, optInSkipped("bash-profile", "--with-autostart"))
+		return nil
+	}
+	return s.applyBashProfile(opts.DryRun, rep)
+}
+
+func optInSkipped(name, flag string) ActionResult {
+	return ActionResult{Name: name, Status: "skipped", Detail: "opt-in: " + flag}
+}
+
+func (s *Service) applyBash(ctx context.Context, opts ApplyOptions, rep *ApplyReport) error {
+	if !opts.Shell {
+		rep.Actions = append(rep.Actions, optInSkipped("oh-my-bash", "--with-shell"), optInSkipped("bashrc", "--with-shell"))
+		return nil
+	}
+	if opts.SkipOMB {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "oh-my-bash", Status: "skipped"})
+		return s.applyBashrc(opts.DryRun, rep)
+	}
+	cloned, status, err := ensureOMB(ctx, s.deps.HomeDir, s.deps.OMBRepo, s.deps.Runner, s.deps.LookPath, opts.DryRun)
+	act := ActionResult{Name: "oh-my-bash", Status: status, Path: filepath.Join(s.deps.HomeDir, ".oh-my-bash")}
+	if err != nil {
+		act.Error = err.Error()
+		rep.Actions = append(rep.Actions, act)
+		return err
+	}
+	rep.Actions = append(rep.Actions, act)
+	rep.OMBCloned = cloned
+	if cloned && rep.SnapshotID != "" {
+		if err := updateSnapshotOMBCloned(s.backupsDir(), rep.SnapshotID, true); err != nil {
+			return err
+		}
+	}
+	return s.applyBashrc(opts.DryRun, rep)
+}
+
+func (s *Service) applyBashrc(dryRun bool, rep *ApplyReport) error {
+	bashrcPath := filepath.Join(s.deps.HomeDir, ".bashrc")
+	raw, err := os.ReadFile(filepath.Clean(bashrcPath))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", bashrcPath, err)
+	}
+	updated := upsertFencedBlock(string(raw), shellBeginMark, shellEndMark, kaikiShellBlock())
+	if dryRun {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "bashrc", Status: "dry-run", Path: bashrcPath})
+		return nil
+	}
+	if err := writeAtomic(bashrcPath, []byte(updated), 0o644); err != nil {
+		return err
+	}
+	rep.Actions = append(rep.Actions, ActionResult{Name: "bashrc", Status: "applied", Path: bashrcPath})
+	return nil
+}
+
+func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *ApplyReport) error {
+	hyprGenPath := filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "hypr-kaiki.lua")
+	if err := writeOrDryRun("hypr-generated", hyprGenPath, []byte(renderHyprKaikiLua()), dryRun, rep); err != nil {
+		return err
+	}
+
+	if err := s.applyHypridleConfig(dryRun, rep); err != nil {
+		return err
+	}
+
+	profileData, err := marshalProfileState(profiles, s.deps.Version)
+	if err != nil {
+		return err
+	}
+	if err := writeOrDryRun("profile-state", s.profileStatePath(), profileData, dryRun, rep); err != nil {
+		return err
+	}
+
+	if hasProfile(profiles, ProfileExtras) {
+		extrasPath := filepath.Join(s.deps.ConfigDir, "kaiki", "extras.json")
+		extrasBody := []byte("{\n  \"activate_linux\": true\n}\n")
+		if err := writeOrDryRun("extras-config", extrasPath, extrasBody, dryRun, rep); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeOrDryRun(name, path string, data []byte, dryRun bool, rep *ApplyReport) error {
+	if dryRun {
+		rep.Actions = append(rep.Actions, ActionResult{Name: name, Status: "dry-run", Path: path})
+		return nil
+	}
+	if err := writeAtomic(path, data, 0o644); err != nil {
+		rep.Actions = append(rep.Actions, ActionResult{Name: name, Status: "failed", Path: path, Error: err.Error()})
+		return err
+	}
+	rep.Actions = append(rep.Actions, ActionResult{Name: name, Status: "applied", Path: path})
+	return nil
+}
+
+func marshalProfileState(profiles []string, version string) ([]byte, error) {
+	payload := struct {
+		Profiles  []string `json:"profiles"`
+		Version   string   `json:"version,omitempty"`
+		UpdatedAt string   `json:"updated_at"`
+	}{
+		Profiles:  profiles,
+		Version:   version,
+		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	raw, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal profile state: %w", err)
+	}
+	return append(raw, '\n'), nil
+}
+
+func (s *Service) applyHooksAndUnits(ctx context.Context, opts ApplyOptions, rep *ApplyReport) {
+	runHook(ctx, "theme", s.deps.ApplyTheme, opts.DryRun, rep)
+	runHook(ctx, "anim", s.deps.ApplyAnim, opts.DryRun, rep)
+	s.applySystemdUnits(ctx, opts, rep)
+}
+
+func runHook(ctx context.Context, name string, fn func(context.Context, bool) error, dryRun bool, rep *ApplyReport) {
+	if fn == nil {
+		rep.Actions = append(rep.Actions, ActionResult{Name: name, Status: "skipped"})
+		return
+	}
+	if err := fn(ctx, dryRun); err != nil {
+		rep.Actions = append(rep.Actions, ActionResult{Name: name, Status: "failed", Error: err.Error()})
+		return
+	}
+	status := "applied"
+	if dryRun {
+		status = "dry-run"
+	}
+	rep.Actions = append(rep.Actions, ActionResult{Name: name, Status: status})
+}
+
+func (s *Service) applySystemdUnits(ctx context.Context, opts ApplyOptions, rep *ApplyReport) {
+	if opts.SkipSystemd || s.deps.Runner == nil {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "skipped"})
+		return
+	}
+	if _, err := s.deps.LookPath("systemctl"); err != nil {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "skipped", Detail: "systemctl not found"})
+		return
+	}
+	if !s.unitFilesPresent() {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "skipped", Detail: "unit files not installed"})
+		return
+	}
+	units := s.targetSystemdUnits()
+	detail := strings.Join(units, " ")
+	if opts.DryRun {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "dry-run", Detail: detail})
+		return
+	}
+	enableArgs := append([]string{"--user", "enable"}, units...)
+	if _, errOut, err := s.deps.Runner.Run(ctx, "systemctl", enableArgs...); err != nil {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "skipped", Detail: strings.TrimSpace(errOut)})
+		return
+	}
+	if s.deps.RuntimeDir != "" {
+		if _, err := os.Stat(filepath.Join(s.deps.RuntimeDir, "bus")); err == nil {
+			_, _, _ = s.deps.Runner.Run(ctx, "systemctl", "--user", "daemon-reload")
+			restartArgs := append([]string{"--user", "restart"}, units...)
+			_, _, _ = s.deps.Runner.Run(ctx, "systemctl", restartArgs...)
+		}
+	}
+	rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "applied", Detail: detail})
+}
+
+func (s *Service) unitFilesPresent() bool {
+	return s.hasUnitFile("kaikid.service")
+}
+
+func (s *Service) hasUnitFile(unit string) bool {
+	candidates := []string{
+		filepath.Join("/usr/lib/systemd/user", unit),
+		filepath.Join(s.deps.ConfigDir, "systemd", "user", unit),
+	}
+	for _, p := range candidates {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) targetSystemdUnits() []string {
+	units := []string{"kaikid.service", "kaiki-shell.service"}
+	if s.hasUnitFile("hypridle.service") {
+		units = append(units, "hypridle.service")
+	}
+	return units
+}
+
+// Rollback restores backed-up user files from the specified or latest snapshot.
+func (s *Service) Rollback(_ context.Context, opts RollbackOptions) (RollbackReport, error) {
+	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
+		return RollbackReport{}, ErrInvalidHome
+	}
+	snapID := strings.TrimSpace(opts.SnapshotID)
+	if snapID == "" {
+		ids, err := listSnapshots(s.backupsDir())
+		if err != nil {
+			return RollbackReport{}, err
+		}
+		if len(ids) == 0 {
+			return RollbackReport{}, ErrNoSnapshots
+		}
+		snapID = ids[len(ids)-1]
+	}
+	return restoreSnapshot(s.backupsDir(), snapID, opts.DryRun)
+}
+
+// Status inspects deployed profile state, shell fencing, snapshots, systemd units, and core fonts.
+func (s *Service) Status(ctx context.Context) (StatusReport, error) {
+	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
+		return StatusReport{}, ErrInvalidHome
+	}
+	sysEnabled := map[string]bool{
+		"kaikid.service":      s.isUnitEnabled("kaikid.service"),
+		"kaiki-shell.service": s.isUnitEnabled("kaiki-shell.service"),
+	}
+	if s.hasUnitFile("hypridle.service") {
+		sysEnabled["hypridle.service"] = s.isUnitEnabled("hypridle.service")
+	}
+	rep := StatusReport{
+		OMBInstalled:   isOMBInstalled(s.deps.HomeDir),
+		SystemdEnabled: sysEnabled,
+		Fonts:          s.probeFonts(ctx),
+	}
+	if raw, err := os.ReadFile(filepath.Clean(s.profileStatePath())); err == nil {
+		var ps struct {
+			Profiles []string `json:"profiles"`
+		}
+		if json.Unmarshal(raw, &ps) == nil && len(ps.Profiles) > 0 {
+			rep.Configured = true
+			rep.Profiles = ps.Profiles
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Clean(filepath.Join(s.deps.HomeDir, ".bashrc"))); err == nil {
+		rep.BashrcFenced = hasFencedBlock(string(raw))
+	}
+	if ids, err := listSnapshots(s.backupsDir()); err == nil && len(ids) > 0 {
+		rep.SnapshotCount = len(ids)
+		rep.LatestSnapshot = ids[len(ids)-1]
+	}
+	return rep, nil
+}
+
+func (s *Service) isUnitEnabled(unit string) bool {
+	p := filepath.Join(s.deps.ConfigDir, "systemd", "user", "graphical-session.target.wants", unit)
+	_, err := os.Lstat(p)
+	return err == nil
+}
+
+func (s *Service) probeFonts(ctx context.Context) map[string]string {
+	if s.deps.Runner == nil {
+		return nil
+	}
+	if _, err := s.deps.LookPath("fc-match"); err != nil {
+		return nil
+	}
+	queries := []string{"JetBrainsMono Nerd Font", "Noto Sans CJK JP"}
+	out := make(map[string]string, len(queries))
+	for _, q := range queries {
+		stdout, _, err := s.deps.Runner.Run(ctx, "fc-match", "-f", "%{family}", q)
+		if err == nil && strings.TrimSpace(stdout) != "" {
+			out[q] = strings.TrimSpace(stdout)
+		}
+	}
+	return out
+}

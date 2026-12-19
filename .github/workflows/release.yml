@@ -1,0 +1,71 @@
+name: Release
+
+# Pushing a tag v<pkgver> publishes a GitHub release with the source tarball
+# KaikiDE-<pkgver>.tar.gz (scripts/source-tarball.sh) and its SHA256SUMS.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: make tools
+      - run: make check smoke
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches pkgver
+        run: |
+          pkgver="$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)"
+          if [[ "${GITHUB_REF_NAME}" != "v${pkgver}" ]]; then
+            echo "tag ${GITHUB_REF_NAME} does not match packaging/PKGBUILD pkgver=${pkgver}" >&2
+            exit 1
+          fi
+          echo "PKGVER=${pkgver}" >>"$GITHUB_ENV"
+
+      - name: Build the source tarball
+        run: |
+          ./scripts/source-tarball.sh dist
+          (cd dist && sha256sum "KaikiDE-${PKGVER}.tar.gz" >SHA256SUMS)
+
+      # Build the package from the exact tarball being released, with its real
+      # checksum, in a clean Arch container: a release whose tarball does not
+      # build (or whose tests fail in check()) is never published.
+      - name: Build the package from the tarball on Arch
+        run: |
+          sum="$(cut -d' ' -f1 dist/SHA256SUMS)"
+          mkdir pkgcheck
+          sed "s/^sha256sums=('SKIP')$/sha256sums=('${sum}')/" packaging/PKGBUILD >pkgcheck/PKGBUILD
+          grep -q "^sha256sums=('${sum}')$" pkgcheck/PKGBUILD
+          cp "dist/KaikiDE-${PKGVER}.tar.gz" pkgcheck/
+          docker run --rm -v "$PWD/pkgcheck:/pkgcheck:ro" archlinux:base-devel bash -euo pipefail -c '
+            pacman -Syu --noconfirm --needed go >/dev/null
+            useradd -m builder
+            cp -r /pkgcheck /home/builder/pkg
+            chown -R builder /home/builder/pkg
+            su builder -c "cd ~/pkg && makepkg --nodeps --noconfirm"
+          '
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$(awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md)"
+          gh release create "${GITHUB_REF_NAME}" --verify-tag \
+            --title "KaikiDE ${PKGVER}" --notes "${notes:-See CHANGELOG.md}" \
+            "dist/KaikiDE-${PKGVER}.tar.gz" dist/SHA256SUMS

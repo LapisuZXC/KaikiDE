@@ -1,0 +1,59 @@
+[
+  {
+    "kind": "wallpaper",
+    "theme": "kage",
+    "filename": "01-hiroshige-full-moon.jpg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Hiroshige_Full_moon_over_a_mountain_landscape.jpg",
+    "author": "Utagawa Hiroshige",
+    "license": "Public Domain (PD-Old-Art)",
+    "sha256": "0b086fcf3793eac7e619b74eb6508a9eb7b9c5ea6ad934d53048c97fb1d88429"
+  },
+  {
+    "kind": "wallpaper",
+    "theme": "yomi",
+    "filename": "01-system-dark-david-revoy.jpg",
+    "url": "https://www.peppercarrot.com/0_sources/0ther/wallpapers/hi-res/2016-12-04_System-dark_by-David-Revoy.jpg",
+    "author": "David Revoy (Pepper&Carrot)",
+    "license": "CC-BY-4.0",
+    "sha256": "d3b54c58dec2c1e82800428df707b973afe40a56455ef2a709ddded5e3b3a386"
+  },
+  {
+    "kind": "wallpaper",
+    "theme": "shiro",
+    "filename": "01-tohaku-pine-trees.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Hasegawa_Touhaku_-_Pine_Trees_-_Google_Art_Project.jpg",
+    "author": "Hasegawa Tohaku (Tokyo National Museum)",
+    "license": "Public Domain (PD-Old-Art)",
+    "sha256": "fa4f2d7b62b5ddd571da3473005f3242dd89625ae3fab0d59916273b9d090c73"
+  },
+  {
+    "kind": "logo",
+    "theme": "kage",
+    "filename": "kage.png",
+    "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-08-10_Carrot-emotion-study_by-David-Revoy.jpg",
+    "author": "David Revoy (Pepper&Carrot)",
+    "license": "CC-BY-4.0",
+    "sha256": "ffa704042333c71b3fffd570e453461fa75e4e739ff8e727ebbfabc7f70993e6",
+    "changes": "Carrot from the emotion study sheet: cropped, pencil lines extracted into an alpha mask, scaled to 512x512; kaiki tints it to the theme accent"
+  },
+  {
+    "kind": "logo",
+    "theme": "yomi",
+    "filename": "yomi.png",
+    "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-04-29_Pepper-design_by-David-Revoy.jpg",
+    "author": "David Revoy (Pepper&Carrot)",
+    "license": "CC-BY-4.0",
+    "sha256": "540a9f990705a3e55001f2d2988b4dccd9d3b508aaa1c19865ef77df2f9df021",
+    "changes": "Pepper from the 2017 design sheet: cropped, pencil lines extracted into an alpha mask, scaled to 512x512; kaiki tints it to the theme accent"
+  },
+  {
+    "kind": "logo",
+    "theme": "shiro",
+    "filename": "shiro.png",
+    "url": "https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-01-14_shichimi-quick-sketch_by-David-Revoy.jpg",
+    "author": "David Revoy (Pepper&Carrot)",
+    "license": "CC-BY-4.0",
+    "sha256": "9fd9cf34a1bf0bf41a2c9ca6360b1f7460679c93081730e2e69254e1d4bbc571",
+    "changes": "Shichimi quick sketch: cropped, pencil lines extracted into an alpha mask, scaled to 512x512; kaiki tints it to the theme accent"
+  }
+]

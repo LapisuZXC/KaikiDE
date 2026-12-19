@@ -1,0 +1,212 @@
+// Package theme implements KaikiDE theme schemas, inheritance, palette auto-derivation, WCAG validation, and parallel target application.
+package theme
+
+import (
+	"context"
+	"errors"
+	"syscall"
+)
+
+// Domain sentinel errors for theme operations.
+var (
+	ErrNotFound          = errors.New("theme not found")
+	ErrInvalidTheme      = errors.New("invalid theme definition")
+	ErrCyclicInheritance = errors.New("cyclic theme inheritance")
+)
+
+// ClockConfig holds optional desktop-clock defaults bundled with a theme.
+type ClockConfig struct {
+	Style    string `json:"style,omitempty"`
+	Position string `json:"position,omitempty"`
+	Size     string `json:"size,omitempty"`
+	Font     string `json:"font,omitempty"`
+}
+
+// UIConfig holds optional surface geometry and layout overrides in a raw theme.
+type UIConfig struct {
+	Radius        *int     `json:"radius,omitempty"`
+	BorderWidth   *int     `json:"border_width,omitempty"`
+	GlowIntensity *float64 `json:"glow_intensity,omitempty"`
+	Layout        string   `json:"layout,omitempty"`
+}
+
+// AnimConfig holds optional animation defaults bundled with a theme.
+type AnimConfig struct {
+	Engine        string `json:"engine,omitempty"`
+	WindowStyle   string `json:"window_style,omitempty"`
+	Intensity     string `json:"intensity,omitempty"`
+	Speed         string `json:"speed,omitempty"`
+	DragEnabled   *bool  `json:"drag_enabled,omitempty"`
+	BorderShimmer *bool  `json:"border_shimmer,omitempty"`
+	BlurEnabled   *bool  `json:"blur_enabled,omitempty"`
+}
+
+// FontConfig holds optional font preferences and package hints in a raw theme.
+type FontConfig struct {
+	UI       string   `json:"ui,omitempty"`
+	Mono     string   `json:"mono,omitempty"`
+	CJK      string   `json:"cjk,omitempty"`
+	Size     *int     `json:"size,omitempty"`
+	Fallback []string `json:"fallback,omitempty"`
+	Packages []string `json:"packages,omitempty"`
+}
+
+// ResolvedFonts holds normalized font preferences for a theme.
+type ResolvedFonts struct {
+	UI       string   `json:"ui"`
+	Mono     string   `json:"mono"`
+	CJK      string   `json:"cjk"`
+	Size     int      `json:"size"`
+	Fallback []string `json:"fallback,omitempty"`
+	Packages []string `json:"packages,omitempty"`
+}
+
+// ResolvedUI holds normalized surface geometry and layout defaults for a theme.
+type ResolvedUI struct {
+	Radius        int     `json:"radius"`
+	BorderWidth   int     `json:"border_width"`
+	GlowIntensity float64 `json:"glow_intensity"`
+	Layout        string  `json:"layout"`
+}
+
+// RawTheme describes the raw JSON theme definition.
+type RawTheme struct {
+	ID               string            `json:"id,omitempty"`
+	Extends          string            `json:"extends,omitempty"`
+	Order            *int              `json:"order,omitempty"`
+	Short            string            `json:"short,omitempty"`
+	Label            string            `json:"label,omitempty"`
+	Variant          string            `json:"variant,omitempty"`
+	IconGlyph        string            `json:"icon_glyph,omitempty"`
+	WallpaperDir     string            `json:"wallpaper_dir,omitempty"`
+	DefaultWallpaper string            `json:"default_wallpaper,omitempty"`
+	Emblem           string            `json:"emblem,omitempty"`
+	Cursor           string            `json:"cursor,omitempty"`
+	CursorSize       int               `json:"cursor_size,omitempty"`
+	IconThemes       []string          `json:"icon_themes,omitempty"`
+	Colors           map[string]string `json:"colors,omitempty"`
+	ANSI             []string          `json:"ansi,omitempty"`
+	Clock            *ClockConfig      `json:"clock,omitempty"`
+	UI               *UIConfig         `json:"ui,omitempty"`
+	Anim             *AnimConfig       `json:"anim,omitempty"`
+	Fonts            *FontConfig       `json:"fonts,omitempty"`
+	Fastfetch        *FastfetchConfig  `json:"fastfetch,omitempty"`
+}
+
+// FastfetchConfig is the theme's own fastfetch logo: separate from the emblem and the
+// wallpapers, because a terminal icon is drawn at about 22 columns and needs its own art.
+type FastfetchConfig struct {
+	Logo  string `json:"logo,omitempty"`
+	Width int    `json:"width,omitempty"`
+	Tint  bool   `json:"tint,omitempty"`
+}
+
+// Palette stores the complete normalized set of 15 named theme colors (#rrggbb).
+type Palette struct {
+	BG0       string `json:"bg0"`
+	BG1       string `json:"bg1"`
+	BG2       string `json:"bg2"`
+	BorderIn  string `json:"border_in"`
+	FG0       string `json:"fg0"`
+	FG1       string `json:"fg1"`
+	Muted     string `json:"muted"`
+	Accent1   string `json:"accent1"`
+	Accent2   string `json:"accent2"`
+	Accent1FG string `json:"accent1_fg"`
+	OK        string `json:"ok"`
+	Warn      string `json:"warn"`
+	Err       string `json:"err"`
+	Info      string `json:"info"`
+	Purple    string `json:"purple"`
+}
+
+// ResolvedTheme is a fully resolved and normalized theme ready to apply to targets.
+type ResolvedTheme struct {
+	ID               string          `json:"id"`
+	Order            int             `json:"order"`
+	Short            string          `json:"short"`
+	Label            string          `json:"label"`
+	Variant          string          `json:"variant"`
+	IconGlyph        string          `json:"icon_glyph"`
+	WallpaperDir     string          `json:"wallpaper_dir,omitempty"`
+	DefaultWallpaper string          `json:"default_wallpaper,omitempty"`
+	Emblem           string          `json:"emblem,omitempty"`
+	Cursor           string          `json:"cursor"`
+	CursorSize       int             `json:"cursor_size"`
+	IconThemes       []string        `json:"icon_themes"`
+	Colors           Palette         `json:"colors"`
+	ANSI             []string        `json:"ansi"`
+	Clock            ClockConfig     `json:"clock"`
+	UI               ResolvedUI      `json:"ui"`
+	Anim             AnimConfig      `json:"anim"`
+	Fonts            ResolvedFonts   `json:"fonts"`
+	Fastfetch        FastfetchConfig `json:"fastfetch"`
+}
+
+// Summary holds compact theme metadata for lists, RPC, and CLI output.
+type Summary struct {
+	ID        string   `json:"id"`
+	Order     int      `json:"order"`
+	Short     string   `json:"short"`
+	Label     string   `json:"label"`
+	Variant   string   `json:"variant"`
+	IconGlyph string   `json:"icon_glyph"`
+	Active    bool     `json:"active"`
+	Builtin   bool     `json:"builtin"`
+	Swatches  []string `json:"swatches,omitempty"`
+}
+
+// ValidationResult holds WCAG and schema errors and warnings for a single theme.
+type ValidationResult struct {
+	ID       string   `json:"id"`
+	Valid    bool     `json:"valid"`
+	Errors   []string `json:"errors"`
+	Warnings []string `json:"warnings"`
+}
+
+// State describes the persistent active theme and selected wallpapers (~/.cache/kaiki/state.json).
+type State struct {
+	Theme      string            `json:"theme"`
+	Wallpapers map[string]string `json:"wallpapers,omitempty"`
+}
+
+// HyprReloader is the narrow port to Hyprland IPC for config reloads and cursor changes.
+type HyprReloader interface {
+	Reload(ctx context.Context) error
+	SetCursor(ctx context.Context, theme string, size int) error
+}
+
+// CommandRunner is the seam for invoking external live-reload helpers (gsettings, tmux, swaync-client, pywalfox, awww, notify-send, qdbus6).
+type CommandRunner interface {
+	Run(ctx context.Context, name string, args ...string) (stdout, stderr string, err error)
+}
+
+// SignalSender is the seam for delivering POSIX signals to processes (waybar SIGUSR2 / SIGRTMIN+8).
+type SignalSender interface {
+	SignalPID(pid int, sig syscall.Signal) error
+}
+
+// KittyBroadcaster is the seam for broadcasting palette updates to open Kitty sockets.
+type KittyBroadcaster interface {
+	BroadcastColors(ctx context.Context, colors map[string]string) error
+}
+
+// Deps configures external paths and platform adapters for Service.
+type Deps struct {
+	HomeDir        string
+	ConfigDir      string
+	CacheDir       string
+	DataDir        string
+	SystemDataDir  string
+	UserThemesDir  string
+	UserFontsDir   string
+	FontsFile      string
+	StateFile      string
+	ProcDir        string
+	WaylandDisplay string
+	Hypr           HyprReloader
+	Runner         CommandRunner
+	Signaler       SignalSender
+	Kitty          KittyBroadcaster
+	LookPath       func(file string) (string, error)
+}

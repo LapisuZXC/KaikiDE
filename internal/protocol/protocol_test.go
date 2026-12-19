@@ -1,0 +1,153 @@
+package protocol_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+)
+
+func TestGoldenWireEncodingAndDecoding(t *testing.T) {
+	t.Parallel()
+
+	req, err := protocol.NewRequest(7, "v1/subscribe", protocol.SubscribeParams{
+		Topics: []protocol.Topic{"pomodoro", "theme"},
+	})
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	assertMatchesGolden(t, "request_subscribe.golden.json", req)
+
+	decodedReq, rpcErr := protocol.DecodeRequest(readTestFile(t, "testdata/request_subscribe.golden.json"))
+	if rpcErr != nil || decodedReq.Method != "v1/subscribe" || string(decodedReq.ID) != "7" {
+		t.Fatalf("DecodeRequest golden = (%+v, %v)", decodedReq, rpcErr)
+	}
+
+	resp, err := protocol.NewResultResponse(json.RawMessage("7"), protocol.PingResult{
+		Version:         "0.1.0",
+		ProtocolVersion: "1.0",
+		UptimeSec:       42,
+	})
+	if err != nil {
+		t.Fatalf("NewResultResponse: %v", err)
+	}
+	assertMatchesGolden(t, "response_ping.golden.json", resp)
+
+	errResp := protocol.NewErrorResponse(nil, -32601, "method not found", json.RawMessage(nil))
+	assertMatchesGolden(t, "response_error.golden.json", errResp)
+
+	wbRaw, err := json.Marshal(protocol.WaybarPayload{
+		Text:       "󱎫 24:59",
+		Tooltip:    "Focus session",
+		Class:      "focus",
+		Percentage: 1,
+	})
+	if err != nil {
+		t.Fatalf("marshal waybar: %v", err)
+	}
+	note, err := protocol.NewEventNotification(protocol.Event{
+		Topic:     "pomodoro",
+		Type:      "tick",
+		Timestamp: "2026-12-11T00:00:00Z",
+		Data:      wbRaw,
+	})
+	if err != nil {
+		t.Fatalf("NewEventNotification: %v", err)
+	}
+	assertMatchesGolden(t, "event_pomodoro.golden.json", note)
+}
+
+func TestRPCErrorFormattingAndDataHandling(t *testing.T) {
+	t.Parallel()
+
+	errResp := protocol.NewErrorResponse(nil, -32601, "method not found", json.RawMessage(nil))
+	if errResp.Error.Error() != "rpc error -32601: method not found" {
+		t.Errorf("RPCError.Error() = %q", errResp.Error.Error())
+	}
+
+	withData := protocol.NewErrorResponse(json.RawMessage("2"), -32001, "missing", json.RawMessage(`{"id":"orchid"}`))
+	encoded, err := protocol.EncodeLine(withData)
+	if err != nil || !strings.Contains(string(encoded), `"data":{"id":"orchid"}`) {
+		t.Errorf("error with data = (%q, %v)", string(encoded), err)
+	}
+}
+
+func TestDecodeRequestValidationErrors(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		line     string
+		wantCode int
+		wantID   string
+	}{
+		{"empty line", "   \n", -32700, ""},
+		{"malformed non-object", "bad-json", -32700, ""},
+		{"broken json", "{bad", -32700, ""},
+		{"json null", "null", -32600, ""},
+		{"json array", "[]", -32600, ""},
+		{"wrong field type", `{"jsonrpc":2,"method":"v1/ping"}`, -32600, ""},
+		{"object id rejected", `{"jsonrpc":"2.0","id":{},"method":"v1/ping"}`, -32600, ""},
+		{"bool id rejected", `{"jsonrpc":"2.0","id":true,"method":"v1/ping"}`, -32600, ""},
+		{"wrong jsonrpc preserves id", `{"jsonrpc":"1.0","id":9,"method":"v1/ping"}`, -32600, "9"},
+		{"missing method preserves id", `{"jsonrpc":"2.0","id":"req-1"}`, -32600, `"req-1"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req, rpcErr := protocol.DecodeRequest([]byte(tc.line))
+			if rpcErr == nil || rpcErr.Code != tc.wantCode {
+				t.Errorf("DecodeRequest(%q) err = %v, want code %d", tc.line, rpcErr, tc.wantCode)
+			}
+			if string(req.ID) != tc.wantID {
+				t.Errorf("DecodeRequest(%q) preserved ID = %q, want %q", tc.line, string(req.ID), tc.wantID)
+			}
+		})
+	}
+}
+
+func TestValidTopicAndSchemasAreValidJSON(t *testing.T) {
+	t.Parallel()
+
+	for _, topic := range []protocol.Topic{"theme", "pomodoro", "calendar", "assets", "anim", "overlay"} {
+		if !protocol.ValidTopic(topic) {
+			t.Errorf("ValidTopic(%q) = false, want true", topic)
+		}
+	}
+	if protocol.ValidTopic("unknown") {
+		t.Errorf("ValidTopic(unknown) = true, want false")
+	}
+
+	for _, rel := range []string{"schemas/v1/envelope.schema.json", "schemas/v1/events.schema.json"} {
+		raw := readTestFile(t, rel)
+		var dst map[string]any
+		if err := json.Unmarshal(raw, &dst); err != nil {
+			t.Errorf("schema %s invalid JSON: %v", rel, err)
+		}
+	}
+}
+
+func assertMatchesGolden(t *testing.T, goldenName string, payload any) {
+	t.Helper()
+	got, err := protocol.EncodeLine(payload)
+	if err != nil {
+		t.Fatalf("EncodeLine(%s): %v", goldenName, err)
+	}
+	want := readTestFile(t, filepath.Join("testdata", goldenName))
+	if !bytes.Equal(got, want) {
+		t.Errorf("%s mismatch:\ngot:  %s\nwant: %s", goldenName, string(got), string(want))
+	}
+}
+
+func readTestFile(t *testing.T, rel string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Clean(rel))
+	if err != nil {
+		t.Fatalf("read %s: %v", rel, err)
+	}
+	return raw
+}

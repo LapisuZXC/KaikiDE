@@ -1,0 +1,92 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 34,
+  "margin-top": 8,
+  "margin-left": 12,
+  "margin-right": 12,
+  "spacing": 8,
+  "modules-left": [
+    "hyprland/workspaces"
+  ],
+  "modules-center": [
+    "clock",
+    "custom/pomodoro"
+  ],
+  "modules-right": [
+    "cpu",
+    "memory",
+    "pulseaudio",
+    "network",
+    "battery",
+    "idle_inhibitor",
+    "custom/theme",
+    "tray"
+  ],
+  "hyprland/workspaces": {
+    "disable-scroll": false,
+    "all-outputs": false,
+    "format": "{name}"
+  },
+  "hyprland/window": {
+    "max-length": 36,
+    "separate-outputs": true
+  },
+  "clock": {
+    "interval": 30,
+    "format": "{:%H:%M · %a %d %b}",
+    "tooltip-format": "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
+    "on-click": "kaiki calendar open"
+  },
+  "custom/pomodoro": {
+    "exec": "kaiki waybar pomodoro",
+    "return-type": "json",
+    "on-click": "kaiki pomodoro toggle",
+    "on-click-right": "kaiki pomodoro reset"
+  },
+  "custom/theme": {
+    "exec": "kaiki waybar theme",
+    "return-type": "json",
+    "on-click": "kaiki ui theme",
+    "on-click-right": "kaiki theme switch next"
+  },
+  "cpu": {
+    "interval": 5,
+    "format": "CPU {usage}%"
+  },
+  "memory": {
+    "interval": 5,
+    "format": "MEM {percentage}%"
+  },
+  "pulseaudio": {
+    "format": "VOL {volume}%",
+    "format-muted": "MUTED",
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "network": {
+    "format-wifi": "NET {essid}",
+    "format-ethernet": "ETH {ifname}",
+    "format-disconnected": "OFFLINE",
+    "on-click": "kaiki menu wifi"
+  },
+  "battery": {
+    "format": "BAT {capacity}%",
+    "states": {
+      "warning": 25,
+      "critical": 12
+    }
+  },
+  "idle_inhibitor": {
+    "format": "{icon}",
+    "format-icons": {
+      "activated": "󰅶",
+      "deactivated": "󰾪"
+    },
+    "tooltip-format-activated": "Caffeinated: ON (idle lock & suspend inhibited)",
+    "tooltip-format-deactivated": "Caffeinated: OFF (click to keep screen awake)",
+    "signal": 9
+  },
+  "tray": {
+    "spacing": 8
+  }
+}
