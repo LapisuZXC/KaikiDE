@@ -1,15 +1,27 @@
 #!/usr/bin/env bash
-# Records the README media on a live KaikiDE session: one screenshot per built-in
-# theme and an animated WebP of theme switches with window motion (hyprimate physics).
+# Records the README and demo-page media in an isolated, nested KaikiDE session.
 #
-#   scripts/showcase/showcase.sh [shots|gif|all] [--out DIR] [--workspace N] [--password-file F]
+#   scripts/showcase/showcase.sh [shots|gif|all|page] [--out DIR] [--workspace N] [--password-file F]
 #
-# It runs on the real desktop: it switches themes (rewriting the generated app
-# configs), sets the built-in wallpapers, opens kitty windows on an empty
-# workspace and turns on Do Not Disturb. On exit, even on Ctrl+C, it restores the
-# theme, the wallpaper, Do Not Disturb and the workspace, and closes its windows.
+#   shots  three screenshots per built-in theme: windows, the configuration hub with
+#          the notification center, and the theme selector
+#   gif    screen recordings through OBS: theme switches with window motion, and a
+#          tour of the panels
+#   all    both
+#   page   the demo page (index.html plus WebP media) from what is already in --out
 #
-# The animation needs OBS with the WebSocket server enabled and a scene that captures
+# Nothing of the running desktop gets into a frame: the script deploys KaikiDE into
+# a throwaway HOME and starts its own Hyprland as a window on an empty workspace,
+# with its own runtime dir, D-Bus session, kaikid, Quickshell, SwayNC and Waybar.
+# Only built-in themes and wallpapers exist there, and the only notifications are
+# the ones the script sends. It runs in its own user, PID and mount namespaces, so
+# kaiki's reload signals (kitty, waybar) reach only the nested session's processes.
+#
+# On the running desktop it focuses --workspace, turns on Do Not Disturb and makes
+# the nested window fullscreen; on exit, even on Ctrl+C, it restores the
+# workspace and Do Not Disturb and removes the throwaway HOME.
+#
+# The recordings need OBS with the WebSocket server enabled and a scene that captures
 # the screen; the password comes from --password-file or $OBS_WS_PASSWORD.
 set -euo pipefail
 
@@ -17,68 +29,29 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 THEMES=(kage yomi shiro)
 
-mode="${1:-all}"
-[[ $# -gt 0 ]] && shift
-OUT="${XDG_CACHE_HOME:-$HOME/.cache}/kaiki/showcase"
-WORKSPACE=9
-PASSWORD_FILE=""
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --out) OUT="$2"; shift 2 ;;
-        --workspace) WORKSPACE="$2"; shift 2 ;;
-        --password-file) PASSWORD_FILE="$2"; shift 2 ;;
-        *) echo "showcase: unknown argument $1" >&2; exit 2 ;;
-    esac
-done
-case "$mode" in shots|gif|all) ;; *) echo "usage: $0 [shots|gif|all] [--out DIR] [--workspace N] [--password-file F]" >&2; exit 2 ;; esac
-
-for bin in kaiki hyprctl grim awww kitty swaync-client python3; do
-    command -v "$bin" >/dev/null || { echo "showcase: $bin not found" >&2; exit 1; }
-done
-if [[ "$mode" != shots ]]; then
-    command -v ffmpeg >/dev/null || { echo "showcase: ffmpeg not found" >&2; exit 1; }
-fi
-mkdir -p "$OUT"
-
 obs() {
     local args=()
-    [[ -n "$PASSWORD_FILE" ]] && args+=(--password-file "$PASSWORD_FILE")
+    [[ -n "${PASSWORD_FILE:-}" ]] && args+=(--password-file "$PASSWORD_FILE")
     python3 -I "$SCRIPT_DIR/obsws.py" "${args[@]}" "$@"
 }
-dispatch() { hyprctl dispatch "$1" >/dev/null; }
 
-# --- state to restore ---
-orig_theme="$(kaiki theme --json current | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
-orig_wallpaper="$(awww query | sed -n 's/.*image: //p' | head -n1)"
-orig_workspace="$(hyprctl -j activeworkspace | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
-orig_dnd="$(swaync-client --get-dnd 2>/dev/null || echo false)"
-recording=0
-window_pids=()
+json_field() { python3 -I -c "import json,sys; print(json.load(sys.stdin)$1)"; }
 
-if [[ "$(hyprctl -j workspaces | python3 -I -c "import json,sys; print(sum(w['windows'] for w in json.load(sys.stdin) if w['id']==$WORKSPACE))")" != 0 ]]; then
-    echo "showcase: workspace $WORKSPACE has windows; pick an empty one with --workspace" >&2
-    exit 1
-fi
+# ---------------------------------------------------------------------------
+# Inner phase: inside the namespaces and the private D-Bus session.
+# ---------------------------------------------------------------------------
 
-restore() {
-    set +e
-    if [[ "$recording" -eq 1 ]]; then obs StopRecord >/dev/null 2>&1; fi
-    for pid in "${window_pids[@]}"; do kill "$pid" 2>/dev/null; done
-    kaiki theme switch "$orig_theme" --no-notify >/dev/null 2>&1
-    [[ -n "$orig_wallpaper" && -f "$orig_wallpaper" ]] && awww img "$orig_wallpaper" >/dev/null 2>&1
-    [[ "$orig_dnd" == true ]] || swaync-client --dnd-off >/dev/null 2>&1
-    dispatch "hl.dsp.focus({ workspace = $orig_workspace })"
-    echo "showcase: restored theme $orig_theme, wallpaper and workspace $orig_workspace"
+# The running desktop's Hyprland, reached by its socket path.
+live_dispatch() {
+    XDG_RUNTIME_DIR="$LIVE_RUNTIME" HYPRLAND_INSTANCE_SIGNATURE="$LIVE_SIG" hyprctl dispatch "$1" >/dev/null
 }
-trap restore EXIT
-trap 'exit 130' INT TERM
 
-# --- scene ---
-builtin_wallpaper() { find "$REPO_ROOT/configs/wallpapers/$1" -maxdepth 1 -type f | sort | head -n1; }
-
-use_theme() {
-    kaiki theme switch "$1" --no-notify >/dev/null
-    awww img "$(builtin_wallpaper "$1")" >/dev/null
+use_theme() { # id [notify]
+    if [[ "${2:-}" == notify ]]; then
+        kaiki theme switch "$1" >/dev/null
+    else
+        kaiki theme switch "$1" --no-notify >/dev/null
+    fi
 }
 
 open_window() { # title, command...
@@ -101,27 +74,45 @@ close_all_windows() {
     while [[ ${#window_pids[@]} -gt 0 ]]; do close_window 0; done
 }
 
-# Neutral content only: no shell prompt (it shows user and host), no personal
-# files, and no `kaiki theme list` (it lists personal themes too). The windows
-# show this checkout's bin/kaiki, which may be newer than the installed one.
-[[ -x "$REPO_ROOT/bin/kaiki" ]] || { echo "showcase: run 'make build' first" >&2; exit 1; }
-# Neovim is opened after each theme switch: a running lazy.nvim reacts to the
-# switch with a "Config Change Detected" popup.
-# LazyVim warns about plugin order on start in some setups; the flag only mutes that check.
-win_code=(nvim --cmd 'let g:lazyvim_check_order = v:false' -R -n internal/theme/apply.go)
-win_log=(sh -c 'git -c safe.directory="$PWD" log --graph --oneline --decorate --color=always -n 40 | cat; exec sleep infinity')
-win_help=(sh -c '"$0" help; exec sleep infinity' "$REPO_ROOT/bin/kaiki")
-win_anim=(sh -c '"$0" anim status; exec sleep infinity' "$REPO_ROOT/bin/kaiki")
-# fastfetch with the theme's logo, from a copy of the config kaiki just wrote minus the
-# title line (it shows user@host) and the GPU line (too long for a half-width window).
-# An interactive bash runs it from an rc file, so fastfetch reports bash and kitty;
-# under `sh -c` it skips the wrapper and names the processes above kitty instead.
-ff_config="$OUT/.fastfetch-showcase.jsonc"
-ff_rc="$OUT/.fastfetch-showcase.rc"
-printf 'fastfetch -c %q\nexec sleep infinity\n' "$ff_config" > "$ff_rc"
-win_fetch=(bash --noprofile --rcfile "$ff_rc" -i)
+panel() { qs -c kaiki ipc call kaiki "$@" >/dev/null; }
+
+# The panel opens centered (and focused); the notification center slides in on the
+# right, so move the hub to the left edge first.
+hub_aside() { hyprctl dispatch 'hl.dsp.window.move({ x = 24, y = 60 })' >/dev/null; }
+# The panels share one window, which keeps the hub's position: center it again.
+panel_center() { # width height
+    local x=$(((1280 - $1) / 2)) y=$(((720 - $2) / 2))
+    hyprctl dispatch "hl.dsp.window.move({ x = $x, y = $y })" >/dev/null
+}
+
+# Plausible notifications, sent into the nested SwayNC only.
+send_sample_notifications() {
+    notify-send -a "Pomodoro" "Focus block finished" "25 minutes done. Take a five-minute break."
+    sleep 0.4
+    notify-send -a "kaiki" "Wallpapers imported" "2 new wallpapers for yomi"
+    sleep 0.4
+    notify-send -a "Screenshot" "Screenshot saved" "Copied to the clipboard"
+    sleep 0.4
+}
+
+# Window contents are neutral: no shell prompt (it shows user and host) and no
+# files outside this checkout. `kaiki` is this checkout's bin/kaiki.
+setup_windows() {
+    win_code=(nvim -R -n internal/theme/apply.go)
+    win_log=(sh -c 'git -c safe.directory="$PWD" log --oneline --decorate --color=always -n 40 | cat; exec sleep infinity')
+    win_help=(sh -c 'kaiki help; exec sleep infinity')
+    win_anim=(sh -c 'kaiki anim status; exec sleep infinity')
+    # fastfetch with the theme's logo, from a copy of the config kaiki just wrote minus
+    # the title line (user@host) and the GPU line (too long for a half-width window).
+    # An interactive bash runs it from an rc file, so fastfetch reports bash and kitty.
+    ff_config="$HOME/.fastfetch-showcase.jsonc"
+    ff_rc="$HOME/.fastfetch-showcase.rc"
+    printf 'fastfetch -c %q\nexec sleep infinity\n' "$ff_config" >"$ff_rc"
+    win_fetch=(bash --noprofile --rcfile "$ff_rc" -i)
+}
+
 write_ff_config() {
-    python3 -I - "${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch/config.jsonc" "$ff_config" <<'PY'
+    python3 -I - "$HOME/.config/fastfetch/config.jsonc" "$ff_config" <<'PY'
 import json, sys
 cfg = json.load(open(sys.argv[1]))
 drop = ("title", "separator")
@@ -130,11 +121,9 @@ json.dump(cfg, open(sys.argv[2], "w"), indent=2)
 PY
 }
 
-swaync-client --dnd-on >/dev/null
-dispatch "hl.dsp.focus({ workspace = $WORKSPACE })"
-sleep 0.5
+shot() { grim "$OUT/$1.png"; echo "showcase: $OUT/$1.png"; }
 
-if [[ "$mode" == shots || "$mode" == all ]]; then
+inner_shots() {
     for t in "${THEMES[@]}"; do
         use_theme "$t"
         sleep 2.5 # theme reloads and the wallpaper transition settle
@@ -143,43 +132,291 @@ if [[ "$mode" == shots || "$mode" == all ]]; then
         open_window "kaiki help" "${win_help[@]}"
         open_window "fastfetch" "${win_fetch[@]}"
         sleep 2
-        grim "$OUT/$t.png"
-        echo "showcase: $OUT/$t.png"
+        shot "$t"
         close_all_windows
-    done
-fi
 
-if [[ "$mode" == gif || "$mode" == all ]]; then
-    use_theme kage
-    sleep 3
+        # The configuration hub with the notification center beside it.
+        swaync-client -C >/dev/null
+        send_sample_notifications
+        panel open wallpaper
+        sleep 1
+        hub_aside
+        swaync-client -op >/dev/null
+        sleep 1.5
+        shot "$t-hub"
+        swaync-client -cp >/dev/null
+        panel close
+        sleep 0.8
+
+        panel open theme
+        sleep 0.5
+        panel_center 480 440
+        sleep 1.8 # the move animation settles
+        shot "$t-themes"
+        panel close
+        sleep 0.8
+    done
+}
+
+record_start() {
     obs StartRecord >/dev/null
     recording=1
     sleep 0.8
-    # Windows pop in one by one on the bare wallpaper.
+}
+
+record_stop() { # name
+    local video
+    video="$(obs StopRecord | json_field '["outputPath"]')"
+    recording=0
+    # OBS may still be finalizing the file when StopRecord returns.
+    for _ in $(seq 20); do [[ -s "$video" ]] && break; sleep 0.5; done
+    sleep 1
+    mv "$video" "$OUT/$1.${video##*.}"
+    echo "showcase: $OUT/$1.${video##*.}"
+}
+
+inner_gif() {
+    # 1. Theme switches with windows moving (hyprimate physics when it is built).
+    use_theme kage
+    sleep 3
+    record_start
     open_window "log" "${win_log[@]}"
     open_window "kaiki help" "${win_help[@]}"
     open_window "animations" "${win_anim[@]}"
     sleep 0.6
     use_theme yomi; sleep 2.2
     # The newest window has focus; move it across and swap it back.
-    dispatch 'hl.dsp.window.move({ direction = "right" })'; sleep 1.2
-    dispatch 'hl.dsp.window.swap({ direction = "left" })'; sleep 1.2
+    hyprctl dispatch 'hl.dsp.window.move({ direction = "right" })' >/dev/null; sleep 1.2
+    hyprctl dispatch 'hl.dsp.window.swap({ direction = "left" })' >/dev/null; sleep 1.2
     use_theme shiro; sleep 2.2
-    dispatch 'hl.dsp.window.fullscreen({ mode = "maximized" })'; sleep 1.2
-    dispatch 'hl.dsp.window.fullscreen({ mode = "maximized" })'; sleep 1.2
+    hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized" })' >/dev/null; sleep 1.2
+    hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized" })' >/dev/null; sleep 1.2
     close_window 1
     use_theme kage; sleep 2.2
     close_all_windows
     sleep 0.5
-    video="$(obs StopRecord | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["outputPath"])')"
-    recording=0
-    # OBS may still be finalizing the file when StopRecord returns.
-    for _ in $(seq 20); do [[ -s "$video" ]] && break; sleep 0.5; done
+    record_stop theme-switch
+
+    # 2. The panels: the theme selector following switches, the hub, notifications.
+    swaync-client -C >/dev/null
     sleep 1
-    mv "$video" "$OUT/theme-switch.${video##*.}"
-    video="$OUT/theme-switch.${video##*.}"
-    # Animated WebP: a smooth 24 fps at a fraction of a GIF's size; GitHub renders it.
-    ffmpeg -loglevel error -y -i "$video" -vf "fps=24,scale=960:-1:flags=lanczos" \
-        -c:v libwebp_anim -quality 70 -loop 0 "$OUT/theme-switch.webp"
-    echo "showcase: $OUT/theme-switch.webp ($(du -h "$OUT/theme-switch.webp" | cut -f1))"
+    record_start
+    panel open theme; sleep 0.5
+    panel_center 480 440; sleep 1
+    use_theme yomi notify; sleep 2.2
+    use_theme shiro notify; sleep 2.2
+    use_theme kage notify; sleep 2
+    panel close; sleep 0.8
+    panel open wallpaper; sleep 1
+    hub_aside; sleep 1
+    send_sample_notifications
+    sleep 1.5
+    swaync-client -op >/dev/null; sleep 2.5
+    swaync-client -cp >/dev/null; sleep 0.8
+    panel close; sleep 1
+    record_stop panels
+}
+
+inner_main() {
+    local mode="$1"
+    window_pids=()
+    recording=0
+    hypr_pid=""
+
+    inner_cleanup() {
+        set +e
+        if [[ "$recording" -eq 1 ]]; then obs StopRecord >/dev/null 2>&1; fi
+        for pid in "${window_pids[@]}"; do kill "$pid" 2>/dev/null; done
+        [[ -n "$hypr_pid" ]] && kill "$hypr_pid" 2>/dev/null
+    }
+    trap inner_cleanup EXIT
+    trap 'exit 130' INT TERM
+
+    # Services the private bus starts on demand (SwayNC when kaiki pings it, portals)
+    # must land in the nested session, never on the running desktop: point the bus at
+    # the nested display before anything can trigger an activation. An empty runtime
+    # dir gives the nested Hyprland the socket wayland-1; it is checked below.
+    dbus-update-activation-environment WAYLAND_DISPLAY=wayland-1
+    # WAYLAND_DISPLAY here still names the running desktop: Hyprland opens as a window there.
+    Hyprland >"$HOME/.hyprland.log" 2>&1 &
+    hypr_pid=$!
+    local sock=""
+    for _ in $(seq 100); do
+        sock="$(find "$XDG_RUNTIME_DIR/hypr" -name .socket.sock 2>/dev/null | head -n1 || true)"
+        [[ -n "$sock" && -S "$XDG_RUNTIME_DIR/wayland-1" ]] && break
+        sleep 0.2
+    done
+    [[ -n "$sock" && -S "$XDG_RUNTIME_DIR/wayland-1" ]] || {
+        echo "showcase: the nested Hyprland did not start on wayland-1" >&2
+        tail -n 20 "$HOME/.hyprland.log" >&2
+        exit 1
+    }
+    HYPRLAND_INSTANCE_SIGNATURE="$(basename "$(dirname "$sock")")"
+    export HYPRLAND_INSTANCE_SIGNATURE
+    export WAYLAND_DISPLAY=wayland-1
+    # The nested output follows its window: fullscreen gives the desktop's logical
+    # size (a smaller window would make Hyprland shrink the output on the next resize).
+    sleep 1
+    live_dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen" })'
+    for _ in $(seq 50); do [[ -S "$XDG_RUNTIME_DIR/kaiki.sock" ]] && break; sleep 0.2; done
+    sleep 3
+
+    # The session's startup `kaiki theme switch` signals waybar while it is still
+    # starting, which can kill it; make sure one is up.
+    if ! hyprctl -j layers | grep -q '"namespace": "waybar"'; then
+        hyprctl dispatch 'hl.dsp.exec_cmd("waybar")' >/dev/null
+        sleep 2
+    fi
+
+    setup_windows
+    if [[ "$mode" == hold ]]; then
+        printf 'export XDG_RUNTIME_DIR=%q HYPRLAND_INSTANCE_SIGNATURE=%q WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS=%q HOME=%q\n' \
+            "$XDG_RUNTIME_DIR" "$HYPRLAND_INSTANCE_SIGNATURE" "$DBUS_SESSION_BUS_ADDRESS" "$HOME" >"$OUT/session.env"
+        echo "showcase: holding the session; its environment is in $OUT/session.env"
+        sleep infinity
+    fi
+    if [[ "$mode" == gif || "$mode" == all ]]; then inner_gif; fi
+    if [[ "$mode" == shots || "$mode" == all ]]; then inner_shots; fi
+}
+
+if [[ "${1:-}" == --inner ]]; then
+    shift
+    inner_main "$@"
+    exit 0
 fi
+
+# ---------------------------------------------------------------------------
+# Outer phase: on the running desktop.
+# ---------------------------------------------------------------------------
+mode="${1:-all}"
+[[ $# -gt 0 ]] && shift
+OUT="${XDG_CACHE_HOME:-$HOME/.cache}/kaiki/showcase"
+WORKSPACE=9
+PASSWORD_FILE=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --out) OUT="$2"; shift 2 ;;
+        --workspace) WORKSPACE="$2"; shift 2 ;;
+        --password-file) PASSWORD_FILE="$2"; shift 2 ;;
+        *) echo "showcase: unknown argument $1" >&2; exit 2 ;;
+    esac
+done
+case "$mode" in
+    shots|gif|all|page|hold) ;;
+    *) echo "usage: $0 [shots|gif|all|page] [--out DIR] [--workspace N] [--password-file F]" >&2; exit 2 ;;
+esac
+mkdir -p "$OUT"
+OUT="$(cd -- "$OUT" && pwd)"
+
+# The demo page: WebP copies of what is in --out, next to a static index.html.
+if [[ "$mode" == page ]]; then
+    for bin in magick ffmpeg; do
+        command -v "$bin" >/dev/null || { echo "showcase: $bin not found" >&2; exit 1; }
+    done
+    page="$OUT/page"
+    mkdir -p "$page"
+    for png in "$OUT"/*.png; do
+        [[ -e "$png" ]] || continue
+        magick "$png" -strip -quality 88 "$page/$(basename "${png%.png}").webp"
+    done
+    for video in "$OUT"/*.mkv "$OUT"/*.mp4; do
+        [[ -e "$video" ]] || continue
+        # Animated WebP: a smooth 24 fps at a fraction of a GIF's size.
+        ffmpeg -loglevel error -y -i "$video" -vf "fps=24,scale=1280:-1:flags=lanczos" \
+            -c:v libwebp_anim -quality 72 -loop 0 "$page/$(basename "${video%.*}").webp"
+    done
+    cp "$SCRIPT_DIR/page.html" "$page/index.html"
+    echo "showcase: $page/index.html"
+    exit 0
+fi
+
+for bin in kaiki hyprctl grim kitty swaync-client swaync waybar awww qs Hyprland unshare dbus-run-session python3 notify-send nvim fastfetch; do
+    command -v "$bin" >/dev/null || { echo "showcase: $bin not found" >&2; exit 1; }
+done
+[[ -x "$REPO_ROOT/bin/kaiki" && -x "$REPO_ROOT/bin/kaikid" ]] || { echo "showcase: run 'make build' first" >&2; exit 1; }
+if [[ "$mode" == gif || "$mode" == all ]]; then
+    obs GetVersion >/dev/null || { echo "showcase: cannot reach OBS" >&2; exit 1; }
+fi
+
+LIVE_RUNTIME="$XDG_RUNTIME_DIR"
+LIVE_SIG="$HYPRLAND_INSTANCE_SIGNATURE"
+LIVE_WAYLAND="$LIVE_RUNTIME/${WAYLAND_DISPLAY:-wayland-1}"
+orig_workspace="$(hyprctl -j activeworkspace | json_field '["id"]')"
+orig_dnd="$(swaync-client --get-dnd 2>/dev/null || echo false)"
+
+if [[ "$(hyprctl -j workspaces | python3 -I -c "import json,sys; print(sum(w['windows'] for w in json.load(sys.stdin) if w['id']==$WORKSPACE))")" != 0 ]]; then
+    echo "showcase: workspace $WORKSPACE has windows; pick an empty one with --workspace" >&2
+    exit 1
+fi
+
+# Hyprland's socket path must stay under 108 bytes, so the runtime dir is short.
+session_home="$(mktemp -d)"
+session_run="$(mktemp -d /tmp/kss.XXXXXX)"
+chmod 700 "$session_run"
+
+restore() {
+    set +e
+    [[ "$orig_dnd" == true ]] || swaync-client --dnd-off >/dev/null 2>&1
+    hyprctl dispatch "hl.dsp.focus({ workspace = $orig_workspace })" >/dev/null
+    rm -rf "$session_home" "$session_run"
+    echo "showcase: restored workspace $orig_workspace and Do Not Disturb"
+}
+trap restore EXIT
+trap 'exit 130' INT TERM
+
+# --- the throwaway HOME ---
+H="$session_home"
+# GTK_A11Y=none: the private bus has no accessibility service, and SwayNC fails to
+# register itself while GTK waits for one.
+base_env=(env -i PATH="$REPO_ROOT/bin:/usr/local/bin:/usr/bin" HOME="$H" XDG_RUNTIME_DIR="$session_run"
+    LANG="${LANG:-C.UTF-8}" GTK_A11Y=none NO_AT_BRIDGE=1)
+mkdir -p "$H/.local/share/kaiki/wallpapers" "$H/.config/quickshell/kaiki" "$H/.config/nvim" "$H/.config/hypr"
+cp -r "$REPO_ROOT"/configs/wallpapers/*/ "$H/.local/share/kaiki/wallpapers/"
+cp "$REPO_ROOT"/shell/*.qml "$H/.config/quickshell/kaiki/"
+# hyprimate is a user-space build; borrow it read-only when this machine has one.
+if [[ -f "$HOME/.local/share/kaiki/hyprimate/hyprimate.so" ]]; then
+    ln -s "$HOME/.local/share/kaiki/hyprimate" "$H/.local/share/kaiki/hyprimate"
+fi
+# No WAYLAND_DISPLAY here, so kaiki treats the session as offline and signals nothing.
+"${base_env[@]}" kaiki deploy apply --yes --skip-systemd >"$H/.deploy.log" 2>&1 \
+    || { echo "showcase: deploy into the throwaway HOME failed:" >&2; tail -n 20 "$H/.deploy.log" >&2; exit 1; }
+"${base_env[@]}" kaiki anim apply >/dev/null 2>&1 || true
+
+# The default bar shows the Wi-Fi network name; the showcase must not.
+sed -i 's/"format-wifi": "NET {essid}"/"format-wifi": "NET wifi"/' "$H/.config/waybar/config.jsonc"
+# A plain Neovim with the generated colorscheme, not anyone's personal setup.
+cat >"$H/.config/nvim/init.lua" <<'LUA'
+vim.o.termguicolors = true
+vim.o.number = true
+vim.o.cursorline = true
+vim.o.laststatus = 2
+vim.opt.shortmess:append("I")
+pcall(vim.cmd.colorscheme, "kaiki")
+LUA
+cat >"$H/.config/hypr/user.lua" <<'LUA'
+-- Showcase session: the output follows the (fullscreen) window at scale 1, and no
+-- first-start dialogs or banners. The generated config starts kaikid and the shell.
+hl.monitor({ output = "WAYLAND-1", mode = "preferred", position = "0x0", scale = 1 })
+hl.config({
+	ecosystem = { no_update_news = true, no_donation_nag = true },
+	misc = { disable_watchdog_warning = true },
+})
+-- kitty asks to be maximized on map now and then; the scene wants tiled windows.
+hl.window_rule({ name = "showcase-tiled", match = { class = "^kaiki-showcase$" }, suppress_event = "maximize" })
+LUA
+
+# --- run ---
+swaync-client --dnd-on >/dev/null
+hyprctl dispatch "hl.dsp.focus({ workspace = $WORKSPACE })" >/dev/null
+sleep 0.5
+
+inner_env=(
+    "${base_env[@]}"
+    WAYLAND_DISPLAY="$LIVE_WAYLAND"
+    OUT="$OUT" LIVE_RUNTIME="$LIVE_RUNTIME" LIVE_SIG="$LIVE_SIG"
+    PASSWORD_FILE="$PASSWORD_FILE"
+)
+[[ -n "${OBS_WS_PASSWORD:-}" ]] && inner_env+=(OBS_WS_PASSWORD="$OBS_WS_PASSWORD")
+# bash, not dbus-run-session, is the namespace's PID 1: it reaps orphans silently.
+"${inner_env[@]}" unshare --user --map-current-user --pid --fork --kill-child --mount --mount-proc \
+    bash -c 'dbus-run-session -- bash "$0" --inner "$1"; exit $?' "$SCRIPT_DIR/showcase.sh" "$mode"

@@ -21,7 +21,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### README
 - Opens with what KaikiDE is and what sets it apart from HyDE, and lists the default keybinds.
-- Screenshots of the three built-in themes (`docs/media/`), recorded by `scripts/showcase/showcase.sh shots`.
+- Screenshots of the built-in themes, the configuration hub with the notification center, and the theme selector (`docs/media/`), recorded by `scripts/showcase/showcase.sh` in an isolated nested session that also builds a demo page.
 
 ### Installer
 - The default file manager is Thunar (GTK, themed by the GTK target) instead of Dolphin.

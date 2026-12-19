@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KaikiDE — showcase</title>
+<!-- Built by scripts/showcase/showcase.sh page: the media next to this file come
+     from an isolated, nested KaikiDE session with only the built-in themes. -->
+<style>
+  :root {
+    --bg0: #09090b; --bg1: #111114; --bg2: #19191e; --line: #27272e;
+    --fg0: #ededf0; --fg1: #a4a4ae; --muted: #666670;
+    --accent: #dcdcde; --accent2: #8e9099; --accent-fg: #09090b;
+    --mono: "JetBrains Mono", "Iosevka", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  [data-theme="yomi"] {
+    --bg0: #0e0d12; --bg1: #16141d; --bg2: #1f1d29; --line: #302d3f;
+    --fg0: #e6e3f0; --fg1: #aba6bf; --muted: #6e6a82;
+    --accent: #c4b5dc; --accent2: #d4a6ad; --accent-fg: #0e0d12;
+  }
+  [data-theme="shiro"] {
+    --bg0: #eeede9; --bg1: #e4e2dc; --bg2: #d8d5ce; --line: #bdb9b0;
+    --fg0: #16171a; --fg1: #45474f; --muted: #6f727d;
+    --accent: #2b303a; --accent2: #8c4a46; --accent-fg: #f5f4f0;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg0); transition: background .4s ease; }
+  body {
+    margin: 0; color: var(--fg0); background: var(--bg0);
+    font: 16px/1.6 var(--sans);
+    transition: background .4s ease, color .4s ease;
+  }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  header { padding: 72px 0 40px; }
+  .kanji { font: 600 15px/1 var(--mono); color: var(--muted); letter-spacing: .3em; }
+  h1 { font: 700 clamp(40px, 6vw, 68px)/1.05 var(--sans); margin: 14px 0 18px; letter-spacing: -.02em; }
+  h1 span { color: var(--accent2); }
+  .lede { max-width: 720px; color: var(--fg1); font-size: 19px; margin: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .facts li {
+    font: 13px/1 var(--mono); padding: 9px 12px; border-radius: 999px;
+    background: var(--bg1); border: 1px solid var(--line); color: var(--fg1);
+  }
+
+  .switcher {
+    position: sticky; top: 0; z-index: 5; padding: 14px 0;
+    background: color-mix(in srgb, var(--bg0) 86%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .switcher .wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .switcher .label { font: 13px var(--mono); color: var(--muted); margin-right: 6px; }
+  .switcher button {
+    font: 600 14px/1 var(--mono); cursor: pointer;
+    padding: 10px 14px; border-radius: 10px;
+    color: var(--fg1); background: var(--bg1); border: 1px solid var(--line);
+    transition: background .2s, color .2s, border-color .2s;
+  }
+  .switcher button small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .switcher button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .switcher button[aria-pressed="true"] small { color: inherit; opacity: .7; }
+  .switcher .swatches { margin-left: auto; display: flex; gap: 6px; }
+  .switcher .swatches i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line); }
+
+  section { padding: 56px 0 8px; }
+  h2 { font: 700 28px/1.2 var(--sans); margin: 0 0 8px; letter-spacing: -.01em; }
+  .sub { color: var(--fg1); margin: 0 0 26px; max-width: 760px; }
+
+  figure { margin: 0; }
+  .shot {
+    display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
+    border-radius: 14px; border: 1px solid var(--line);
+    background: var(--bg1);
+    box-shadow: 0 24px 60px -28px rgba(0,0,0,.55);
+  }
+  figcaption { font: 13px/1.5 var(--mono); color: var(--muted); margin-top: 10px; }
+  .hero-shot { margin-bottom: 28px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .card { background: var(--bg1); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { font: 600 16px/1.3 var(--sans); margin: 0 0 6px; }
+  .card p { margin: 0; color: var(--fg1); font-size: 15px; }
+  .card code, p code { font: 13px var(--mono); background: var(--bg2); padding: 2px 6px; border-radius: 6px; }
+
+  pre {
+    font: 14px/1.6 var(--mono); background: var(--bg1); border: 1px solid var(--line);
+    border-radius: 14px; padding: 18px 20px; overflow-x: auto; margin: 0;
+  }
+  pre .c { color: var(--muted); }
+
+  .missing { display: none; }
+  footer { padding: 56px 0 72px; color: var(--muted); font-size: 14px; }
+  footer p { margin: 6px 0; }
+</style>
+</head>
+<body data-theme="kage">
+
+<header class="wrap">
+  <div class="kanji">怪奇 · KAIKI</div>
+  <h1>A themed Hyprland desktop,<br><span>one command away.</span></h1>
+  <p class="lede">KaikiDE is a desktop environment for Arch Linux and Hyprland 0.57 (Lua config), inspired by HyDE.
+    It installs a complete session from established tools and manages it with a small Go core and a Quickshell shell:
+    one theme switch recolors everything, from the bar to Neovim.</p>
+  <ul class="facts">
+    <li>Arch Linux</li><li>Hyprland 0.57 · Lua</li><li>Go core, CGO-free</li><li>Quickshell panels</li><li>MIT</li>
+  </ul>
+</header>
+
+<nav class="switcher" aria-label="Theme">
+  <div class="wrap">
+    <span class="label">theme</span>
+    <button type="button" data-set="kage" aria-pressed="true">Kage<small>obsidian</small></button>
+    <button type="button" data-set="yomi" aria-pressed="false">Yomi<small>dusk</small></button>
+    <button type="button" data-set="shiro" aria-pressed="false">Shiro<small>ink wash</small></button>
+    <span class="swatches" aria-hidden="true">
+      <i style="background:var(--bg0)"></i><i style="background:var(--bg2)"></i>
+      <i style="background:var(--fg1)"></i><i style="background:var(--accent)"></i><i style="background:var(--accent2)"></i>
+    </span>
+  </div>
+</nav>
+
+<main class="wrap">
+  <section>
+    <h2 id="theme-title">Kage · Obsidian Monochrome</h2>
+    <p class="sub" id="theme-blurb">The default: a near-black monochrome with silver accents, over Hiroshige's full moon.</p>
+    <figure class="hero-shot">
+      <img class="shot" data-shot="" alt="Windows: fastfetch with the theme logo, kaiki help, and Neovim in the generated colorscheme" width="1280" height="720">
+      <figcaption>fastfetch with the theme's own logo, <code>kaiki help</code>, Neovim with the generated colorscheme. Waybar, borders and the desktop clock follow the theme.</figcaption>
+    </figure>
+    <div class="grid">
+      <figure>
+        <img class="shot" data-shot="-hub" alt="The configuration hub next to the notification center" width="1280" height="720" loading="lazy">
+        <figcaption>Configuration hub (<code>SUPER + SHIFT + W</code>): wallpapers, animations, clock and fonts. Notification center on the right (<code>SUPER + N</code>).</figcaption>
+      </figure>
+      <figure>
+        <img class="shot" data-shot="-themes" alt="The theme selector" width="1280" height="720" loading="lazy">
+        <figcaption>Theme selector (<code>SUPER + SHIFT + T</code>): pick, import or export a theme.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="motion">
+    <h2>In motion</h2>
+    <p class="sub">Recorded in the same session: switching themes with windows open, then the panels themselves.</p>
+    <div class="grid">
+      <figure class="motion">
+        <img class="shot" src="theme-switch.webp" alt="Switching between the three themes with windows open" width="1280" height="720" loading="lazy">
+        <figcaption>Theme switches: every window, the bar and the wallpaper change together.</figcaption>
+      </figure>
+      <figure class="motion">
+        <img class="shot" src="panels.webp" alt="The theme selector following switches, the configuration hub and incoming notifications" width="1280" height="720" loading="lazy">
+        <figcaption>Panels: the selector follows each switch, then the hub and the notification center.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>What you get</h2>
+    <p class="sub">Familiar tools, wired together and themed as one.</p>
+    <div class="features">
+      <div class="card"><h3>One switch, every app</h3><p>Hyprland, Waybar, SwayNC, rofi, kitty, tmux, Neovim, GTK, Qt, hyprlock and more are regenerated from one palette.</p></div>
+      <div class="card"><h3>Themes as bundles</h3><p>A theme carries colors, wallpapers, a fastfetch logo tinted to its accent, clock, cursor and icons. Export and import them as one file.</p></div>
+      <div class="card"><h3>Panels in Quickshell</h3><p>Configuration hub, theme selector, calendar with Pomodoro, clipboard history and a keybind reference.</p></div>
+      <div class="card"><h3>Physics animations</h3><p>The installer builds the <code>hyprimate</code> plugin; when a Hyprland update breaks its ABI, the session falls back to native animations.</p></div>
+      <div class="card"><h3>Safe deploys</h3><p>The installer previews its plan, never overwrites your existing configs, and <code>kaiki deploy rollback</code> restores the snapshot taken before the install.</p></div>
+      <div class="card"><h3>Licensed art only</h3><p>Every bundled wallpaper and logo has a verified, non-AI source with its author and license recorded.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Try it</h2>
+    <p class="sub">On Arch Linux with Hyprland 0.57 or newer.</p>
+<pre>git clone https://github.com/LapisuZXC/KaikiDE.git
+cd KaikiDE
+./scripts/install.sh --dry-run   <span class="c"># preview the package and deploy steps</span>
+./scripts/install.sh             <span class="c"># build the package, deploy the base configs</span></pre>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p><a href="https://github.com/LapisuZXC/KaikiDE">github.com/LapisuZXC/KaikiDE</a> · MIT license</p>
+  <p>Wallpapers: Hiroshige (public domain), David Revoy (CC BY 4.0), Hasegawa Tōhaku (public domain). Fastfetch logos derived from sketches by David Revoy (Pepper&amp;Carrot, CC BY 4.0). Details in THIRD_PARTY_NOTICES.md.</p>
+</footer>
+
+<script>
+  const themes = {
+    kage:  { title: "Kage · Obsidian Monochrome", blurb: "The default: a near-black monochrome with silver accents, over Hiroshige's full moon." },
+    yomi:  { title: "Yomi · Noctara Dusk", blurb: "Twilight violet with rose accents, over David Revoy's System Dark wallpaper." },
+    shiro: { title: "Shiro · Ink Wash", blurb: "A light theme in paper and ink, over Hasegawa Tōhaku's pine trees." },
+  };
+  const buttons = document.querySelectorAll(".switcher button");
+  function show(id) {
+    document.body.dataset.theme = id;
+    document.getElementById("theme-title").textContent = themes[id].title;
+    document.getElementById("theme-blurb").textContent = themes[id].blurb;
+    for (const img of document.querySelectorAll("img[data-shot]")) {
+      img.src = id + img.dataset.shot + ".webp";
+    }
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.set === id));
+  }
+  for (const b of buttons) b.addEventListener("click", () => show(b.dataset.set));
+  // Preload the other themes' shots so switching is instant.
+  for (const id of Object.keys(themes)) for (const s of ["", "-hub", "-themes"]) new Image().src = id + s + ".webp";
+  // Recordings are optional: hide the section until one of them loads.
+  const motion = document.getElementById("motion");
+  const clips = motion.querySelectorAll("figure.motion");
+  motion.classList.add("missing");
+  for (const fig of clips) {
+    const img = fig.querySelector("img");
+    const ok = () => motion.classList.remove("missing");
+    if (img.complete && img.naturalWidth) ok();
+    img.addEventListener("load", ok);
+    img.addEventListener("error", () => fig.remove());
+  }
+  show("kage");
+</script>
+</body>
+</html>

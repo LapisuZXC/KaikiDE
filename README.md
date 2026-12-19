@@ -4,9 +4,9 @@ A desktop environment for **Arch Linux + Hyprland 0.57 (Lua config)**, inspired 
 
 ![Kage, the dark monochrome theme: kaiki help, fastfetch with the theme's logo, and Neovim](docs/media/kage.webp)
 
-| Yomi · Noctara Dusk | Shiro · Ink Wash |
+| Yomi · configuration hub and notifications | Shiro · theme selector |
 |---|---|
-| ![Yomi theme](docs/media/yomi.webp) | ![Shiro theme, light](docs/media/shiro.webp) |
+| ![Yomi theme: the configuration hub next to the notification center](docs/media/yomi-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
 
 <sub>Wallpapers and fastfetch logos are bundled art with their own licenses: see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).</sub>
 

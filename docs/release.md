@@ -27,6 +27,11 @@ The [`release`](../.github/workflows/release.yml) workflow then:
 
 ## README screenshots
 
-`scripts/showcase/showcase.sh shots` records `docs/media/<theme>.webp` sources on a live KaikiDE session. It switches through the built-in themes with their built-in wallpapers on an empty workspace (`--workspace N`), opens neutral windows (Neovim, `kaiki help`, fastfetch without the `user@host` line), takes one screenshot per theme into `~/.cache/kaiki/showcase/`, and restores the theme, wallpaper, Do Not Disturb and workspace on exit. Convert to WebP before committing, for example `magick kage.png -strip -quality 88 docs/media/kage.webp`.
+`scripts/showcase/showcase.sh` records the media in an isolated, nested session, so nothing of the running desktop gets into a frame. It deploys KaikiDE into a throwaway `HOME`, starts its own Hyprland as a fullscreen window on an empty workspace (`--workspace N`) with its own runtime dir, D-Bus session, kaikid, Quickshell, SwayNC and Waybar, and runs in its own user, PID and mount namespaces so kaiki's reload signals stay inside. Only the built-in themes and wallpapers exist there, and the only notifications are the ones the script sends. Run `make build` first; output goes to `~/.cache/kaiki/showcase/` (`--out DIR`).
 
-The `gif` mode records a theme switch through OBS (WebSocket server on, a screen capture scene; password from `--password-file` or `$OBS_WS_PASSWORD`). `make showcase-test` tests its OBS client.
+- `shots`: three 1280×720 screenshots per built-in theme: windows (Neovim, `kaiki help`, fastfetch without the `user@host` line), the configuration hub with the notification center, and the theme selector.
+- `gif`: OBS recordings of theme switches and of a tour of the panels (WebSocket server on, a screen capture scene; password from `--password-file` or `$OBS_WS_PASSWORD`). `make showcase-test` tests its OBS client.
+- `page`: a demo page (`page/index.html`) with WebP copies of everything in the output dir.
+- `hold`: starts the session and waits, writing its environment to `session.env`, for debugging the scene.
+
+The README uses `kage`, `yomi-hub` and `shiro-themes`; convert them before committing, for example `magick kage.png -strip -quality 88 docs/media/kage.webp`.
