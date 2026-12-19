@@ -163,7 +163,7 @@ func (shellTarget) Apply(_ context.Context, t ResolvedTheme, env targetEnv) erro
 		if err != nil {
 			return err
 		}
-		if err := writeFileAtomic(filepath.Join(env.deps.ConfigDir, "fastfetch", "config.jsonc"), raw); err != nil {
+		if err := env.writeFile(filepath.Join(env.deps.ConfigDir, "fastfetch", "config.jsonc"), raw); err != nil {
 			return err
 		}
 	}

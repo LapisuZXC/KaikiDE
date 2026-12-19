@@ -33,7 +33,7 @@ func (firefoxTarget) Apply(ctx context.Context, t ResolvedTheme, env targetEnv) 
 		return err
 	}
 	walPath := filepath.Join(env.deps.HomeDir, ".cache", "wal", "colors.json")
-	if err := writeFileAtomic(walPath, append(raw, '\n')); err != nil {
+	if err := env.writeFile(walPath, append(raw, '\n')); err != nil {
 		return err
 	}
 	if env.waylandLive && env.deps.Runner != nil && env.hasBin("pywalfox") {

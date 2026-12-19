@@ -57,7 +57,7 @@ func (gtkTarget) Apply(ctx context.Context, t ResolvedTheme, env targetEnv) erro
 		{filepath.Join(env.deps.ConfigDir, "gtk-4.0", "gtk.css"), []byte(vars)},
 	}
 	for _, f := range files {
-		if err := writeFileAtomic(f.path, f.data); err != nil {
+		if err := env.writeFile(f.path, f.data); err != nil {
 			return err
 		}
 	}
@@ -119,7 +119,7 @@ func (qtTarget) Apply(ctx context.Context, t ResolvedTheme, env targetEnv) error
 		return err
 	}
 	schemePath := filepath.Join(env.deps.HomeDir, ".local", "share", "color-schemes", "Kaiki.colors")
-	if err := writeFileAtomic(schemePath, []byte(kde)); err != nil {
+	if err := env.writeFile(schemePath, []byte(kde)); err != nil {
 		return err
 	}
 	if err := mergeINIFile(filepath.Join(env.deps.ConfigDir, "kdeglobals"), kde, kdeGlobalsSections(t, env.iconTheme)); err != nil {
@@ -174,7 +174,7 @@ func dolphinStyleSheet(t ResolvedTheme) string {
 
 func applyQtCTVariant(env targetEnv, t ResolvedTheme, data templateData, qt, qtColors string) error {
 	colPath := filepath.Join(env.deps.ConfigDir, qt, "colors", "kaiki-"+t.ID+".conf")
-	if err := writeFileAtomic(colPath, []byte(qtColors)); err != nil {
+	if err := env.writeFile(colPath, []byte(qtColors)); err != nil {
 		return err
 	}
 	data.ColorSchemePath = colPath

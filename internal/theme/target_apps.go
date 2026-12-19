@@ -50,7 +50,7 @@ func (obsidianTarget) Apply(_ context.Context, t ResolvedTheme, env targetEnv) e
 		if v.Path == "" || !pathExists(filepath.Join(v.Path, ".obsidian")) {
 			continue
 		}
-		if err := writeFileAtomic(filepath.Join(v.Path, ".obsidian", "snippets", "kaiki.css"), []byte(css)); err != nil {
+		if err := env.writeFile(filepath.Join(v.Path, ".obsidian", "snippets", "kaiki.css"), []byte(css)); err != nil {
 			return err
 		}
 		if err := updateObsidianAppearance(filepath.Join(v.Path, ".obsidian", "appearance.json"), mode, t.Colors.Accent1); err != nil {

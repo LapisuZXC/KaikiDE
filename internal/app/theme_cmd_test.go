@@ -243,3 +243,28 @@ func TestRunCLIThemeImportBadGitURL(t *testing.T) {
 		t.Errorf("stderr does not say the clone failed: %q", stderr.String())
 	}
 }
+
+// The switch says where it kept a config it replaced, so the user can find it.
+func TestRunCLIThemeSwitchReportsKeptUserConfig(t *testing.T) {
+	home := isolateThemeHome(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "starship"), []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // test stub must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	starship := filepath.Join(home, ".config", "starship.toml")
+	if err := os.MkdirAll(filepath.Dir(starship), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(starship, []byte("format = \"$all\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "switch", "yomi"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("switch: code=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Kept your previous "+starship+" as "+starship+".kaiki-backup") {
+		t.Errorf("output does not name the kept config:\n%s", stdout.String())
+	}
+}

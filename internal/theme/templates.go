@@ -187,7 +187,7 @@ func renderAndWrite(env targetEnv, tplName, outPath string, data templateData) e
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(outPath, []byte(rendered))
+	return env.writeFile(outPath, []byte(rendered))
 }
 
 // quoteValue writes a double-quoted string that Lua, rasi, zathura and mpv all read.

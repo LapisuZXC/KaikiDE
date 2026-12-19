@@ -124,7 +124,13 @@ main() {
         echo "update.sh: remove it (a 'make install' copy) or it keeps running the old version." >&2
     fi
     # Templates may have changed: regenerate the active theme's files.
-    "${kaiki_bin:-/usr/bin/kaiki}" theme switch >/dev/null || echo "update.sh: theme regeneration failed; run: kaiki theme switch" >&2
+    # Only its "Kept your previous ..." lines matter here: where a config was saved.
+    local switch_out
+    if switch_out="$("${kaiki_bin:-/usr/bin/kaiki}" theme switch)"; then
+        grep '^Kept your previous ' <<<"$switch_out" || true
+    else
+        echo "update.sh: theme regeneration failed; run: kaiki theme switch" >&2
+    fi
 
     echo "KaikiDE updated: $old -> $("$repo/scripts/version.sh" "$repo")"
 }
