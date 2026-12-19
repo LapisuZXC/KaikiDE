@@ -96,16 +96,20 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if err != nil {
 		return PackReport{}, nil, err
 	}
-	packName := label
-	if hasManifest && strings.TrimSpace(manifest.Name) != "" {
-		packName = strings.TrimSpace(manifest.Name)
-	}
-	return PackReport{
+	rep := PackReport{
 		PackPath: displayPath,
-		PackName: packName,
+		PackName: label,
 		Modules:  moduleList,
 		DryRun:   opts.DryRun,
-	}, ops, nil
+	}
+	if opts.Source != "" {
+		rep.PackPath = opts.Source
+	}
+	if hasManifest {
+		describePack(&rep, manifest)
+	}
+	rep.Packages, err = packPackages(ops)
+	return rep, ops, err
 }
 
 func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackReport) error {

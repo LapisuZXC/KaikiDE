@@ -4,6 +4,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Packs
+- `kaiki pack apply <git-url>` installs an add-on pack (a Neovim config, a language pack) straight from its git repository, the way `kaiki theme import <git-url>` takes a theme repository. The plan shows the pack's name, version, description and homepage from `pack.yaml` (new optional fields `pack_version` and `homepage`), and the packages it needs with the `pacman` command to install them; kaiki never installs packages itself.
+- `kaiki pack apply` now asks before writing, like `kaiki deploy apply`: it shows the plan and asks `[y/N]`, and outside a terminal it needs `--yes`.
+
 ### Themes
 - Yomi has a new fastfetch logo: an original drawing of a jiangshi with spirit flames, replacing the Pepper&Carrot sketch.
 

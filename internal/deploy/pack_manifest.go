@@ -83,6 +83,9 @@ func validatePackManifest(m PackManifest) error {
 	if m.Version != 1 {
 		return fmt.Errorf("%w: unsupported pack.yaml version %d (want 1)", ErrInvalidPack, m.Version)
 	}
+	if err := validatePackMetadata(m); err != nil {
+		return err
+	}
 	for mod, spec := range m.Modules {
 		if !isValidPackModule(mod) {
 			return fmt.Errorf("%w: unknown pack.yaml module %q", ErrInvalidPack, mod)

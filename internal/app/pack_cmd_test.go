@@ -75,7 +75,7 @@ func TestRunCLIPackExportAndApplyEndToEnd(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	if code := app.RunCLI(context.Background(), []string{"pack", "--json", "apply", outArchive}, &stdout, &stderr); code != 0 {
+	if code := app.RunCLI(context.Background(), []string{"pack", "--json", "apply", "--yes", outArchive}, &stdout, &stderr); code != 0 {
 		t.Fatalf("pack apply failed (%d): %q", code, stderr.String())
 	}
 	rawLocal, err := os.ReadFile(filepath.Clean(filepath.Join(dstHome, ".config", "kaiki", "local.yaml")))

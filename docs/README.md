@@ -35,5 +35,5 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`overlay.md`](overlay.md) — Quickshell click-through overlays (`desktop-clock`, `activate-linux`) and `internal/overlay` config/RPC
 - [`menu.md`](menu.md) — system menus domain (`power`, `wifi`, `keybinds`, `clip`) and the `dmenu` adapter (`fuzzel`/`rofi`/`wofi`)
 - [`tui.md`](tui.md) — keyboard TUI (`fast` mode) over `kaiki.sock` and the `--picker=tui` picker
-- [`deploy.md`](deploy.md) — declarative install on a clean Arch, profiles, `PKGBUILD`, and rollback
+- [`deploy.md`](deploy.md) — declarative install on a clean Arch, profiles, `PKGBUILD`, rollback, and config packs (including add-on packs from git, `platform/gitrepo`)
 - [`release.md`](release.md) — source tarball and the release workflow

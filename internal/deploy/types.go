@@ -82,7 +82,10 @@ type RollbackOptions struct {
 
 // PackOptions controls idempotent config pack application.
 type PackOptions struct {
-	Path         string
+	Path string
+	// Source, when set, is shown in the report instead of Path: the git URL
+	// that Path is a fresh clone of.
+	Source       string
 	DryRun       bool
 	Modules      []string
 	ExcludeLocal bool
@@ -90,8 +93,15 @@ type PackOptions struct {
 
 // PackReport summarizes a config pack apply run.
 type PackReport struct {
-	PackPath   string         `json:"pack_path"`
-	PackName   string         `json:"pack_name,omitempty"`
+	PackPath string `json:"pack_path"`
+	PackName string `json:"pack_name,omitempty"`
+	// Description, PackVersion and Homepage come from pack.yaml.
+	Description string `json:"description,omitempty"`
+	PackVersion string `json:"pack_version,omitempty"`
+	Homepage    string `json:"homepage,omitempty"`
+	// Packages lists packages/pkg_user.lst of the pack. KaikiDE never installs
+	// packages itself (no sudo for user configuration), so they are only shown.
+	Packages   []string       `json:"packages,omitempty"`
 	Modules    []string       `json:"modules,omitempty"`
 	DryRun     bool           `json:"dry_run"`
 	SnapshotID string         `json:"snapshot_id,omitempty"`
@@ -129,6 +139,8 @@ type PackManifest struct {
 	Version     int                       `yaml:"version"`
 	Name        string                    `yaml:"name"`
 	Description string                    `yaml:"description,omitempty"`
+	PackVersion string                    `yaml:"pack_version,omitempty"`
+	Homepage    string                    `yaml:"homepage,omitempty"`
 	Modules     map[string]PackModuleSpec `yaml:"modules,omitempty"`
 }
 
