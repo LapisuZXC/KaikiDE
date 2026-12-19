@@ -2,6 +2,8 @@
 
 All notable changes are recorded here. `0.1.0` is the first tagged release; the pre-release history below covers development before it.
 
+## Unreleased
+
 ## 0.1.1
 
 ### Themes
