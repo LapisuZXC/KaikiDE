@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/layout"
 )
@@ -37,7 +39,7 @@ func kaikiCacheDir() string {
 // command reads them. A dry run must write nothing, so it skips the copy and
 // reads the new paths as they are.
 func migrateLayout(args []string, stderr io.Writer) {
-	if slices.Contains(args, "--dry-run") {
+	if slices.ContainsFunc(args, isDryRunFlag) {
 		return
 	}
 	rep := layout.Migrate(kaikiDirs())
@@ -47,4 +49,18 @@ func migrateLayout(args []string, stderr io.Writer) {
 	for _, w := range rep.Warnings {
 		_, _ = fmt.Fprintf(stderr, "kaiki: layout migration: %s\n", w)
 	}
+}
+
+// isDryRunFlag accepts every spelling Go's flag package parses as a true
+// --dry-run: one or two dashes, bare or with a boolean value.
+func isDryRunFlag(arg string) bool {
+	name, value, hasValue := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "=")
+	if name != "dry-run" || !strings.HasPrefix(arg, "-") {
+		return false
+	}
+	if !hasValue {
+		return true
+	}
+	on, err := strconv.ParseBool(value)
+	return err != nil || on // an unparsable value fails the command anyway; stay safe
 }
