@@ -74,7 +74,7 @@ make help         # all targets
 ## Assets and licenses
 
 - **Wallpapers, logos, icons and emblems** need a known origin. Record each in `configs/assets/manifest.json` and `THIRD_PARTY_NOTICES.md` with its source URL and author, and its license when it has one. AI-generated art is fine when it is marked as such.
-- **Respect the author's terms.** Do not add art whose author forbids redistribution, or that someone asked to take down. Art with unclear terms (fan art, wallpapers from aggregator sites) belongs in a separate theme repository that users import with `kaiki theme import <git-url>`, not in this repository; a wallpaper pack there can add wallpapers to a built-in theme (see `docs/theme.md`).
+- **Respect the author's terms.** Do not add art whose author forbids redistribution, or that someone asked to take down. Art with unclear terms (fan art, wallpapers from aggregator sites) belongs in a separate theme repository that users import with `kaiki theme import <git-url>`, not in this repository; a wallpaper pack there can add wallpapers to a built-in theme (see `docs/theme.md`). README screenshots and the demo page show a clean install, so they include the art of the theme repositories `install.sh` imports; that art itself is never committed here.
 - **Nothing personal:** no home paths, usernames or monitor names.
 - **Dependencies and fonts** must be compatible with the MIT license. Bundled art keeps its own terms, recorded in `THIRD_PARTY_NOTICES.md`.
 

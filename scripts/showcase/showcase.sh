@@ -13,7 +13,8 @@
 # Nothing of the running desktop gets into a frame: the script deploys KaikiDE into
 # a throwaway HOME and starts its own Hyprland as a window on an empty workspace,
 # with its own runtime dir, D-Bus session, kaikid, Quickshell, SwayNC and Waybar.
-# Only built-in themes and wallpapers exist there, and the only notifications are
+# Only the built-in themes exist there, with the theme repositories a clean install
+# imports (kaiki-theme-base: Yomi's wallpaper), and the only notifications are
 # the ones the script sends. It runs in its own user, PID and mount namespaces, so
 # kaiki's reload signals (kitty, waybar) reach only the nested session's processes.
 #
@@ -28,6 +29,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 THEMES=(kage yomi shiro)
+# Keep in step with THEME_REPOS in scripts/install.sh.
+THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
 
 obs() {
     local args=()
@@ -381,6 +384,12 @@ fi
 "${base_env[@]}" kaiki deploy apply --yes --skip-systemd >"$H/.deploy.log" 2>&1 \
     || { echo "showcase: deploy into the throwaway HOME failed:" >&2; tail -n 20 "$H/.deploy.log" >&2; exit 1; }
 "${base_env[@]}" kaiki anim apply >/dev/null 2>&1 || true
+# The frames show what a clean install looks like, so the session imports the
+# same theme repositories install.sh does.
+for repo in "${THEME_REPOS[@]}"; do
+    "${base_env[@]}" kaiki theme import "$repo" >>"$H/.deploy.log" 2>&1 \
+        || { echo "showcase: import of $repo failed:" >&2; tail -n 5 "$H/.deploy.log" >&2; exit 1; }
+done
 
 # A plain Neovim with the generated colorscheme, not anyone's personal setup.
 cat >"$H/.config/nvim/init.lua" <<'LUA'
