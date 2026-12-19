@@ -38,4 +38,4 @@ The `kage` and `shiro` fastfetch logos are derived from sketches by David Revoy 
 
 ## Original art
 
-`configs/logos/yomi.png`, the Yomi fastfetch logo (a jiangshi with spirit flames), is an original drawing by LapisuZXC made for KaikiDE and is covered by the project's MIT license. KaikiDE paints it in the active theme's accent color, like the other logos.
+`configs/logos/yomi.png`, the Yomi fastfetch logo (a jiangshi with spirit flames), is an original drawing by lapisu made for KaikiDE and is covered by the project's MIT license. KaikiDE paints it in the active theme's accent color, like the other logos.
