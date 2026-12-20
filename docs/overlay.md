@@ -22,3 +22,19 @@ kaiki overlay [--json] toggle <clock|activate>
 ```
 
 `kaiki.sock` methods: `v1/overlay.status`, `v1/overlay.set`, `v1/overlay.toggle`; events are published on the `overlay` topic.
+
+## Volume and brightness OSD (`internal/osd` and `shell/OsdOverlay.qml`)
+
+The media keys (`configs/defaults/hypr/keybinds/media.lua`) and the Waybar volume cell (scroll and the mute click) call `kaiki osd <volume|brightness> <up|down|mute>`. It runs `wpctl` (±5%, mute toggle on the default sink) or `brightnessctl` (±10%), reads the new level (`wpctl get-volume`, `brightnessctl -m`), and passes it to the shell with `qs ipc -c kaiki call osd level <kind> <percent> <muted>`. `OsdOverlay.qml` then shows a pill with an icon, a level bar and the percentage for 1.5 s and fades it out; volume above 100% shows its real number over a full bar; a muted sink shows the muted icon, a grey bar and `MUTED`. The pill uses the theme's palette, font, radius and border, sits on `WlrLayer.Overlay` above fullscreen windows, takes no input, and unmaps once it has faded.
+
+Why the key applies the change instead of the shell watching for it:
+
+- **No polling.** Brightness has no change event a client can wait on: `brightnessctl` writes `/sys/class/backlight/*/brightness`, which the kernel announces only to `poll()` on `actual_brightness`, not to inotify or `FileView`. The key press is the event, so it carries the level.
+- **The shell stays a view.** Parsing `wpctl` and `brightnessctl` output lives in Go with tests (`internal/osd`), as for every other surface; the QML only draws what it is given.
+- **The same path for both keys.** Quickshell's PipeWire service could watch the volume alone, but it would also pop the OSD on changes from a mixer, at startup or on a device switch.
+
+The change counts, not the popup: without Quickshell, or with the shell down, the key still changes the level and `kaiki osd` exits 0. `kaiki osd --dry-run` prints the commands without running them. Brightness has moved to the keys alone: the default Waybar no longer has a `backlight` cell.
+
+```bash
+kaiki osd [--dry-run] <volume|brightness> <up|down|mute>   # brightness has no mute
+```

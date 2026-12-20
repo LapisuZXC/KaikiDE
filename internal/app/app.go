@@ -82,6 +82,7 @@ func cliCommands(in Input) []cliCommand {
 		{"waybar", "Status modules for Waybar", runWaybar},
 		{"lang", "Input languages: list and switch layouts and fcitx5 methods", runLang},
 		{"caffeine", "Keep the screen awake: no idle lock or blanking", runCaffeine},
+		{"osd", "Change volume or brightness and show the level", runOSD},
 		{"assets", "List and import bundled art with its license", runAssets},
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
 		{"pack", "Export or apply a portable config pack", runPack},

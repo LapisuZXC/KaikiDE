@@ -21,7 +21,6 @@
     "group/hardware",
     "pulseaudio",
     "custom/lang",
-    "backlight",
     "network",
     "custom/battery",
     "custom/theme",
@@ -98,7 +97,10 @@
       "default": ["󰕿", "󰖀", "󰕾"]
     },
     "tooltip-format": "{desc}\nVolume: {volume}%\nClick: mute · Scroll: ±5%",
-    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    // Through `kaiki osd` so the bar shows the same OSD as the keys.
+    "on-click": "kaiki osd volume mute",
+    "on-scroll-up": "kaiki osd volume up",
+    "on-scroll-down": "kaiki osd volume down"
   },
 
   // The input language: xkb layouts, plus fcitx5 methods (such as mozc for JP)
@@ -109,15 +111,6 @@
     "on-click": "kaiki ui lang",
     "on-scroll-up": "kaiki lang prev",
     "on-scroll-down": "kaiki lang next"
-  },
-
-  "backlight": {
-    "format": "{icon} {percent}%",
-    "format-icons": ["󰃞", "󰃟", "󰃠"],
-    "tooltip-format": "Brightness {percent}%\nScroll: ±5%",
-    "on-scroll-up": "brightnessctl s 5%+",
-    "on-scroll-down": "brightnessctl s 5%-",
-    "min-brightness": 2
   },
 
   "network": {

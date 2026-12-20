@@ -13,6 +13,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - New setting `default_theme` in `~/.config/kaiki/theme.json`: the theme a fresh install or a new machine starts with.
 - `kaiki pack export` writes `pack.json` and carries `theme.json`; packs exported by 0.1 (`pack.yaml`, `targets.yaml`) still apply.
 
+### Shell
+- The volume and brightness keys show an on-screen display: a themed pill with an icon, a level bar and the percentage that fades out after 1.5 s, with a distinct muted state. The keys and the Waybar volume cell (scroll and the mute click) call the new `kaiki osd <volume|brightness> <up|down|mute>`. Volume can still go above 100%.
+- The default Waybar drops the brightness cell; brightness is on the keys.
+- Existing installs keep their `~/.config/hypr/keybinds/media.lua` and `~/.config/waybar/config.jsonc`, so they get the OSD only after copying the new ones from the defaults (`configs/defaults/`).
+
 ## 0.1.1
 
 ### Themes
