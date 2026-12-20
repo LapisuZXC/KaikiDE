@@ -40,6 +40,14 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
+    OsdOverlay {
+        kaiki: root.kaikiClient
+    }
+
+    LangMenu {
+        kaiki: root.kaikiClient
+    }
+
     IpcHandler {
         target: "kaiki"
 

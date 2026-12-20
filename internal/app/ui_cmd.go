@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 )
 
 func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -16,6 +17,9 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mode, panel, ok := parseUIArgs(args, stderr)
 	if !ok {
 		return 2
+	}
+	if panel == "lang" {
+		return runUILang(ctx, mode, stdout, stderr)
 	}
 	if mode == "fast" {
 		return runUIFallbackTUI(ctx, panel, stdout, stderr)
@@ -51,7 +55,7 @@ func parseUIArgs(args []string, stderr io.Writer) (mode, panel string, ok bool) 
 
 func isValidUIPanel(panel string) bool {
 	switch panel {
-	case "calendar", "wallpaper", "theme", "keybinds", "clip":
+	case "calendar", "wallpaper", "theme", "keybinds", "clip", "lang":
 		return true
 	default:
 		return false
@@ -59,6 +63,11 @@ func isValidUIPanel(panel string) bool {
 }
 
 func tryQuickshellPanel(ctx context.Context, panel string, strict bool, stderr io.Writer) bool {
+	return callQuickshell(ctx, strict, stderr, "kaiki", "toggle", panel)
+}
+
+// callQuickshell calls a function of an IpcHandler target in the kaiki shell.
+func callQuickshell(ctx context.Context, strict bool, stderr io.Writer, target string, fnArgs ...string) bool {
 	bin, err := findQuickshellBin()
 	if err != nil {
 		if strict {
@@ -66,7 +75,8 @@ func tryQuickshellPanel(ctx context.Context, panel string, strict bool, stderr i
 		}
 		return false
 	}
-	_, errOut, runErr := execRunner{}.Run(ctx, bin, "ipc", "-c", "kaiki", "call", "kaiki", "toggle", panel)
+	argv := append([]string{"ipc", "-c", "kaiki", "call", target}, fnArgs...)
+	_, errOut, runErr := execRunner{}.Run(ctx, bin, argv...)
 	if runErr != nil {
 		if strict {
 			_, _ = fmt.Fprintf(stderr, "kaiki ui: qs ipc call failed: %v (%s)\n", runErr, errOut)
@@ -94,5 +104,33 @@ func runUIFallbackTUI(ctx context.Context, panel string, stdout, stderr io.Write
 }
 
 func printUIUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|wallpaper|theme|keybinds|clip>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|wallpaper|theme|keybinds|clip|lang>")
+}
+
+// runUILang opens the language dropdown under the cursor, which is on the Waybar
+// button after a click. Without Quickshell, or in fast mode, the click switches to
+// the next language as the button did before the dropdown.
+func runUILang(ctx context.Context, mode string, stdout, stderr io.Writer) int {
+	if mode != "fast" {
+		if callQuickshell(ctx, mode == "pretty", stderr, "lang", langMenuCall(ctx)...) {
+			return 0
+		}
+		if mode == "pretty" {
+			return 1
+		}
+	}
+	return runLang(ctx, []string{"next"}, stdout, stderr)
+}
+
+// langMenuCall opens the dropdown at the cursor; without one it opens at the top right.
+func langMenuCall(ctx context.Context) []string {
+	hypr, _, _ := connectHyprFromEnv()
+	if hypr == nil {
+		return []string{"toggle"}
+	}
+	x, y, err := hypr.CursorPos(ctx)
+	if err != nil {
+		return []string{"toggle"}
+	}
+	return []string{"toggleAt", strconv.Itoa(x), strconv.Itoa(y)}
 }

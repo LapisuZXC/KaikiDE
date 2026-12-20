@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Waybar
+- The language button opens a dropdown of input languages instead of cycling, and shows `JP` while fcitx5's mozc is active: it lists Hyprland's xkb layouts together with the input methods of fcitx5's current group when fcitx5 runs. Scroll still switches; `kaiki lang` lists and switches from a terminal. fcitx5 stays optional. An existing `~/.config/waybar/config.jsonc` keeps the old `hyprland/language` button; use the `custom/lang` module from the default config to get the dropdown.
+
 ### Packs
 - `kaiki pack apply <git-url>` installs an add-on pack (a Neovim config, a language pack) straight from its git repository, the way `kaiki theme import <git-url>` takes a theme repository. The plan shows the pack's name, version, description and homepage from `pack.json` (new optional fields `pack_version` and `homepage`), and the packages it needs with the `pacman` command to install them; kaiki never installs packages itself.
 - `kaiki pack apply` now asks before writing, like `kaiki deploy apply`: it shows the plan and asks `[y/N]`, and outside a terminal it needs `--yes`.
@@ -15,6 +18,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - The first `kaiki` or `kaikid` run after the update copies your files to the new places, converting the YAML ones to JSON; the old copies are kept and nothing is overwritten.
 - New setting `default_theme` in `~/.config/kaiki/theme.json`: the theme a fresh install or a new machine starts with.
 - `kaiki pack export` writes `pack.json` and carries `theme.json`; packs exported by 0.1 (`pack.yaml`, `targets.yaml`) still apply.
+
+### Shell
+- The volume and brightness keys show an on-screen display: a themed pill with an icon, a level bar and the percentage that fades out after 1.5 s, with a distinct muted state. The keys and the Waybar volume cell (scroll and the mute click) call the new `kaiki osd <volume|brightness> <up|down|mute>`. Volume can still go above 100%.
+- The default Waybar drops the brightness cell; brightness is on the keys.
+- Existing installs keep their `~/.config/hypr/keybinds/media.lua` and `~/.config/waybar/config.jsonc`, so they get the OSD only after copying the new ones from the defaults (`configs/defaults/`).
 
 ## 0.1.1
 

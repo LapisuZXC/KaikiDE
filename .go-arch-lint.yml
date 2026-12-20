@@ -48,7 +48,7 @@ components:
   platformIPC:
     in: platform/ipc
 
-  # Session D-Bus adapter (godbus/dbus/v5) for notifications and SwayNC DND: leaf package.
+  # Session D-Bus adapter (godbus/dbus/v5) for notifications, SwayNC DND and the fcitx5 controller: leaf package.
   platformDBus:
     in: platform/dbus
 
@@ -84,9 +84,17 @@ components:
   power:
     in: power
 
+  # Volume and brightness keys: apply the change and read the level the shell's OSD shows: leaf package.
+  osd:
+    in: osd
+
   # Click-through overlay state (desktop-clock styles and activate-linux) behind the Surface seam.
   overlay:
     in: overlay
+
+  # Input language menu: xkb layouts (Hyprland) merged with fcitx5 input methods.
+  lang:
+    in: lang
 
   # Interactive launcher menus (power, wifi, keybinds, clip) behind the Picker seam.
   menu:
@@ -125,7 +133,9 @@ deps:
       - calendar
       - overlay
       - power
+      - osd
       - menu
+      - lang
       - tui
       - deploy
       - layout
@@ -150,6 +160,10 @@ deps:
   menu:
     mayDependOn:
       - platformHyprIPC
+  lang:
+    mayDependOn:
+      - platformHyprIPC
+      - platformDBus
   tui:
     mayDependOn:
       - protocol
