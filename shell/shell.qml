@@ -44,6 +44,10 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
+    LangMenu {
+        kaiki: root.kaikiClient
+    }
+
     IpcHandler {
         target: "kaiki"
 

@@ -12,6 +12,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
@@ -37,6 +38,7 @@ type daemonRuntime struct {
 	animSvc      *anim.Service
 	calSvc       *calendar.Service
 	menuSvc      *menu.Service
+	langSvc      *lang.Service
 	overlayMgr   *overlay.Manager
 	dbusClient   *dbus.Client
 	stderr       io.Writer
@@ -176,6 +178,7 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		animSvc:      buildAnimService(),
 		calSvc:       buildCalendarService(calNotifier),
 		menuSvc:      menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu}),
+		langSvc:      newLangService(hyprClient, dbusClient),
 		overlayMgr:   overlayMgr,
 		dbusClient:   dbusClient,
 		stderr:       stderr,

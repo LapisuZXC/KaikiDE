@@ -53,6 +53,9 @@ const (
 	MethodOverlayStatus = "v1/overlay.status"
 	MethodOverlaySet    = "v1/overlay.set"
 	MethodOverlayToggle = "v1/overlay.toggle"
+
+	MethodLangList = "v1/lang.list"
+	MethodLangSet  = "v1/lang.set"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.
