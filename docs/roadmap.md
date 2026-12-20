@@ -6,7 +6,7 @@ Every item must hold on a **fresh install**, not only on an existing setup: the 
 
 ## Now: `v0.2`, config, language and OSD
 
-- **One config story.** Settings live in `~/.config/kaiki/`, one JSON file per feature (`anim.json`, `fonts.json`, `overlay.json`, …); YAML goes away (`targets.yaml`, `local.yaml` become JSON). State moves to `~/.local/state/kaiki/`: the active theme and wallpapers (`state.json`), pomodoro, calendar. `~/.cache/kaiki/` keeps only what can be rebuilt. A new `default_theme` setting picks the theme on a fresh install. On first run the old files are copied to the new places, never deleted.
+- **One config story.** Settings live in `~/.config/kaiki/`, one JSON file per feature (`anim.json`, `fonts.json`, `overlay.json`, …); YAML goes away (`targets.yaml`, `local.yaml` become JSON). State moves to `~/.local/state/kaiki/`: the active theme and wallpapers (`state.json`), pomodoro, calendar. `~/.cache/kaiki/` keeps only what can be rebuilt. A new `default_theme` setting picks the theme on a fresh install. On first run the old files are copied to the new places, never deleted; a later release removes the old copies.
 - **Language menu.** Clicking the language button opens a list instead of cycling. With `fcitx5` running it lists and switches fcitx5's input methods (so Japanese through `fcitx5-mozc` shows up); without it, the xkb layouts through `hyprctl`. The bar shows the current method from the same source.
 - **OSD.** A Quickshell OSD for brightness and volume keys. The brightness cell leaves Waybar.
 - **Add-on packs by URL.** `kaiki pack apply <git-url>` installs a pack from its repository, the way `kaiki theme import` does for themes.
@@ -15,7 +15,7 @@ Every item must hold on a **fresh install**, not only on an existing setup: the 
 
 KaikiDE's own notification hub in Quickshell replaces SwayNC.
 
-- **Design first.** Three prototype variants (timeline, stacks, paranormal) on one page; the chosen one becomes QML.
+- **Design.** Of the three prototypes (timeline, stacks, paranormal), the paranormal one is the hub: each notification is an ofuda talisman on a rope per app, with a glitch on arrival and a burn on dismiss (ink bleed in light themes), and a spot kept for the future mascot. A simplified stacks layout (one pile per app that fans out) is the plain alternative. Glitch and burn need shader effects in Quickshell.
 - **Features.** Popups with urgency timeouts; history grouped by app; Do Not Disturb that critical notifications break through, with an unread counter on the bar; actions and replies; images; per-app rules and sounds in `~/.config/kaiki/notifications.json`; long text that expands, can be selected and copied, with clickable paths and links.
 - **History on disk, bounded.** `~/.local/state/kaiki/notifications.json`: the last 200 notifications and at most 7 days, text only (no images), at most 4 KB each, roughly 1 MB in all; muted and transient notifications are not stored; `"history": false` keeps it in memory only.
 - **System problems.** An "Open in terminal" action shows the full text with the journal around that moment; a "System" tab lists failed systemd units and new `.pacnew` files after an update. No pacman hook.
