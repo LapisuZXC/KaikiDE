@@ -2,31 +2,30 @@ package theme
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-// ErrInvalidTarget reports malformed targets.yaml or unsafe declarative target entries.
+// ErrInvalidTarget reports malformed targets.json or unsafe declarative target entries.
 var ErrInvalidTarget = errors.New("invalid declarative target")
 
 type declarativeTargetsFile struct {
-	Targets []DeclarativeTargetSpec `yaml:"targets"`
+	Targets []DeclarativeTargetSpec `json:"targets"`
 }
 
-// DeclarativeTargetSpec defines a user-configured theme target in ~/.config/kaiki/targets.yaml.
+// DeclarativeTargetSpec defines a user-configured theme target in ~/.config/kaiki/targets.json.
 type DeclarativeTargetSpec struct {
-	Name      string   `yaml:"name"`
-	Template  string   `yaml:"template"`
-	Output    string   `yaml:"output"`
-	IfBin     string   `yaml:"if_bin,omitempty"`
-	IfPath    string   `yaml:"if_path,omitempty"`
-	ReloadCmd []string `yaml:"reload_cmd,omitempty"`
+	Name      string   `json:"name"`
+	Template  string   `json:"template"`
+	Output    string   `json:"output"`
+	IfBin     string   `json:"if_bin,omitempty"`
+	IfPath    string   `json:"if_path,omitempty"`
+	ReloadCmd []string `json:"reload_cmd,omitempty"`
 }
 
 type errorTarget struct {
@@ -71,17 +70,17 @@ func loadDeclarativeTargets(env targetEnv, builtIn map[string]bool) []target {
 	if env.deps.ConfigDir == "" {
 		return nil
 	}
-	cfgPath := filepath.Join(env.deps.ConfigDir, "kaiki", "targets.yaml")
+	cfgPath := filepath.Join(env.deps.ConfigDir, "kaiki", "targets.json")
 	raw, err := os.ReadFile(filepath.Clean(cfgPath))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return []target{errorTarget{name: "targets.yaml", err: fmt.Errorf("%w: read %s: %w", ErrInvalidTarget, cfgPath, err)}}
+		return []target{errorTarget{name: "targets.json", err: fmt.Errorf("%w: read %s: %w", ErrInvalidTarget, cfgPath, err)}}
 	}
 	var file declarativeTargetsFile
-	if err := yaml.Unmarshal(raw, &file); err != nil {
-		return []target{errorTarget{name: "targets.yaml", err: fmt.Errorf("%w: parse %s: %w", ErrInvalidTarget, cfgPath, err)}}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return []target{errorTarget{name: "targets.json", err: fmt.Errorf("%w: parse %s: %w", ErrInvalidTarget, cfgPath, err)}}
 	}
 	seen := maps.Clone(builtIn)
 	out := make([]target, 0, len(file.Targets))
@@ -94,7 +93,7 @@ func loadDeclarativeTargets(env targetEnv, builtIn map[string]bool) []target {
 func buildDeclarativeTarget(env targetEnv, spec DeclarativeTargetSpec, seen map[string]bool) target {
 	tgt, err := validateDeclarativeSpec(env, spec, seen)
 	if err != nil {
-		name := fallbackStr(spec.Name, "targets.yaml")
+		name := fallbackStr(spec.Name, "targets.json")
 		return errorTarget{name: name, err: err}
 	}
 	seen[spec.Name] = true

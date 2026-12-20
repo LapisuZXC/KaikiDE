@@ -43,14 +43,14 @@ type writeGuard struct {
 
 func newWriteGuard(deps Deps) *writeGuard {
 	g := &writeGuard{ledger: make(map[string]string)}
-	if deps.DataDir != "" {
-		g.ledgerPath = filepath.Join(deps.DataDir, "written.json")
+	if deps.StateDir != "" {
+		g.ledgerPath = filepath.Join(deps.StateDir, "written.json")
 		if raw, err := os.ReadFile(filepath.Clean(g.ledgerPath)); err == nil {
 			_ = json.Unmarshal(raw, &g.ledger) // a broken ledger only costs extra backups
 		}
 	}
 	// KaikiDE's own directories hold nothing the user wrote by hand.
-	for _, dir := range []string{deps.CacheDir, deps.DataDir, filepath.Join(deps.ConfigDir, "kaiki")} {
+	for _, dir := range []string{deps.CacheDir, deps.StateDir, deps.DataDir, filepath.Join(deps.ConfigDir, "kaiki")} {
 		if dir != "" && dir != "kaiki" {
 			g.ownDirs = append(g.ownDirs, filepath.Clean(dir)+string(filepath.Separator))
 		}

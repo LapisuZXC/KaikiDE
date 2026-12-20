@@ -15,6 +15,8 @@ AGENTS.local.md
 local.toml
 local.yaml
 configs/local.yaml
+local.json
+configs/local.json
 wallpapers/personal/
 
 # makepkg outputs and the source tarball install.sh builds from.

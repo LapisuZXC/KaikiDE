@@ -38,7 +38,7 @@ When two values conflict, the higher one wins. A trade-off against values 1–2 
 |---|---|---|
 | 1 | **Looks** | Every visible surface follows the active theme: palette, fonts, radius and motion, with no hard-coded colors or fonts. The maintainer confirms the result from a screenshot or live use. |
 | 2 | **Usability** | Every action is reachable from the keyboard. Every keybind is described and appears in the keybind reference. Defaults work on a fresh install. Layouts fit a `1280×720` logical screen. RU/EN/JP input works in text fields. |
-| 3 | **Customizability** | Anything a user may want to change lives in a documented file under `~/.config`: themes, `targets.yaml`, templates, keybind modules, `anim.json`, `fonts.json`. That file survives updates. The settings UI covers appearance (theme, wallpaper, animations, fonts, clock) and writes the same files a user would edit by hand, so there is one source of truth. |
+| 3 | **Customizability** | Anything a user may want to change lives in a documented file under `~/.config`: themes, `targets.json`, `theme.json`, templates, keybind modules, `anim.json`, `fonts.json`, `overlay.json` (all JSON, under `~/.config/kaiki`; see [ADR-0009](0009-xdg-config-state-cache.md)). That file survives updates. The settings UI covers appearance (theme, wallpaper, animations, fonts, clock) and writes the same files a user would edit by hand, so there is one source of truth. |
 
 Two guarantees are not traded against the values:
 

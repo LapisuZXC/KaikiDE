@@ -5,13 +5,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 )
@@ -23,7 +22,6 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	srcHome := filepath.Join(tmp, "src-home")
 	srcCfg := filepath.Join(srcHome, ".config")
 	srcData := filepath.Join(srcHome, ".local", "share", "kaiki")
-	srcCache := filepath.Join(srcHome, ".cache", "kaiki")
 	srcShare := filepath.Join(srcHome, ".local", "share")
 
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "themes", "yomi.json"), `{"id":"yomi","cursor":"yomi-cur"}`+"\n")
@@ -39,18 +37,18 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	mustWriteFile(t, filepath.Join(srcCfg, "waybar", "config.jsonc"), `{"height":32}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "waybar", "style.css"), "* { font-size: 12px; }\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "anim.json"), `{"engine":"hyprimate"}`+"\n")
-	mustWriteFile(t, filepath.Join(srcCache, "overlay.json"), `{"clock":{"enabled":true}}`+"\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "overlay.json"), `{"clock":{"enabled":true}}`+"\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "theme.json"), `{"default_theme":"yomi"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "hypr", "hypridle.conf"), "general {}\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "templates", "kitty.conf.tmpl"), "# {{ .ID }}\n")
-	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "targets.yaml"), "targets:\n  - name: custom\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "targets.json"), `{"targets":[{"name":"custom"}]}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "pkg_user.lst"), "ripgrep\nfd\n")
-	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "local.yaml"), "monitors:\n  - DP-1\nvault: ~/private-notes\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "local.json"), `{"monitors":["DP-1"],"vault":"~/private-notes"}`+"\n")
 
 	srcSvc := deploy.New(deploy.Deps{
 		HomeDir:   srcHome,
 		ConfigDir: srcCfg,
 		DataDir:   srcData,
-		CacheDir:  srcCache,
 	})
 
 	exportDir := filepath.Join(tmp, "exported-pack")
@@ -65,36 +63,37 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	if expRep.Archive || expRep.Name != "paranormal-rice" || len(expRep.Modules) != 4 {
 		t.Fatalf("unexpected PackExportReport: %+v", expRep)
 	}
-	if _, err := os.Stat(filepath.Join(exportDir, "local.yaml")); !os.IsNotExist(err) {
-		t.Errorf("local.yaml leaked into exported pack directory")
+	if _, err := os.Stat(filepath.Join(exportDir, "local.json")); !os.IsNotExist(err) {
+		t.Errorf("local.json leaked into exported pack directory")
 	}
 	if _, err := os.Stat(filepath.Join(exportDir, "themes", "cursors", "unrelated-cur")); !os.IsNotExist(err) {
 		t.Errorf("unreferenced cursor theme exported")
 	}
 
-	rawManifest := readStr(t, filepath.Join(exportDir, "pack.yaml"))
+	rawManifest := readStr(t, filepath.Join(exportDir, "pack.json"))
 	var manifest deploy.PackManifest
-	if err := yaml.Unmarshal([]byte(rawManifest), &manifest); err != nil {
-		t.Fatalf("parse exported pack.yaml: %v", err)
+	if err := json.Unmarshal([]byte(rawManifest), &manifest); err != nil {
+		t.Fatalf("parse exported pack.json: %v", err)
 	}
 	if manifest.Version != 1 || manifest.Name != "paranormal-rice" {
-		t.Errorf("unexpected exported pack.yaml: %+v", manifest)
+		t.Errorf("unexpected exported pack.json: %+v", manifest)
+	}
+	if _, err := os.Stat(filepath.Join(exportDir, "pack.yaml")); !os.IsNotExist(err) {
+		t.Errorf("export still writes pack.yaml")
 	}
 
 	dstHome := filepath.Join(tmp, "dst-home")
 	dstCfg := filepath.Join(dstHome, ".config")
 	dstData := filepath.Join(dstHome, ".local", "share", "kaiki")
-	dstCache := filepath.Join(dstHome, ".cache", "kaiki")
 	dstShare := filepath.Join(dstHome, ".local", "share")
-	origLocal := "monitors:\n  - eDP-1\nvault: ~/work-vault\n"
-	mustWriteFile(t, filepath.Join(dstCfg, "kaiki", "local.yaml"), origLocal)
+	origLocal := `{"monitors":["eDP-1"],"vault":"~/work-vault"}` + "\n"
+	mustWriteFile(t, filepath.Join(dstCfg, "kaiki", "local.json"), origLocal)
 
 	runner := &fakeRunner{}
 	dstSvc := deploy.New(deploy.Deps{
 		HomeDir:   dstHome,
 		ConfigDir: dstCfg,
 		DataDir:   dstData,
-		CacheDir:  dstCache,
 		Runner:    runner,
 		LookPath: func(bin string) (string, error) {
 			if bin == "fc-cache" {
@@ -111,8 +110,17 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	if rep.PackName != "paranormal-rice" || rep.SnapshotID == "" || len(rep.Modules) != 4 {
 		t.Fatalf("unexpected ApplyPack report: %+v", rep)
 	}
-	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "local.yaml")); got != origLocal {
-		t.Errorf("destination local.yaml modified: %q", got)
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "local.json")); got != origLocal {
+		t.Errorf("destination local.json modified: %q", got)
+	}
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
+		t.Errorf("overlay.json not applied to the config dir: %q", got)
+	}
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "theme.json")); got != `{"default_theme":"yomi"}`+"\n" {
+		t.Errorf("theme.json not applied: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dstCfg, "kaiki", "themes", "theme.json")); !os.IsNotExist(err) {
+		t.Errorf("themes/theme.json misclassified as theme definition")
 	}
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "fonts.json")); got != `{"overrides":{"yomi":{"ui":"Inter"}}}`+"\n" {
 		t.Errorf("fonts.json mismatch: %q", got)
@@ -126,8 +134,8 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	if got := readStr(t, filepath.Join(dstShare, "icons", "yomi-cur", "cursors", "left_ptr")); got != "xcur" {
 		t.Errorf("cursor not applied: %q", got)
 	}
-	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "targets.yaml")); got != "targets:\n  - name: custom\n" {
-		t.Errorf("targets.yaml not applied: %q", got)
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "targets.json")); got != `{"targets":[{"name":"custom"}]}`+"\n" {
+		t.Errorf("targets.json not applied: %q", got)
 	}
 	if got := readStr(t, filepath.Join(dstData, "logos", "cat.png")); got != "cat-png" {
 		t.Errorf("fastfetch logo not applied: %q", got)
@@ -146,8 +154,8 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	if _, err := dstSvc.Rollback(context.Background(), deploy.RollbackOptions{}); err != nil {
 		t.Fatalf("Rollback failed: %v", err)
 	}
-	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "local.yaml")); got != origLocal {
-		t.Errorf("local.yaml damaged after rollback: %q", got)
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "local.json")); got != origLocal {
+		t.Errorf("local.json damaged after rollback: %q", got)
 	}
 	for _, gone := range []string{
 		filepath.Join(dstCfg, "kaiki", "themes", "yomi.json"),
@@ -155,7 +163,9 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 		filepath.Join(dstShare, "fonts", "kaiki", "custom.ttf"),
 		filepath.Join(dstData, "logos", "cat.png"),
 		filepath.Join(dstShare, "icons", "yomi-cur", "cursors", "left_ptr"),
-		filepath.Join(dstCfg, "kaiki", "targets.yaml"),
+		filepath.Join(dstCfg, "kaiki", "targets.json"),
+		filepath.Join(dstCfg, "kaiki", "overlay.json"),
+		filepath.Join(dstCfg, "kaiki", "theme.json"),
 		filepath.Join(dstCfg, "kaiki", "pkg_user.lst"),
 	} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
@@ -171,19 +181,17 @@ func TestPackExportAndApplyArchiveAndOnlyFilter(t *testing.T) {
 	srcHome := filepath.Join(tmp, "src")
 	srcCfg := filepath.Join(srcHome, ".config")
 	srcData := filepath.Join(srcHome, ".local", "share", "kaiki")
-	srcCache := filepath.Join(srcHome, ".cache", "kaiki")
 
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "themes", "kage.json"), `{"id":"kage"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcData, "wallpapers", "kage", "shadow.jpg"), "shadow")
 	mustWriteFile(t, filepath.Join(srcCfg, "hypr", "user.lua"), "-- wm lua\n")
-	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "targets.yaml"), "targets: []\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "targets.json"), `{"targets":[]}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "pkg_user.lst"), "ripgrep\nfd\n")
 
 	srcSvc := deploy.New(deploy.Deps{
 		HomeDir:   srcHome,
 		ConfigDir: srcCfg,
 		DataDir:   srcData,
-		CacheDir:  srcCache,
 	})
 
 	archivePath := filepath.Join(tmp, "sample.kaiki-pack.tar.gz")
@@ -198,14 +206,12 @@ func TestPackExportAndApplyArchiveAndOnlyFilter(t *testing.T) {
 	dstHome := filepath.Join(tmp, "dst")
 	dstCfg := filepath.Join(dstHome, ".config")
 	dstData := filepath.Join(dstHome, ".local", "share", "kaiki")
-	dstCache := filepath.Join(dstHome, ".cache", "kaiki")
 	mustWriteFile(t, filepath.Join(dstCfg, "kaiki", "pkg_user.lst"), "neovim\n")
 
 	dstSvc := deploy.New(deploy.Deps{
 		HomeDir:   dstHome,
 		ConfigDir: dstCfg,
 		DataDir:   dstData,
-		CacheDir:  dstCache,
 	})
 
 	dryRep, err := dstSvc.ApplyPack(context.Background(), deploy.PackOptions{
@@ -236,8 +242,8 @@ func TestPackExportAndApplyArchiveAndOnlyFilter(t *testing.T) {
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "themes", "kage.json")); got != `{"id":"kage"}`+"\n" {
 		t.Errorf("theme not applied on --only=themes,apps: %q", got)
 	}
-	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "targets.yaml")); got != "targets: []\n" {
-		t.Errorf("targets.yaml not applied on --only=themes,apps: %q", got)
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "targets.json")); got != `{"targets":[]}`+"\n" {
+		t.Errorf("targets.json not applied on --only=themes,apps: %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(dstCfg, "hypr", "user.lua")); !os.IsNotExist(err) {
 		t.Errorf("wm user.lua applied despite --only=themes,apps")
@@ -275,14 +281,13 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 	tmp := t.TempDir()
 	home := filepath.Join(tmp, "home")
 	cfg := filepath.Join(home, ".config")
-	origLocal := "monitors: [eDP-1]\n"
-	mustWriteFile(t, filepath.Join(cfg, "kaiki", "local.yaml"), origLocal)
+	origLocal := `{"monitors":["eDP-1"]}` + "\n"
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "local.json"), origLocal)
 
 	svc := deploy.New(deploy.Deps{
 		HomeDir:   home,
 		ConfigDir: cfg,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
-		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
 	})
 
 	traversalTar := filepath.Join(tmp, "traversal.tar.gz")
@@ -307,10 +312,17 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 		"bad-strategy": "version: 1\nname: bad\nmodules:\n  wm:\n    strategy: clobber\n",
 	} {
 		badDir := filepath.Join(tmp, name)
+		// A legacy pack.yaml is still read, so it is still validated.
 		mustWriteFile(t, filepath.Join(badDir, "pack.yaml"), content)
 		if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: badDir}); !errors.Is(err, deploy.ErrInvalidPack) {
 			t.Errorf("%s err = %v, want ErrInvalidPack", name, err)
 		}
+	}
+
+	badJSON := filepath.Join(tmp, "bad-json")
+	mustWriteFile(t, filepath.Join(badJSON, "pack.json"), `{"version":2,"name":"bad"}`)
+	if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: badJSON}); !errors.Is(err, deploy.ErrInvalidPack) {
+		t.Errorf("bad pack.json version err = %v, want ErrInvalidPack", err)
 	}
 
 	if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{
@@ -320,10 +332,11 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 		t.Errorf("unknown --only module err = %v, want ErrInvalidPack", err)
 	}
 
-	// Single top-level dir unwrapping + rogue local.yaml rejection.
+	// Single top-level dir unwrapping + rogue local file rejection.
 	wrappedTar := filepath.Join(tmp, "wrapped.kaiki-pack.tar.gz")
 	writeCustomTarGz(t, wrappedTar, []tarSpec{
-		{name: "outer/pack.yaml", body: "version: 1\nname: wrapped\nmodules:\n  packages:\n    enabled: true\n    strategy: replace\n", typ: tar.TypeReg},
+		{name: "outer/pack.json", body: `{"version":1,"name":"wrapped","modules":{"packages":{"enabled":true,"strategy":"replace"}}}`, typ: tar.TypeReg},
+		{name: "outer/local.json", body: `{"monitors":["HACKED"]}`, typ: tar.TypeReg},
 		{name: "outer/local.yaml", body: "monitors: [HACKED]\n", typ: tar.TypeReg},
 		{name: "outer/packages/pkg_user.lst", body: "fzf\n", typ: tar.TypeReg},
 	})
@@ -336,11 +349,48 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 	if rep.PackName != "wrapped" || rep.Replaced != 1 {
 		t.Errorf("unexpected wrapped pack report: %+v", rep)
 	}
-	if got := readStr(t, filepath.Join(cfg, "kaiki", "local.yaml")); got != origLocal {
-		t.Errorf("rogue local.yaml overwrote destination: %q", got)
+	if got := readStr(t, filepath.Join(cfg, "kaiki", "local.json")); got != origLocal {
+		t.Errorf("rogue local file overwrote destination: %q", got)
 	}
 	if got := readStr(t, filepath.Join(cfg, "kaiki", "pkg_user.lst")); got != "fzf\n" {
 		t.Errorf("packages replace strategy = %q, want fzf", got)
+	}
+}
+
+// A pack exported by 0.1 (pack.yaml, apps/targets.yaml, overlay.json) applies
+// into the new layout: YAML settings land as JSON, so nothing reads YAML again.
+func TestPackApplyLegacyYAMLPack(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	cfg := filepath.Join(home, ".config")
+	pack := filepath.Join(tmp, "old-pack")
+	mustWriteFile(t, filepath.Join(pack, "pack.yaml"), "version: 1\nname: old\n")
+	mustWriteFile(t, filepath.Join(pack, "apps", "targets.yaml"), "targets:\n  - name: foot\n    reload_cmd: [pkill, foot]\n")
+	mustWriteFile(t, filepath.Join(pack, "wm", "overlay.json"), `{"clock":{"enabled":false}}`)
+
+	svc := deploy.New(deploy.Deps{
+		HomeDir:   home,
+		ConfigDir: cfg,
+		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
+	})
+	rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack})
+	if err != nil {
+		t.Fatalf("legacy ApplyPack: %v", err)
+	}
+	if rep.PackName != "old" {
+		t.Errorf("pack name = %q, want old", rep.PackName)
+	}
+	want := "{\n  \"targets\": [\n    {\n      \"name\": \"foot\",\n      \"reload_cmd\": [\n        \"pkill\",\n        \"foot\"\n      ]\n    }\n  ]\n}\n"
+	if got := readStr(t, filepath.Join(cfg, "kaiki", "targets.json")); got != want {
+		t.Errorf("targets.json = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(cfg, "kaiki", "targets.yaml")); !os.IsNotExist(err) {
+		t.Errorf("legacy pack wrote targets.yaml")
+	}
+	if got := readStr(t, filepath.Join(cfg, "kaiki", "overlay.json")); got != `{"clock":{"enabled":false}}` {
+		t.Errorf("overlay.json = %q", got)
 	}
 }
 

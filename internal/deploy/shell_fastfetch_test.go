@@ -24,7 +24,6 @@ func TestShellBlockRunsFastfetchOncePerKittyWindow(t *testing.T) {
 		HomeDir:   home,
 		ConfigDir: filepath.Join(home, ".config"),
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
-		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
 		Version:   "0.1.0-test",
 		Runner:    &fakeRunner{},
 		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },

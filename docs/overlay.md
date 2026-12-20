@@ -2,7 +2,7 @@
 
 Desktop overlays (`desktop-clock` and the optional `activate-linux` watermark) split cleanly along the `kaiki.sock` seam ([ADR-0007](adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md)):
 
-- **`internal/overlay` (`kaikid` + `kaiki overlay`):** owns validation, theme-derived clock defaults and per-theme overrides (`themes.<id>`) in `~/.cache/kaiki/overlay.json`, synced automatically on `kaiki theme switch` and resettable via `{ reset_theme: true }`, publishing `overlay` events over `$XDG_RUNTIME_DIR/kaiki.sock`.
+- **`internal/overlay` (`kaikid` + `kaiki overlay`):** owns validation, theme-derived clock defaults and per-theme overrides (`themes.<id>`) in `~/.config/kaiki/overlay.json` (a setting, so it survives clearing the cache), synced automatically on `kaiki theme switch` and resettable via `{ reset_theme: true }`, publishing `overlay` events over `$XDG_RUNTIME_DIR/kaiki.sock`.
 - **Quickshell Qt6 QML (`shell/DesktopClockOverlay.qml`, `shell/ActivateLinuxOverlay.qml`):** renders click-through `PanelWindow` / `WlrLayershell` windows using system fonts (`JetBrainsMono Nerd Font`, `Noto Sans CJK JP`) and native Qt6 QML typography/Canvas.
 
 ## Wayland layer configuration (`shell/`)

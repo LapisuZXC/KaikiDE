@@ -167,7 +167,7 @@ func TestCorruptStateFilesRejected(t *testing.T) {
 
 	home := t.TempDir()
 	svc := calendar.New(calendar.Deps{HomeDir: home})
-	stateDir := filepath.Join(home, ".cache", "kaiki")
+	stateDir := filepath.Join(home, ".local", "state", "kaiki")
 	if err := os.MkdirAll(stateDir, 0o750); err != nil {
 		t.Fatalf("mkdir stateDir: %v", err)
 	}
