@@ -5,7 +5,7 @@
 ## `kaikid` lifecycle
 
 1. Starts `platform/ipc.Server` on `$XDG_RUNTIME_DIR/kaiki.sock` (or `--socket=<path>`) with mode `0600` and protection against a second instance (`ErrAlreadyRunning`).
-2. Registers all `v1/*` methods: `ping`, `theme.{list,current,switch}`, `anim.{status,apply}`, `calendar.{vaults,set_vault,day,month,add,toggle,delete}`, `pomodoro.{status,toggle,reset,skip,preset}`.
+2. Registers all `v1/*` methods: `ping`, `theme.{list,current,switch}`, `anim.{status,apply}`, `calendar.{vaults,set_vault,day,month,add,toggle,delete}`, `pomodoro.{status,toggle,reset,skip,preset}`, `lang.{list,set}`.
 3. Connects to the session D-Bus (`platform/dbus`) on a best-effort basis for SwayNC notifications; keeps working without D-Bus.
 4. Starts two background goroutines:
    - **Adaptive scheduler:** the Pomodoro ticker switches between `1s` (timer `running`) and `15s` (`idle`/`paused`), waking immediately on a `v1/pomodoro.*` RPC; a separate ticker calls `calendar.CheckReminders` every `20s`.
@@ -17,4 +17,5 @@
 - `kaiki calendar` and `kaiki pomodoro` route calls to a live `kaiki.sock` and transparently fall back to a local `calendar.Service` when `kaikid` is not running.
 - `kaiki theme switch` and `kaiki anim apply` also go through `kaiki.sock` when the daemon is alive, so Waybar subscribers update instantly.
 - `kaiki waybar battery` is the exception: it prints one line and exits, and Waybar runs it on an interval and after each click (see [`power.md`](power.md)).
+- `kaiki waybar lang` streams without `kaikid`: it polls Hyprland and fcitx5 itself, because neither announces a language switch (see [`lang.md`](lang.md)).
 - `kaiki waybar <pomodoro|theme>` keeps one persistent connection to `kaiki.sock` (**no fork/exec per tick**): it subscribes to the topic, requests a fresh state snapshot, and prints `WaybarPayload` frames line by line to `stdout`. When `kaikid` restarts, it reconnects with exponential backoff (`500ms` → `5s`).

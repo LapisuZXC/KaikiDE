@@ -33,7 +33,7 @@ tooltip label {
 #clock,
 #hardware,
 #pulseaudio,
-#language,
+#custom-lang,
 #backlight,
 #network,
 #custom-battery,
@@ -152,7 +152,7 @@ window#waybar.empty #window {
   color: @muted;
 }
 
-#language {
+#custom-lang {
   color: @accent2;
   font-weight: 800;
 }

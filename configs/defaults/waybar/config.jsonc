@@ -20,7 +20,7 @@
   "modules-right": [
     "group/hardware",
     "pulseaudio",
-    "hyprland/language",
+    "custom/lang",
     "backlight",
     "network",
     "custom/battery",
@@ -101,15 +101,14 @@
     "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
   },
 
-  "hyprland/language": {
-    // "{}" takes the format-<lang> label below (lang is the layout's short
-    // description: "en" for us, "ru", "ja"); other layouts show their name.
-    "format": "{}",
-    "format-en": "EN",
-    "format-ru": "RU",
-    "format-ja": "JP",
-    "tooltip-format": "{long}\nClick: next layout",
-    "on-click": "hyprctl switchxkblayout all next"
+  // The input language: xkb layouts, plus fcitx5 methods (such as mozc for JP)
+  // when fcitx5 runs. Click opens a dropdown under the cursor; scroll switches.
+  "custom/lang": {
+    "exec": "kaiki waybar lang",
+    "return-type": "json",
+    "on-click": "kaiki ui lang",
+    "on-scroll-up": "kaiki lang prev",
+    "on-scroll-down": "kaiki lang next"
   },
 
   "backlight": {
