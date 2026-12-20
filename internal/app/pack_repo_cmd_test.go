@@ -151,3 +151,24 @@ func TestRunCLIPackAndThemeImportRefuseEachOthersPack(t *testing.T) {
 		t.Errorf("theme import of a config pack = (%d, %q), want an error naming kaiki pack apply", code, errBuf.String())
 	}
 }
+
+// A config the user wrote is kept next to itself before the pack replaces
+// it, and both the plan and the result say where.
+func TestRunCLIPackApplyReportsKeptUserFile(t *testing.T) {
+	url := addonPackRepo(t)
+	home := isolateThemeHome(t)
+	userLua := filepath.Join(home, ".config", "hypr", "user.lua")
+	mustWriteAppFile(t, userLua, "-- mine\n")
+
+	_, plan, _ := runPackCLI(t, "", false, "apply", "--dry-run", url)
+	if !strings.Contains(plan, "Would keep your previous "+userLua+" as "+userLua+".kaiki-backup") {
+		t.Errorf("plan does not name the backup:\n%s", plan)
+	}
+	code, out, stderr := runPackCLI(t, "", false, "apply", "--yes", url)
+	if code != 0 || !strings.Contains(out, "Kept your previous "+userLua+" as "+userLua+".kaiki-backup") {
+		t.Errorf("apply = (%d, %q, %q), want the kept file named", code, out, stderr)
+	}
+	if got, err := os.ReadFile(filepath.Clean(userLua + ".kaiki-backup")); err != nil || string(got) != "-- mine\n" {
+		t.Errorf("backup = (%q, %v)", got, err)
+	}
+}

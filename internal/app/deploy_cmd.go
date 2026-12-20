@@ -22,6 +22,7 @@ func buildDeployService() *deploy.Service {
 		HomeDir:    home,
 		ConfigDir:  kaikiConfigRoot(),
 		DataDir:    kaikiDataDir(),
+		StateDir:   kaikiStateDir(),
 		RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"),
 		OMBRepo:    os.Getenv("KAIKI_OMB_REPO"),
 		Version:    Version,
@@ -226,7 +227,20 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	for _, a := range rep.Actions {
 		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)
 	}
+	formatPackBackups(w, rep)
 	formatPackPackages(w, rep.Packages)
+}
+
+// formatPackBackups names the user files kept before the pack replaced them,
+// in the words a theme switch uses for its own backups.
+func formatPackBackups(w io.Writer, rep deploy.PackReport) {
+	verb := "Kept"
+	if rep.DryRun {
+		verb = "Would keep"
+	}
+	for _, backup := range rep.Backups {
+		_, _ = fmt.Fprintf(w, "%s your previous %s as %s\n", verb, backupBase(backup), backup)
+	}
 }
 
 // formatPackAbout prints what the pack says about itself in pack.yaml.

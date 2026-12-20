@@ -50,9 +50,12 @@ type Runner interface {
 
 // Deps holds injected paths and platform adapters for deploy operations.
 type Deps struct {
-	HomeDir    string
-	ConfigDir  string
-	DataDir    string
+	HomeDir   string
+	ConfigDir string
+	DataDir   string
+	// StateDir holds the ledger of files KaikiDE wrote (written.json), shared
+	// with theme switches; "" keeps it in memory for one run.
+	StateDir   string
 	RuntimeDir string
 	OMBRepo    string
 	Version    string
@@ -100,7 +103,10 @@ type PackReport struct {
 	Homepage    string `json:"homepage,omitempty"`
 	// Packages lists packages/pkg_user.lst of the pack. KaikiDE never installs
 	// packages itself (no sudo for user configuration), so they are only shown.
-	Packages   []string       `json:"packages,omitempty"`
+	Packages []string `json:"packages,omitempty"`
+	// Backups are the copies of user files kept as <file>.kaiki-backup before
+	// the pack replaced them; in a dry run, the copies it would keep.
+	Backups    []string       `json:"backups,omitempty"`
 	Modules    []string       `json:"modules,omitempty"`
 	DryRun     bool           `json:"dry_run"`
 	SnapshotID string         `json:"snapshot_id,omitempty"`

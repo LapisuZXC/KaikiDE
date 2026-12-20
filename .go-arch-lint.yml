@@ -36,6 +36,10 @@ components:
   platformGitRepo:
     in: platform/gitrepo
 
+  # Writes files KaikiDE does not own, keeping the user's content as <file>.kaiki-backup: leaf package.
+  platformWriteGuard:
+    in: platform/writeguard
+
   # Primary external IPC seam kaiki.sock (NDJSON JSON-RPC 2.0 + events): leaf package.
   protocol:
     in: protocol
@@ -113,6 +117,7 @@ deps:
       - platformHyprIPC
       - platformKittyIPC
       - platformGitRepo
+      - platformWriteGuard
       - diag
       - assets
       - theme
@@ -138,6 +143,7 @@ deps:
       - platformWCAG
       - platformHyprIPC
       - platformKittyIPC
+      - platformWriteGuard
   anim:
     mayDependOn:
       - platformHyprIPC
@@ -155,3 +161,4 @@ deps:
     mayDependOn:
       - configsFiles
       - layout
+      - platformWriteGuard
