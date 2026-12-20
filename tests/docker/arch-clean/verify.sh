@@ -221,7 +221,7 @@ if [[ -e "$XDG_CONFIG_HOME/kaiki/themes/casec.json" ]]; then
     exit 1
 fi
 
-kaiki pack apply "$CASE_C_PACK"
+kaiki pack apply --yes "$CASE_C_PACK"
 test -f "$XDG_CONFIG_HOME/kaiki/themes/casec.json"
 test -f "$XDG_DATA_HOME/kaiki/wallpapers/casec/wall.jpg"
 test -f "$XDG_CONFIG_HOME/hypr/user.lua"

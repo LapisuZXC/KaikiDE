@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/gitrepo"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
@@ -117,8 +118,11 @@ func runThemeImport(ctx context.Context, svc *theme.Service, args []string, asJS
 // resolveImportSource turns a theme repository URL into a fresh clone and a
 // local path into an absolute one (the daemon resolves it from another cwd).
 func resolveImportSource(ctx context.Context, src string) (string, func(), error) {
-	if isThemeRepoURL(src) {
-		return cloneThemeRepo(ctx, src)
+	// A theme repository keeps bundles whose art cannot ship with KaikiDE, as
+	// HyDE keeps its theme galleries: the URL is cloned and every bundle in it
+	// is installed.
+	if gitrepo.IsURL(src) {
+		return gitrepo.Clone(ctx, src)
 	}
 	if abs, err := filepath.Abs(src); err == nil {
 		src = abs

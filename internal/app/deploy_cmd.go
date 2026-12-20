@@ -22,6 +22,7 @@ func buildDeployService() *deploy.Service {
 		HomeDir:    home,
 		ConfigDir:  kaikiConfigRoot(),
 		DataDir:    kaikiDataDir(),
+		StateDir:   kaikiStateDir(),
 		RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"),
 		OMBRepo:    os.Getenv("KAIKI_OMB_REPO"),
 		Version:    Version,
@@ -222,9 +223,51 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 		verb = "Dry-run"
 	}
 	_, _ = fmt.Fprintf(w, "%s pack %s (replaced=%d added=%d snapshot=%s)\n", verb, rep.PackPath, rep.Replaced, rep.Added, rep.SnapshotID)
+	formatPackAbout(w, rep)
 	for _, a := range rep.Actions {
 		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)
 	}
+	formatPackBackups(w, rep)
+	formatPackPackages(w, rep.Packages)
+}
+
+// formatPackBackups names the user files kept before the pack replaced them,
+// in the words a theme switch uses for its own backups.
+func formatPackBackups(w io.Writer, rep deploy.PackReport) {
+	verb := "Kept"
+	if rep.DryRun {
+		verb = "Would keep"
+	}
+	for _, backup := range rep.Backups {
+		_, _ = fmt.Fprintf(w, "%s your previous %s as %s\n", verb, backupBase(backup), backup)
+	}
+}
+
+// formatPackAbout prints what the pack says about itself in pack.yaml.
+func formatPackAbout(w io.Writer, rep deploy.PackReport) {
+	if rep.Description == "" && rep.PackVersion == "" && rep.Homepage == "" {
+		return
+	}
+	about := strings.TrimSpace(rep.PackName + " " + rep.PackVersion)
+	if rep.Description != "" {
+		about += ": " + rep.Description
+	}
+	_, _ = fmt.Fprintf(w, "  %s\n", about)
+	if rep.Homepage != "" {
+		_, _ = fmt.Fprintf(w, "  %s\n", rep.Homepage)
+	}
+}
+
+// formatPackPackages shows the packages a pack needs. KaikiDE never runs
+// pacman (no sudo for user configuration), so the user installs them.
+func formatPackPackages(w io.Writer, pkgs []string) {
+	if len(pkgs) == 0 {
+		return
+	}
+	list := strings.Join(pkgs, " ")
+	_, _ = fmt.Fprintf(w, "Packages this pack needs (kaiki does not install them): %s\n", list)
+	_, _ = fmt.Fprintf(w, "  Install from the official repos: sudo pacman -S --needed %s\n", list)
+	_, _ = fmt.Fprintln(w, "  AUR packages need an AUR helper instead, e.g. paru -S --needed <name>")
 }
 
 func formatDeployRollback(w io.Writer, rep deploy.RollbackReport) {

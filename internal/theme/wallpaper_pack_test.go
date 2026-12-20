@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -173,5 +174,23 @@ func TestImportWallpaperPackOnActiveThemeAppliesDefault(t *testing.T) {
 	st := env.svc.LoadState()
 	if st.Theme != "yomi" || st.Wallpapers["yomi"] != rep.DefaultWallpaper {
 		t.Errorf("state = %+v, want yomi active with %s", st, rep.DefaultWallpaper)
+	}
+}
+
+// A config pack (kaiki pack apply) also has a pack.json, so its manifest,
+// which carries "version" and "modules", must not pass for a wallpaper pack:
+// the error says which command the directory is for.
+func TestImportRejectsConfigPackManifest(t *testing.T) {
+	t.Parallel()
+	for name, manifest := range map[string]string{
+		"config pack":  `{"version": 1, "name": "kaiki-nvim", "modules": {"wm": {}}}`,
+		"both kinds":   `{"theme": "yomi", "version": 1}`,
+		"modules only": `{"theme": "yomi", "modules": {}}`,
+	} {
+		env := newPackEnv(t, manifest, map[string]string{"katana.png": "png"})
+		_, err := env.svc.Import(context.Background(), env.pack, theme.ImportOptions{})
+		if !errors.Is(err, theme.ErrInvalidBundle) || !strings.Contains(err.Error(), "kaiki pack apply") {
+			t.Errorf("%s: err = %v, want ErrInvalidBundle pointing to kaiki pack apply", name, err)
+		}
 	}
 }

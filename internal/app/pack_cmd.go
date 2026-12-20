@@ -8,9 +8,10 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/gitrepo"
 )
 
-func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runPack(ctx context.Context, args []string, in Input, stdout, stderr io.Writer) int {
 	asJSON, args := peelJSONFlag(args)
 	if isHelpArgs(args) {
 		printPackUsage(stdout)
@@ -21,7 +22,7 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "export":
 		return runPackExport(ctx, svc, args[1:], asJSON, stdout, stderr)
 	case "apply":
-		return runPackApply(ctx, svc, args[1:], asJSON, stdout, stderr)
+		return runPackApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "kaiki pack: unknown subcommand %q\n", args[0])
 		printPackUsage(stderr)
@@ -54,28 +55,78 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackExport(w, rep) })
 }
 
-func runPackApply(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages] <dir|archive.tar.gz|git-url>"
+
+func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
+	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
 	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki pack [--json] apply [--dry-run] [--only=themes,wm,apps,packages] <dir|archive.tar.gz>")
+		_, _ = fmt.Fprintln(stderr, packApplyUsage)
 		return 2
 	}
-	rep, err := svc.ApplyPack(ctx, deploy.PackOptions{
-		Path:         fs.Arg(0),
-		DryRun:       *dryRun,
-		Modules:      splitPackOnlyFlag(*only),
-		ExcludeLocal: true,
-	})
+	opts, cleanup, err := resolvePackSource(ctx, fs.Arg(0))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki pack: %v\n", err)
+		return 1
+	}
+	defer cleanup()
+	opts.DryRun = *dryRun
+	opts.Modules = splitPackOnlyFlag(*only)
+	if !opts.DryRun && !*yes {
+		if code, ok := confirmPackPlan(ctx, svc, opts, in, stderr); !ok {
+			return code
+		}
+	}
+	rep, err := svc.ApplyPack(ctx, opts)
 	if err != nil {
 		return deployError(stderr, err)
 	}
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
+}
+
+// resolvePackSource clones a pack published as a git repository (a Neovim
+// config, a language pack), the way kaiki theme import takes a theme
+// repository; a local directory or archive is used as it is. The clone is
+// planned and applied once, so the plan the user agrees to is what is written.
+func resolvePackSource(ctx context.Context, src string) (deploy.PackOptions, func(), error) {
+	opts := deploy.PackOptions{Path: src, ExcludeLocal: true}
+	if !gitrepo.IsURL(src) {
+		return opts, func() {}, nil
+	}
+	dir, cleanup, err := gitrepo.Clone(ctx, src)
+	if err != nil {
+		return opts, nil, err
+	}
+	opts.Path, opts.Source = dir, src
+	return opts, cleanup, nil
+}
+
+// confirmPackPlan shows the dry-run plan and asks before anything is written. A
+// pack can replace hypr/user.lua, which Hyprland runs, so without a terminal
+// there is nobody to agree and it refuses, as kaiki deploy apply does.
+func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackOptions, in Input, stderr io.Writer) (int, bool) {
+	planOpts := opts
+	planOpts.DryRun = true
+	plan, err := svc.ApplyPack(ctx, planOpts)
+	if err != nil {
+		return deployError(stderr, err), false
+	}
+	if !in.Terminal {
+		_, _ = fmt.Fprintln(stderr, "kaiki pack apply: not running in a terminal; pass --yes to apply non-interactively (or --dry-run to preview)")
+		return 2, false
+	}
+	formatDeployPack(stderr, plan)
+	if !in.confirm(stderr, "Apply this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/N] ") {
+		_, _ = fmt.Fprintln(stderr, "kaiki pack apply: aborted, nothing changed")
+		return 1, false
+	}
+	return 0, true
 }
 
 func splitPackOnlyFlag(only string) []string {
@@ -94,5 +145,5 @@ func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 }
 
 func printPackUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).")
 }

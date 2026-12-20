@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -75,7 +76,7 @@ func formatApplyReport(w io.Writer, rep theme.ApplyReport) {
 // backupBase is the file a backup was taken of: foo.kaiki-backup and
 // foo.kaiki-backup.2 both belong to foo.
 func backupBase(backup string) string {
-	if i := strings.LastIndex(backup, ".kaiki-backup"); i >= 0 {
+	if i := strings.LastIndex(backup, writeguard.BackupSuffix); i >= 0 {
 		return backup[:i]
 	}
 	return backup

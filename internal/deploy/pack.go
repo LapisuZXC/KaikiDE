@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/layout"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
 
 const (
@@ -71,7 +72,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 			return snapErr
 		}
 	}
-	if err := executePackOps(ops, dryRun, rep); err != nil {
+	if err := s.executePackOps(ops, dryRun, rep); err != nil {
 		return err
 	}
 	if !dryRun && hasFontPackOps(ops) {
@@ -93,16 +94,20 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if err != nil {
 		return PackReport{}, nil, err
 	}
-	packName := label
-	if hasManifest && strings.TrimSpace(manifest.Name) != "" {
-		packName = strings.TrimSpace(manifest.Name)
-	}
-	return PackReport{
+	rep := PackReport{
 		PackPath: displayPath,
-		PackName: packName,
+		PackName: label,
 		Modules:  moduleList,
 		DryRun:   opts.DryRun,
-	}, ops, nil
+	}
+	if opts.Source != "" {
+		rep.PackPath = opts.Source
+	}
+	if hasManifest {
+		describePack(&rep, manifest)
+	}
+	rep.Packages, err = packPackages(ops)
+	return rep, ops, err
 }
 
 func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackReport) error {
@@ -455,9 +460,10 @@ func safePackDir(rootReal, candidate string) (string, bool, error) {
 	return resolved, true, nil
 }
 
-func executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
+func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
+	guard := s.packWriteGuard()
 	for _, op := range ops {
-		payload, err := buildPackPayload(op)
+		status, err := writePackOp(guard, op, dryRun, rep)
 		if err != nil {
 			rep.Actions = append(rep.Actions, ActionResult{
 				Name:   op.name,
@@ -467,19 +473,6 @@ func executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
 				Error:  err.Error(),
 			})
 			return err
-		}
-		status := "applied"
-		if dryRun {
-			status = "dry-run"
-		} else if writeErr := writeAtomic(op.dst, payload, 0o644); writeErr != nil {
-			rep.Actions = append(rep.Actions, ActionResult{
-				Name:   op.name,
-				Status: "failed",
-				Path:   op.dst,
-				Detail: op.strategy,
-				Error:  writeErr.Error(),
-			})
-			return writeErr
 		}
 		if op.strategy == packStrategyReplace {
 			rep.Replaced++
@@ -493,7 +486,46 @@ func executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
 			Detail: op.strategy,
 		})
 	}
+	if !dryRun {
+		rep.Backups = guard.TakeBackups()
+	}
 	return nil
+}
+
+// writePackOp writes one file through the guard, or in a dry run records the
+// backup the write would make, so the plan the user agrees to lists it.
+func writePackOp(guard *writeguard.Guard, op packOp, dryRun bool, rep *PackReport) (string, error) {
+	payload, err := buildPackPayload(op)
+	if err != nil {
+		return "", err
+	}
+	if dryRun {
+		if backup := guard.Plan(op.dst, payload); backup != "" {
+			rep.Backups = append(rep.Backups, backup)
+		}
+		return "dry-run", nil
+	}
+	if err := guard.Write(op.dst, payload, 0o644); err != nil {
+		return "", err
+	}
+	return "applied", nil
+}
+
+// packWriteGuard keeps a config the user wrote as <file>.kaiki-backup before a
+// pack replaces it, on top of the snapshot, the same way theme targets do; the
+// ledger of what KaikiDE wrote is the one theme switches keep. KaikiDE's own
+// directories and the pack font directory are written directly.
+func (s *Service) packWriteGuard() *writeguard.Guard {
+	ledger := ""
+	if s.deps.StateDir != "" {
+		ledger = filepath.Join(s.deps.StateDir, "written.json")
+	}
+	return writeguard.New(ledger, []string{
+		filepath.Join(s.deps.ConfigDir, "kaiki"),
+		s.dataDir(),
+		s.deps.StateDir,
+		filepath.Join(s.userShareDir(), "fonts", "kaiki"),
+	})
 }
 
 func buildPackPayload(op packOp) ([]byte, error) {

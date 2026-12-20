@@ -50,9 +50,12 @@ type Runner interface {
 
 // Deps holds injected paths and platform adapters for deploy operations.
 type Deps struct {
-	HomeDir    string
-	ConfigDir  string
-	DataDir    string
+	HomeDir   string
+	ConfigDir string
+	DataDir   string
+	// StateDir holds the ledger of files KaikiDE wrote (written.json), shared
+	// with theme switches; "" keeps it in memory for one run.
+	StateDir   string
 	RuntimeDir string
 	OMBRepo    string
 	Version    string
@@ -81,7 +84,10 @@ type RollbackOptions struct {
 
 // PackOptions controls idempotent config pack application.
 type PackOptions struct {
-	Path         string
+	Path string
+	// Source, when set, is shown in the report instead of Path: the git URL
+	// that Path is a fresh clone of.
+	Source       string
 	DryRun       bool
 	Modules      []string
 	ExcludeLocal bool
@@ -89,8 +95,18 @@ type PackOptions struct {
 
 // PackReport summarizes a config pack apply run.
 type PackReport struct {
-	PackPath   string         `json:"pack_path"`
-	PackName   string         `json:"pack_name,omitempty"`
+	PackPath string `json:"pack_path"`
+	PackName string `json:"pack_name,omitempty"`
+	// Description, PackVersion and Homepage come from pack.yaml.
+	Description string `json:"description,omitempty"`
+	PackVersion string `json:"pack_version,omitempty"`
+	Homepage    string `json:"homepage,omitempty"`
+	// Packages lists packages/pkg_user.lst of the pack. KaikiDE never installs
+	// packages itself (no sudo for user configuration), so they are only shown.
+	Packages []string `json:"packages,omitempty"`
+	// Backups are the copies of user files kept as <file>.kaiki-backup before
+	// the pack replaced them; in a dry run, the copies it would keep.
+	Backups    []string       `json:"backups,omitempty"`
 	Modules    []string       `json:"modules,omitempty"`
 	DryRun     bool           `json:"dry_run"`
 	SnapshotID string         `json:"snapshot_id,omitempty"`
@@ -126,10 +142,12 @@ type PackModuleSpec struct {
 
 // PackManifest describes a portable modular DE pack in pack.json (pack.yaml before 0.2).
 type PackManifest struct {
-	Version     int                       `json:"version"               yaml:"version"`
-	Name        string                    `json:"name"                  yaml:"name"`
-	Description string                    `json:"description,omitempty" yaml:"description,omitempty"`
-	Modules     map[string]PackModuleSpec `json:"modules,omitempty"     yaml:"modules,omitempty"`
+	Version     int                       `json:"version"                yaml:"version"`
+	Name        string                    `json:"name"                   yaml:"name"`
+	Description string                    `json:"description,omitempty"  yaml:"description,omitempty"`
+	PackVersion string                    `json:"pack_version,omitempty" yaml:"pack_version,omitempty"`
+	Homepage    string                    `json:"homepage,omitempty"     yaml:"homepage,omitempty"`
+	Modules     map[string]PackModuleSpec `json:"modules,omitempty"      yaml:"modules,omitempty"`
 }
 
 // ActionResult records the outcome of a single deploy or rollback step.

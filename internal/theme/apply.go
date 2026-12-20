@@ -10,6 +10,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
 
 // ApplyOptions controls theme application behavior.
@@ -48,13 +50,16 @@ type targetEnv struct {
 	themeIDs    []string
 	waylandLive bool
 	// guard writes files outside KaikiDE's own directories; nil writes directly.
-	guard *writeGuard
+	guard *writeguard.Guard
 }
 
 // writeFile is how a target writes a file: a config the user wrote is kept as
-// <name>.kaiki-backup before it is replaced (see writeGuard).
+// <name>.kaiki-backup before it is replaced (see newWriteGuard).
 func (e targetEnv) writeFile(path string, data []byte) error {
-	return e.guard.write(path, data)
+	if e.guard == nil {
+		return writeFileAtomic(path, data)
+	}
+	return e.guard.Write(path, data, 0o600)
 }
 
 type target interface {
@@ -88,7 +93,7 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 	results := runTargets(ctx, targets, resolved, env, opts.DryRun)
 
 	rep := summarizeReport(resolved, opts.DryRun, results)
-	rep.Backups = env.guard.takeBackups()
+	rep.Backups = env.guard.TakeBackups()
 	if opts.DryRun {
 		return rep, nil
 	}
