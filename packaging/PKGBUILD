@@ -53,6 +53,9 @@ optdepends=(
   'swayimg: image viewer theme target'
   'mpv: media player and uosc theme target'
   'fuzzel: alternative Wayland launcher backend for kaiki menus'
+  'pavucontrol: audio mixer on right click of the Waybar volume cell'
+  'mission-center: system monitor on click of the Waybar CPU, memory and temperature cells'
+  'htop: process viewer on right click of the Waybar CPU, memory and temperature cells'
 )
 makedepends=('go')
 _srcname="KaikiDE-${pkgver}"
