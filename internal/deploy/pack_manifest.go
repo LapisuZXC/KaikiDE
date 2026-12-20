@@ -87,6 +87,9 @@ func parsePackManifest(path, name string) (PackManifest, error) {
 	}
 	var m PackManifest
 	if name == "pack.json" {
+		if err := rejectWallpaperPack(raw); err != nil {
+			return PackManifest{}, err
+		}
 		err = json.Unmarshal(raw, &m)
 	} else {
 		err = yaml.Unmarshal(raw, &m)
@@ -98,6 +101,21 @@ func parsePackManifest(path, name string) (PackManifest, error) {
 		return PackManifest{}, err
 	}
 	return m, nil
+}
+
+// rejectWallpaperPack refuses the pack.json of a theme repository's wallpaper
+// pack. Both kinds of pack use that file name; a wallpaper pack's names a
+// "theme", a config pack's never does, so a wallpaper pack never applies as an
+// empty config pack and the error says which command it is for.
+func rejectWallpaperPack(raw []byte) error {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		return fmt.Errorf("%w: parse pack.json: %w", ErrInvalidPack, err)
+	}
+	if _, ok := keys["theme"]; ok {
+		return fmt.Errorf("%w: pack.json has \"theme\", so it is a wallpaper pack: import it with kaiki theme import (a config pack has \"version\" and no \"theme\")", ErrInvalidPack)
+	}
+	return nil
 }
 
 func validatePackManifest(m PackManifest) error {

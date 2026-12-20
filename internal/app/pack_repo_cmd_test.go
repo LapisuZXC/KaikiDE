@@ -24,12 +24,13 @@ func addonPackRepo(t *testing.T) string {
 		t.Skip("git not installed")
 	}
 	repo := filepath.Join(t.TempDir(), "kaiki-nvim.git")
-	mustWriteAppFile(t, filepath.Join(repo, "pack.yaml"), `version: 1
-name: kaiki-nvim
-description: Neovim config for KaikiDE
-pack_version: 0.1.0
-homepage: https://example.com/kaiki-nvim
-`)
+	mustWriteAppFile(t, filepath.Join(repo, "pack.json"), `{
+  "version": 1,
+  "name": "kaiki-nvim",
+  "description": "Neovim config for KaikiDE",
+  "pack_version": "0.1.0",
+  "homepage": "https://example.com/kaiki-nvim"
+}`)
 	mustWriteAppFile(t, filepath.Join(repo, "packages", "pkg_user.lst"), "neovim\nripgrep # search\n")
 	mustWriteAppFile(t, filepath.Join(repo, "wm", "hypr", "user.lua"), "-- pack binds\n")
 	mustWriteAppFile(t, filepath.Join(repo, "README.md"), "pack\n")
@@ -129,5 +130,24 @@ func TestRunCLIPackApplyBadGitURL(t *testing.T) {
 	code, _, stderr := runPackCLI(t, "", false, "apply", "--dry-run", missing)
 	if code != 1 || !strings.Contains(stderr, "clone") {
 		t.Errorf("bad URL = (%d, %q), want exit 1 naming the clone", code, stderr)
+	}
+}
+
+// Config packs and a theme repository's wallpaper packs both use pack.json;
+// each command refuses the other's and names the right one.
+func TestRunCLIPackAndThemeImportRefuseEachOthersPack(t *testing.T) {
+	themeRepo := themeBaseRepo(t)
+	isolateThemeHome(t)
+
+	code, _, stderr := runPackCLI(t, "", false, "apply", "--dry-run", filepath.Join(themeRepo, "yomi"))
+	if code != 2 || !strings.Contains(stderr, "kaiki theme import") {
+		t.Errorf("pack apply of a wallpaper pack = (%d, %q), want exit 2 naming kaiki theme import", code, stderr)
+	}
+
+	configPack := strings.TrimPrefix(addonPackRepo(t), "file://")
+	var stdout, errBuf bytes.Buffer
+	code = app.RunCLI(context.Background(), []string{"theme", "import", "--dry-run", configPack}, &stdout, &errBuf)
+	if code == 0 || !strings.Contains(errBuf.String(), "kaiki pack apply") {
+		t.Errorf("theme import of a config pack = (%d, %q), want an error naming kaiki pack apply", code, errBuf.String())
 	}
 }

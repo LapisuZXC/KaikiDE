@@ -26,12 +26,13 @@ func newPackTestService(t *testing.T) *deploy.Service {
 func TestPackPlanShowsMetadataSourceAndPackages(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(t.TempDir(), "kaiki-nvim")
-	mustWriteFile(t, filepath.Join(root, "pack.yaml"), `version: 1
-name: kaiki-nvim
-description: Neovim config for KaikiDE
-pack_version: 0.1.0
-homepage: https://example.com/kaiki-nvim
-`)
+	mustWriteFile(t, filepath.Join(root, "pack.json"), `{
+  "version": 1,
+  "name": "kaiki-nvim",
+  "description": "Neovim config for KaikiDE",
+  "pack_version": "0.1.0",
+  "homepage": "https://example.com/kaiki-nvim"
+}`)
 	mustWriteFile(t, filepath.Join(root, "packages", "pkg_user.lst"), "# editor\nneovim\n\n  ripgrep  # search\nneovim\n")
 	mustWriteFile(t, filepath.Join(root, "wm", "hypr", "user.lua"), "-- nvim binds\n")
 
@@ -60,7 +61,7 @@ homepage: https://example.com/kaiki-nvim
 func TestPackPlanListsNoPackagesWhenModuleSkipped(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "pack.yaml"), "version: 1\nname: jp\n")
+	mustWriteFile(t, filepath.Join(root, "pack.json"), `{"version": 1, "name": "jp"}`)
 	mustWriteFile(t, filepath.Join(root, "packages", "pkg_user.lst"), "fcitx5-mozc\n")
 	mustWriteFile(t, filepath.Join(root, "themes", "jp.json"), `{"id":"jp"}`+"\n")
 
@@ -80,16 +81,16 @@ func TestPackPlanListsNoPackagesWhenModuleSkipped(t *testing.T) {
 func TestPackManifestMetadataValidation(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"escape in name":       "version: 1\nname: \"evil\\e]8;;x\"\n",
-		"newline in desc":      "version: 1\ndescription: \"a\\nb\"\n",
-		"escape in version":    "version: 1\npack_version: \"1\\e[2J\"\n",
-		"homepage not web":     "version: 1\nhomepage: file:///etc/passwd\n",
-		"homepage with escape": "version: 1\nhomepage: \"https://x\\e[0m\"\n",
-		"name too long":        "version: 1\nname: " + strings.Repeat("a", 65) + "\n",
+		"escape in name":       `{"version": 1, "name": "evil\u001b]8;;x"}`,
+		"newline in desc":      `{"version": 1, "description": "a\nb"}`,
+		"escape in version":    `{"version": 1, "pack_version": "1\u001b[2J"}`,
+		"homepage not web":     `{"version": 1, "homepage": "file:///etc/passwd"}`,
+		"homepage with escape": `{"version": 1, "homepage": "https://x\u001b[0m"}`,
+		"name too long":        `{"version": 1, "name": "` + strings.Repeat("a", 65) + `"}`,
 	}
 	for name, manifest := range cases {
 		root := t.TempDir()
-		mustWriteFile(t, filepath.Join(root, "pack.yaml"), manifest)
+		mustWriteFile(t, filepath.Join(root, "pack.json"), manifest)
 		mustWriteFile(t, filepath.Join(root, "themes", "x.json"), `{"id":"x"}`+"\n")
 		_, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{Path: root, DryRun: true})
 		if !errors.Is(err, deploy.ErrInvalidPack) {
@@ -109,6 +110,38 @@ func TestPackRejectsBadPackageNames(t *testing.T) {
 		_, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{Path: root, DryRun: true})
 		if !errors.Is(err, deploy.ErrInvalidPack) {
 			t.Errorf("package line %q: err = %v, want ErrInvalidPack", line, err)
+		}
+	}
+}
+
+// A pack exported by 0.1 keeps its pack.yaml, and the same fields are read
+// from it, so an old add-on pack still describes itself in the plan.
+func TestPackPlanReadsMetadataFromLegacyYAML(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	mustWriteFile(t, filepath.Join(root, "pack.yaml"), "version: 1\nname: old\npack_version: 0.0.9\n")
+	mustWriteFile(t, filepath.Join(root, "themes", "x.json"), `{"id":"x"}`+"\n")
+	rep, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{Path: root, DryRun: true})
+	if err != nil || rep.PackName != "old" || rep.PackVersion != "0.0.9" {
+		t.Errorf("legacy pack = (%q %q, %v)", rep.PackName, rep.PackVersion, err)
+	}
+}
+
+// A theme repository's wallpaper pack also has a pack.json, with "theme"
+// instead of "version": it is refused with a pointer to kaiki theme import
+// rather than a bare version error.
+func TestPackRejectsWallpaperPackManifest(t *testing.T) {
+	t.Parallel()
+	for name, manifest := range map[string]string{
+		"wallpaper pack": `{"theme": "yomi", "default": "katana.png"}`,
+		"both kinds":     `{"version": 1, "theme": "yomi"}`,
+	} {
+		root := t.TempDir()
+		mustWriteFile(t, filepath.Join(root, "pack.json"), manifest)
+		mustWriteFile(t, filepath.Join(root, "wallpapers", "katana.png"), "png")
+		_, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{Path: root, DryRun: true})
+		if !errors.Is(err, deploy.ErrInvalidPack) || !strings.Contains(err.Error(), "kaiki theme import") {
+			t.Errorf("%s: err = %v, want ErrInvalidPack pointing to kaiki theme import", name, err)
 		}
 	}
 }

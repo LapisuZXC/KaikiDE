@@ -98,6 +98,9 @@ func readWallpaperPack(stageRoot string) (wallpaperPack, error) {
 	if err != nil {
 		return wallpaperPack{}, fmt.Errorf("%w: read %s: %w", ErrInvalidBundle, packFile, err)
 	}
+	if err := rejectConfigPack(data); err != nil {
+		return wallpaperPack{}, err
+	}
 	var pack wallpaperPack
 	if err := json.Unmarshal(data, &pack); err != nil {
 		return wallpaperPack{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidBundle, packFile, err)
@@ -107,6 +110,23 @@ func readWallpaperPack(stageRoot string) (wallpaperPack, error) {
 		return wallpaperPack{}, fmt.Errorf("%w: %s names no theme", ErrInvalidBundle, packFile)
 	}
 	return pack, nil
+}
+
+// rejectConfigPack refuses the pack.json of a config pack. Both kinds of pack
+// use that file name; a config pack's has "version" (and "modules"), a
+// wallpaper pack's has "theme" and neither of those, so a directory meant for
+// kaiki pack apply never installs as a wallpaper pack by accident.
+func rejectConfigPack(data []byte) error {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err != nil {
+		return fmt.Errorf("%w: parse %s: %w", ErrInvalidBundle, packFile, err)
+	}
+	for _, key := range []string{"version", "modules"} {
+		if _, ok := keys[key]; ok {
+			return fmt.Errorf("%w: %s has %q, so it is a config pack: apply it with kaiki pack apply (a wallpaper pack has only \"theme\" and \"default\")", ErrInvalidBundle, packFile, key)
+		}
+	}
+	return nil
 }
 
 // packConflicts lists the wallpapers whose name is taken in dstDir by a file with
