@@ -6,6 +6,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### Waybar
 - The language button opens a dropdown of input languages instead of cycling, and shows `JP` while fcitx5's mozc is active: it lists Hyprland's xkb layouts together with the input methods of fcitx5's current group when fcitx5 runs. Scroll still switches; `kaiki lang` lists and switches from a terminal. fcitx5 stays optional. An existing `~/.config/waybar/config.jsonc` keeps the old `hyprland/language` button; use the `custom/lang` module from the default config to get the dropdown.
+- More clicks on the bar: right click on the launcher opens the themes, right click on the clock opens today's daily note (`kaiki calendar open`), the CPU, memory and temperature cells open Mission Center on click and htop on right click, and right click on the volume cell opens pavucontrol. `pavucontrol`, `mission-center` and `htop` are optional dependencies.
 
 ### Packs
 - `kaiki pack apply <git-url>` installs an add-on pack (a Neovim config, a language pack) straight from its git repository, the way `kaiki theme import <git-url>` takes a theme repository. The plan shows the pack's name, version, description and homepage from `pack.json` (new optional fields `pack_version` and `homepage`), and the packages it needs with the `pacman` command to install them; kaiki never installs packages itself.

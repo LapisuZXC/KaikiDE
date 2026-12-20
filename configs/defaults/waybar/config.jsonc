@@ -30,8 +30,9 @@
 
   "custom/launcher": {
     "format": "󰣇",
-    "tooltip-format": "Applications (rofi)",
-    "on-click": "pkill rofi || rofi -show drun"
+    "tooltip-format": "Click: applications (rofi) · Right click: themes",
+    "on-click": "pkill rofi || rofi -show drun",
+    "on-click-right": "kaiki ui theme"
   },
 
   "hyprland/workspaces": {
@@ -47,8 +48,10 @@
   "clock": {
     "interval": 30,
     "format": "󰥔 {:%H:%M  ·  %a %d %b}",
-    "tooltip-format": "Click: calendar, tasks and Pomodoro\n\n<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
-    "on-click": "kaiki ui calendar"
+    "tooltip-format": "Click: calendar, tasks and Pomodoro · Right click: today's note\n\n<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
+    "on-click": "kaiki ui calendar",
+    // Opens today's daily note: in Obsidian when the calendar uses an Obsidian vault.
+    "on-click-right": "kaiki calendar open"
   },
 
   "custom/pomodoro": {
@@ -67,22 +70,31 @@
     ]
   },
 
+  // Click: Mission Center (optional `mission-center` package); right click: htop
+  // (optional `htop`) in kitty. Without them the clicks do nothing.
   "cpu": {
     "interval": 3,
-    "format": " {usage}%"
+    "format": " {usage}%",
+    "tooltip-format": "CPU: {usage}%\nClick: Mission Center · Right click: htop",
+    "on-click": "missioncenter",
+    "on-click-right": "kitty -e htop"
   },
 
   "memory": {
     "interval": 5,
     "format": " {percentage}%",
-    "tooltip-format": "RAM: {used:0.1f}G / {total:0.1f}G ({percentage}%)\nSwap: {swapUsed:0.1f}G / {swapTotal:0.1f}G"
+    "tooltip-format": "RAM: {used:0.1f}G / {total:0.1f}G ({percentage}%)\nSwap: {swapUsed:0.1f}G / {swapTotal:0.1f}G\nClick: Mission Center · Right click: htop",
+    "on-click": "missioncenter",
+    "on-click-right": "kitty -e htop"
   },
 
   "temperature": {
     "interval": 5,
     "critical-threshold": 82,
     "format": " {temperatureC}°",
-    "tooltip-format": "Temperature: {temperatureC}°C"
+    "tooltip-format": "Temperature: {temperatureC}°C\nClick: Mission Center · Right click: htop",
+    "on-click": "missioncenter",
+    "on-click-right": "kitty -e htop"
   },
 
   "pulseaudio": {
@@ -96,11 +108,13 @@
       "headset": "󰋎",
       "default": ["󰕿", "󰖀", "󰕾"]
     },
-    "tooltip-format": "{desc}\nVolume: {volume}%\nClick: mute · Scroll: ±5%",
+    "tooltip-format": "{desc}\nVolume: {volume}%\nClick: mute · Right click: mixer (pavucontrol) · Scroll: ±5%",
     // Through `kaiki osd` so the bar shows the same OSD as the keys.
     "on-click": "kaiki osd volume mute",
     "on-scroll-up": "kaiki osd volume up",
-    "on-scroll-down": "kaiki osd volume down"
+    "on-scroll-down": "kaiki osd volume down",
+    // The mixer needs the optional `pavucontrol` package.
+    "on-click-right": "pavucontrol"
   },
 
   // The input language: xkb layouts, plus fcitx5 methods (such as mozc for JP)
