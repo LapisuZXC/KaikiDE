@@ -1,17 +1,10 @@
 # Roadmap
 
-Where KaikiDE is heading. What it is and what sets it apart from HyDE is in [ADR-0008](adr/0008-de-inspired-by-hyde.md); finished work is in [`CHANGELOG.md`](../CHANGELOG.md). `v0.1.0`, the first public release, is out.
+Where KaikiDE is heading. What it is and what sets it apart from HyDE is in [ADR-0008](adr/0008-de-inspired-by-hyde.md); finished work is in [`CHANGELOG.md`](../CHANGELOG.md). The latest release is `v0.2.0`: config by XDG, the language menu, the OSD and add-on packs by URL.
 
 Every item must hold on a **fresh install**, not only on an existing setup: the clean-Arch Docker job and `--dry-run` with an empty `HOME` are the checks.
 
-## Now: `v0.2`, config, language and OSD
-
-- **One config story.** Settings live in `~/.config/kaiki/`, one JSON file per feature (`anim.json`, `fonts.json`, `overlay.json`, …); YAML goes away (`targets.yaml`, `local.yaml` become JSON). State moves to `~/.local/state/kaiki/`: the active theme and wallpapers (`state.json`), pomodoro, calendar. `~/.cache/kaiki/` keeps only what can be rebuilt. A new `default_theme` setting picks the theme on a fresh install. On first run the old files are copied to the new places, never deleted; a later release removes the old copies.
-- **Language menu.** Clicking the language button opens a list instead of cycling. With `fcitx5` running it lists and switches fcitx5's input methods (so Japanese through `fcitx5-mozc` shows up); without it, the xkb layouts through `hyprctl`. The bar shows the current method from the same source.
-- **OSD.** A Quickshell OSD for brightness and volume keys. The brightness cell leaves Waybar.
-- **Add-on packs by URL.** `kaiki pack apply <git-url>` installs a pack from its repository, the way `kaiki theme import` does for themes.
-
-## `v0.3`: notifications
+## Now: `v0.3`, notifications
 
 KaikiDE's own notification hub in Quickshell replaces SwayNC.
 
@@ -19,6 +12,7 @@ KaikiDE's own notification hub in Quickshell replaces SwayNC.
 - **Features.** Popups with urgency timeouts; history grouped by app; Do Not Disturb that critical notifications break through, with an unread counter on the bar; actions and replies; images; per-app rules and sounds in `~/.config/kaiki/notifications.json`; long text that expands, can be selected and copied, with clickable paths and links.
 - **History on disk, bounded.** `~/.local/state/kaiki/notifications.json`: the last 200 notifications and at most 7 days, text only (no images), at most 4 KB each, roughly 1 MB in all; muted and transient notifications are not stored; `"history": false` keeps it in memory only.
 - **System problems.** An "Open in terminal" action shows the full text with the journal around that moment; a "System" tab lists failed systemd units and new `.pacnew` files after an update. No pacman hook.
+- **Cleanup after the config move.** Remove the 0.1 copies that the `v0.2` migration left in `~/.cache/kaiki/` and `~/.local/share/kaiki/`, and the YAML fallback for 0.1 packs.
 
 ## `v0.4`: hubs and motion
 
@@ -41,7 +35,7 @@ KaikiDE should work as a framework for a rice: everything a user sees can be tra
 
 Each lives in its own repository in the `kaiki pack` format, has its own versions, and installs with `kaiki pack apply <git-url>`.
 
-- **Japanese pack** (after `v0.2`, which brings the language menu): `fcitx5` with `fcitx5-mozc` and a starter config, `noto-fonts-cjk`, screen OCR with `tesseract` (`jpn`, `jpn_vert`), `mcomix` for manga and `foliate` for light novels. Later: `manga-ocr` and a pop-up dictionary.
+- **Japanese pack** (the language menu it needs shipped in `v0.2`): `fcitx5` with `fcitx5-mozc` and a starter config, `noto-fonts-cjk`, screen OCR with `tesseract` (`jpn`, `jpn_vert`), `mcomix` for manga and `foliate` for light novels. Later: `manga-ocr` and a pop-up dictionary.
 - **`kaiki-nvim`:** the maintainer's LazyVim config, cleaned of anything personal, with the KaikiDE colors. Improvements and AI agent integrations (Claude Code, agy, Codex) are still to be worked out.
 
 ## Any time
