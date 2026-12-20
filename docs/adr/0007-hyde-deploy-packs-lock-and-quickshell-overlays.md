@@ -1,7 +1,7 @@
 # ADR-0007: Paranormal OSS Identity, HyDE-Style Packs, Lock Screen, and Quickshell Overlays
 
 - **Status:** Accepted
-  - **Not implemented:** reading `local.yaml`. Packs never export or overwrite it, but KaikiDE does not read it; machine-specific settings go in `hypr/user.lua`.
+  - **Not implemented:** reading the machine-local file (`local.json` since [ADR-0009](0009-xdg-config-state-cache.md), `local.yaml` before). Packs never export or overwrite it, but KaikiDE does not read it; machine-specific settings go in `hypr/user.lua`.
 - **Date:** 2026-12-16
 - **Related:** [ADR-0004](0004-rice-first-priorities.md), [ADR-0005](0005-config-ownership-generated.md), [ADR-0006](0006-quickshell-pretty-ui-and-templates.md)
 

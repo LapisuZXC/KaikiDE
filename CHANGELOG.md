@@ -8,6 +8,14 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - `kaiki pack apply <git-url>` installs an add-on pack (a Neovim config, a language pack) straight from its git repository, the way `kaiki theme import <git-url>` takes a theme repository. The plan shows the pack's name, version, description and homepage from `pack.yaml` (new optional fields `pack_version` and `homepage`), and the packages it needs with the `pacman` command to install them; kaiki never installs packages itself.
 - `kaiki pack apply` now asks before writing, like `kaiki deploy apply`: it shows the plan and asks `[y/N]`, and outside a terminal it needs `--yes`.
 
+### Config
+- Settings, state and cache follow XDG. `~/.config/kaiki/` holds only settings, all JSON: `overlay.json` moves there from `~/.cache/kaiki/`, and `targets.yaml` and `local.yaml` become `targets.json` and `local.json`. The active theme and wallpapers (`state.json`), `pomodoro.json`, `calendar.json` and the theme write ledger (`written.json`) move to `~/.local/state/kaiki/`. `~/.cache/kaiki/` keeps only files KaikiDE rebuilds, so clearing it no longer resets the theme or the clock.
+- The first `kaiki` or `kaikid` run after the update copies your files to the new places, converting the YAML ones to JSON; the old copies are kept and nothing is overwritten.
+- New setting `default_theme` in `~/.config/kaiki/theme.json`: the theme a fresh install or a new machine starts with.
+- `kaiki pack export` writes `pack.json` and carries `theme.json`; packs exported by 0.1 (`pack.yaml`, `targets.yaml`) still apply.
+
+## 0.1.1
+
 ### Themes
 - Yomi has a new fastfetch logo: an original drawing of a jiangshi with spirit flames, replacing the Pepper&Carrot sketch.
 

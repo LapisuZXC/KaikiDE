@@ -55,7 +55,6 @@ func TestApplyAndRollbackCleanHome(t *testing.T) {
 	home := filepath.Join(tmp, "home")
 	cfgDir := filepath.Join(home, ".config")
 	dataDir := filepath.Join(home, ".local", "share", "kaiki")
-	cacheDir := filepath.Join(home, ".cache", "kaiki")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +82,6 @@ func TestApplyAndRollbackCleanHome(t *testing.T) {
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   dataDir,
-		CacheDir:  cacheDir,
 		Version:   "0.1.0-test",
 		Runner:    runner,
 		LookPath: func(bin string) (string, error) {
@@ -438,7 +436,6 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 	home := filepath.Join(tmp, "home")
 	cfgDir := filepath.Join(home, ".config")
 	dataDir := filepath.Join(home, ".local", "share", "kaiki")
-	cacheDir := filepath.Join(home, ".cache", "kaiki")
 
 	// Pre-seed user state to verify replace restores old file and additive preserves alongside files.
 	origWaybar := `{"old": true}` + "\n"
@@ -464,7 +461,6 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   dataDir,
-		CacheDir:  cacheDir,
 		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
 	})
 
@@ -497,6 +493,12 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 	}
 	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "anim.json")); got != `{"engine":"hyprimate"}`+"\n" {
 		t.Errorf("anim.json not replaced: %q", got)
+	}
+	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "local.json")); got != "{\n  \"vault\": \"obsidian\"\n}\n" {
+		t.Errorf("legacy local.yaml not converted to local.json: %q", got)
+	}
+	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
+		t.Errorf("overlay.json not applied to the config dir: %q", got)
 	}
 	if got := readStr(t, filepath.Join(dataDir, "wallpapers", "yomi", "night.jpg")); got != "fakejpg" {
 		t.Errorf("wallpaper not added: %q", got)

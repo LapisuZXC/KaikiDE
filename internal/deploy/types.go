@@ -53,7 +53,6 @@ type Deps struct {
 	HomeDir    string
 	ConfigDir  string
 	DataDir    string
-	CacheDir   string
 	RuntimeDir string
 	OMBRepo    string
 	Version    string
@@ -128,20 +127,21 @@ type PackExportReport struct {
 	Paths   []string `json:"paths,omitempty"`
 }
 
-// PackModuleSpec configures one module inside pack.yaml.
+// PackModuleSpec configures one module inside pack.json.
+// The yaml tags read pack.yaml from packs exported by 0.1.
 type PackModuleSpec struct {
-	Enabled  *bool  `yaml:"enabled,omitempty"`
-	Strategy string `yaml:"strategy,omitempty"`
+	Enabled  *bool  `json:"enabled,omitempty"  yaml:"enabled,omitempty"`
+	Strategy string `json:"strategy,omitempty" yaml:"strategy,omitempty"`
 }
 
-// PackManifest describes a portable modular DE pack in pack.yaml.
+// PackManifest describes a portable modular DE pack in pack.json (pack.yaml before 0.2).
 type PackManifest struct {
-	Version     int                       `yaml:"version"`
-	Name        string                    `yaml:"name"`
-	Description string                    `yaml:"description,omitempty"`
-	PackVersion string                    `yaml:"pack_version,omitempty"`
-	Homepage    string                    `yaml:"homepage,omitempty"`
-	Modules     map[string]PackModuleSpec `yaml:"modules,omitempty"`
+	Version     int                       `json:"version"                yaml:"version"`
+	Name        string                    `json:"name"                   yaml:"name"`
+	Description string                    `json:"description,omitempty"  yaml:"description,omitempty"`
+	PackVersion string                    `json:"pack_version,omitempty" yaml:"pack_version,omitempty"`
+	Homepage    string                    `json:"homepage,omitempty"     yaml:"homepage,omitempty"`
+	Modules     map[string]PackModuleSpec `json:"modules,omitempty"      yaml:"modules,omitempty"`
 }
 
 // ActionResult records the outcome of a single deploy or rollback step.

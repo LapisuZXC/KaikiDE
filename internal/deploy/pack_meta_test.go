@@ -18,7 +18,6 @@ func newPackTestService(t *testing.T) *deploy.Service {
 		HomeDir:   home,
 		ConfigDir: filepath.Join(home, ".config"),
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
-		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
 	})
 }
 

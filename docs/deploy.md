@@ -11,7 +11,7 @@ flowchart LR
     Deploy --> Snap["~/.local/share/kaiki/deploy/backups\n(manifest + files)"]
     Deploy --> Shell["~/.oh-my-bash +\nfenced ~/.bashrc"]
     Deploy --> Gen["~/.config/kaiki/generated/\n(hypr-kaiki.lua, profile.json)\n+ missing starter defaults"]
-    Pack["kaiki pack <export|apply>\n(pack.yaml / .kaiki-pack.tar.gz / git URL)"] --> Deploy
+    Pack["kaiki pack <export|apply>\n(pack.json / .kaiki-pack.tar.gz / git URL)"] --> Deploy
     Pack -->|"git clone --depth=1"| Git["platform/gitrepo"]
 ```
 
@@ -19,12 +19,13 @@ flowchart LR
 
 1. **Profiles (`base`, `extras` only per [ADR-0005](adr/0005-config-ownership-generated.md)):** `base` covers the desktop core, shell setup, theme/animation generation, and systemd user unit enablement; `extras` implies `base` and adds optional add-ons (`~/.config/kaiki/extras.json`). Unknown or personal hobby profiles are rejected with `ErrUnknownProfile`.
 2. **HyDE starter defaults (`configs/defaults/`):** `kaiki deploy apply` embeds starter configs for `hypr/hyprland.lua` (sourcing `hypr-kaiki.lua` and optional `user.lua`), `waybar/config.jsonc`, `waybar/style.css`, `kitty/kitty.conf`, and `tmux/tmux.conf` via `configs.Defaults`. Each file is installed **only when absent** — pre-existing user configs are skipped untouched, and newly created defaults are snapshotted so `rollback` removes them cleanly. Keybinds ship as one Lua module per group in `hypr/keybinds/` (`apps`, `kaiki`, `system`, `windows`, `workspaces`, `screenshots`, `media`), loaded by the default `hyprland.lua` from an ordered list that a broken module cannot abort (it raises a Hyprland notification instead). The modules are installed only together with that `hyprland.lua`: a user's own `hyprland.lua` would never load them, so they are skipped with it.
-3. **Modular DE packs (`pack.yaml` + `kaiki pack export/apply`):** supports both unpacked directories and `.tar.gz`/`.tgz` archives with tar-slip/symlink/size validation and pre-apply snapshot rollback (`kaiki deploy rollback`). The reserved machine-local file `local.yaml` (KaikiDE does not read it yet) is **never exported** and **never overwritten** when `pack.yaml` is present or when invoked via `kaiki pack apply`:
-   - **`themes` (default `additive`; `fonts.json` `replace`):** `themes/*.json`, `themes/fonts.json`, `themes/wallpapers/<theme>/`, `themes/emblems/`, `themes/logos/`, `themes/fonts/` (triggers `fc-cache -f`), and referenced `themes/cursors/<name>/`.
+3. **Modular DE packs (`pack.json` + `kaiki pack export/apply`):** supports both unpacked directories and `.tar.gz`/`.tgz` archives with tar-slip/symlink/size validation and pre-apply snapshot rollback (`kaiki deploy rollback`). A pack carries settings only: state (`~/.local/state/kaiki`, such as the active theme) and the cache stay on the machine. The reserved machine-local file `local.json` (KaikiDE does not read it yet) is **never exported** and **never overwritten** when a manifest is present or when invoked via `kaiki pack apply`:
+   - **`themes` (default `additive`; `fonts.json` and `theme.json` `replace`):** `themes/*.json`, `themes/fonts.json`, `themes/theme.json` (`default_theme`), `themes/wallpapers/<theme>/`, `themes/emblems/`, `themes/logos/`, `themes/fonts/` (triggers `fc-cache -f`), and referenced `themes/cursors/<name>/`.
    - **`wm` (default `replace`):** `wm/hypr/user.lua`, `wm/waybar/{config.jsonc,style.css}`, `wm/anim.json`, `wm/overlay.json`, `wm/hypridle.conf`.
-   - **`apps` (default `replace`):** `apps/templates/*.tmpl`, `apps/targets.yaml`.
-   - **`packages` (default `additive`):** `packages/pkg_user.lst` merged line-by-line without duplicates (or replaced when `strategy: replace` is set in `pack.yaml`).
-   - Legacy `kaiki deploy pack [--only=...] <path>` remains compatible with unpacked packs without `pack.yaml`.
+   - **`apps` (default `replace`):** `apps/templates/*.tmpl`, `apps/targets.json`.
+   - **`packages` (default `additive`):** `packages/pkg_user.lst` merged line-by-line without duplicates (or replaced when `"strategy": "replace"` is set in `pack.json`).
+   - **Packs from 0.1** still apply: `pack.yaml` is read when there is no `pack.json`, and a YAML `targets.yaml` or `local.yaml` is written as `targets.json` or `local.json`. When a pack carries both, the JSON file wins. Export writes JSON only.
+   - Legacy `kaiki deploy pack [--only=...] <path>` remains compatible with unpacked packs without a manifest.
    - **Consent:** like `deploy apply`, `kaiki pack apply` without `--yes` prints the dry-run plan and asks `[y/N]`, and outside a terminal it refuses with exit 2. A pack can replace `hypr/user.lua`, which Hyprland runs, so nothing from a pack is written unasked.
    - **Packages are listed, never installed:** the plan and the report list the pack's `packages/pkg_user.lst` (comments and blank lines dropped, as `install.sh` reads it) with the command to install them, `sudo pacman -S --needed …` (AUR packages through an AUR helper). KaikiDE never runs `pacman`. A line that is not an Arch package name (`[a-z0-9@._+-]`, not starting with `-` or `.`) makes the pack invalid, because the names are printed as a command to copy.
    - **Add-on packs from git:** add-ons that are not part of the core, such as a Neovim config or a Japanese input pack, live in their own git repositories in this format, with `pack.yaml` at the repository root. `kaiki pack apply <git-url>` (`https://`, `ssh://`, `git@`, `file://`; plain `http://` is refused) makes a shallow clone with prompts off and no submodules, plans and applies that one clone, and deletes it; the report names the URL. The same `internal/platform/gitrepo` clones theme repositories for `kaiki theme import <git-url>` ([`theme.md`](theme.md)). See "Pack format" below.
@@ -49,7 +50,7 @@ The script runs as one function called on its last line, because the pull may re
 
 ## Uninstall and what stays behind
 
-`kaiki deploy rollback` restores the files of the latest snapshot and removes the starter configs, fenced shell blocks and `~/.oh-my-bash` that deploy created. Then disable the user units, remove the package and delete `~/.config/kaiki`, `~/.local/share/kaiki` and `~/.cache/kaiki` (README, "Uninstall"). What is left is what theme targets wrote into app configs, because a theme switch is not a deploy and has no snapshot:
+`kaiki deploy rollback` restores the files of the latest snapshot and removes the starter configs, fenced shell blocks and `~/.oh-my-bash` that deploy created. Then disable the user units, remove the package and delete `~/.config/kaiki`, `~/.local/state/kaiki`, `~/.local/share/kaiki` and `~/.cache/kaiki` (README, "Uninstall"). What is left is what theme targets wrote into app configs, because a theme switch is not a deploy and has no snapshot:
 
 - theme files of the apps: `~/.config/hypr/theme.lua`, `waybar/theme.css`, `kitty/theme.conf`, `rofi/theme.rasi`, `swaync/theme.css`, `nvim/colors/kaiki.lua`, `starship.toml`, `fastfetch/config.jsonc`, `hyprlock.conf`, the GTK, Qt/KDE, zathura, swayimg and mpv configs;
 - `~/.config/fontconfig/conf.d/99-kaiki-theme.conf`, which keeps remapping fonts until it is deleted;

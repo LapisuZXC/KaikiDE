@@ -6,22 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 )
-
-func kaikiDataDir() string {
-	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
-		return filepath.Join(xdg, "kaiki")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".local", "share", "kaiki")
-}
 
 func buildAssetsService() *assets.Service {
 	dataDir := kaikiDataDir()

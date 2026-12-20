@@ -36,7 +36,6 @@ func newConsentService(t *testing.T) (*deploy.Service, *fakeRunner, string) {
 		HomeDir:   home,
 		ConfigDir: filepath.Join(home, ".config"),
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
-		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
 		Runner:    runner,
 		LookPath: func(bin string) (string, error) {
 			if bin == "git" {

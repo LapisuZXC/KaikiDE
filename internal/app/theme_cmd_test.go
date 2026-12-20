@@ -20,6 +20,7 @@ func TestRunCLIThemeListValidateAndCurrent(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
 	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_STATE_HOME", tmp+"/state")
 	t.Setenv("XDG_DATA_HOME", tmp+"/data")
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 	t.Setenv("WAYLAND_DISPLAY", "")
@@ -54,6 +55,7 @@ func TestRunCLIThemeSwitchFlagOrdersAndDiagValidate(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
 	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_STATE_HOME", tmp+"/state")
 	t.Setenv("XDG_DATA_HOME", tmp+"/data")
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 	t.Setenv("WAYLAND_DISPLAY", "")
@@ -112,6 +114,7 @@ func TestRunCLIThemeDeleteDryRunAndExecute(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
 	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_STATE_HOME", tmp+"/state")
 	t.Setenv("XDG_DATA_HOME", tmp+"/data")
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 	t.Setenv("WAYLAND_DISPLAY", "")
@@ -122,7 +125,7 @@ func TestRunCLIThemeDeleteDryRunAndExecute(t *testing.T) {
 		ConfigDir: tmp + "/config",
 		CacheDir:  tmp + "/cache/kaiki",
 		DataDir:   tmp + "/data/kaiki",
-		StateFile: tmp + "/cache/kaiki/state.json",
+		StateFile: tmp + "/state/kaiki/state.json",
 	})
 	if err := svc.SaveState(theme.State{Theme: "legacy-cli"}); err != nil {
 		t.Fatal(err)
@@ -191,6 +194,7 @@ func isolateThemeHome(t *testing.T) string {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")

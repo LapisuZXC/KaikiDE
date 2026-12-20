@@ -65,6 +65,7 @@ func RunDaemon(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			return 1
 		}
 	}
+	migrateLayout(nil, stderr)
 	return serveDaemon(ctx, sockPath, stderr)
 }
 

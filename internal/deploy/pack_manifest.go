@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -60,35 +61,55 @@ func ParsePackModules(raw []string) ([]string, error) {
 	return out, nil
 }
 
+// loadPackManifest reads pack.json, or pack.yaml from a pack exported by 0.1.
 func loadPackManifest(rootReal string) (PackManifest, bool, error) {
-	manifestPath, ok, err := safePackFile(rootReal, filepath.Join(rootReal, "pack.yaml"))
-	if err != nil || !ok {
-		return PackManifest{}, false, err
+	for _, name := range []string{"pack.json", "pack.yaml"} {
+		manifestPath, ok, err := safePackFile(rootReal, filepath.Join(rootReal, name))
+		if err != nil {
+			return PackManifest{}, false, err
+		}
+		if !ok {
+			continue
+		}
+		m, err := parsePackManifest(manifestPath, name)
+		if err != nil {
+			return PackManifest{}, false, err
+		}
+		return m, true, nil
 	}
-	raw, err := os.ReadFile(filepath.Clean(manifestPath))
+	return PackManifest{}, false, nil
+}
+
+func parsePackManifest(path, name string) (PackManifest, error) {
+	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
-		return PackManifest{}, false, fmt.Errorf("%w: read pack.yaml: %w", ErrInvalidPack, err)
+		return PackManifest{}, fmt.Errorf("%w: read %s: %w", ErrInvalidPack, name, err)
 	}
 	var m PackManifest
-	if err := yaml.Unmarshal(raw, &m); err != nil {
-		return PackManifest{}, false, fmt.Errorf("%w: parse pack.yaml: %w", ErrInvalidPack, err)
+	if name == "pack.json" {
+		err = json.Unmarshal(raw, &m)
+	} else {
+		err = yaml.Unmarshal(raw, &m)
+	}
+	if err != nil {
+		return PackManifest{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidPack, name, err)
 	}
 	if err := validatePackManifest(m); err != nil {
-		return PackManifest{}, false, err
+		return PackManifest{}, err
 	}
-	return m, true, nil
+	return m, nil
 }
 
 func validatePackManifest(m PackManifest) error {
 	if m.Version != 1 {
-		return fmt.Errorf("%w: unsupported pack.yaml version %d (want 1)", ErrInvalidPack, m.Version)
+		return fmt.Errorf("%w: unsupported pack manifest version %d (want 1)", ErrInvalidPack, m.Version)
 	}
 	if err := validatePackMetadata(m); err != nil {
 		return err
 	}
 	for mod, spec := range m.Modules {
 		if !isValidPackModule(mod) {
-			return fmt.Errorf("%w: unknown pack.yaml module %q", ErrInvalidPack, mod)
+			return fmt.Errorf("%w: unknown pack manifest module %q", ErrInvalidPack, mod)
 		}
 		if spec.Strategy != "" && spec.Strategy != packStrategyReplace && spec.Strategy != packStrategyAdditive {
 			return fmt.Errorf("%w: invalid strategy %q for module %q", ErrInvalidPack, spec.Strategy, mod)

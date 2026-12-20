@@ -35,6 +35,7 @@ func TestRunCLIPackExportAndApplyEndToEnd(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(srcHome, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(srcHome, ".local", "share"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(srcHome, ".cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(srcHome, ".local", "state"))
 
 	var stdout, stderr bytes.Buffer
 	if code := app.RunCLI(context.Background(), []string{"pack", "--help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "Usage: kaiki pack") {
@@ -60,6 +61,7 @@ func TestRunCLIPackExportAndApplyEndToEnd(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dstHome, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(dstHome, ".local", "share"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dstHome, ".cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dstHome, ".local", "state"))
 	origDstLocal := "monitors: [DST-KEEP]\n"
 	mustWriteAppFile(t, filepath.Join(dstHome, ".config", "kaiki", "local.yaml"), origDstLocal)
 
