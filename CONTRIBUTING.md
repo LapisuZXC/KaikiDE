@@ -67,7 +67,7 @@ make help         # all targets
 ## Common contributions
 
 - **A theme.** Add a JSON file under `configs/themes/`. Palettes must pass `kaiki theme validate`. See [`docs/theme.md`](docs/theme.md).
-- **Theme support for another app.** Prefer a user-level `~/.config/kaiki/targets.yaml` entry, or a template in `configs/templates/`. Only write a Go target when the app needs live reload or merging into a shared file. See [`docs/theme.md`](docs/theme.md).
+- **Theme support for another app.** Prefer a user-level `~/.config/kaiki/targets.json` entry, or a template in `configs/templates/`. Only write a Go target when the app needs live reload or merging into a shared file. See [`docs/theme.md`](docs/theme.md).
 - **A default keybind.** Add it to the matching module in `configs/defaults/hypr/keybinds/`, with a `[Group] description`. See [`docs/menu.md`](docs/menu.md).
 - **A panel.** Add a QML file under `shell/`, and add an RPC to `kaikid` if it needs data. Protocol changes need golden tests in `internal/protocol`. See [`docs/protocol.md`](docs/protocol.md).
 

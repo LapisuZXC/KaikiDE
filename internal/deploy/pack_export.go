@@ -8,11 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-// ExportPack packages portable KaikiDE modules into a directory or .tar.gz archive, excluding local.yaml.
+// ExportPack packages portable KaikiDE modules into a directory or .tar.gz archive, excluding local.json.
 func (s *Service) ExportPack(_ context.Context, opts PackExportOptions) (PackExportReport, error) {
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return PackExportReport{}, ErrInvalidHome
@@ -87,11 +85,11 @@ func buildPackExportReport(absOut, name string, archive bool, modules []string, 
 
 func (s *Service) collectExportModuleEntries(modules []string, name, desc string) ([]packExportEntry, error) {
 	manifest := defaultPackManifest(name, desc, modules)
-	manifestBytes, err := yaml.Marshal(manifest)
+	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
-		return nil, fmt.Errorf("marshal pack.yaml: %w", err)
+		return nil, fmt.Errorf("marshal pack.json: %w", err)
 	}
-	entries := []packExportEntry{{relPath: "pack.yaml", data: manifestBytes}}
+	entries := []packExportEntry{{relPath: "pack.json", data: append(manifestBytes, '\n')}}
 
 	for _, mod := range modules {
 		switch mod {
@@ -119,6 +117,7 @@ func (s *Service) exportThemesEntries() []packExportEntry {
 	}
 
 	entries = appendIfFileExists(entries, "themes/fonts.json", filepath.Join(s.deps.ConfigDir, "kaiki", "fonts.json"))
+	entries = appendIfFileExists(entries, "themes/theme.json", filepath.Join(s.deps.ConfigDir, "kaiki", "theme.json"))
 	entries = append(entries, collectRecursiveExportFiles(filepath.Join(s.dataDir(), "wallpapers"), "themes/wallpapers")...)
 	entries = append(entries, collectFlatExportFiles(filepath.Join(s.dataDir(), "emblems"), "themes/emblems", "", "")...)
 	entries = append(entries, collectFlatExportFiles(filepath.Join(s.dataDir(), "logos"), "themes/logos", ".png", "")...)
@@ -167,7 +166,7 @@ func (s *Service) exportWMEntries() []packExportEntry {
 		{"wm/waybar/config.jsonc", filepath.Join(s.deps.ConfigDir, "waybar", "config.jsonc")},
 		{"wm/waybar/style.css", filepath.Join(s.deps.ConfigDir, "waybar", "style.css")},
 		{"wm/anim.json", filepath.Join(s.deps.ConfigDir, "kaiki", "anim.json")},
-		{"wm/overlay.json", filepath.Join(s.cacheDir(), "overlay.json")},
+		{"wm/overlay.json", filepath.Join(s.deps.ConfigDir, "kaiki", "overlay.json")},
 		{"wm/hypridle.conf", s.hypridlePath()},
 	}
 	var entries []packExportEntry
@@ -179,7 +178,7 @@ func (s *Service) exportWMEntries() []packExportEntry {
 
 func (s *Service) exportAppsEntries() []packExportEntry {
 	entries := collectFlatExportFiles(filepath.Join(s.deps.ConfigDir, "kaiki", "templates"), "apps/templates", ".tmpl", "")
-	return appendIfFileExists(entries, "apps/targets.yaml", filepath.Join(s.deps.ConfigDir, "kaiki", "targets.yaml"))
+	return appendIfFileExists(entries, "apps/targets.json", filepath.Join(s.deps.ConfigDir, "kaiki", "targets.json"))
 }
 
 func appendIfFileExists(entries []packExportEntry, rel, src string) []packExportEntry {

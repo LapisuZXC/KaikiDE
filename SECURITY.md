@@ -23,6 +23,6 @@ In scope:
 - **The `kaiki.sock` daemon socket.** It is intended to be reachable only by the owning user.
 - **Theme and pack archive import.** This covers path traversal, symlinks and unexpected file writes.
 - **`kaiki deploy` and `kaiki pack apply`.** This covers writes outside the documented paths and snapshot or rollback bypasses.
-- **Templates and `targets.yaml`** that could run commands the user did not configure.
+- **Templates and `targets.json`** that could run commands the user did not configure.
 
 Out of scope: vulnerabilities in third-party tools KaikiDE configures, such as Hyprland, Quickshell or waybar. Report those to the respective projects.

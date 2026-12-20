@@ -18,6 +18,7 @@ func TestRunCLIDeployStatusDryRunAndInvalidProfile(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
 	t.Setenv("XDG_CACHE_HOME", tmp+"/cache")
+	t.Setenv("XDG_STATE_HOME", tmp+"/state")
 	t.Setenv("XDG_DATA_HOME", tmp+"/data")
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 

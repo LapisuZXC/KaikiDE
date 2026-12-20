@@ -112,9 +112,9 @@ func TestPomodoroRejectsNullState(t *testing.T) {
 
 	home := t.TempDir()
 	svc := calendar.New(calendar.Deps{HomeDir: home})
-	pomoFile := filepath.Join(home, ".cache", "kaiki", "pomodoro.json")
+	pomoFile := filepath.Join(home, ".local", "state", "kaiki", "pomodoro.json")
 	if err := os.MkdirAll(filepath.Dir(pomoFile), 0o750); err != nil {
-		t.Fatalf("mkdir cache: %v", err)
+		t.Fatalf("mkdir state: %v", err)
 	}
 	if err := os.WriteFile(pomoFile, []byte("null\n"), 0o600); err != nil {
 		t.Fatalf("write null pomodoro.json: %v", err)

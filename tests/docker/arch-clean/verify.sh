@@ -61,6 +61,7 @@ export HOME="$CASE_A"
 export XDG_CONFIG_HOME="$CASE_A/.config"
 export XDG_DATA_HOME="$CASE_A/.local/share"
 export XDG_CACHE_HOME="$CASE_A/.cache"
+export XDG_STATE_HOME="$CASE_A/.local/state"
 export KAIKI_OMB_REPO="/opt/oh-my-bash-mirror"
 export TERM="xterm-256color"
 unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
@@ -74,6 +75,9 @@ test -f "$XDG_CONFIG_HOME/waybar/theme.css"
 test -f "$XDG_CONFIG_HOME/waybar/config.jsonc"
 test -f "$XDG_CONFIG_HOME/hypr/hyprland.lua"
 test -f "$XDG_CACHE_HOME/kaiki/animations.lua"
+# The active theme is state: it lives in the state dir, never in the rebuildable cache.
+test -f "$XDG_STATE_HOME/kaiki/state.json"
+test ! -e "$XDG_CACHE_HOME/kaiki/state.json"
 
 bash_a_out="$(bash -ic 'printf "OSH=%s STARSHIP=%s\n" "${OSH:-}" "${STARSHIP_SHELL:-}"' 2>/dev/null)"
 echo "Case A interactive bash: $bash_a_out"
@@ -136,6 +140,7 @@ export HOME="$CASE_B"
 export XDG_CONFIG_HOME="$CASE_B/.config"
 export XDG_DATA_HOME="$CASE_B/.local/share"
 export XDG_CACHE_HOME="$CASE_B/.cache"
+export XDG_STATE_HOME="$CASE_B/.local/state"
 
 kaiki deploy apply --yes --with-shell --with-autostart --skip-systemd
 
@@ -159,7 +164,7 @@ if [[ ! -f "$CASE_B/.oh-my-bash/user-sentinel.txt" ]]; then
     exit 1
 fi
 
-echo "==> [6/7] Case C: modular DE pack export/apply (.kaiki-pack.tar.gz) + rollback + local.yaml isolation"
+echo "==> [6/7] Case C: modular DE pack export/apply (.kaiki-pack.tar.gz) + rollback + local.json isolation + 0.1 layout migration"
 CASE_C_SRC="/tmp/case-c-src"
 CASE_C_DST="/tmp/case-c-dst"
 CASE_C_PACK="/tmp/case-c-sample.kaiki-pack.tar.gz"
@@ -175,7 +180,11 @@ cat > "$CASE_C_SRC/.config/kaiki/themes/casec.json" <<'EOF'
 EOF
 printf 'fakejpg\n' > "$CASE_C_SRC/.local/share/kaiki/wallpapers/casec/wall.jpg"
 printf '%s\n' '-- pack user lua' > "$CASE_C_SRC/.config/hypr/user.lua"
+# The source home still has the 0.1 layout (YAML settings, state in the cache):
+# the first command copies it into the XDG layout, converting YAML to JSON.
 printf 'targets: []\n' > "$CASE_C_SRC/.config/kaiki/targets.yaml"
+mkdir -p "$CASE_C_SRC/.cache/kaiki"
+printf '{"theme":"shiro"}\n' > "$CASE_C_SRC/.cache/kaiki/state.json"
 printf 'fd\nripgrep\n' > "$CASE_C_SRC/.config/kaiki/pkg_user.lst"
 printf 'monitors:\n  - source-only\n' > "$CASE_C_SRC/.config/kaiki/local.yaml"
 
@@ -188,12 +197,23 @@ HOME="$CASE_C_SRC" \
 XDG_CONFIG_HOME="$CASE_C_SRC/.config" \
 XDG_DATA_HOME="$CASE_C_SRC/.local/share" \
 XDG_CACHE_HOME="$CASE_C_SRC/.cache" \
+XDG_STATE_HOME="$CASE_C_SRC/.local/state" \
     kaiki pack --json export --name=casec "$CASE_C_PACK" >/dev/null
+grep -q '"targets"' "$CASE_C_SRC/.config/kaiki/targets.json"
+grep -q 'source-only' "$CASE_C_SRC/.config/kaiki/local.json"
+grep -q 'shiro' "$CASE_C_SRC/.local/state/kaiki/state.json"
+test -f "$CASE_C_SRC/.config/kaiki/targets.yaml"
+test -f "$CASE_C_SRC/.cache/kaiki/state.json"
+if tar -tzf "$CASE_C_PACK" | grep -Eq '(^|/)(local\.(json|yaml)|pack\.yaml)$'; then
+    echo "clean-arch: Case C export carried local settings or a YAML manifest" >&2
+    exit 1
+fi
 
 export HOME="$CASE_C_DST"
 export XDG_CONFIG_HOME="$CASE_C_DST/.config"
 export XDG_DATA_HOME="$CASE_C_DST/.local/share"
 export XDG_CACHE_HOME="$CASE_C_DST/.cache"
+export XDG_STATE_HOME="$CASE_C_DST/.local/state"
 
 kaiki pack apply --dry-run "$CASE_C_PACK"
 if [[ -e "$XDG_CONFIG_HOME/kaiki/themes/casec.json" ]]; then
@@ -205,11 +225,11 @@ kaiki pack apply "$CASE_C_PACK"
 test -f "$XDG_CONFIG_HOME/kaiki/themes/casec.json"
 test -f "$XDG_DATA_HOME/kaiki/wallpapers/casec/wall.jpg"
 test -f "$XDG_CONFIG_HOME/hypr/user.lua"
-test -f "$XDG_CONFIG_HOME/kaiki/targets.yaml"
+test -f "$XDG_CONFIG_HOME/kaiki/targets.json"
 test -f "$XDG_CONFIG_HOME/kaiki/pkg_user.lst"
-grep -q 'target-keep' "$XDG_CONFIG_HOME/kaiki/local.yaml"
-if grep -q 'source-only' "$XDG_CONFIG_HOME/kaiki/local.yaml"; then
-    echo "clean-arch: Case C pack apply leaked source local.yaml" >&2
+grep -q 'target-keep' "$XDG_CONFIG_HOME/kaiki/local.json"
+if grep -q 'source-only' "$XDG_CONFIG_HOME/kaiki/local.json"; then
+    echo "clean-arch: Case C pack apply leaked source local.json" >&2
     exit 1
 fi
 
@@ -218,14 +238,14 @@ for gone in \
     "$XDG_CONFIG_HOME/kaiki/themes/casec.json" \
     "$XDG_DATA_HOME/kaiki/wallpapers/casec/wall.jpg" \
     "$XDG_CONFIG_HOME/hypr/user.lua" \
-    "$XDG_CONFIG_HOME/kaiki/targets.yaml" \
+    "$XDG_CONFIG_HOME/kaiki/targets.json" \
     "$XDG_CONFIG_HOME/kaiki/pkg_user.lst"; do
     if [[ -e "$gone" ]]; then
         echo "clean-arch: Case C file survived rollback: $gone" >&2
         exit 1
     fi
 done
-grep -q 'target-keep' "$XDG_CONFIG_HOME/kaiki/local.yaml"
+grep -q 'target-keep' "$XDG_CONFIG_HOME/kaiki/local.json"
 
 echo "==> [extra] Case F: default deploy leaves shell rc files untouched and refuses without consent"
 CASE_F="/tmp/case-f"
@@ -238,6 +258,7 @@ export HOME="$CASE_F"
 export XDG_CONFIG_HOME="$CASE_F/.config"
 export XDG_DATA_HOME="$CASE_F/.local/share"
 export XDG_CACHE_HOME="$CASE_F/.cache"
+export XDG_STATE_HOME="$CASE_F/.local/state"
 if kaiki deploy apply --skip-systemd </dev/null; then
     echo "clean-arch: Case F deploy applied without --yes and without a terminal" >&2
     exit 1
@@ -263,6 +284,7 @@ if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
     export XDG_CONFIG_HOME="$CASE_D/.config"
     export XDG_DATA_HOME="$CASE_D/.local/share"
     export XDG_CACHE_HOME="$CASE_D/.cache"
+    export XDG_STATE_HOME="$CASE_D/.local/state"
     # Run the real installer wiring (flags, build, anim apply, no-session message), not just the builder.
     install_out="$("$SRC_COPY/scripts/install.sh" --skip-pkg --yes --with-hyprimate 2>&1)"
     echo "$install_out" | tail -n 5
@@ -282,6 +304,7 @@ if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
     export XDG_CONFIG_HOME="$CASE_E/.config"
     export XDG_DATA_HOME="$CASE_E/.local/share"
     export XDG_CACHE_HOME="$CASE_E/.cache"
+    export XDG_STATE_HOME="$CASE_E/.local/state"
     fail_out="$("$SRC_COPY/scripts/install.sh" --skip-pkg --yes --with-hyprimate 2>&1)"
     grep -q 'retry later with: kaiki anim build-hyprimate' <<<"$fail_out"
     test ! -e "$XDG_DATA_HOME/kaiki/hyprimate/hyprimate.so"

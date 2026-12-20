@@ -34,18 +34,19 @@ func New(deps Deps) *Service {
 	if deps.HomeDir != "" {
 		deps.ConfigDir = fallbackStr(deps.ConfigDir, filepath.Join(deps.HomeDir, ".config"))
 		deps.CacheDir = fallbackStr(deps.CacheDir, filepath.Join(deps.HomeDir, ".cache", "kaiki"))
+		deps.StateDir = fallbackStr(deps.StateDir, filepath.Join(deps.HomeDir, ".local", "state", "kaiki"))
 		deps.DataDir = fallbackStr(deps.DataDir, filepath.Join(deps.HomeDir, ".local", "share", "kaiki"))
 		deps.SystemDataDir = fallbackStr(deps.SystemDataDir, "/usr/share/kaiki")
 		deps.UserFontsDir = fallbackStr(deps.UserFontsDir, filepath.Join(deps.HomeDir, ".local", "share", "fonts", "kaiki"))
 	}
-	if deps.UserThemesDir == "" && deps.ConfigDir != "" {
-		deps.UserThemesDir = filepath.Join(deps.ConfigDir, "kaiki", "themes")
+	if deps.ConfigDir != "" {
+		kaiki := filepath.Join(deps.ConfigDir, "kaiki")
+		deps.UserThemesDir = fallbackStr(deps.UserThemesDir, filepath.Join(kaiki, "themes"))
+		deps.FontsFile = fallbackStr(deps.FontsFile, filepath.Join(kaiki, "fonts.json"))
+		deps.SettingsFile = fallbackStr(deps.SettingsFile, filepath.Join(kaiki, "theme.json"))
 	}
-	if deps.FontsFile == "" && deps.ConfigDir != "" {
-		deps.FontsFile = filepath.Join(deps.ConfigDir, "kaiki", "fonts.json")
-	}
-	if deps.StateFile == "" && deps.CacheDir != "" {
-		deps.StateFile = filepath.Join(deps.CacheDir, "state.json")
+	if deps.StateFile == "" && deps.StateDir != "" {
+		deps.StateFile = filepath.Join(deps.StateDir, "state.json")
 	}
 	return &Service{deps: deps}
 }

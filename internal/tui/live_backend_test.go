@@ -105,7 +105,7 @@ func TestLiveBackendCanceledCtxSkipsLocalFallback(t *testing.T) {
 	t.Parallel()
 
 	tmp := t.TempDir()
-	calSvc := calendar.New(calendar.Deps{HomeDir: tmp, ConfigDir: tmp, CacheDir: tmp, DataDir: tmp})
+	calSvc := calendar.New(calendar.Deps{HomeDir: tmp, ConfigDir: tmp, StateDir: tmp, DataDir: tmp})
 	lb := tui.NewLiveBackend(tui.LiveDeps{
 		SocketPath: filepath.Join(tmp, "missing.sock"),
 		Calendar:   calSvc,
@@ -132,7 +132,7 @@ func TestLiveBackendLocalFallbackAndNilDeps(t *testing.T) {
 	t.Parallel()
 
 	tmp := t.TempDir()
-	calSvc := calendar.New(calendar.Deps{HomeDir: tmp, ConfigDir: tmp, CacheDir: tmp, DataDir: tmp})
+	calSvc := calendar.New(calendar.Deps{HomeDir: tmp, ConfigDir: tmp, StateDir: tmp, DataDir: tmp})
 	themeSvc := theme.New(theme.Deps{HomeDir: tmp, ConfigDir: tmp, CacheDir: tmp})
 	lb := tui.NewLiveBackend(tui.LiveDeps{
 		SocketPath: filepath.Join(tmp, "missing.sock"),

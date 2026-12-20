@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
@@ -41,28 +40,6 @@ func (a themeValidatorAdapter) ValidateAll() ([]diag.ThemeCheck, error) {
 	return out, nil
 }
 
-func kaikiConfigRoot() string {
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return xdg
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".config")
-}
-
-func kaikiCacheDir() string {
-	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
-		return filepath.Join(xdg, "kaiki")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return filepath.Join(os.TempDir(), "kaiki-cache")
-	}
-	return filepath.Join(home, ".cache", "kaiki")
-}
-
 func buildThemeService() *theme.Service {
 	home, _ := os.UserHomeDir()
 	client, _, _ := connectHyprFromEnv()
@@ -74,6 +51,7 @@ func buildThemeService() *theme.Service {
 		HomeDir:        home,
 		ConfigDir:      kaikiConfigRoot(),
 		CacheDir:       kaikiCacheDir(),
+		StateDir:       kaikiStateDir(),
 		DataDir:        kaikiDataDir(),
 		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
 		Hypr:           hypr,

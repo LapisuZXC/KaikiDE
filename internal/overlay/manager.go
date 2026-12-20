@@ -11,8 +11,9 @@ import (
 
 // Deps configures filesystem paths for Manager.
 type Deps struct {
-	HomeDir  string
-	CacheDir string
+	HomeDir string
+	// ConfigDir is $XDG_CONFIG_HOME (~/.config); overlay.json is a setting, so it lives under kaiki/ there.
+	ConfigDir string
 }
 
 // Manager owns persistent configuration and theme defaults for desktop-clock and activate-linux overlays.
@@ -26,17 +27,17 @@ type Manager struct {
 
 // NewManager creates an overlay Manager with safe path defaults.
 func NewManager(deps Deps) *Manager {
-	if deps.CacheDir == "" && deps.HomeDir != "" {
-		deps.CacheDir = filepath.Join(deps.HomeDir, ".cache", "kaiki")
+	if deps.ConfigDir == "" && deps.HomeDir != "" {
+		deps.ConfigDir = filepath.Join(deps.HomeDir, ".config")
 	}
 	return &Manager{deps: deps}
 }
 
 func (m *Manager) configPath() string {
-	if m.deps.CacheDir == "" {
+	if m.deps.ConfigDir == "" {
 		return ""
 	}
-	return filepath.Join(m.deps.CacheDir, "overlay.json")
+	return filepath.Join(m.deps.ConfigDir, "kaiki", "overlay.json")
 }
 
 // Config loads the current overlay config from disk (or returns theme-derived in-memory defaults if no file exists yet).

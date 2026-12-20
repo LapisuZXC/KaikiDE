@@ -22,7 +22,6 @@ func buildDeployService() *deploy.Service {
 		HomeDir:    home,
 		ConfigDir:  kaikiConfigRoot(),
 		DataDir:    kaikiDataDir(),
-		CacheDir:   kaikiCacheDir(),
 		RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"),
 		OMBRepo:    os.Getenv("KAIKI_OMB_REPO"),
 		Version:    Version,
