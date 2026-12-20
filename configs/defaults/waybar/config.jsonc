@@ -97,7 +97,10 @@
       "default": ["󰕿", "󰖀", "󰕾"]
     },
     "tooltip-format": "{desc}\nVolume: {volume}%\nClick: mute · Scroll: ±5%",
-    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    // Through `kaiki osd` so the bar shows the same OSD as the keys.
+    "on-click": "kaiki osd volume mute",
+    "on-scroll-up": "kaiki osd volume up",
+    "on-scroll-down": "kaiki osd volume down"
   },
 
   "hyprland/language": {
