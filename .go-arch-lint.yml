@@ -92,6 +92,10 @@ components:
   tui:
     in: tui
 
+  # XDG directories (config, state, cache, data) and the one-time copy from the 0.1 layout: leaf package.
+  layout:
+    in: layout
+
   # Declarative Arch install, base/extras profiles, shell integration, and snapshot rollback.
   deploy:
     in: deploy
@@ -119,6 +123,7 @@ deps:
       - lang
       - tui
       - deploy
+      - layout
   diag:
     mayDependOn:
       - platformHyprIPC
@@ -153,3 +158,4 @@ deps:
   deploy:
     mayDependOn:
       - configsFiles
+      - layout

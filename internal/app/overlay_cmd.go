@@ -24,8 +24,8 @@ type overlaySetParams struct {
 func buildOverlayManager() *overlay.Manager {
 	home, _ := os.UserHomeDir()
 	return overlay.NewManager(overlay.Deps{
-		HomeDir:  home,
-		CacheDir: kaikiCacheDir(),
+		HomeDir:   home,
+		ConfigDir: kaikiConfigRoot(),
 	})
 }
 

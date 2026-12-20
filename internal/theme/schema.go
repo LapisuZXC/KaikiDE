@@ -164,10 +164,17 @@ type ValidationResult struct {
 	Warnings []string `json:"warnings"`
 }
 
-// State describes the persistent active theme and selected wallpapers (~/.cache/kaiki/state.json).
+// State describes the persistent active theme and selected wallpapers ($XDG_STATE_HOME/kaiki/state.json).
+// The active theme is state, not a setting: switching themes must not rewrite a file the user edits.
 type State struct {
 	Theme      string            `json:"theme"`
 	Wallpapers map[string]string `json:"wallpapers,omitempty"`
+}
+
+// Settings holds the user-edited theme settings (~/.config/kaiki/theme.json).
+type Settings struct {
+	// DefaultTheme is the theme a machine starts with before any switch is recorded in state.
+	DefaultTheme string `json:"default_theme,omitempty"`
 }
 
 // HyprReloader is the narrow port to Hyprland IPC for config reloads and cursor changes.
@@ -196,11 +203,13 @@ type Deps struct {
 	HomeDir        string
 	ConfigDir      string
 	CacheDir       string
+	StateDir       string
 	DataDir        string
 	SystemDataDir  string
 	UserThemesDir  string
 	UserFontsDir   string
 	FontsFile      string
+	SettingsFile   string
 	StateFile      string
 	ProcDir        string
 	WaylandDisplay string

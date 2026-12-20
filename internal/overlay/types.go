@@ -91,7 +91,7 @@ type ActivateConfig struct {
 	Lang    WatermarkLang `json:"lang"`
 }
 
-// Config stores persistent overlay configuration (~/.cache/kaiki/overlay.json).
+// Config stores persistent overlay configuration (~/.config/kaiki/overlay.json).
 type Config struct {
 	Clock         ClockConfig            `json:"clock"`
 	ActivateLinux ActivateConfig         `json:"activate_linux"`

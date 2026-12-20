@@ -7,6 +7,14 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ### Waybar
 - The language button opens a dropdown of input languages instead of cycling, and shows `JP` while fcitx5's mozc is active: it lists Hyprland's xkb layouts together with the input methods of fcitx5's current group when fcitx5 runs. Scroll still switches; `kaiki lang` lists and switches from a terminal. fcitx5 stays optional. An existing `~/.config/waybar/config.jsonc` keeps the old `hyprland/language` button; use the `custom/lang` module from the default config to get the dropdown.
 
+### Config
+- Settings, state and cache follow XDG. `~/.config/kaiki/` holds only settings, all JSON: `overlay.json` moves there from `~/.cache/kaiki/`, and `targets.yaml` and `local.yaml` become `targets.json` and `local.json`. The active theme and wallpapers (`state.json`), `pomodoro.json`, `calendar.json` and the theme write ledger (`written.json`) move to `~/.local/state/kaiki/`. `~/.cache/kaiki/` keeps only files KaikiDE rebuilds, so clearing it no longer resets the theme or the clock.
+- The first `kaiki` or `kaikid` run after the update copies your files to the new places, converting the YAML ones to JSON; the old copies are kept and nothing is overwritten.
+- New setting `default_theme` in `~/.config/kaiki/theme.json`: the theme a fresh install or a new machine starts with.
+- `kaiki pack export` writes `pack.json` and carries `theme.json`; packs exported by 0.1 (`pack.yaml`, `targets.yaml`) still apply.
+
+## 0.1.1
+
 ### Themes
 - Yomi has a new fastfetch logo: an original drawing of a jiangshi with spirit flames, replacing the Pepper&Carrot sketch.
 

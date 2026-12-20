@@ -57,7 +57,7 @@ Your configs and install-time choices are kept.
 kaiki deploy rollback               # undo the install's config changes (repeat for older snapshots)
 systemctl --user disable kaikid.service kaiki-shell.service hypridle.service
 sudo pacman -R kaiki-de
-rm -rf ~/.config/kaiki ~/.local/share/kaiki ~/.cache/kaiki
+rm -rf ~/.config/kaiki ~/.local/state/kaiki ~/.local/share/kaiki ~/.cache/kaiki
 ```
 
 Theme files written into app configs stay behind; [`docs/deploy.md`](docs/deploy.md#uninstall-and-what-stays-behind) lists them.

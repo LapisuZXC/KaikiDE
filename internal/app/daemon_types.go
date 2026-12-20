@@ -115,7 +115,7 @@ func buildCalendarService(notifier calendar.Notifier) *calendar.Service {
 	return calendar.New(calendar.Deps{
 		HomeDir:   home,
 		ConfigDir: kaikiConfigRoot(),
-		CacheDir:  kaikiCacheDir(),
+		StateDir:  kaikiStateDir(),
 		DataDir:   kaikiDataDir(),
 		Notifier:  notifier,
 	})

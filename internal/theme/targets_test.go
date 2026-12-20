@@ -1038,7 +1038,7 @@ func TestThemeFontsPropagationAcrossTargetsAndNvimCompletion(t *testing.T) {
 	}
 }
 
-func TestDeclarativeTargetsYAMLApplySkipAndReload(t *testing.T) {
+func TestDeclarativeTargetsApplySkipAndReload(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
@@ -1051,18 +1051,12 @@ func TestDeclarativeTargetsYAMLApplySkipAndReload(t *testing.T) {
 		}
 	}
 	writeJSONFile(t, filepath.Join(tplDir, "btop.theme.tmpl"), "main_bg={{ .Colors.BG0 }}\nfont={{ .Fonts.Mono }}\n")
-	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.yaml"), `targets:
-  - name: btop-custom
-    template: btop.theme.tmpl
-    output: ~/.config/btop/themes/kaiki.theme
-    if_bin: btop
-    if_path: ~/.config/btop
-    reload_cmd: ["pkill", "-USR2", "btop"]
-  - name: missing-app
-    template: btop.theme.tmpl
-    output: ~/.config/missing-app/kaiki.theme
-    if_bin: missing-app-bin
-`)
+	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.json"), `{"targets": [
+  {"name": "btop-custom", "template": "btop.theme.tmpl", "output": "~/.config/btop/themes/kaiki.theme",
+   "if_bin": "btop", "if_path": "~/.config/btop", "reload_cmd": ["pkill", "-USR2", "btop"]},
+  {"name": "missing-app", "template": "btop.theme.tmpl", "output": "~/.config/missing-app/kaiki.theme",
+   "if_bin": "missing-app-bin"}
+]}`)
 
 	runner := &fakeRunner{}
 	svc := theme.New(theme.Deps{
@@ -1099,7 +1093,7 @@ func TestDeclarativeTargetsYAMLApplySkipAndReload(t *testing.T) {
 	}
 }
 
-func TestDeclarativeTargetsYAMLSecurityAndValidation(t *testing.T) {
+func TestDeclarativeTargetsSecurityAndValidation(t *testing.T) {
 	t.Parallel()
 
 	t.Run("rejects traversal symlink and collisions", func(t *testing.T) {
@@ -1114,23 +1108,13 @@ func TestDeclarativeTargetsYAMLSecurityAndValidation(t *testing.T) {
 		if err := os.Symlink(outside, escapeLink); err != nil {
 			t.Fatal(err)
 		}
-		writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.yaml"), `targets:
-  - name: abs-etc
-    template: kitty.conf.tmpl
-    output: /etc/passwd
-  - name: rel-escape
-    template: kitty.conf.tmpl
-    output: ~/.config/../../etc/evil
-  - name: sym-escape
-    template: kitty.conf.tmpl
-    output: ~/escape-link/pwned.conf
-  - name: bad-tpl
-    template: ../secret.tmpl
-    output: ~/.config/foo/out.conf
-  - name: kitty
-    template: kitty.conf.tmpl
-    output: ~/.config/foo/kitty.conf
-`)
+		writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.json"), `{"targets": [
+  {"name": "abs-etc", "template": "kitty.conf.tmpl", "output": "/etc/passwd"},
+  {"name": "rel-escape", "template": "kitty.conf.tmpl", "output": "~/.config/../../etc/evil"},
+  {"name": "sym-escape", "template": "kitty.conf.tmpl", "output": "~/escape-link/pwned.conf"},
+  {"name": "bad-tpl", "template": "../secret.tmpl", "output": "~/.config/foo/out.conf"},
+  {"name": "kitty", "template": "kitty.conf.tmpl", "output": "~/.config/foo/kitty.conf"}
+]}`)
 
 		svc := theme.New(theme.Deps{
 			HomeDir:   home,
@@ -1147,14 +1131,14 @@ func TestDeclarativeTargetsYAMLSecurityAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects malformed yaml even in dry-run", func(t *testing.T) {
+	t.Run("rejects malformed json even in dry-run", func(t *testing.T) {
 		t.Parallel()
 		home := t.TempDir()
 		cfgDir := filepath.Join(home, ".config")
 		if err := os.MkdirAll(filepath.Join(cfgDir, "kaiki"), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.yaml"), "targets: [broken")
+		writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.json"), `{"targets": [broken`)
 
 		svc := theme.New(theme.Deps{
 			HomeDir:   home,

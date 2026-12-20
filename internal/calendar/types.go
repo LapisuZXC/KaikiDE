@@ -46,7 +46,7 @@ type DayMarker struct {
 	Pending int `json:"pending"`
 }
 
-// PomodoroState stores the persisted Pomodoro timer state (~/.cache/kaiki/pomodoro.json).
+// PomodoroState stores the persisted Pomodoro timer state ($XDG_STATE_HOME/kaiki/pomodoro.json).
 type PomodoroState struct {
 	Status        string `json:"status"`
 	Phase         string `json:"phase"`
@@ -94,7 +94,7 @@ type Notifier interface {
 type Deps struct {
 	HomeDir        string
 	ConfigDir      string
-	CacheDir       string
+	StateDir       string // $XDG_STATE_HOME/kaiki: calendar.json and pomodoro.json
 	DataDir        string
 	DefaultHeading string
 	Notifier       Notifier
@@ -118,8 +118,8 @@ func New(deps Deps) *Service {
 		if deps.ConfigDir == "" {
 			deps.ConfigDir = filepath.Join(deps.HomeDir, ".config")
 		}
-		if deps.CacheDir == "" {
-			deps.CacheDir = filepath.Join(deps.HomeDir, ".cache", "kaiki")
+		if deps.StateDir == "" {
+			deps.StateDir = filepath.Join(deps.HomeDir, ".local", "state", "kaiki")
 		}
 		if deps.DataDir == "" {
 			deps.DataDir = filepath.Join(deps.HomeDir, ".local", "share", "kaiki")
@@ -138,15 +138,15 @@ func New(deps Deps) *Service {
 }
 
 func (s *Service) calendarStatePath() string {
-	if s.deps.CacheDir == "" {
+	if s.deps.StateDir == "" {
 		return ""
 	}
-	return filepath.Join(s.deps.CacheDir, "calendar.json")
+	return filepath.Join(s.deps.StateDir, "calendar.json")
 }
 
 func (s *Service) pomodoroStatePath() string {
-	if s.deps.CacheDir == "" {
+	if s.deps.StateDir == "" {
 		return ""
 	}
-	return filepath.Join(s.deps.CacheDir, "pomodoro.json")
+	return filepath.Join(s.deps.StateDir, "pomodoro.json")
 }
