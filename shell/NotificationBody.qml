@@ -19,9 +19,9 @@ ColumnLayout {
 
     signal dismissed()
 
-    // The sender's live notification, or null once it closed; through the
-    // revision, so its buttons go when it does.
-    readonly property var notif: { root.center.revision; return root.entry.notif; }
+    // The sender's buttons and inline reply; kaikid drops a notification whose
+    // sender closed it, so whatever is shown can still be acted on.
+    readonly property var actions: (root.entry.actions || []).filter(a => a.id !== "default")
 
     spacing: 5
 
@@ -149,7 +149,8 @@ ColumnLayout {
 
     Image {
         visible: root.entry.image !== "" && status === Image.Ready
-        source: root.entry.image
+        // A path (kaikid writes image data to PNGs) or an icon name.
+        source: root.entry.image === "" ? "" : (root.entry.image.startsWith("/") ? "file://" + root.entry.image : (root.entry.image.includes("://") ? root.entry.image : Quickshell.iconPath(root.entry.image, true)))
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         Layout.fillWidth: true
@@ -164,7 +165,7 @@ ColumnLayout {
         visible: actionsRep.count > 0
         Repeater {
             id: actionsRep
-            model: root.notif ? root.notif.actions.filter(a => a.identifier !== "default") : []
+            model: root.actions
             Rectangle {
                 required property var modelData
                 implicitWidth: actLabel.implicitWidth + 14
@@ -176,7 +177,7 @@ ColumnLayout {
                 Text {
                     id: actLabel
                     anchors.centerIn: parent
-                    text: modelData.text
+                    text: modelData.label
                     color: actHover.containsMouse ? root.kaiki.accent1Fg : root.kaiki.fg0
                     font.family: root.kaiki.fontUI
                     font.pixelSize: 10
@@ -186,20 +187,20 @@ ColumnLayout {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.center.invokeAction(root.entry.nid, modelData.identifier)
+                    onClicked: root.center.invokeAction(root.entry.nid, modelData.id)
                 }
             }
         }
     }
 
     RowLayout {
-        visible: !root.compact && root.notif !== null && root.notif.hasInlineReply
+        visible: !root.compact && !!root.entry.hasReply
         Layout.fillWidth: true
         spacing: 6
         TextField {
             id: replyField
             Layout.fillWidth: true
-            placeholderText: (root.notif && root.notif.inlineReplyPlaceholder) || ("Reply to " + root.entry.appName + "…")
+            placeholderText: root.entry.replyPlaceholder || ("Reply to " + root.entry.appName + "…")
             font.family: root.kaiki.fontUI
             font.pixelSize: 11
             color: root.kaiki.fg0

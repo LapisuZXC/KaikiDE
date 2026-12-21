@@ -33,23 +33,26 @@ const (
 )
 
 type daemonRuntime struct {
-	srv          *ipc.Server
-	themeSvc     *theme.Service
-	assetsSvc    *assets.Service
-	animSvc      *anim.Service
-	calSvc       *calendar.Service
-	menuSvc      *menu.Service
-	langSvc      *lang.Service
-	overlayMgr   *overlay.Manager
-	notifySvc    *notify.Service
-	dbusClient   *dbus.Client
-	stderr       io.Writer
-	startedAt    time.Time
-	themeMu      sync.Mutex
-	assetsMu     sync.Mutex
-	animMu       sync.Mutex
-	pomoWakeCh   chan struct{}
-	watchResetCh chan struct{}
+	srv           *ipc.Server
+	themeSvc      *theme.Service
+	assetsSvc     *assets.Service
+	animSvc       *anim.Service
+	calSvc        *calendar.Service
+	menuSvc       *menu.Service
+	langSvc       *lang.Service
+	overlayMgr    *overlay.Manager
+	notifySvc     *notify.Service
+	notifyBus     notifyBusRelay
+	notifyBarMu   sync.Mutex
+	notifyLastBar notify.BarStatus
+	dbusClient    *dbus.Client
+	stderr        io.Writer
+	startedAt     time.Time
+	themeMu       sync.Mutex
+	assetsMu      sync.Mutex
+	animMu        sync.Mutex
+	pomoWakeCh    chan struct{}
+	watchResetCh  chan struct{}
 }
 
 // RunDaemon runs the 24/7 kaikid daemon (IPC server, adaptive Pomodoro ticker, reminders, and fsnotify watcher).
@@ -116,10 +119,14 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
 
 	loopCtx, cancelLoops := context.WithCancel(ctx)
 	var bgWG sync.WaitGroup
-	bgWG.Add(2)
+	bgWG.Add(3)
 	go func() {
 		defer bgWG.Done()
 		d.runScheduler(loopCtx)
+	}()
+	go func() {
+		defer bgWG.Done()
+		d.runNotifyServer(loopCtx)
 	}()
 	go func() {
 		defer bgWG.Done()
@@ -188,9 +195,13 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		pomoWakeCh:   make(chan struct{}, 1),
 		watchResetCh: make(chan struct{}, 1),
 	}
-	// Until kaikid takes org.freedesktop.Notifications (ADR-0010, step 3) the
-	// service has no bus: the shell's own server is still the daemon.
-	d.notifySvc = notify.NewService(notify.NewStore(nil), notify.ServiceDeps{Publisher: notifyPublisher{d: d}})
+	// kaikid is the notification daemon (ADR-0010): runNotifyServer takes the
+	// bus name and plugs the server into the relay.
+	d.notifySvc = notify.NewService(notify.NewStore(nil), notify.ServiceDeps{
+		Bus:       &d.notifyBus,
+		Publisher: notifyPublisher{d: d},
+		ImageDir:  notifyImageDir(),
+	})
 	return d
 }
 

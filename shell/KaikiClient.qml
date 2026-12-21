@@ -47,6 +47,8 @@ Scope {
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" }, activate_linux: { enabled: false, lang: "en" } })
     property var vaults: []
     property var activeVault: ({ name: "", path: "", daily_folder: "" })
+    // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
+    property var notifyState: null
 
     property int _nextId: 1
     property var _pending: ({})
@@ -78,6 +80,7 @@ Scope {
         refreshAnim();
         refreshOverlay();
         refreshVaults();
+        refreshNotify();
     }
 
     function refreshTheme() {
@@ -158,6 +161,12 @@ Scope {
         });
     }
 
+    function refreshNotify() {
+        call("v1/notify.state", null, function(res) {
+            if (res) notifyState = res;
+        });
+    }
+
     function refreshVaults() {
         call("v1/calendar.vaults", null, function(res) {
             if (!res) return;
@@ -195,6 +204,8 @@ Scope {
                 refreshAnim();
             } else if (ev.topic === "overlay") {
                 refreshOverlay();
+            } else if (ev.topic === "notify" && ev.type === "state" && ev.data) {
+                notifyState = ev.data;
             } else if (ev.topic === "calendar" && ev.type === "vault_changed") {
                 refreshVaults();
             }
@@ -217,7 +228,7 @@ Scope {
         onConnectionStateChanged: {
             if (sock.connected) {
                 client.call("v1/subscribe", {
-                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay"]
+                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify"]
                 }, function() {
                     client.refreshAll();
                 });
