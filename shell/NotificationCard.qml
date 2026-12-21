@@ -25,6 +25,9 @@ Item {
         : Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.accent1.r, kaiki.accent1.g, kaiki.accent1.b, 0.4))
     readonly property color fill: shape === "glass" ? Qt.rgba(kaiki.bg1.r, kaiki.bg1.g, kaiki.bg1.b, 0.92) : kaiki.bg1
     property bool burning: false
+    // Swipe state: how far the card has been dragged left.
+    property real swipe: 0
+    opacity: 1 + Math.max(-0.7, swipe / Math.max(1, width))
 
     implicitWidth: 320
     implicitHeight: frame.height + (shape === "ledger" ? 2 : 0)
@@ -50,9 +53,38 @@ Item {
         onFinished: card.burned()
     }
 
+    // Swipe left to dismiss, as on a talisman: it flies off past a third of
+    // the width or on a quick flick, and springs back otherwise.
+    DragHandler {
+        target: null
+        xAxis.enabled: true
+        yAxis.enabled: false
+        enabled: !card.burning
+        onTranslationChanged: {
+            if (active) card.swipe = Math.min(12, translation.x);
+        }
+        onActiveChanged: {
+            if (active) return;
+            if (card.swipe < -card.width / 3 || centroid.velocity.x < -900) {
+                card.burning = true;
+                swipeOut.start();
+            } else {
+                springBack.start();
+            }
+        }
+    }
+
+    NumberAnimation { id: springBack; target: card; property: "swipe"; to: 0; duration: 260; easing.type: Easing.OutBack }
+    NumberAnimation {
+        id: swipeOut
+        target: card; property: "swipe"; to: -card.width * 1.1; duration: 220; easing.type: Easing.OutCubic
+        onFinished: card.burned()
+    }
+
     Item {
         id: frame
         width: parent.width
+        transform: Translate { x: card.swipe }
         height: Math.max(card.popup ? 64 : 72, body.implicitHeight + 22)
 
         // Ledger: a flat shadow offset down and right, like a card on paper.
