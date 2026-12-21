@@ -86,9 +86,8 @@ Scope {
                 Item {
                     id: toast
                     required property int nid
-                    required property int index
 
-                    readonly property var entry: popups.center.find(nid) || ({ nid: nid, app: "", appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                    readonly property var entry: popups.center.find(nid) || popups.center.blankEntry(nid, "")
                     readonly property bool burning: shape.item ? shape.item.burning : false
 
                     width: column.width

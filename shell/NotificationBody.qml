@@ -29,17 +29,15 @@ ColumnLayout {
     // supports it); plain text is escaped, and bare URLs and absolute paths
     // become links, so they open on click.
     function bodyHtml(raw) {
-        const hasTags = /<\/?[a-z][^>]*>/i.test(raw);
-        let s = hasTags ? raw : raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        if (!hasTags) {
+        let s = raw;
+        if (!/<\/?[a-z][^>]*>/i.test(raw)) {
+            s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
             s = s.replace(/(^|[\s(])(\/(?:[\w.\-@+]+\/)*[\w.\-@+]+)/g, '$1<a href="file://$2">$2</a>');
             s = s.replace(/\n/g, "<br>");
         }
-        const link = root.kaiki.accent1;
-        return "<style>a { color: " + link + "; }</style>" + s;
+        return "<style>a { color: " + root.kaiki.accent1 + "; }</style>" + s;
     }
-
 
     RowLayout {
         Layout.fillWidth: true

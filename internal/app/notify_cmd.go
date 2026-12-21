@@ -51,7 +51,7 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
 	}
-	argv := append([]string{"ipc", "-c", "kaiki", "call", "notify"}, call...)
+	argv := notifyIPCArgs(call...)
 	if *dryRun {
 		_, _ = fmt.Fprintf(stdout, "would run: qs %s\n", strings.Join(argv, " "))
 		return 0
@@ -68,12 +68,18 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	return 0
 }
 
+// notifyIPCArgs is the qs command line that calls the shell's "notify" target.
+func notifyIPCArgs(call ...string) []string {
+	return append([]string{"ipc", "-c", "kaiki", "call", "notify"}, call...)
+}
+
 // notifyCall maps the command line to the IPC function and its argument.
 func notifyCall(args []string) ([]string, bool) {
 	if len(args) == 0 || len(args) > 2 {
 		return nil, false
 	}
-	if args[0] == "dnd" {
+	switch args[0] {
+	case "dnd":
 		mode := "toggle"
 		if len(args) == 2 {
 			mode = args[1]
@@ -82,8 +88,6 @@ func notifyCall(args []string) ([]string, bool) {
 			return nil, false
 		}
 		return []string{"dnd", mode}, true
-	}
-	switch args[0] {
 	case "toggle", "open", "close", "clear":
 		return args[:1], len(args) == 1
 	default:
@@ -101,7 +105,7 @@ const waybarNotifyOff = `{"text":"󰂚","alt":"off","class":["off"],"tooltip":"N
 func runWaybarNotify(ctx context.Context, stdout io.Writer) int {
 	line := waybarNotifyOff
 	if bin, err := findQuickshellBin(); err == nil {
-		if out, _, err := (execRunner{}).Run(ctx, bin, "ipc", "-c", "kaiki", "call", "notify", "bar"); err == nil {
+		if out, _, err := (execRunner{}).Run(ctx, bin, notifyIPCArgs("bar")...); err == nil {
 			if out = strings.TrimSpace(out); json.Valid([]byte(out)) {
 				line = out
 			}

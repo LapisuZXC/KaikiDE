@@ -1,7 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Layouts
-import Quickshell
 
 // One notification as an ofuda talisman: a paper slip pinned to its app's rope,
 // with the app's kanji down the side strip and an urgency seal. It glitches in
@@ -17,6 +15,9 @@ Item {
     property bool popup: false
     property real tilt: 0
     property bool fresh: true
+    // False while the slip's window is off screen, so its idle animation does
+    // not keep ticking there (an Item in a hidden window still counts as visible).
+    property bool live: true
 
     signal burned()
     signal clicked()
@@ -26,7 +27,7 @@ Item {
     readonly property bool unread: { center.revision; return !entry.read; }
     readonly property bool light: kaiki.themeVariant === "light"
     readonly property color paperTop: light ? Qt.lighter(kaiki.bg0, 1.06) : kaiki.bg2
-    readonly property color paperBottom: light ? kaiki.bg1 : kaiki.bg1
+    readonly property color paperBottom: kaiki.bg1
     readonly property color edge: critical ? Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.err.r, kaiki.err.g, kaiki.err.b, 0.6)) : kaiki.borderIn
     readonly property string seal: critical ? "急" : (entry.urgency === "low" ? "微" : "常")
 
@@ -140,7 +141,6 @@ Item {
         // the slip flies off and burns; short of that it springs back. A drag
         // that starts on the body text selects text instead.
         DragHandler {
-            id: swipeDrag
             target: null
             xAxis.enabled: true
             yAxis.enabled: false
@@ -164,7 +164,6 @@ Item {
 
         layer.enabled: inkState.blur > 0
         layer.effect: MultiEffect {
-            id: blurFx
             blurEnabled: true
             blurMax: 24
             blur: inkState.blur
@@ -274,7 +273,7 @@ Item {
 
                         // An unread seal glows until the hub has been seen.
                         SequentialAnimation on opacity {
-                            running: slip.unread && !slip.popup && slip.center.motion !== "minimal"
+                            running: slip.live && slip.unread && !slip.popup && slip.center.motion !== "minimal"
                             loops: Animation.Infinite
                             NumberAnimation { to: 0.45; duration: 1400; easing.type: Easing.InOutSine }
                             NumberAnimation { to: 1; duration: 1400; easing.type: Easing.InOutSine }

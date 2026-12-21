@@ -24,14 +24,7 @@ Scope {
     }
 
     function syncRopes() {
-        center.syncModel(ropeModel, center.appOrder(), "app",
-            app => ({ app: app, gone: false }),
-            (i, row) => { if (!row.gone) ropeModel.setProperty(i, "gone", true); });
-        // An app that came back before its rope finished folding.
-        for (let i = 0; i < ropeModel.count; i++) {
-            const row = ropeModel.get(i);
-            if (row.gone && center.appOrder().includes(row.app)) ropeModel.setProperty(i, "gone", false);
-        }
+        center.syncApps(ropeModel);
     }
 
     Connections {
@@ -84,7 +77,6 @@ Scope {
         WlrLayershell.keyboardFocus: hub.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         Rectangle {
-            id: panel
             width: parent.width
             height: parent.height
             radius: hub.kaiki.uiRadius
@@ -110,110 +102,15 @@ Scope {
                 spacing: 10
 
                 // Header: title, counts, Do Not Disturb, burn everything.
-                RowLayout {
+                NotificationHeader {
                     Layout.fillWidth: true
                     spacing: 10
-
-                    ColumnLayout {
-                        spacing: 1
-                        Layout.fillWidth: true
-                        Text {
-                            text: "怪奇 · 御札"
-                            color: hub.kaiki.fg0
-                            font.family: hub.kaiki.fontCJK
-                            font.pixelSize: 16
-                            font.bold: true
-                        }
-                        Text {
-                            text: { hub.center.revision; return hub.center.history.length + " in history · " + hub.center.unread + " unread"; }
-                            color: hub.kaiki.muted
-                            font.family: hub.kaiki.fontUI
-                            font.pixelSize: 10
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: dndRow.implicitWidth + 16
-                        implicitHeight: 26
-                        radius: 13
-                        color: hub.center.dnd ? hub.kaiki.accent1 : hub.kaiki.bg2
-                        border.width: 1
-                        border.color: hub.kaiki.borderIn
-                        Row {
-                            id: dndRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                text: hub.center.dnd ? "󰂛" : "󰂚"
-                                color: hub.center.dnd ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                                font.family: hub.kaiki.fontUI
-                                font.pixelSize: 12
-                            }
-                            Text {
-                                text: "DND"
-                                color: hub.center.dnd ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                                font.family: hub.kaiki.fontUI
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                hub.center.dnd = !hub.center.dnd;
-                                hub.center.signalBar();
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: burnAllTxt.implicitWidth + 18
-                        implicitHeight: 26
-                        radius: Math.max(4, Math.min(hub.kaiki.uiRadius, 8))
-                        opacity: hub.center.history.length > 0 ? 1 : 0.4
-                        color: burnAllHover.containsMouse && hub.center.history.length > 0 ? hub.kaiki.err : hub.kaiki.bg2
-                        border.width: 1
-                        border.color: hub.kaiki.borderIn
-                        Text {
-                            id: burnAllTxt
-                            anchors.centerIn: parent
-                            text: "Clear all"
-                            color: burnAllHover.containsMouse && hub.center.history.length > 0 ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                            font.family: hub.kaiki.fontUI
-                            font.pixelSize: 11
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: burnAllHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: hub.burnAll()
-                        }
-                    }
-
-                    Rectangle {
-                        width: 26; height: 26
-                        radius: Math.max(4, Math.min(hub.kaiki.uiRadius, 8))
-                        color: closeHover.containsMouse ? hub.kaiki.err : hub.kaiki.bg2
-                        border.width: 1
-                        border.color: hub.kaiki.borderIn
-                        Text {
-                            anchors.centerIn: parent
-                            text: "✕"
-                            color: closeHover.containsMouse ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                            font.pixelSize: 12
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: closeHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: hub.center.setHub(false)
-                        }
-                    }
+                    center: hub.center
+                    kaiki: hub.kaiki
+                    title: "怪奇 · 御札"
+                    titleFont: hub.kaiki.fontCJK
+                    titleSize: 16
+                    onClearRequested: hub.burnAll()
                 }
 
                 Rectangle {
@@ -284,7 +181,6 @@ Scope {
                             border.color: Qt.tint(hub.kaiki.borderIn, Qt.rgba(hub.kaiki.accent1.r, hub.kaiki.accent1.g, hub.kaiki.accent1.b, 0.4))
 
                             Rectangle {
-                                id: bubble
                                 anchors { top: parent.top; left: parent.left; right: parent.right; margins: 8 }
                                 implicitHeight: bubbleTxt.implicitHeight + 10
                                 radius: 10
@@ -313,7 +209,8 @@ Scope {
 
                                 SequentialAnimation on y {
                                     loops: Animation.Infinite
-                                    running: hub.center.hubOpen
+                                    // Only while this drawer is the one on screen.
+                                    running: hub.shown
                                     NumberAnimation { from: ghost.parent.height - 124; to: ghost.parent.height - 130; duration: 2000; easing.type: Easing.InOutSine }
                                     NumberAnimation { from: ghost.parent.height - 130; to: ghost.parent.height - 124; duration: 2000; easing.type: Easing.InOutSine }
                                 }
@@ -419,18 +316,10 @@ Scope {
                                     Timer {
                                         running: rope.gone
                                         interval: Math.max(1, hub.center.ms(300))
-                                        onTriggered: {
-                                            for (let i = 0; i < ropeModel.count; i++) {
-                                                if (ropeModel.get(i).app === rope.app && ropeModel.get(i).gone) {
-                                                    ropeModel.remove(i);
-                                                    return;
-                                                }
-                                            }
-                                        }
+                                        onTriggered: hub.center.dropGone(ropeModel, rope.app)
                                     }
 
                                     Canvas {
-                                        id: cord
                                         x: -4; y: 8
                                         width: parent.width + 8; height: 5
                                         property color c: hub.kaiki.themeVariant === "light" ? "#9a8b6c" : hub.kaiki.accent2
@@ -534,7 +423,6 @@ Scope {
                                             model: slipModel
 
                                             Talisman {
-                                                id: slipItem
                                                 required property int nid
                                                 required property int index
                                                 // The entry object outlives its removal from the
@@ -544,9 +432,10 @@ Scope {
                                                 width: (slips.width - 14) / 2
                                                 kaiki: hub.kaiki
                                                 center: hub.center
-                                                entry: held || ({ nid: nid, app: rope.app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                                                entry: held || hub.center.blankEntry(nid, rope.app)
                                                 // Only a talisman that arrives while the hub is open glitches in.
                                                 fresh: hub.shown
+                                                live: hub.shown
                                                 tilt: hub.kaiki.themeVariant === "light" ? 0 : (((rope.index + index) % 3) - 1) * 0.9
                                                 onBurned: hub.center.remove(nid)
                                                 onClicked: hub.center.activate(nid)

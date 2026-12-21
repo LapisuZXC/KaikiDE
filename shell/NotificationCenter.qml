@@ -81,6 +81,30 @@ Scope {
         }
     }
 
+    // The per-app rows both hub layouts keep (a rope, a pile): a row whose last
+    // notification went is marked gone, so the view can fold it away and then
+    // drop it with dropGone.
+    function syncApps(model) {
+        const order = appOrder();
+        syncModel(model, order, "app",
+            app => ({ app: app, gone: false }),
+            (i, row) => { if (!row.gone) model.setProperty(i, "gone", true); });
+        // An app that came back before its row finished folding.
+        for (let i = 0; i < model.count; i++) {
+            const row = model.get(i);
+            if (row.gone && order.includes(row.app)) model.setProperty(i, "gone", false);
+        }
+    }
+
+    function dropGone(model, app) {
+        for (let i = 0; i < model.count; i++) {
+            if (model.get(i).app === app && model.get(i).gone) {
+                model.remove(i);
+                return;
+            }
+        }
+    }
+
     // The order of apps (newest first) and the ids of one app's notifications.
     function appOrder() {
         const order = [];
@@ -127,6 +151,12 @@ Scope {
         return "札";
     }
 
+    // Stands in for an entry that already left the history while its view is
+    // still animating out, so the views need not know the entry's fields.
+    function blankEntry(nid, app) {
+        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null };
+    }
+
     function find(nid) {
         return history.find(e => e.nid === nid) || null;
     }
@@ -142,15 +172,6 @@ Scope {
         const e = history[i];
         history.splice(i, 1);
         if (e.notif) e.notif.dismiss();
-        touch();
-    }
-
-    function removeApp(key) {
-        const gone = history.filter(e => e.app === key);
-        history = history.filter(e => e.app !== key);
-        for (const e of gone) {
-            if (e.notif) e.notif.dismiss();
-        }
         touch();
     }
 
@@ -197,6 +218,12 @@ Scope {
         if (!e || !e.notif || !e.notif.hasInlineReply) return;
         e.notif.sendInlineReply(text);
         remove(nid);
+    }
+
+    // The bar shows Do Not Disturb, so every change tells it.
+    function setDnd(on) {
+        dnd = on;
+        signalBar();
     }
 
     function setHub(open) {
@@ -255,21 +282,21 @@ Scope {
 
         onNotification: n => {
             n.tracked = true;
+            const app = center.appKey(n);
             const entry = {
                 nid: n.id,
                 notif: n,
-                app: center.appKey(n),
+                app: app,
                 appName: n.appName || n.desktopEntry || "unknown",
                 appIcon: n.appIcon || "",
-                kanji: center.kanjiFor(center.appKey(n)),
+                kanji: center.kanjiFor(app),
                 summary: n.summary || "",
                 body: n.body || "",
                 image: n.image || "",
                 urgency: center.urgencyName(n.urgency),
                 expire: n.expireTimeout,
                 time: new Date(),
-                read: center.hubOpen,
-                transient: n.transient
+                read: center.hubOpen
             };
             // A replaced notification (same id) takes the old one's place.
             const old = center.history.findIndex(e => e.nid === n.id);
@@ -277,15 +304,16 @@ Scope {
             if (!n.transient) center.history.unshift(entry);
             n.closed.connect(reason => {
                 entry.notif = null;
-                // Views read entry.notif through the revision; the sender's
-                // buttons go with it.
-                center.revision++;
                 // The sender withdrew it: it is gone everywhere, as in SwayNC.
                 if (reason === NotificationCloseReason.CloseRequested) {
                     const i = center.history.indexOf(entry);
                     if (i >= 0) center.history.splice(i, 1);
                     center.retracted(entry.nid);
                     center.touch();
+                } else {
+                    // Views read entry.notif through the revision; the sender's
+                    // buttons go with it.
+                    center.revision++;
                 }
             });
             center.touch();
@@ -313,8 +341,7 @@ Scope {
         }
 
         function dnd(mode: string): void {
-            center.dnd = mode === "on" ? true : (mode === "off" ? false : !center.dnd);
-            center.signalBar();
+            center.setDnd(mode === "on" ? true : (mode === "off" ? false : !center.dnd));
         }
 
         function bar(): string {

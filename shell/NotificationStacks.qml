@@ -24,13 +24,7 @@ Scope {
     }
 
     function syncPiles() {
-        center.syncModel(pileModel, center.appOrder(), "app",
-            app => ({ app: app, gone: false }),
-            (i, row) => { if (!row.gone) pileModel.setProperty(i, "gone", true); });
-        for (let i = 0; i < pileModel.count; i++) {
-            const row = pileModel.get(i);
-            if (row.gone && center.appOrder().includes(row.app)) pileModel.setProperty(i, "gone", false);
-        }
+        center.syncApps(pileModel);
     }
 
     Connections {
@@ -80,7 +74,6 @@ Scope {
         WlrLayershell.keyboardFocus: stacks.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         Rectangle {
-            id: panel
             width: parent.width
             height: parent.height
             radius: stacks.kaiki.uiRadius
@@ -104,110 +97,13 @@ Scope {
                 anchors.margins: 14
                 spacing: 10
 
-                RowLayout {
+                NotificationHeader {
                     Layout.fillWidth: true
                     spacing: 8
-
-                    ColumnLayout {
-                        spacing: 1
-                        Layout.fillWidth: true
-                        Text {
-                            text: "Notifications"
-                            color: stacks.kaiki.fg0
-                            font.family: stacks.kaiki.fontUI
-                            font.pixelSize: 15
-                            font.bold: true
-                        }
-                        Text {
-                            text: { stacks.center.revision; return stacks.center.history.length + " in history · " + stacks.center.unread + " unread"; }
-                            color: stacks.kaiki.muted
-                            font.family: stacks.kaiki.fontUI
-                            font.pixelSize: 10
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: dndRow.implicitWidth + 16
-                        implicitHeight: 26
-                        radius: 13
-                        color: stacks.center.dnd ? stacks.kaiki.accent1 : stacks.kaiki.bg2
-                        border.width: 1
-                        border.color: stacks.kaiki.borderIn
-                        Row {
-                            id: dndRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                text: stacks.center.dnd ? "󰂛" : "󰂚"
-                                color: stacks.center.dnd ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                                font.family: stacks.kaiki.fontUI
-                                font.pixelSize: 12
-                            }
-                            Text {
-                                text: "DND"
-                                color: stacks.center.dnd ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                                font.family: stacks.kaiki.fontUI
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                stacks.center.dnd = !stacks.center.dnd;
-                                stacks.center.signalBar();
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: clearTxt.implicitWidth + 18
-                        implicitHeight: 26
-                        radius: Math.max(4, Math.min(stacks.kaiki.uiRadius, 8))
-                        opacity: stacks.center.history.length > 0 ? 1 : 0.4
-                        color: clearHover.containsMouse && stacks.center.history.length > 0 ? stacks.kaiki.err : stacks.kaiki.bg2
-                        border.width: 1
-                        border.color: stacks.kaiki.borderIn
-                        Text {
-                            id: clearTxt
-                            anchors.centerIn: parent
-                            text: "Clear all"
-                            color: clearHover.containsMouse && stacks.center.history.length > 0 ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                            font.family: stacks.kaiki.fontUI
-                            font.pixelSize: 11
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: clearHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: stacks.leaveAll()
-                        }
-                    }
-
-                    Rectangle {
-                        width: 26; height: 26
-                        radius: Math.max(4, Math.min(stacks.kaiki.uiRadius, 8))
-                        color: closeHover.containsMouse ? stacks.kaiki.err : stacks.kaiki.bg2
-                        border.width: 1
-                        border.color: stacks.kaiki.borderIn
-                        Text {
-                            anchors.centerIn: parent
-                            text: "✕"
-                            color: closeHover.containsMouse ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                            font.pixelSize: 12
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: closeHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: stacks.center.setHub(false)
-                        }
-                    }
+                    center: stacks.center
+                    kaiki: stacks.kaiki
+                    title: "Notifications"
+                    onClearRequested: stacks.leaveAll()
                 }
 
                 Rectangle {
@@ -278,14 +174,7 @@ Scope {
                                 Timer {
                                     running: pile.gone
                                     interval: Math.max(1, stacks.center.ms(280))
-                                    onTriggered: {
-                                        for (let i = 0; i < pileModel.count; i++) {
-                                            if (pileModel.get(i).app === pile.app && pileModel.get(i).gone) {
-                                                pileModel.remove(i);
-                                                return;
-                                            }
-                                        }
-                                    }
+                                    onTriggered: stacks.center.dropGone(pileModel, pile.app)
                                 }
 
                                 Column {
@@ -378,7 +267,7 @@ Scope {
                                                 width: fan.width
                                                 kaiki: stacks.kaiki
                                                 center: stacks.center
-                                                entry: held || ({ nid: nid, app: pile.app, appName: "", appIcon: "", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                                                entry: held || stacks.center.blankEntry(nid, pile.app)
                                                 fresh: false
                                                 onBurned: stacks.center.remove(nid)
                                                 onClicked: stacks.center.activate(nid)
@@ -416,7 +305,7 @@ Scope {
                                             width: pile.width
                                             kaiki: stacks.kaiki
                                             center: stacks.center
-                                            entry: pile.first || ({ nid: -1, app: pile.app, appName: "", appIcon: "", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                                            entry: pile.first || stacks.center.blankEntry(-1, pile.app)
                                             fresh: false
                                             onBurned: {
                                                 const nid = entry.nid;
