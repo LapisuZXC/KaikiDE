@@ -167,9 +167,23 @@ Scope {
                         id: hover
                     }
 
+                    // The pointer over the popup holds its time, and it goes on
+                    // from where it stopped, not from the start.
                     Timer {
-                        interval: Math.max(1, popups.timeoutFor(toast.entry))
-                        running: popups.timeoutFor(toast.entry) > 0 && !hover.hovered && !toast.burning
+                        id: life
+                        property real left: popups.timeoutFor(toast.entry)
+                        property real since: 0
+                        interval: Math.max(1, left)
+                        running: left > 0 && !hover.hovered && !toast.burning
+                        onRunningChanged: {
+                            if (running) {
+                                since = Date.now();
+                            } else if (since > 0) {
+                                left = Math.max(1, left - (Date.now() - since));
+                                since = 0;
+                            }
+                        }
+                        Component.onCompleted: if (running) since = Date.now()
                         onTriggered: if (shape.item) shape.item.burn()
                     }
                 }
