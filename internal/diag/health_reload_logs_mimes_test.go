@@ -34,6 +34,8 @@ func TestHealthReadsProcSocketWithoutGit(t *testing.T) {
 	makeFakeProcEntry(t, procDir, "101", "waybar", "waybar\x00-c\x00config")
 	makeFakeProcEntry(t, procDir, "202", "kaikid", "kaikid")
 	makeFakeProcEntry(t, procDir, "303", "wl-paste", "wl-paste\x00--type\x00text\x00--watch\x00cliphist\x00store")
+	// The shell owns notifications since 0.3, so it is a daemon Health checks.
+	makeFakeProcEntry(t, procDir, "404", "qs", "/usr/bin/qs\x00-c\x00kaiki")
 
 	runDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(runDir, "kaiki.sock"), nil, 0o600); err != nil {
@@ -66,7 +68,7 @@ func assertHealthReport(t *testing.T, rep diag.HealthReport) {
 		"waybar":         true,
 		"kaikid":         true,
 		"cliphist store": true,
-		"swaync":         false,
+		"qs -c kaiki":    true,
 	} {
 		if rep.Daemons[name] != want {
 			t.Errorf("daemon %q = %v, want %v", name, rep.Daemons[name], want)

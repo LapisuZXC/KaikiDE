@@ -33,7 +33,8 @@ type daemonCheck struct {
 func expectedDaemons() []daemonCheck {
 	return []daemonCheck{
 		{name: "waybar", exact: true},
-		{name: "swaync", exact: true},
+		// The KaikiDE shell: panels, the OSD and, since 0.3, the notifications.
+		{name: "qs -c kaiki", exact: false},
 		{name: "awww-daemon", exact: true},
 		{name: "kaikid", exact: true},
 		{name: "cliphist store", exact: false},

@@ -8,8 +8,9 @@ Every item must hold on a **fresh install**, not only on an existing setup: the 
 
 KaikiDE's own notification hub in Quickshell replaces SwayNC.
 
-- **Design.** Of the three prototypes (timeline, stacks, paranormal), the paranormal one is the hub: each notification is an ofuda talisman on a rope per app, with a glitch on arrival and a burn on dismiss (ink bleed in light themes), and a spot kept for the future mascot. A simplified stacks layout (one pile per app that fans out) is the plain alternative. Glitch and burn need shader effects in Quickshell.
-- **Features.** Popups with urgency timeouts; history grouped by app; Do Not Disturb that critical notifications break through, with an unread counter on the bar; actions and replies; images; per-app rules and sounds in `~/.config/kaiki/notifications.json`; long text that expands, can be selected and copied, with clickable paths and links.
+- **Done:** the shell owns the notifications ([`notifications.md`](notifications.md)): talisman popups with urgency timeouts, the paranormal hub with a rope per app and the mascot nook, Do Not Disturb that critical notifications break through, the unread count on the Waybar bell, actions, inline replies, images, and long text that expands, can be selected and copied, with clickable paths and links. Glitch and burn (ink in light themes) are QML animations.
+- **Design.** The paranormal prototype is the hub. A simplified stacks layout (one pile per app that fans out) is the plain alternative, still to build. Shader versions of the glitch and the burn.
+- **Per-app rules and sounds** in `~/.config/kaiki/notifications.json` (mute, no popup, a sound), on a Rules tab of the hub.
 - **History on disk, bounded.** `~/.local/state/kaiki/notifications.json`: the last 200 notifications and at most 7 days, text only (no images), at most 4 KB each, roughly 1 MB in all; muted and transient notifications are not stored; `"history": false` keeps it in memory only.
 - **System problems.** An "Open in terminal" action shows the full text with the journal around that moment; a "System" tab lists failed systemd units and new `.pacnew` files after an update. No pacman hook.
 

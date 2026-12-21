@@ -12,7 +12,7 @@ flowchart TD
     end
 
     CLI["kaiki (CGO-free)\nCLI · ui dispatcher · TUI (fast mode)"]
-    Daemon["kaikid (CGO-free, resident)\nPomodoro · SwayNC D-Bus · fsnotify\noverlay state & theme engine"]
+    Daemon["kaikid (CGO-free, resident)\nPomodoro · notifications D-Bus · fsnotify\noverlay state & theme engine"]
     UI["Quickshell QML shell/ (pretty mode)\npanels · desktop-clock · activate-linux · OSD"]
     Waybar["Waybar (stream, no fork/exec)"]
     Hypr["Hyprland 0.57 (Lua) + hyprimate"]
@@ -46,7 +46,7 @@ The volume and brightness keys call `kaiki osd`, which applies the change and ha
 - **Deep modules:** most of the complexity hides behind a small interface. Domain modules in `internal/<module>/` know neither `app` nor each other; `.go-arch-lint.yml` enforces the boundaries.
 - **Real seams:** a port is introduced only where at least two adapters exist (several real targets, or production plus a test fake for external I/O). Examples:
   - `theme.Target` — many apps (`Available()` skips those not installed on a clean Arch; the rest apply in parallel);
-  - `calendar.Notifier` — SwayNC over D-Bus in production, a fake in tests;
+  - `calendar.Notifier` — `org.freedesktop.Notifications` over D-Bus in production (the shell's hub since 0.3), a fake in tests;
   - `menu.Picker` — `dmenu`-style launchers, the TUI, and graphical frontends;
   - `kaiki.sock` (`internal/protocol`) — the boundary between `kaikid`, `kaiki`, Waybar, and the Quickshell `shell/` UI (which can be replaced without touching the core).
 - **Prior art first:** existing tools and libraries are preferred over custom code; see `CONTRIBUTING.md`.

@@ -246,6 +246,8 @@ for _, ns in ipairs({
 	"rofi",
 	"swaync-control-center",
 	"swaync-notification-window",
+	"kaiki-notifications",
+	"kaiki-notification-hub",
 	"kaiki-calendar",
 	"kaiki-wallpaper",
 	"kaiki-clip",

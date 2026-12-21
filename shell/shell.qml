@@ -48,6 +48,10 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
+    NotificationCenter {
+        kaiki: root.kaikiClient
+    }
+
     IpcHandler {
         target: "kaiki"
 
