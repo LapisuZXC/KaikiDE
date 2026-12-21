@@ -41,7 +41,9 @@ Item {
     property real scorch: 0
     property real lift: 0
     property bool burning: false
-
+    // Swipe state: how far the slip has been dragged left.
+    property real swipe: 0
+    opacity: 1 + Math.max(-0.7, swipe / Math.max(1, width))
 
     function burn() {
         if (burning) return;
@@ -128,9 +130,35 @@ Item {
         width: parent.width
         height: card.implicitHeight
         y: 10 + slip.lift
-        x: slip.jolt
-        rotation: slip.tilt
+        x: slip.jolt + slip.swipe
+        rotation: slip.tilt + slip.swipe / 40
         transformOrigin: Item.Top
+
+        // Swipe left to dismiss: past a third of the width, or a quick flick,
+        // the slip flies off and burns; short of that it springs back. A drag
+        // that starts on the body text selects text instead.
+        DragHandler {
+            id: swipeDrag
+            target: null
+            xAxis.enabled: true
+            yAxis.enabled: false
+            enabled: !slip.burning
+            onTranslationChanged: {
+                if (active) slip.swipe = Math.min(12, translation.x);
+            }
+            onActiveChanged: {
+                if (active) return;
+                if (slip.swipe < -slip.width / 3 || centroid.velocity.x < -900) {
+                    flyOff.start();
+                    slip.burn();
+                } else {
+                    springBack.start();
+                }
+            }
+        }
+
+        NumberAnimation { id: springBack; target: slip; property: "swipe"; to: 0; duration: 260; easing.type: Easing.OutBack }
+        NumberAnimation { id: flyOff; target: slip; property: "swipe"; to: -slip.width * 1.1; duration: 320; easing.type: Easing.OutCubic }
 
         layer.enabled: inkState.blur > 0
         layer.effect: MultiEffect {
