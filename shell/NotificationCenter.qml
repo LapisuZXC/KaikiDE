@@ -1,11 +1,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.Notifications
 
-// KaikiDE's notification daemon. The shell holds org.freedesktop.Notifications
-// itself, so popups, the history and Do Not Disturb are one state: the hub and
-// the popups draw it, `kaiki notify` and the Waybar bell drive it over IPC.
+// The shell's side of KaikiDE's notifications. kaikid is the daemon
+// (ADR-0010): it owns org.freedesktop.Notifications and keeps the history, Do
+// Not Disturb and the hub's open state, and pushes them over kaiki.sock (the
+// "notify" topic). This file mirrors that state for the hub and the popups and
+// sends what the user does back as v1/notify.* calls.
 Scope {
     id: center
 
@@ -26,8 +27,8 @@ Scope {
     // Bumped on every history change so bindings over the plain JS list update.
     property int revision: 0
 
-    // Newest first. Each entry is a plain object, so it outlives the
-    // Notification it came from; `notif` is null once the sender is gone.
+    // Newest first, mirrored from kaikid. Each entry is a plain object, so a
+    // view can hold one through its leave animation after it left.
     property var history: []
     readonly property int unread: {
         revision;
@@ -121,16 +122,6 @@ Scope {
     signal arrived(var entry)
     signal retracted(int nid)
 
-    function urgencyName(u) {
-        if (u === NotificationUrgency.Critical) return "critical";
-        if (u === NotificationUrgency.Low) return "low";
-        return "normal";
-    }
-
-    function appKey(n) {
-        return (n.desktopEntry || n.appName || "unknown").toLowerCase();
-    }
-
     // One kanji per app sits on the talisman's side strip.
     function kanjiFor(key) {
         const table = [
@@ -154,7 +145,64 @@ Scope {
     // Stands in for an entry that already left the history while its view is
     // still animating out, so the views need not know the entry's fields.
     function blankEntry(nid, app) {
-        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null };
+        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", resident: false, transient: false };
+    }
+
+    // One notification as kaikid sends it, in the shape the views use.
+    function fromWire(n) {
+        return {
+            nid: n.id,
+            app: n.app,
+            appName: n.app_name,
+            appIcon: n.app_icon || "",
+            kanji: kanjiFor(n.app),
+            summary: n.summary || "",
+            body: n.body || "",
+            image: n.image || "",
+            urgency: n.urgency || "normal",
+            // Seconds, as the popups count; -1 is "the server's default".
+            expire: n.expire_ms < 0 ? -1 : n.expire_ms / 1000,
+            time: new Date(n.time),
+            read: !!n.read,
+            actions: n.actions || [],
+            hasReply: !!n.has_reply,
+            replyPlaceholder: n.reply_placeholder || "",
+            resident: !!n.resident,
+            transient: !!n.transient
+        };
+    }
+
+    // kaikid's state replaces the mirror; entries are new objects, so the
+    // views holding them see the change. What left the history leaves the
+    // popups too.
+    function applyState(st) {
+        if (!st) return;
+        const before = history.map(e => e.nid);
+        history = (st.history || []).map(fromWire);
+        dnd = !!st.dnd;
+        hubOpen = !!st.hub_open;
+        revision++;
+        const now = history.map(e => e.nid);
+        for (const nid of before) {
+            if (!now.includes(nid)) retracted(nid);
+        }
+    }
+
+    Connections {
+        target: center.kaiki
+        function onNotifyStateChanged() { center.applyState(center.kaiki.notifyState); }
+        function onEventReceived(topic, eventType, data) {
+            if (topic !== "notify" || eventType !== "popup" || !data) return;
+            const e = center.fromWire(data);
+            if (e.transient) center.transients[e.nid] = e;
+            center.arrived(e);
+        }
+    }
+
+    Component.onCompleted: applyState(kaiki.notifyState)
+
+    function rpc(method, params) {
+        kaiki.call(method, params, null);
     }
 
     // A transient notification pops up but is never kept: it lives here, out
@@ -168,14 +216,9 @@ Scope {
     // Its popup went: a transient notification is done with, the others stay
     // in the history.
     function release(nid) {
-        const t = transients[nid];
-        if (t && t.notif) t.notif.dismiss();
+        if (!transients[nid]) return;
         delete transients[nid];
-    }
-
-    function touch() {
-        revision++;
-        signalBar();
+        rpc("v1/notify.release", { id: nid });
     }
 
     function remove(nid) {
@@ -183,21 +226,10 @@ Scope {
     }
 
     // Removes exactly these notifications, so a clear that waits for its
-    // animation spares whatever arrived meanwhile. Their popups go too.
+    // animation spares whatever arrived meanwhile. kaikid tells the senders
+    // and sends the new state.
     function removeMany(nids) {
-        const gone = [];
-        for (const nid of nids) {
-            const i = history.findIndex(e => e.nid === nid);
-            if (i < 0) continue;
-            gone.push(history[i]);
-            history.splice(i, 1);
-        }
-        if (gone.length === 0) return;
-        for (const e of gone) {
-            if (e.notif) e.notif.dismiss();
-            retracted(e.nid);
-        }
-        touch();
+        if (nids.length > 0) rpc("v1/notify.dismiss", { ids: nids });
     }
 
     function allIds() {
@@ -205,60 +237,36 @@ Scope {
     }
 
     function clearAll() {
-        removeMany(allIds());
-    }
-
-    function markAllRead() {
-        let changed = false;
-        for (const e of history) {
-            if (!e.read) {
-                e.read = true;
-                changed = true;
-            }
-        }
-        if (changed) touch();
+        rpc("v1/notify.clear", null);
     }
 
     // Clicking a talisman runs the sender's default action when it has one.
     function activate(nid) {
         const e = find(nid);
-        if (!e || !e.notif) return false;
-        const def = e.notif.actions.find(a => a.identifier === "default");
-        if (!def) return false;
-        def.invoke();
+        if (!e || !e.actions.some(a => a.id === "default")) return false;
+        rpc("v1/notify.invoke", { id: nid, action: "default" });
         return true;
     }
 
-    function invokeAction(nid, identifier) {
-        const e = find(nid);
-        if (!e || !e.notif) return;
-        const a = e.notif.actions.find(x => x.identifier === identifier);
-        // Invoking dismisses a non-resident notification, which clears
-        // e.notif in the closed handler: read resident first.
-        const resident = e.notif.resident;
-        if (a) a.invoke();
-        if (!resident) remove(nid);
+    function invokeAction(nid, id) {
+        rpc("v1/notify.invoke", { id: nid, action: id });
     }
 
     function reply(nid, text) {
-        const e = find(nid);
-        if (!e || !e.notif || !e.notif.hasInlineReply) return;
-        e.notif.sendInlineReply(text);
-        remove(nid);
+        rpc("v1/notify.reply", { id: nid, text: text });
     }
 
-    // The bar shows Do Not Disturb, so every change tells it.
     function setDnd(on) {
         dnd = on;
-        signalBar();
+        rpc("v1/notify.dnd", { mode: on ? "on" : "off" });
     }
 
+    // Opening is drawn at once; kaikid's state confirms it (and marks
+    // everything read when the hub closes).
     function setHub(open) {
-        if (hubOpen && !open) markAllRead();
         hubOpen = open;
+        rpc("v1/notify.hub", { mode: open ? "open" : "close" });
     }
-
-
 
     FileView {
         id: settingsFile
@@ -269,93 +277,9 @@ Scope {
     }
 
 
-    NotificationServer {
-        id: server
-
-        keepOnReload: true
-        persistenceSupported: true
-        bodySupported: true
-        bodyMarkupSupported: true
-        bodyHyperlinksSupported: true
-        actionsSupported: true
-        imageSupported: true
-        inlineReplySupported: true
-
-        onNotification: n => {
-            n.tracked = true;
-            const app = center.appKey(n);
-            let entry = {
-                nid: n.id,
-                notif: n,
-                app: app,
-                appName: n.appName || n.desktopEntry || "unknown",
-                appIcon: n.appIcon || "",
-                kanji: center.kanjiFor(app),
-                summary: n.summary || "",
-                body: n.body || "",
-                image: n.image || "",
-                urgency: center.urgencyName(n.urgency),
-                expire: n.expireTimeout,
-                time: new Date(),
-                read: center.hubOpen
-            };
-            // A sender replacing its notification (same id, a download's
-            // progress, say) updates this one in place: Quickshell does not
-            // announce it again. Several fields change at once, so the update
-            // runs once, later, and pops the notification up again.
-            // The entry is replaced by a new object, not changed in place: the
-            // views hold entries and only see a different one.
-            const update = () => {
-                if (!entry.notif) return;
-                const next = Object.assign({}, entry, {
-                    summary: n.summary || "",
-                    body: n.body || "",
-                    image: n.image || "",
-                    appIcon: n.appIcon || "",
-                    urgency: center.urgencyName(n.urgency),
-                    expire: n.expireTimeout,
-                    read: center.hubOpen
-                });
-                const i = center.history.indexOf(entry);
-                if (i >= 0) center.history[i] = next;
-                if (center.transients[entry.nid] === entry) center.transients[entry.nid] = next;
-                entry = next;
-                center.touch();
-                if (!center.dnd || entry.urgency === "critical") center.arrived(entry);
-            };
-            for (const sig of [n.summaryChanged, n.bodyChanged, n.imageChanged, n.appIconChanged, n.urgencyChanged])
-                sig.connect(() => Qt.callLater(update));
-            if (n.transient) center.transients[n.id] = entry;
-            else center.history.unshift(entry);
-            n.closed.connect(reason => {
-                entry.notif = null;
-                if (center.transients[entry.nid] === entry) delete center.transients[entry.nid];
-                // The sender withdrew it: it is gone everywhere, as in SwayNC.
-                if (reason === NotificationCloseReason.CloseRequested) {
-                    const i = center.history.indexOf(entry);
-                    if (i >= 0) center.history.splice(i, 1);
-                    center.retracted(entry.nid);
-                    center.touch();
-                } else {
-                    // Views read entry.notif through the revision; the sender's
-                    // buttons go with it.
-                    center.revision++;
-                }
-            });
-            center.touch();
-            if (!center.dnd || entry.urgency === "critical") center.arrived(entry);
-        }
-    }
-
-
-    // What the outside sees: the notify IPC target and the Waybar bell.
+    // `qs ipc call notify …` still works; kaiki notify goes to kaikid.
     NotificationIpc {
-        id: ipc
         center: center
-    }
-
-    function signalBar() {
-        ipc.signalBar();
     }
 
     NotificationPopups {

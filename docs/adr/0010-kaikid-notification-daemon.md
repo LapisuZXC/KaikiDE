@@ -1,6 +1,6 @@
 # ADR-0010: kaikid Is the Notification Daemon
 
-- **Status:** Accepted
+- **Status:** Accepted; all three steps landed
 - **Date:** 2026-12-22
 - **Related:** [ADR-0002](0002-ipc-ndjson-jsonrpc.md), [ADR-0006](0006-quickshell-pretty-ui-and-templates.md), [ADR-0009](0009-xdg-config-state-cache.md)
 

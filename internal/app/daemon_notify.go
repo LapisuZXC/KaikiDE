@@ -1,0 +1,162 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
+	"github.com/LapisuZXC/KaikiDE/internal/power"
+)
+
+const (
+	// notifyRetryInterval is how often kaikid tries again to take the bus
+	// name while another daemon (an older shell, SwayNC) holds it.
+	notifyRetryInterval = 5 * time.Second
+	// waybarNotifySignal is the bell module's "signal" in Waybar's config.
+	waybarNotifySignal = 11
+)
+
+// notifyImageDir holds the PNGs written for senders' image data; it lives in
+// the runtime dir, so it goes with the session.
+func notifyImageDir() string {
+	return filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki", "notify")
+}
+
+// notifyBusRelay is the service's Bus port: it forwards to the D-Bus server
+// once kaikid owns the name, and drops signals before that.
+type notifyBusRelay struct {
+	mu  sync.Mutex
+	srv *dbus.NotifyServer
+}
+
+func (r *notifyBusRelay) set(srv *dbus.NotifyServer) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.srv = srv
+}
+
+func (r *notifyBusRelay) server() *dbus.NotifyServer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.srv
+}
+
+func (r *notifyBusRelay) Closed(id uint32, reason notify.CloseReason) {
+	if s := r.server(); s != nil {
+		s.Closed(id, uint32(reason))
+	}
+}
+
+func (r *notifyBusRelay) ActionInvoked(id uint32, action string) {
+	if s := r.server(); s != nil {
+		s.ActionInvoked(id, action)
+	}
+}
+
+func (r *notifyBusRelay) Replied(id uint32, text string) {
+	if s := r.server(); s != nil {
+		s.Replied(id, text)
+	}
+}
+
+// notifyBusHandler turns the D-Bus server's requests into service calls.
+type notifyBusHandler struct {
+	svc *notify.Service
+}
+
+func (h notifyBusHandler) Notify(req dbus.NotifyRequest) uint32 {
+	actions := make([]notify.Action, 0, len(req.Actions))
+	for _, a := range req.Actions {
+		actions = append(actions, notify.Action{ID: a.ID, Label: a.Label})
+	}
+	return h.svc.Notify(notify.Incoming{
+		ReplacesID:       req.ReplacesID,
+		AppName:          req.AppName,
+		DesktopEntry:     req.DesktopEntry,
+		AppIcon:          req.AppIcon,
+		Summary:          req.Summary,
+		Body:             req.Body,
+		Image:            req.ImagePath,
+		Actions:          actions,
+		Urgency:          notify.UrgencyFromByte(req.Urgency),
+		ExpireMS:         req.ExpireMS,
+		Transient:        req.Transient,
+		Resident:         req.Resident,
+		HasReply:         req.HasReply,
+		ReplyPlaceholder: req.ReplyPlaceholder,
+	})
+}
+
+func (h notifyBusHandler) CloseNotification(id uint32) {
+	h.svc.CloseBySender(id)
+}
+
+// runNotifyServer takes org.freedesktop.Notifications and holds it until
+// kaikid stops. While another daemon holds the name, or there is no session
+// bus yet, it tries again every few seconds and says so once.
+func (d *daemonRuntime) runNotifyServer(ctx context.Context) {
+	// Images from a previous run belong to notifications that are gone.
+	_ = os.RemoveAll(notifyImageDir())
+	var lastErr string
+	for {
+		srv, err := d.startNotifyServer()
+		if err == nil {
+			d.notifyBus.set(srv)
+			<-ctx.Done()
+			d.notifyBus.set(nil)
+			_ = srv.Close()
+			return
+		}
+		if msg := err.Error(); msg != lastErr {
+			_, _ = fmt.Fprintf(d.stderr, "kaikid: notifications: %v; trying again every %s\n", err, notifyRetryInterval)
+			lastErr = msg
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(notifyRetryInterval):
+		}
+	}
+}
+
+func (d *daemonRuntime) startNotifyServer() (*dbus.NotifyServer, error) {
+	srv, err := dbus.ConnectNotifyServer(notifyBusHandler{svc: d.notifySvc}, notifyImageDir(), Version)
+	if err != nil {
+		return nil, err
+	}
+	if err := srv.Start(); err != nil {
+		_ = srv.Close()
+		if errors.Is(err, dbus.ErrNameTaken) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("export the notification server: %w", err)
+	}
+	return srv, nil
+}
+
+// refreshWaybarNotify makes Waybar rerun the bell when it changed. Only the
+// daemon that owns the name does it, so a kaikid without the bus (a test, a
+// second instance) never pokes the desktop's bar.
+func (d *daemonRuntime) refreshWaybarNotify() {
+	if d.notifyBus.server() == nil {
+		return
+	}
+	bar := d.notifySvc.Bar()
+	d.notifyBarMu.Lock()
+	same := bar.Text == d.notifyLastBar.Text && bar.Alt == d.notifyLastBar.Alt && bar.Tooltip == d.notifyLastBar.Tooltip
+	d.notifyLastBar = bar
+	d.notifyBarMu.Unlock()
+	if same {
+		return
+	}
+	for _, pid := range power.PIDsByComm("/proc", "waybar") {
+		_ = syscall.Kill(pid, syscall.Signal(sigRTMIN+waybarNotifySignal))
+	}
+}

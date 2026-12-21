@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/google/renameio/v2"
+
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
 const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [talismans|stacks]>"
@@ -23,22 +25,23 @@ const (
 	notifyLayoutStacks    = "stacks"
 )
 
-// The shell owns the notifications (Quickshell holds org.freedesktop.Notifications),
-// so every subcommand is one call into its "notify" IPC target: the keybind, the
-// Waybar bell and a terminal all drive the same state.
+// kaikid owns the notifications (ADR-0010), so every subcommand is one call
+// to it: the keybind, the Waybar bell and a terminal all drive one state, and
+// the shell follows it.
 func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if isHelpArgs(args) {
 		_, _ = fmt.Fprintln(stdout, notifyUsage)
 		_, _ = fmt.Fprintln(stdout, "\nOpens or closes the notification hub, clears its history, and turns Do Not")
 		_, _ = fmt.Fprintln(stdout, "Disturb on or off (critical notifications still pop up). SUPER + N and the")
-		_, _ = fmt.Fprintln(stdout, "Waybar bell call it. `layout` shows or sets the hub's look: talismans (the")
-		_, _ = fmt.Fprintln(stdout, "paranormal board) or stacks (plain cards in one pile per app), saved in")
-		_, _ = fmt.Fprintln(stdout, "~/.config/kaiki/notifications.json; the shell follows the file at once.")
+		_, _ = fmt.Fprintln(stdout, "Waybar bell call it; kaikid keeps the notifications. `layout` shows or sets")
+		_, _ = fmt.Fprintln(stdout, "the hub's look: talismans (the paranormal board) or stacks (plain cards in")
+		_, _ = fmt.Fprintln(stdout, "one pile per app), saved in ~/.config/kaiki/notifications.json; the shell")
+		_, _ = fmt.Fprintln(stdout, "follows the file at once.")
 		return 0
 	}
 	fs := flag.NewFlagSet("notify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dryRun := fs.Bool("dry-run", false, "print the shell call instead of making it")
+	dryRun := fs.Bool("dry-run", false, "print the kaikid call instead of making it")
 	if err := fs.Parse(args); err != nil {
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
@@ -46,37 +49,35 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if fs.NArg() > 0 && fs.Arg(0) == "layout" {
 		return runNotifyLayout(fs.Args()[1:], *dryRun, stdout, stderr)
 	}
-	call, ok := notifyCall(fs.Args())
+	method, params, ok := notifyCall(fs.Args())
 	if !ok {
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
 	}
-	argv := notifyIPCArgs(call...)
 	if *dryRun {
-		_, _ = fmt.Fprintf(stdout, "would run: qs %s\n", strings.Join(argv, " "))
+		raw := []byte{}
+		if params != nil {
+			raw, _ = json.Marshal(params)
+		}
+		_, _ = fmt.Fprintln(stdout, strings.TrimSpace("would call "+method+" "+string(raw)))
 		return 0
 	}
-	bin, err := findQuickshellBin()
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "kaiki notify: quickshell (qs) is not installed; run: sudo pacman -S quickshell")
+	reached, err := tryDaemonCall(ctx, method, params, nil)
+	if !reached {
+		_, _ = fmt.Fprintln(stderr, "kaiki notify: kaikid is not running; start it with: systemctl --user start kaikid")
 		return 1
 	}
-	if _, errOut, err := (execRunner{}).Run(ctx, bin, argv...); err != nil {
-		_, _ = fmt.Fprintf(stderr, "kaiki notify: the shell did not answer: %v (%s)\n", err, strings.TrimSpace(errOut))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki notify: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-// notifyIPCArgs is the qs command line that calls the shell's "notify" target.
-func notifyIPCArgs(call ...string) []string {
-	return append([]string{"ipc", "-c", "kaiki", "call", "notify"}, call...)
-}
-
-// notifyCall maps the command line to the IPC function and its argument.
-func notifyCall(args []string) ([]string, bool) {
+// notifyCall maps the command line to the kaikid method and its params.
+func notifyCall(args []string) (string, any, bool) {
 	if len(args) == 0 || len(args) > 2 {
-		return nil, false
+		return "", nil, false
 	}
 	switch args[0] {
 	case "dnd":
@@ -85,31 +86,29 @@ func notifyCall(args []string) ([]string, bool) {
 			mode = args[1]
 		}
 		if mode != "on" && mode != "off" && mode != "toggle" {
-			return nil, false
+			return "", nil, false
 		}
-		return []string{"dnd", mode}, true
-	case "toggle", "open", "close", "clear":
-		return args[:1], len(args) == 1
+		return protocol.MethodNotifyDND, map[string]string{"mode": mode}, true
+	case "toggle", "open", "close":
+		return protocol.MethodNotifyHub, map[string]string{"mode": args[0]}, len(args) == 1
+	case "clear":
+		return protocol.MethodNotifyClear, nil, len(args) == 1
 	default:
-		return nil, false
+		return "", nil, false
 	}
 }
 
-// waybarNotifyOff is the bell while the shell is down: no count rather than a
+// waybarNotifyOff is the bell while kaikid is down: no count rather than a
 // stale one, and a tooltip that says why.
-const waybarNotifyOff = `{"text":"󰂚","alt":"off","class":["off"],"tooltip":"Notifications: the KaikiDE shell is not running"}`
+const waybarNotifyOff = `{"text":"󰂚","alt":"off","class":["off"],"tooltip":"Notifications: kaikid is not running"}`
 
 // runWaybarNotify prints one status line for the Waybar bell. Waybar reruns it
-// on signal 11, which the shell sends whenever the count or Do Not Disturb
-// changes, so nothing polls.
+// on signal 11, which kaikid sends whenever the bell changes, so nothing polls.
 func runWaybarNotify(ctx context.Context, stdout io.Writer) int {
 	line := waybarNotifyOff
-	if bin, err := findQuickshellBin(); err == nil {
-		if out, _, err := (execRunner{}).Run(ctx, bin, notifyIPCArgs("bar")...); err == nil {
-			if out = strings.TrimSpace(out); json.Valid([]byte(out)) {
-				line = out
-			}
-		}
+	var bar json.RawMessage
+	if reached, err := tryDaemonCall(ctx, protocol.MethodNotifyBar, nil, &bar); reached && err == nil && json.Valid(bar) {
+		line = string(bar)
 	}
 	_, _ = fmt.Fprintln(stdout, line)
 	return 0

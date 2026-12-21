@@ -16,6 +16,7 @@ type notifyPublisher struct {
 
 func (p notifyPublisher) Changed(st notify.State) {
 	p.d.publishEvent(protocol.TopicNotify, "state", st)
+	p.d.refreshWaybarNotify()
 }
 
 func (p notifyPublisher) Popup(n notify.Notification) {

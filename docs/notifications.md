@@ -1,24 +1,23 @@
-# Notifications (`shell/Notification*.qml`, `kaiki notify`)
+# Notifications (`internal/notify`, `shell/Notification*.qml`, `kaiki notify`)
 
-Since 0.3 the KaikiDE shell is the notification daemon: Quickshell owns `org.freedesktop.Notifications` on the session bus, and SwayNC is no longer part of the desktop. Popups, the history, Do Not Disturb and the unread count are one state in one process, so the hub, the popups, `SUPER + N` and the Waybar bell can never disagree.
+Since 0.3 KaikiDE has its own notifications and SwayNC is no longer part of the desktop. **kaikid is the notification daemon** ([ADR-0010](adr/0010-kaikid-notification-daemon.md)): it owns `org.freedesktop.Notifications` on the session bus and keeps the history, Do Not Disturb, the hub's open state and the unread count in one place. The shell draws that state and sends back what the user does, so the hub, the popups, `SUPER + N` and the Waybar bell can never disagree, and a shell restart loses nothing.
 
-The server is moving into kaikid ([ADR-0010](adr/0010-kaikid-notification-daemon.md)). Two of three steps are in:
+## The daemon
 
-- **`internal/notify`** holds the same state in Go, with tests, and its `Service` tells senders what happened (`NotificationClosed` with the right reason, `ActionInvoked`, `NotificationReplied`) and removes the PNGs it wrote once nothing shows them.
-- **`internal/platform/dbus`** has the specification's server side (`Notify`, `CloseNotification`, `GetCapabilities`, `GetServerInformation`, the three signals; image data written as PNG under `$XDG_RUNTIME_DIR/kaiki/notify/`, named by content), tested on a private `dbus-daemon` by `make test-integration`. kaikid answers `v1/notify.*` and publishes the `notify` topic.
-
-The shell's server below stays in charge until the third step, where kaikid takes the bus name and the shell becomes its client.
+- **`internal/notify`:** the state, tested in Go. The history is newest first and capped at 200. A sender replacing its notification (same id) updates it in place and pops it up again; one with the `transient` hint pops up but is never kept; one the sender withdraws (`CloseNotification`) leaves the history. `Service` tells senders why a notification closed (`Dismissed` by the user, `Closed` by the sender, `Expired` for a transient popup that went or one that fell off the full history), forwards actions (`ActionInvoked`) and inline replies (`NotificationReplied`), and computes the Waybar bell.
+- **`internal/platform/dbus`:** the specification's server side on its own session connection: `Notify`, `CloseNotification`, `GetCapabilities` (`body`, `body-markup`, `body-hyperlinks`, `actions`, `icon-static`, `persistence`, `inline-reply`), `GetServerInformation` (`KaikiDE`, spec 1.2) and the three signals. A sender's image data is written as a PNG under `$XDG_RUNTIME_DIR/kaiki/notify/`, named by its content and removed once nothing shows it. Tested on a private `dbus-daemon` by `make test-integration`.
+- **kaikid:** takes the name at start. While another daemon holds it (an older shell, SwayNC), it says so once in its log and tries again every 5 s. It answers `v1/notify.{state,bar,dismiss,clear,release,invoke,reply,dnd,hub}`, pushes `state` and `popup` on the `notify` topic, and sends Waybar signal 11 when the bell changes.
 
 ## Pieces
 
-- **`NotificationCenter.qml`:** the `NotificationServer` and its state: the history (newest first, in memory for now), Do Not Disturb, the unread count. It answers the `notify` IPC target and sends Waybar signal 11 when it starts and after every change. A notification the sender withdraws (`CloseRequested`) leaves the history too; one with the `transient` hint pops up but is never kept.
+- **`NotificationCenter.qml`:** the shell's mirror of kaikid's state, fed by `KaikiClient.qml` from the `notify` topic. User actions (dismiss, clear, invoke, reply, Do Not Disturb, opening and closing the hub) go back as `v1/notify.*` calls. It also holds the helpers both hubs use and the layout setting.
 - **`NotificationBody.qml`:** the content both looks share: app and time, summary, body, image, the sender's actions and the inline reply. Long text shows three lines until **more** expands it, is selectable, and opens links and absolute paths on click; **copy** puts summary and body on the clipboard.
 - **`Talisman.qml`:** one notification drawn as an ofuda talisman: the app's kanji down a side strip and an urgency seal (`微` low, `常` normal, `急` critical, with `祟` added to a critical one's strip) around the shared content. A talisman glitches in and burns away (right click, `✕`, or a swipe left). In a light theme, or with the animation intensity `reduced`, it bleeds in and out like ink instead.
 - **`NotificationCard.qml`:** the same content as a plain card, for the stacks layout. The theme's `ui.layout` sets its shape: rounded and slightly translucent for `glass` (Kage), chamfered corners for `shrine` (Yomi), an accent strip and a flat offset shadow for `ledger` (Shiro); any other layout gets the rounded card. A critical card has a red strip. It slides in and fades out; a swipe left dismisses it too.
 - **`NotificationPopups.qml`:** the popups, talismans or plain cards to match the layout, in the top-right corner (layer namespace `kaiki-notifications`), at most four. Low stays 4 s, normal 7 s, critical until dismissed; a sender's own timeout wins, critical included, and a sender's `0` means it stays. The pointer over a popup holds it; its time goes on from there when the pointer leaves. A popup that times out or is dismissed (`✕`, right click, a swipe) leaves the screen, not the history: burn it in the hub to forget it. A transient notification is forgotten with its popup. Nothing pops up while the hub is open. A click runs the sender's default action, or opens the hub when there is none.
 - **`NotificationHub.qml`:** the hub (`怪奇 · 御札`, layer namespace `kaiki-notification-hub`), a drawer on the right. Each app's notifications hang as talismans on their own rope with shide streamers; **burn all** clears a rope, **Clear all** the whole board. The side column holds the tabs as ema plaques and the nook reserved for the future mascot, where a placeholder ghost already comments on the board. Inline replies are typed here. Closing the hub marks everything read. `Esc` closes it.
 - **`NotificationStacks.qml`:** the plain hub, a narrow drawer (430 px) with one pile of cards per app. A pile shows its newest card with up to two more peeking out beneath it; **+N more** fans it out into a list, **collapse** stacks it again, **clear** dismisses the app's notifications. No mascot nook here.
-- **`NotificationIpc.qml`:** what the outside sees: the `notify` IPC target and the Waybar bell's status and signal.
+- **`NotificationIpc.qml`:** the shell's `notify` IPC target, kept so `qs ipc call notify …` still works; it makes the same calls the hub does.
 - **`NotificationDrawer.qml`:** the drawer both hubs slide in from the right: the frame, the shared header and the layout's content.
 - **`NotificationRope.qml`, `NotificationNook.qml`:** the talisman hub's pieces: one app's rope with its talismans, and the side column with the mascot nook.
 - **`NotificationPile.qml`:** the stacks hub's piece: one app's pile, collapsed or fanned out.
@@ -56,7 +55,7 @@ A broken `notifications.json` is reported and never overwritten; the shell then 
 
 ## Do Not Disturb
 
-While it is on, popups stay hidden (turning it on also hides the ones on screen) but the history still fills; critical notifications break through. It lives in memory and starts off with each shell start.
+While it is on, popups stay hidden (turning it on also hides the ones on screen) but the history still fills; critical notifications break through. It lives in kaikid's memory and starts off with each kaikid start.
 
 ## Commands
 
@@ -68,11 +67,11 @@ kaiki notify [--dry-run] layout [talismans|stacks] # the hub's look, saved in no
 kaiki waybar notify                          # one JSON line for the Waybar bell
 ```
 
-Each `kaiki notify` command but `layout` is one `qs ipc -c kaiki call notify <function>`. `kaiki waybar notify` prints what `notify bar` returns: the bell glyph with the unread count, `alt` (`none`, `unread`, `dnd`) and the classes `unread`, `critical` and `dnd` for `style.css`. With the shell down it prints the bell with `alt` `off`, never a stale count. Waybar runs it once and again on signal 11 (`SIGRTMIN+11`), so nothing polls.
+Each `kaiki notify` command but `layout` is one `v1/notify.*` call to kaikid, and fails with a hint when kaikid is not running. `kaiki waybar notify` prints what `v1/notify.bar` returns: the bell glyph with the unread count, `alt` (`none`, `unread`, `dnd`) and the classes `unread`, `critical` and `dnd` for `style.css`. With kaikid down it prints the bell with `alt` `off`, never a stale count; the bell does not need the shell. Waybar runs it once and again on signal 11 (`SIGRTMIN+11`), so nothing polls.
 
 ## Upgrading from SwayNC
 
-Only one program can own `org.freedesktop.Notifications`. A fresh install starts no SwayNC, but a config written before 0.3 still does, and then the shell cannot take the name. Remove `hl.exec_cmd("swaync")` from `~/.config/hypr/hyprland.lua`, point `SUPER + N` at `kaiki notify toggle` in `keybinds/system.lua`, and use the `custom/notification` module of the default `waybar/config.jsonc`; then `sudo pacman -Rns swaync`. The SwayNC theme target still themes SwayNC while it is installed. `kaiki diag health` lists the shell (`qs -c kaiki`) among the daemons.
+Only one program can own `org.freedesktop.Notifications`. A fresh install starts no SwayNC, but a config written before 0.3 still does, and then kaikid cannot take the name (it keeps trying, and says so in `journalctl --user -u kaikid`). Remove `hl.exec_cmd("swaync")` from `~/.config/hypr/hyprland.lua`, point `SUPER + N` at `kaiki notify toggle` in `keybinds/system.lua`, and use the `custom/notification` module of the default `waybar/config.jsonc`; then `sudo pacman -Rns swaync`. The SwayNC theme target still themes SwayNC while it is installed. `kaiki diag health` lists the shell (`qs -c kaiki`) among the daemons.
 
 ## What comes next
 

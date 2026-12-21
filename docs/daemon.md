@@ -7,6 +7,7 @@
 1. Starts `platform/ipc.Server` on `$XDG_RUNTIME_DIR/kaiki.sock` (or `--socket=<path>`) with mode `0600` and protection against a second instance (`ErrAlreadyRunning`).
 2. Registers all `v1/*` methods: `ping`, `theme.{list,current,switch}`, `anim.{status,apply}`, `calendar.{vaults,set_vault,day,month,add,toggle,delete}`, `pomodoro.{status,toggle,reset,skip,preset}`, `lang.{list,set}`, `notify.{state,bar,dismiss,clear,release,invoke,reply,dnd,hub}` (the `notify` topic pushes `state` after every change and `popup` for each notification that should pop up; see [`notifications.md`](notifications.md)).
 3. Connects to the session D-Bus (`platform/dbus`) on a best-effort basis to send notifications (shown by the KaikiDE shell); keeps working without D-Bus.
+   It also takes `org.freedesktop.Notifications` on its own connection and is the desktop's notification daemon; while another daemon holds the name it retries every 5 s (ADR-0010).
 4. Starts two background goroutines:
    - **Adaptive scheduler:** the Pomodoro ticker switches between `1s` (timer `running`) and `15s` (`idle`/`paused`), waking immediately on a `v1/pomodoro.*` RPC; a separate ticker calls `calendar.CheckReminders` every `20s`.
    - **Vault watcher (`platform/watch`):** watches the active vault's Daily Notes directory with a `250ms` debounce and publishes `TopicCalendar` (`file_changed`) on external saves from Obsidian; `v1/calendar.set_vault` restarts the watch on the new directory.

@@ -21,7 +21,9 @@ func setupIsolatedEnv(t *testing.T) string {
 	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "state"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
-	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
+	// A bus that is not there: no test may reach the desktop's session bus
+	// (kaikid would try to take org.freedesktop.Notifications on it).
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(tmp, "no-bus"))
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
 	return tmp
