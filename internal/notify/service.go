@@ -1,0 +1,210 @@
+package notify
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// ErrBadMode is a mode other than on/off/toggle or open/close/toggle.
+var ErrBadMode = errors.New("unknown mode")
+
+// Bus tells senders what happened to their notifications: the freedesktop
+// NotificationClosed, ActionInvoked and NotificationReplied signals.
+type Bus interface {
+	Closed(id uint32, reason CloseReason)
+	ActionInvoked(id uint32, action string)
+	Replied(id uint32, text string)
+}
+
+// Publisher tells the shell: the whole state after every change, and each
+// notification that should pop up.
+type Publisher interface {
+	Changed(st State)
+	Popup(n Notification)
+}
+
+// ServiceDeps are the service's ports; any may be left out.
+type ServiceDeps struct {
+	Bus       Bus
+	Publisher Publisher
+	// ImageDir holds the PNGs written for senders' image data. An image there
+	// is removed once no notification shows it; files elsewhere are the
+	// sender's and are never touched.
+	ImageDir string
+}
+
+// Service runs the notification state for kaikid: it changes the store and
+// tells senders and the shell. The D-Bus server and the socket handlers call
+// it; it knows neither.
+type Service struct {
+	store    *Store
+	bus      Bus
+	pub      Publisher
+	imageDir string
+}
+
+// NewService wires the store to its ports.
+func NewService(store *Store, deps ServiceDeps) *Service {
+	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, imageDir: deps.ImageDir}
+}
+
+// Notify takes one Notify call and returns the notification's id.
+func (s *Service) Notify(in Incoming) uint32 {
+	arr := s.store.Notify(in)
+	s.closed(arr.Evicted, ReasonExpired)
+	s.dropImages(arr.previous)
+	s.changed()
+	if arr.Popup && s.pub != nil {
+		s.pub.Popup(arr.Notification)
+	}
+	return arr.Notification.ID
+}
+
+// CloseBySender handles CloseNotification.
+func (s *Service) CloseBySender(id uint32) {
+	if n, ok := s.store.Close(id); ok {
+		s.closed([]Notification{n}, ReasonClosed)
+		s.changed()
+	}
+}
+
+// Dismiss removes exactly these notifications for the user.
+func (s *Service) Dismiss(ids ...uint32) {
+	if gone := s.store.Dismiss(ids...); len(gone) > 0 {
+		s.closed(gone, ReasonDismissed)
+		s.changed()
+	}
+}
+
+// DismissAll empties the history.
+func (s *Service) DismissAll() {
+	if gone := s.store.DismissAll(); len(gone) > 0 {
+		s.closed(gone, ReasonDismissed)
+		s.changed()
+	}
+}
+
+// Release forgets a transient notification whose popup went: for its
+// sender it expired.
+func (s *Service) Release(id uint32) {
+	if n, ok := s.store.Release(id); ok {
+		s.closed([]Notification{n}, ReasonExpired)
+	}
+}
+
+// Invoke runs a sender's action; the notification goes with it unless it is
+// resident.
+func (s *Service) Invoke(id uint32, action string) error {
+	n, removed, err := s.store.Invoke(id, action)
+	if err != nil {
+		return err
+	}
+	if s.bus != nil {
+		s.bus.ActionInvoked(id, action)
+	}
+	if removed {
+		s.closed([]Notification{n}, ReasonDismissed)
+		s.changed()
+	}
+	return nil
+}
+
+// Reply sends an inline reply and removes the notification.
+func (s *Service) Reply(id uint32, text string) error {
+	n, err := s.store.Reply(id)
+	if err != nil {
+		return err
+	}
+	if s.bus != nil {
+		s.bus.Replied(id, text)
+	}
+	s.closed([]Notification{n}, ReasonDismissed)
+	s.changed()
+	return nil
+}
+
+// SetDNDMode turns Do Not Disturb "on", "off" or "toggle"s it.
+func (s *Service) SetDNDMode(mode string) error {
+	on, err := resolveMode(mode, "on", "off", s.store.State().DND)
+	if err != nil {
+		return err
+	}
+	if s.store.SetDND(on) {
+		s.changed()
+	}
+	return nil
+}
+
+// SetHubMode records the hub as "open", "close"d or "toggle"d; the shell
+// follows the state, so `kaiki notify toggle` works through kaikid.
+func (s *Service) SetHubMode(mode string) error {
+	open, err := resolveMode(mode, "open", "close", s.store.State().HubOpen)
+	if err != nil {
+		return err
+	}
+	if s.store.SetHub(open) {
+		s.changed()
+	}
+	return nil
+}
+
+// SetHub records the hub as open or closed.
+func (s *Service) SetHub(open bool) {
+	if s.store.SetHub(open) {
+		s.changed()
+	}
+}
+
+func resolveMode(mode, on, off string, cur bool) (bool, error) {
+	switch mode {
+	case on:
+		return true, nil
+	case off:
+		return false, nil
+	case "toggle":
+		return !cur, nil
+	default:
+		return false, fmt.Errorf("%w: %q (want %s, %s or toggle)", ErrBadMode, mode, on, off)
+	}
+}
+
+// State returns a snapshot.
+func (s *Service) State() State { return s.store.State() }
+
+// Bar returns the Waybar bell.
+func (s *Service) Bar() BarStatus { return s.store.Bar() }
+
+func (s *Service) changed() {
+	if s.pub != nil {
+		s.pub.Changed(s.store.State())
+	}
+}
+
+// closed tells each sender and drops images nothing shows any more.
+func (s *Service) closed(gone []Notification, reason CloseReason) {
+	for _, n := range gone {
+		if s.bus != nil {
+			s.bus.Closed(n.ID, reason)
+		}
+	}
+	s.dropImages(gone)
+}
+
+func (s *Service) dropImages(gone []Notification) {
+	if s.imageDir == "" {
+		return
+	}
+	dir := filepath.Clean(s.imageDir) + string(filepath.Separator)
+	for _, n := range gone {
+		if n.Image == "" || !strings.HasPrefix(filepath.Clean(n.Image), dir) {
+			continue
+		}
+		if s.store.showsImage(n.Image) {
+			continue
+		}
+		_ = os.Remove(n.Image)
+	}
+}

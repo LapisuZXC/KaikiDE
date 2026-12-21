@@ -56,6 +56,17 @@ const (
 
 	MethodLangList = "v1/lang.list"
 	MethodLangSet  = "v1/lang.set"
+
+	// Notifications (ADR-0010): kaikid keeps the state, the shell draws it.
+	MethodNotifyState   = "v1/notify.state"
+	MethodNotifyBar     = "v1/notify.bar"
+	MethodNotifyDismiss = "v1/notify.dismiss"
+	MethodNotifyClear   = "v1/notify.clear"
+	MethodNotifyRelease = "v1/notify.release"
+	MethodNotifyInvoke  = "v1/notify.invoke"
+	MethodNotifyReply   = "v1/notify.reply"
+	MethodNotifyDND     = "v1/notify.dnd"
+	MethodNotifyHub     = "v1/notify.hub"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.
@@ -69,12 +80,13 @@ const (
 	TopicAssets   Topic = "assets"
 	TopicAnim     Topic = "anim"
 	TopicOverlay  Topic = "overlay"
+	TopicNotify   Topic = "notify"
 )
 
 // ValidTopic reports whether a topic is part of the v1 protocol.
 func ValidTopic(t Topic) bool {
 	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay:
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify:
 		return true
 	default:
 		return false

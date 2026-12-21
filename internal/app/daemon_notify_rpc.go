@@ -1,0 +1,145 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+)
+
+// notifyPublisher pushes the notification state to the shell over kaiki.sock.
+type notifyPublisher struct {
+	d *daemonRuntime
+}
+
+func (p notifyPublisher) Changed(st notify.State) {
+	p.d.publishEvent(protocol.TopicNotify, "state", st)
+}
+
+func (p notifyPublisher) Popup(n notify.Notification) {
+	p.d.publishEvent(protocol.TopicNotify, "popup", n)
+}
+
+type notifyIDsParams struct {
+	IDs []uint32 `json:"ids"`
+}
+
+type notifyIDParams struct {
+	ID *uint32 `json:"id"`
+}
+
+type notifyInvokeParams struct {
+	ID     *uint32 `json:"id"`
+	Action string  `json:"action"`
+}
+
+type notifyReplyParams struct {
+	ID   *uint32 `json:"id"`
+	Text string  `json:"text"`
+}
+
+type notifyModeParams struct {
+	Mode string `json:"mode"`
+}
+
+func invalidParams(msg string) *protocol.RPCError {
+	return &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: msg}
+}
+
+func mapNotifyError(err error) *protocol.RPCError {
+	switch {
+	case errors.Is(err, notify.ErrNotFound):
+		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
+	case errorsIsAny(err, notify.ErrNoSuchAction, notify.ErrNoReply, notify.ErrBadMode):
+		return invalidParams(err.Error())
+	default:
+		return mapDomainRPCError(err)
+	}
+}
+
+func (d *daemonRuntime) registerNotifyHandlers() {
+	svc := d.notifySvc
+	state := func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) { return svc.State(), nil }
+	d.srv.Handle(protocol.MethodNotifyState, state)
+	d.srv.Handle(protocol.MethodNotifyBar, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		return svc.Bar(), nil
+	})
+	d.srv.Handle(protocol.MethodNotifyClear, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		svc.DismissAll()
+		return svc.State(), nil
+	})
+	d.srv.Handle(protocol.MethodNotifyDismiss, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p notifyIDsParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		if p.IDs == nil {
+			return nil, invalidParams("ids is required")
+		}
+		svc.Dismiss(p.IDs...)
+		return svc.State(), nil
+	})
+	d.srv.Handle(protocol.MethodNotifyRelease, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p notifyIDParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		if p.ID == nil {
+			return nil, invalidParams("id is required")
+		}
+		svc.Release(*p.ID)
+		return svc.State(), nil
+	})
+	d.registerNotifyActionHandlers()
+	d.registerNotifyModeHandlers()
+}
+
+func (d *daemonRuntime) registerNotifyActionHandlers() {
+	svc := d.notifySvc
+	d.srv.Handle(protocol.MethodNotifyInvoke, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p notifyInvokeParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		if p.ID == nil || p.Action == "" {
+			return nil, invalidParams("id and action are required")
+		}
+		if err := svc.Invoke(*p.ID, p.Action); err != nil {
+			return nil, mapNotifyError(err)
+		}
+		return svc.State(), nil
+	})
+	d.srv.Handle(protocol.MethodNotifyReply, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p notifyReplyParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		if p.ID == nil {
+			return nil, invalidParams("id is required")
+		}
+		if err := svc.Reply(*p.ID, p.Text); err != nil {
+			return nil, mapNotifyError(err)
+		}
+		return svc.State(), nil
+	})
+}
+
+func (d *daemonRuntime) registerNotifyModeHandlers() {
+	svc := d.notifySvc
+	mode := func(set func(string) error) func(context.Context, json.RawMessage) (any, *protocol.RPCError) {
+		return func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+			var p notifyModeParams
+			if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+				return nil, rpcErr
+			}
+			if err := set(p.Mode); err != nil {
+				return nil, mapNotifyError(err)
+			}
+			return svc.State(), nil
+		}
+	}
+	d.srv.Handle(protocol.MethodNotifyDND, mode(svc.SetDNDMode))
+	d.srv.Handle(protocol.MethodNotifyHub, mode(svc.SetHubMode))
+}

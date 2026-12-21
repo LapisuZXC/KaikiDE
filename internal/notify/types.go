@@ -121,6 +121,8 @@ type Arrival struct {
 	Popup bool
 	// Evicted lists what fell off the full history.
 	Evicted []Notification
+	// previous is the replaced version, whose image may now be unused.
+	previous []Notification
 }
 
 // State is a snapshot of everything the shell draws.

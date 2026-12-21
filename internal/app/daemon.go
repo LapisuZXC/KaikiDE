@@ -14,6 +14,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
@@ -40,6 +41,7 @@ type daemonRuntime struct {
 	menuSvc      *menu.Service
 	langSvc      *lang.Service
 	overlayMgr   *overlay.Manager
+	notifySvc    *notify.Service
 	dbusClient   *dbus.Client
 	stderr       io.Writer
 	startedAt    time.Time
@@ -171,7 +173,7 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	if hyprClient != nil {
 		hyprMenu = hyprClient
 	}
-	return &daemonRuntime{
+	d := &daemonRuntime{
 		srv:          ipc.NewServer(sockPath),
 		themeSvc:     themeSvc,
 		assetsSvc:    buildAssetsService(),
@@ -186,6 +188,10 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		pomoWakeCh:   make(chan struct{}, 1),
 		watchResetCh: make(chan struct{}, 1),
 	}
+	// Until kaikid takes org.freedesktop.Notifications (ADR-0010, step 3) the
+	// service has no bus: the shell's own server is still the daemon.
+	d.notifySvc = notify.NewService(notify.NewStore(nil), notify.ServiceDeps{Publisher: notifyPublisher{d: d}})
+	return d
 }
 
 func (d *daemonRuntime) runScheduler(ctx context.Context) {

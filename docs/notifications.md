@@ -2,7 +2,12 @@
 
 Since 0.3 the KaikiDE shell is the notification daemon: Quickshell owns `org.freedesktop.Notifications` on the session bus, and SwayNC is no longer part of the desktop. Popups, the history, Do Not Disturb and the unread count are one state in one process, so the hub, the popups, `SUPER + N` and the Waybar bell can never disagree.
 
-The server is moving into kaikid ([ADR-0010](adr/0010-kaikid-notification-daemon.md)). The first step is in: `internal/notify` holds the same state in Go, with tests. The shell's server below stays in charge until kaikid takes the bus name.
+The server is moving into kaikid ([ADR-0010](adr/0010-kaikid-notification-daemon.md)). Two of three steps are in:
+
+- **`internal/notify`** holds the same state in Go, with tests, and its `Service` tells senders what happened (`NotificationClosed` with the right reason, `ActionInvoked`, `NotificationReplied`) and removes the PNGs it wrote once nothing shows them.
+- **`internal/platform/dbus`** has the specification's server side (`Notify`, `CloseNotification`, `GetCapabilities`, `GetServerInformation`, the three signals; image data written as PNG under `$XDG_RUNTIME_DIR/kaiki/notify/`, named by content), tested on a private `dbus-daemon` by `make test-integration`. kaikid answers `v1/notify.*` and publishes the `notify` topic.
+
+The shell's server below stays in charge until the third step, where kaikid takes the bus name and the shell becomes its client.
 
 ## Pieces
 
