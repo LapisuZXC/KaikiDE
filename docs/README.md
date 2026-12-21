@@ -22,6 +22,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | [`adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md`](adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md) | Paranormal OSS theme line, HyDE-style default deploy + idempotent config packs, UWSM + `hyprlock`, Quickshell overlays |
 | [`adr/0008-de-inspired-by-hyde.md`](adr/0008-de-inspired-by-hyde.md) | Identity: a DE inspired by HyDE; `hyprimate` out of the box and safe install as differentiators; values with acceptance requirements |
 | [`adr/0009-xdg-config-state-cache.md`](adr/0009-xdg-config-state-cache.md) | Settings in `~/.config/kaiki` (JSON only), state in `~/.local/state/kaiki`, rebuildable files in `~/.cache/kaiki`; copy-only migration from 0.1 (`internal/layout`) |
+| [`adr/0010-kaikid-notification-daemon.md`](adr/0010-kaikid-notification-daemon.md) | kaikid owns `org.freedesktop.Notifications`; `internal/notify` holds the state, the shell only draws it (delivered in three steps) |
 
 ## Modules
 

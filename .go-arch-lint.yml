@@ -80,6 +80,10 @@ components:
   calendar:
     in: calendar
 
+  # Notification state behind kaikid's org.freedesktop.Notifications server (ADR-0010): leaf package.
+  notify:
+    in: notify
+
   # Battery status and caffeine mode (a systemd idle inhibitor) for the Waybar cup: leaf package.
   power:
     in: power
@@ -132,6 +136,7 @@ deps:
       - anim
       - calendar
       - overlay
+      - notify
       - power
       - osd
       - menu

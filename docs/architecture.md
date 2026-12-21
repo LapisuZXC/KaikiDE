@@ -39,6 +39,8 @@ Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <pan
 
 Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode and falls back to `kaiki tui` when Quickshell is unavailable. Both frontends sit on the same domain logic behind `kaiki.sock`.
 
+Notifications are moving into kaikid ([ADR-0010](adr/0010-kaikid-notification-daemon.md)): `internal/notify` holds the state (history, transient notifications, replacement by id, Do Not Disturb, the bell), and kaikid will own `org.freedesktop.Notifications` and push the state to the shell over `kaiki.sock`. Until that switch lands, the shell's own server in `NotificationCenter.qml` stays in charge; see [`notifications.md`](notifications.md).
+
 The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD with `qs ipc call osd level`; see [`overlay.md`](overlay.md#volume-and-brightness-osd).
 
 ## Principles (`codebase-design` vocabulary)
