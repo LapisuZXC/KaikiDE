@@ -233,8 +233,11 @@ Scope {
         const e = find(nid);
         if (!e || !e.notif) return;
         const a = e.notif.actions.find(x => x.identifier === identifier);
+        // Invoking dismisses a non-resident notification, which clears
+        // e.notif in the closed handler: read resident first.
+        const resident = e.notif.resident;
         if (a) a.invoke();
-        if (e.notif && !e.notif.resident) remove(nid);
+        if (!resident) remove(nid);
     }
 
     function reply(nid, text) {
@@ -255,33 +258,7 @@ Scope {
         hubOpen = open;
     }
 
-    function barStatus() {
-        const n = unread;
-        const glyph = dnd ? "󰂛" : (n > 0 ? "󱅫" : "󰂚");
-        const cls = [];
-        if (dnd) cls.push("dnd");
-        if (n > 0) cls.push("unread");
-        if (criticalUnread) cls.push("critical");
-        let tip = n === 0 ? "No new notifications" : (n + " unread" + (criticalUnread ? " · critical" : ""));
-        if (dnd) tip += " · Do Not Disturb";
-        tip += "\nClick: open · Right click: Do Not Disturb";
-        return JSON.stringify({
-            text: n > 0 ? glyph + " " + n : glyph,
-            alt: dnd ? "dnd" : (n > 0 ? "unread" : "none"),
-            class: cls,
-            tooltip: tip
-        });
-    }
 
-    // Waybar reads the bell once at login, usually before this shell answers,
-    // and keeps the last count across a restart: tell it the shell is here.
-    Component.onCompleted: signalBar()
-
-    // Waybar reruns `kaiki waybar notify` on SIGRTMIN+11.
-    function signalBar() {
-        barSignal.running = false;
-        barSignal.running = true;
-    }
 
     FileView {
         id: settingsFile
@@ -291,10 +268,6 @@ Scope {
         onFileChanged: reload()
     }
 
-    Process {
-        id: barSignal
-        command: ["pkill", "-RTMIN+11", "-x", "waybar"]
-    }
 
     NotificationServer {
         id: server
@@ -374,32 +347,15 @@ Scope {
         }
     }
 
-    IpcHandler {
-        target: "notify"
 
-        function toggle(): void {
-            center.setHub(!center.hubOpen);
-        }
+    // What the outside sees: the notify IPC target and the Waybar bell.
+    NotificationIpc {
+        id: ipc
+        center: center
+    }
 
-        function open(): void {
-            center.setHub(true);
-        }
-
-        function close(): void {
-            center.setHub(false);
-        }
-
-        function clear(): void {
-            center.clearAll();
-        }
-
-        function dnd(mode: string): void {
-            center.setDnd(mode === "on" ? true : (mode === "off" ? false : !center.dnd));
-        }
-
-        function bar(): string {
-            return center.barStatus();
-        }
+    function signalBar() {
+        ipc.signalBar();
     }
 
     NotificationPopups {
