@@ -12,6 +12,16 @@ Scope {
     required property var kaiki
 
     property bool dnd: false
+    // "talismans" (the paranormal board) or "stacks" (plain cards), from
+    // ~/.config/kaiki/notifications.json; `kaiki notify layout` writes it.
+    readonly property string layout: {
+        try {
+            const s = JSON.parse(settingsFile.text() || "{}");
+            return s.layout === "stacks" ? "stacks" : "talismans";
+        } catch (e) {
+            return "talismans";
+        }
+    }
     property bool hubOpen: false
     // Bumped on every history change so bindings over the plain JS list update.
     property int revision: 0
@@ -166,6 +176,14 @@ Scope {
         barSignal.running = true;
     }
 
+    FileView {
+        id: settingsFile
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/kaiki/notifications.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+    }
+
     Process {
         id: barSignal
         command: ["pkill", "-RTMIN+11", "-x", "waybar"]
@@ -255,6 +273,11 @@ Scope {
     }
 
     NotificationHub {
+        center: center
+        kaiki: center.kaiki
+    }
+
+    NotificationStacks {
         center: center
         kaiki: center.kaiki
     }

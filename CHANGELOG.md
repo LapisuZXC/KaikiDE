@@ -9,6 +9,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - New `kaiki notify toggle|open|close|clear|dnd`, and `kaiki waybar notify` for the bell, which shows the unread count.
 - Upgrading: a config written before 0.3 still starts SwayNC, and then the shell cannot receive notifications. Remove `hl.exec_cmd("swaync")` from `~/.config/hypr/hyprland.lua`, bind `SUPER + N` to `kaiki notify toggle`, take the `custom/notification` module from the default Waybar config, and uninstall `swaync`.
 - `kaiki diag health` checks the shell (`qs -c kaiki`) instead of SwayNC.
+- A plain look for the hub: `kaiki notify layout stacks` swaps the talisman board for a narrow drawer with one pile of cards per app that fans out on click, and the popups for plain cards. The card's shape follows the theme: rounded in Kage, chamfered in Yomi, a ledger strip in Shiro. `kaiki notify layout talismans` switches back. The choice is saved in `~/.config/kaiki/notifications.json` and applies at once.
 
 ### Config
 - The 0.1 copies that 0.2 kept after moving your files (`state.json`, `pomodoro.json`, `calendar.json` and `overlay.json` in `~/.cache/kaiki/`, `written.json` in `~/.local/share/kaiki/`) are removed on the first `kaiki` or `kaikid` run, once the new file is in place. Your `targets.yaml` and `local.yaml` in `~/.config/kaiki/` are left alone. A downgrade to 0.1 no longer finds its state.

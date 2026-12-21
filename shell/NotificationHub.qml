@@ -14,6 +14,8 @@ Scope {
     required property var center
     required property var kaiki
 
+    readonly property bool shown: center.hubOpen && center.layout !== "stacks"
+
     // Apps in order of their newest notification, each with its entries.
     readonly property var ropes: {
         center.revision;
@@ -41,7 +43,7 @@ Scope {
     PanelWindow {
         id: win
 
-        visible: hub.center.hubOpen || slide.running
+        visible: hub.shown || slide.running
         color: "transparent"
         anchors { top: true; right: true; bottom: true }
         margins { top: 8; right: 10; bottom: 10 }
@@ -49,7 +51,7 @@ Scope {
         exclusionMode: ExclusionMode.Normal
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "kaiki-notification-hub"
-        WlrLayershell.keyboardFocus: hub.center.hubOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: hub.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         Rectangle {
             id: panel
@@ -60,11 +62,11 @@ Scope {
             border.width: hub.kaiki.uiBorderWidth
             border.color: Qt.tint(hub.kaiki.borderIn, Qt.rgba(hub.kaiki.accent1.r, hub.kaiki.accent1.g, hub.kaiki.accent1.b, 0.35))
             clip: true
-            focus: hub.center.hubOpen
+            focus: hub.shown
 
             // Slide in from the right edge.
             transform: Translate {
-                x: hub.center.hubOpen ? 0 : win.implicitWidth + 20
+                x: hub.shown ? 0 : win.implicitWidth + 20
                 Behavior on x {
                     NumberAnimation { id: slide; duration: 280; easing.type: Easing.OutCubic }
                 }

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
@@ -17,7 +16,6 @@ Item {
     // A popup is compact and has no reply box; the hub's talisman expands.
     property bool popup: false
     property real tilt: 0
-    property bool expanded: false
     property bool fresh: true
 
     signal burned()
@@ -44,20 +42,6 @@ Item {
     property real lift: 0
     property bool burning: false
 
-    // The body as rich text. Markup from the sender is kept (the server says it
-    // supports it); plain text is escaped, and bare URLs and absolute paths
-    // become links, so they open on click.
-    function bodyHtml(raw) {
-        const hasTags = /<\/?[a-z][^>]*>/i.test(raw);
-        let s = hasTags ? raw : raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        if (!hasTags) {
-            s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
-            s = s.replace(/(^|[\s(])(\/(?:[\w.\-@+]+\/)*[\w.\-@+]+)/g, '$1<a href="file://$2">$2</a>');
-            s = s.replace(/\n/g, "<br>");
-        }
-        const link = slip.kaiki.accent1;
-        return "<style>a { color: " + link + "; }</style>" + s;
-    }
 
     function burn() {
         if (burning) return;
@@ -279,184 +263,14 @@ Item {
                     }
                 }
 
-                ColumnLayout {
+                NotificationBody {
                     id: content
                     anchors { left: side.right; right: parent.right; top: parent.top; margins: 10 }
-                    spacing: 5
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        Image {
-                            visible: status === Image.Ready
-                            source: slip.entry.appIcon === "" ? "" : (slip.entry.appIcon.startsWith("/") || slip.entry.appIcon.includes("://") ? slip.entry.appIcon : Quickshell.iconPath(slip.entry.appIcon, true))
-                            sourceSize: Qt.size(16, 16)
-                            Layout.preferredWidth: 16
-                            Layout.preferredHeight: 16
-                        }
-                        Text {
-                            text: slip.entry.appName
-                            color: slip.kaiki.fg1
-                            font.family: slip.kaiki.fontUI
-                            font.pixelSize: 10
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                        Text {
-                            text: Qt.formatTime(slip.entry.time, "hh:mm")
-                            color: slip.kaiki.muted
-                            font.family: slip.kaiki.fontUI
-                            font.pixelSize: 10
-                        }
-                        Text {
-                            text: "✕"
-                            color: closeHover.containsMouse ? slip.kaiki.err : slip.kaiki.muted
-                            font.pixelSize: 11
-                            MouseArea {
-                                id: closeHover
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: slip.burn()
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: slip.entry.summary
-                        visible: text !== ""
-                        color: slip.kaiki.fg0
-                        font.family: slip.kaiki.fontUI
-                        font.pixelSize: 12
-                        font.bold: true
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
-
-                    // Long text: three lines until expanded, then all of it,
-                    // selectable, with links and paths that open on click.
-                    Item {
-                        visible: slip.entry.body !== ""
-                        Layout.fillWidth: true
-                        implicitHeight: (slip.expanded && !slip.popup) ? bodyText.implicitHeight : Math.min(bodyText.implicitHeight, bodyText.font.pixelSize * 1.45 * 3)
-                        clip: true
-
-                        TextEdit {
-                            id: bodyText
-                            width: parent.width
-                            readOnly: true
-                            selectByMouse: !slip.popup
-                            // Read-only text: selectable, but no caret.
-                            cursorDelegate: Item {}
-                            textFormat: TextEdit.RichText
-                            text: slip.bodyHtml(slip.entry.body)
-                            color: slip.kaiki.fg1
-                            selectionColor: slip.kaiki.accent1
-                            selectedTextColor: slip.kaiki.accent1Fg
-                            font.family: slip.kaiki.fontUI
-                            font.pixelSize: 11
-                            wrapMode: TextEdit.Wrap
-                            onLinkActivated: link => Qt.openUrlExternally(link)
-                        }
-                    }
-
-                    RowLayout {
-                        visible: !slip.popup && slip.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Text {
-                            text: slip.expanded ? "less" : "more"
-                            color: slip.kaiki.accent1
-                            font.family: slip.kaiki.fontUI
-                            font.pixelSize: 10
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: slip.expanded = !slip.expanded
-                            }
-                        }
-                        Text {
-                            text: "copy"
-                            color: slip.kaiki.accent1
-                            font.family: slip.kaiki.fontUI
-                            font.pixelSize: 10
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Quickshell.clipboardText = (slip.entry.summary ? slip.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length)
-                            }
-                        }
-                    }
-
-                    Image {
-                        visible: slip.entry.image !== "" && status === Image.Ready
-                        source: slip.entry.image
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        Layout.fillWidth: true
-                        Layout.maximumHeight: slip.popup ? 90 : 160
-                        sourceSize.width: 480
-                    }
-
-                    // The sender's buttons; "default" is the click on the slip.
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        visible: actionsRep.count > 0
-                        Repeater {
-                            id: actionsRep
-                            model: slip.entry.notif ? slip.entry.notif.actions.filter(a => a.identifier !== "default") : []
-                            Rectangle {
-                                required property var modelData
-                                implicitWidth: actLabel.implicitWidth + 14
-                                implicitHeight: 22
-                                radius: 3
-                                color: actHover.containsMouse ? slip.kaiki.accent1 : slip.kaiki.bg2
-                                border.width: 1
-                                border.color: slip.kaiki.borderIn
-                                Text {
-                                    id: actLabel
-                                    anchors.centerIn: parent
-                                    text: modelData.text
-                                    color: actHover.containsMouse ? slip.kaiki.accent1Fg : slip.kaiki.fg0
-                                    font.family: slip.kaiki.fontUI
-                                    font.pixelSize: 10
-                                }
-                                MouseArea {
-                                    id: actHover
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: slip.center.invokeAction(slip.entry.nid, modelData.identifier)
-                                }
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        visible: !slip.popup && slip.entry.notif !== null && slip.entry.notif.hasInlineReply
-                        Layout.fillWidth: true
-                        spacing: 6
-                        TextField {
-                            id: replyField
-                            Layout.fillWidth: true
-                            placeholderText: (slip.entry.notif && slip.entry.notif.inlineReplyPlaceholder) || ("Reply to " + slip.entry.appName + "…")
-                            font.family: slip.kaiki.fontUI
-                            font.pixelSize: 11
-                            color: slip.kaiki.fg0
-                            background: Rectangle {
-                                radius: 3
-                                color: slip.kaiki.bg0
-                                border.width: 1
-                                border.color: replyField.activeFocus ? slip.kaiki.accent1 : slip.kaiki.borderIn
-                            }
-                            onAccepted: if (text !== "") slip.center.reply(slip.entry.nid, text)
-                        }
-                    }
+                    kaiki: slip.kaiki
+                    center: slip.center
+                    entry: slip.entry
+                    compact: slip.popup
+                    onDismissed: slip.burn()
                 }
             }
         }
