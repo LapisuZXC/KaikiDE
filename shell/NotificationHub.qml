@@ -36,22 +36,26 @@ Scope {
 
     // Clear all, with the fire: every talisman on the board burns, then the
     // history is emptied (also of anything the board did not show).
+    // Only what was there at the click goes: one arriving during the fire stays.
     function burnAll() {
+        const ids = center.allIds();
         if (!shown || center.motion === "minimal") {
-            center.clearAll();
+            center.removeMany(ids);
             return;
         }
         for (let i = 0; i < ropeRep.count; i++) {
             const r = ropeRep.itemAt(i);
             if (r) r.burnAll();
         }
+        clearAfterBurn.ids = ids;
         clearAfterBurn.restart();
     }
 
     Timer {
         id: clearAfterBurn
+        property var ids: []
         interval: Math.max(1, hub.center.ms(900))
-        onTriggered: hub.center.clearAll()
+        onTriggered: hub.center.removeMany(ids)
     }
 
     function mascotLine() {
@@ -90,7 +94,7 @@ Scope {
             transform: Translate {
                 x: hub.shown ? 0 : win.implicitWidth + 20
                 Behavior on x {
-                    NumberAnimation { id: slide; duration: 280; easing.type: Easing.OutCubic }
+                    NumberAnimation { id: slide; duration: hub.center.ms(280); easing.type: Easing.OutCubic }
                 }
             }
 
@@ -210,9 +214,9 @@ Scope {
                                 SequentialAnimation on y {
                                     loops: Animation.Infinite
                                     // Only while this drawer is the one on screen.
-                                    running: hub.shown
-                                    NumberAnimation { from: ghost.parent.height - 124; to: ghost.parent.height - 130; duration: 2000; easing.type: Easing.InOutSine }
-                                    NumberAnimation { from: ghost.parent.height - 130; to: ghost.parent.height - 124; duration: 2000; easing.type: Easing.InOutSine }
+                                    running: hub.shown && hub.center.motion !== "minimal"
+                                    NumberAnimation { from: ghost.parent.height - 124; to: ghost.parent.height - 130; duration: hub.center.ms(2000); easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: ghost.parent.height - 130; to: ghost.parent.height - 124; duration: hub.center.ms(2000); easing.type: Easing.InOutSine }
                                 }
 
                                 ShapePath {
@@ -322,7 +326,8 @@ Scope {
                                     Canvas {
                                         x: -4; y: 8
                                         width: parent.width + 8; height: 5
-                                        property color c: hub.kaiki.themeVariant === "light" ? "#9a8b6c" : hub.kaiki.accent2
+                                        // A light theme gets a straw rope, mixed from its own palette.
+                                        property color c: hub.kaiki.themeVariant === "light" ? Qt.tint(hub.kaiki.borderIn, Qt.rgba(hub.kaiki.warn.r, hub.kaiki.warn.g, hub.kaiki.warn.b, 0.35)) : hub.kaiki.accent2
                                         onCChanged: requestPaint()
                                         onWidthChanged: requestPaint()
                                         onPaint: {
@@ -355,9 +360,9 @@ Scope {
                                             opacity: hub.kaiki.themeVariant === "light" ? 0.95 : 0.55
                                             ShapePath {
                                                 // White paper needs an edge on a light board.
-                                                strokeColor: hub.kaiki.themeVariant === "light" ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
+                                                strokeColor: hub.kaiki.themeVariant === "light" ? Qt.rgba(hub.kaiki.fg0.r, hub.kaiki.fg0.g, hub.kaiki.fg0.b, 0.3) : "transparent"
                                                 strokeWidth: 1
-                                                fillColor: hub.kaiki.themeVariant === "light" ? "#ffffff" : hub.kaiki.fg0
+                                                fillColor: hub.kaiki.themeVariant === "light" ? hub.kaiki.accent1Fg : hub.kaiki.fg0
                                                 PathPolyline {
                                                     path: [Qt.point(0, 0), Qt.point(10, 0), Qt.point(10, 4.8), Qt.point(4, 4.8), Qt.point(4, 9.6), Qt.point(10, 9.6), Qt.point(10, 16), Qt.point(0, 16), Qt.point(0, 11.2), Qt.point(6, 11.2), Qt.point(6, 6.4), Qt.point(0, 6.4), Qt.point(0, 0)]
                                                 }
@@ -423,12 +428,24 @@ Scope {
                                             model: slipModel
 
                                             Talisman {
+                                                id: slipItem
                                                 required property int nid
                                                 required property int index
                                                 // The entry object outlives its removal from the
                                                 // history long enough for the burn to finish.
+                                                // The entry outlives its removal from the history
+                                                // long enough for the burn, and follows a
+                                                // replacement (same id) while it is there.
                                                 property var held: null
-                                                Component.onCompleted: held = hub.center.find(nid)
+                                                function refresh() {
+                                                    const e = hub.center.find(nid);
+                                                    if (e) held = e;
+                                                }
+                                                Component.onCompleted: refresh()
+                                                Connections {
+                                                    target: hub.center
+                                                    function onRevisionChanged() { slipItem.refresh(); }
+                                                }
                                                 width: (slips.width - 14) / 2
                                                 kaiki: hub.kaiki
                                                 center: hub.center

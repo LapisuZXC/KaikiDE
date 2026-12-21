@@ -20,6 +20,8 @@ type ReloadReport struct {
 }
 
 // Reload safely reloads the requested component (hypr, waybar, swaync, all).
+// "all" leaves SwayNC out: KaikiDE's shell shows notifications now, and a
+// fresh install has no swaync-client. "swaync" still works for those who kept it.
 func (s *Service) Reload(ctx context.Context, target string) (ReloadReport, error) {
 	if target == "" {
 		target = "all"
@@ -37,7 +39,7 @@ func (s *Service) Reload(ctx context.Context, target string) (ReloadReport, erro
 	if target == "waybar" || target == "all" {
 		rep.Steps = append(rep.Steps, s.reloadWaybar())
 	}
-	if target == "swaync" || target == "all" {
+	if target == "swaync" {
 		rep.Steps = append(rep.Steps, s.reloadSwayNC(ctx))
 	}
 	return rep, nil

@@ -119,6 +119,8 @@ func notifySettingsPath() string {
 	return filepath.Join(kaikiDirs().Config, "notifications.json")
 }
 
+var errNotifySettingsNotObject = errors.New("not a JSON object")
+
 // readNotifySettings returns the settings as raw keys, so a write keeps every
 // key it does not know (the coming per-app rules among them). A missing file
 // is empty settings; a broken one is an error, never silently replaced.
@@ -130,9 +132,13 @@ func readNotifySettings(path string) (map[string]json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	settings := map[string]json.RawMessage{}
+	var settings map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &settings); err != nil {
 		return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
+	}
+	// JSON null decodes to a nil map without an error.
+	if settings == nil {
+		return nil, fmt.Errorf("%s: %w", path, errNotifySettingsNotObject)
 	}
 	return settings, nil
 }

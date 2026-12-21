@@ -167,6 +167,7 @@ func (s *Service) exportWMEntries() []packExportEntry {
 		{"wm/waybar/style.css", filepath.Join(s.deps.ConfigDir, "waybar", "style.css")},
 		{"wm/anim.json", filepath.Join(s.deps.ConfigDir, "kaiki", "anim.json")},
 		{"wm/overlay.json", filepath.Join(s.deps.ConfigDir, "kaiki", "overlay.json")},
+		{"wm/notifications.json", filepath.Join(s.deps.ConfigDir, "kaiki", "notifications.json")},
 		{"wm/hypridle.conf", s.hypridlePath()},
 	}
 	var entries []packExportEntry

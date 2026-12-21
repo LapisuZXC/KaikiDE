@@ -40,6 +40,19 @@ Item {
 
     Component.onCompleted: if (fresh && center.motion !== "minimal") enter.start()
 
+    // A card that is not a delegate (the top of a stacked pile) shows the next
+    // entry after one left: undo the leave and slide in again.
+    function reveal() {
+        leave.stop();
+        swipeOut.stop();
+        springBack.stop();
+        burning = false;
+        swipe = 0;
+        frame.opacity = 1;
+        frame.x = 0;
+        if (center.motion !== "minimal") enter.start();
+    }
+
     ParallelAnimation {
         id: enter
         NumberAnimation { target: frame; property: "opacity"; from: 0; to: 1; duration: card.center.ms(220); easing.type: Easing.OutCubic }

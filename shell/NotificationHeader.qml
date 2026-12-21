@@ -70,15 +70,17 @@ RowLayout {
         implicitWidth: clearTxt.implicitWidth + 18
         implicitHeight: 26
         radius: Math.max(4, Math.min(header.kaiki.uiRadius, 8))
-        opacity: header.center.history.length > 0 ? 1 : 0.4
-        color: clearHover.containsMouse && header.center.history.length > 0 ? header.kaiki.err : header.kaiki.bg2
+        // history changes in place: read it through the revision.
+        readonly property bool any: { header.center.revision; return header.center.history.length > 0; }
+        opacity: any ? 1 : 0.4
+        color: clearHover.containsMouse && any ? header.kaiki.err : header.kaiki.bg2
         border.width: 1
         border.color: header.kaiki.borderIn
         Text {
             id: clearTxt
             anchors.centerIn: parent
             text: "Clear all"
-            color: clearHover.containsMouse && header.center.history.length > 0 ? header.kaiki.accent1Fg : header.kaiki.fg1
+            color: clearHover.containsMouse && parent.any ? header.kaiki.accent1Fg : header.kaiki.fg1
             font.family: header.kaiki.fontUI
             font.pixelSize: 11
             font.bold: true

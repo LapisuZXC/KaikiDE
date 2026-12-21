@@ -96,7 +96,7 @@ func TestReloadTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reload all failed: %v", err)
 	}
-	if hypr.reloaded != 1 || len(rep.Steps) != 3 {
+	if hypr.reloaded != 1 || len(rep.Steps) != 2 {
 		t.Errorf("Reload = %+v (hypr.reloaded=%d)", rep, hypr.reloaded)
 	}
 	if len(sig.sent) != 1 || sig.sent[0].pid != 777 || sig.sent[0].sig != syscall.SIGUSR2 {
@@ -230,4 +230,33 @@ func TestLogsAndMimesAndReloadEdgeCases(t *testing.T) {
 			}
 		}
 	})
+}
+
+// KaikiDE's shell owns notifications now: "all" must not call swaync-client,
+// which a fresh install no longer has. An explicit "swaync" still reloads it
+// for people who kept SwayNC.
+func TestReloadAllLeavesSwayNCOut(t *testing.T) {
+	t.Parallel()
+	var called []string
+	runner := &fakeRunner{fn: func(name string, _ ...string) (string, string, error) {
+		called = append(called, name)
+		return "", "", nil
+	}}
+	svc := diag.New(diag.Deps{Hypr: &fakeHypr{}, Runner: runner, Signaler: &fakeSignaler{}, ProcDir: t.TempDir()})
+	rep, err := svc.Reload(context.Background(), "all")
+	if err != nil {
+		t.Fatalf("Reload all err = %v", err)
+	}
+	for _, st := range rep.Steps {
+		if st.Target == "swaync" {
+			t.Errorf("reload all ran a swaync step: %+v", st)
+		}
+	}
+	if len(called) != 0 {
+		t.Errorf("reload all ran %v, want no external command", called)
+	}
+	rep, err = svc.Reload(context.Background(), "swaync")
+	if err != nil || len(rep.Steps) != 1 || rep.Steps[0].Target != "swaync" {
+		t.Errorf("reload swaync = %+v, %v; want one swaync step", rep, err)
+	}
 }

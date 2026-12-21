@@ -275,8 +275,8 @@ Item {
                         SequentialAnimation on opacity {
                             running: slip.live && slip.unread && !slip.popup && slip.center.motion !== "minimal"
                             loops: Animation.Infinite
-                            NumberAnimation { to: 0.45; duration: 1400; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 1; duration: 1400; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 0.45; duration: slip.center.ms(1400); easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: slip.center.ms(1400); easing.type: Easing.InOutSine }
                             onRunningChanged: if (!running) sealBox.opacity = 1
                         }
                     }

@@ -249,6 +249,7 @@ func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
 		{"waybar-style", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "style.css"), filepath.Join("waybar", "style.css")}, filepath.Join(s.deps.ConfigDir, "waybar", "style.css"), false},
 		{"anim-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "anim.json"), "anim.json"}, filepath.Join(kaiki, "anim.json"), false},
 		{"overlay-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "overlay.json"), "overlay.json"}, filepath.Join(kaiki, "overlay.json"), false},
+		{"notifications-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "notifications.json"), "notifications.json"}, filepath.Join(kaiki, "notifications.json"), false},
 		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false},
 		{"fonts-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "fonts.json"), "fonts.json"}, filepath.Join(kaiki, "fonts.json"), false},
 		{"theme-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "theme.json")}, filepath.Join(kaiki, "theme.json"), false},

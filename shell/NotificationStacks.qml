@@ -35,22 +35,26 @@ Scope {
     Component.onCompleted: syncPiles()
 
     // Clear all: the cards slide out first, then the history is emptied.
+    // Only what was there at the click goes: one arriving meanwhile stays.
     function leaveAll() {
+        const ids = center.allIds();
         if (!shown || center.motion === "minimal") {
-            center.clearAll();
+            center.removeMany(ids);
             return;
         }
         for (let i = 0; i < pileRep.count; i++) {
             const p = pileRep.itemAt(i);
             if (p) p.leaveAll();
         }
+        clearAfterLeave.ids = ids;
         clearAfterLeave.restart();
     }
 
     Timer {
         id: clearAfterLeave
+        property var ids: []
         interval: Math.max(1, stacks.center.ms(300))
-        onTriggered: stacks.center.clearAll()
+        onTriggered: stacks.center.removeMany(ids)
     }
 
     function setFanned(app, on) {
@@ -86,7 +90,7 @@ Scope {
             transform: Translate {
                 x: stacks.shown ? 0 : win.implicitWidth + 20
                 Behavior on x {
-                    NumberAnimation { id: slide; duration: 240; easing.type: Easing.OutCubic }
+                    NumberAnimation { id: slide; duration: stacks.center.ms(240); easing.type: Easing.OutCubic }
                 }
             }
 
@@ -156,12 +160,34 @@ Scope {
                                     stacks.center.syncModel(cardModel, stacks.center.idsOf(app), "nid", nid => ({ nid: nid }));
                                 }
 
+                                // Clears the whole pile, not just the cards in view:
+                                // a collapsed pile shows only its top card.
+                                property bool leaving: false
                                 function leaveAll() {
+                                    const ids = stacks.center.idsOf(app);
+                                    if (stacks.center.motion === "minimal") {
+                                        stacks.center.removeMany(ids);
+                                        return;
+                                    }
+                                    leaving = true;
                                     for (let i = 0; i < fanRep.count; i++) {
                                         const c = fanRep.itemAt(i);
                                         if (c) c.burn();
                                     }
                                     if (topCard.visible) topCard.burn();
+                                    pileClear.ids = ids;
+                                    pileClear.restart();
+                                }
+
+                                Timer {
+                                    id: pileClear
+                                    property var ids: []
+                                    interval: Math.max(1, stacks.center.ms(260))
+                                    onTriggered: {
+                                        stacks.center.removeMany(ids);
+                                        pile.leaving = false;
+                                        topCard.reveal();
+                                    }
                                 }
 
                                 Connections {
@@ -261,9 +287,20 @@ Scope {
                                             id: fanRep
                                             model: pile.open ? cardModel : null
                                             NotificationCard {
+                                                id: fanCard
                                                 required property int nid
+                                                // Outlives its removal for the slide out, and
+                                                // follows a replacement (same id).
                                                 property var held: null
-                                                Component.onCompleted: held = stacks.center.find(nid)
+                                                function refresh() {
+                                                    const e = stacks.center.find(nid);
+                                                    if (e) held = e;
+                                                }
+                                                Component.onCompleted: refresh()
+                                                Connections {
+                                                    target: stacks.center
+                                                    function onRevisionChanged() { fanCard.refresh(); }
+                                                }
                                                 width: fan.width
                                                 kaiki: stacks.kaiki
                                                 center: stacks.center
@@ -308,11 +345,12 @@ Scope {
                                             entry: pile.first || stacks.center.blankEntry(-1, pile.app)
                                             fresh: false
                                             onBurned: {
+                                                // Clearing the pile removes it with the rest.
+                                                if (pile.leaving) return;
                                                 const nid = entry.nid;
-                                                // The next card takes the top: show it again.
-                                                burning = false;
-                                                swipe = 0;
                                                 stacks.center.remove(nid);
+                                                // The next card takes the top.
+                                                reveal();
                                             }
                                             onClicked: stacks.center.activate(entry.nid)
                                         }

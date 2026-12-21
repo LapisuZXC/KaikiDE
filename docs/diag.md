@@ -8,7 +8,7 @@ flowchart LR
     Diag -->|"HyprClient (seam)"| Hypr["platform/hypripc\n.socket.sock (Hyprland 0.57 Lua)"]
     Diag -->|"PNG/JPEG/WebP"| ImgMeta["platform/imgmeta"]
     Diag -->|"os.OpenRoot(/proc)"| Proc["/proc/<pid>/{comm,cmdline}"]
-    Diag -->|"CommandRunner (seam)"| Tools["grim · xdg-mime · awww\njournalctl · swaync-client"]
+    Diag -->|"CommandRunner (seam)"| Tools["grim · xdg-mime · awww\njournalctl · swaync-client (only for reload swaync)"]
     Diag -->|"SignalSender (seam)"| Sig["SIGUSR2 (waybar)"]
 ```
 
@@ -32,7 +32,7 @@ kaiki diag [--json] hypr [state|monitors|clients|layers|binds|errors|version]
 kaiki diag [--json] sample <image> <x,y> [x2,y2 ...]
 kaiki diag [--json] asset-check [--min-width=1920] [--min-height=1080] <dir>
 kaiki diag [--json] shot <screen|window|layer> [target] <out.png>
-kaiki diag [--json] reload [hypr|waybar|swaync|all]
+kaiki diag [--json] reload [hypr|waybar|swaync|all]   # all = hypr + waybar; swaync only for those who kept SwayNC
 kaiki diag [--json] mimes
 kaiki diag [--json] logs <hypr|portal|waybar|swaync|fcitx5|kaikid> [lines]
 ```

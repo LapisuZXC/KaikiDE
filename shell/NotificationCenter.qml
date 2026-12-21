@@ -157,8 +157,20 @@ Scope {
         return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null };
     }
 
+    // A transient notification pops up but is never kept: it lives here, out
+    // of the history, until its popup goes.
+    property var transients: ({})
+
     function find(nid) {
-        return history.find(e => e.nid === nid) || null;
+        return history.find(e => e.nid === nid) || transients[nid] || null;
+    }
+
+    // Its popup went: a transient notification is done with, the others stay
+    // in the history.
+    function release(nid) {
+        const t = transients[nid];
+        if (t && t.notif) t.notif.dismiss();
+        delete transients[nid];
     }
 
     function touch() {
@@ -167,21 +179,33 @@ Scope {
     }
 
     function remove(nid) {
-        const i = history.findIndex(e => e.nid === nid);
-        if (i < 0) return;
-        const e = history[i];
-        history.splice(i, 1);
-        if (e.notif) e.notif.dismiss();
+        removeMany([nid]);
+    }
+
+    // Removes exactly these notifications, so a clear that waits for its
+    // animation spares whatever arrived meanwhile. Their popups go too.
+    function removeMany(nids) {
+        const gone = [];
+        for (const nid of nids) {
+            const i = history.findIndex(e => e.nid === nid);
+            if (i < 0) continue;
+            gone.push(history[i]);
+            history.splice(i, 1);
+        }
+        if (gone.length === 0) return;
+        for (const e of gone) {
+            if (e.notif) e.notif.dismiss();
+            retracted(e.nid);
+        }
         touch();
     }
 
+    function allIds() {
+        return history.map(e => e.nid);
+    }
+
     function clearAll() {
-        const gone = history;
-        history = [];
-        for (const e of gone) {
-            if (e.notif) e.notif.dismiss();
-        }
-        touch();
+        removeMany(allIds());
     }
 
     function markAllRead() {
@@ -249,6 +273,10 @@ Scope {
         });
     }
 
+    // Waybar reads the bell once at login, usually before this shell answers,
+    // and keeps the last count across a restart: tell it the shell is here.
+    Component.onCompleted: signalBar()
+
     // Waybar reruns `kaiki waybar notify` on SIGRTMIN+11.
     function signalBar() {
         barSignal.running = false;
@@ -283,7 +311,7 @@ Scope {
         onNotification: n => {
             n.tracked = true;
             const app = center.appKey(n);
-            const entry = {
+            let entry = {
                 nid: n.id,
                 notif: n,
                 app: app,
@@ -298,12 +326,37 @@ Scope {
                 time: new Date(),
                 read: center.hubOpen
             };
-            // A replaced notification (same id) takes the old one's place.
-            const old = center.history.findIndex(e => e.nid === n.id);
-            if (old >= 0) center.history.splice(old, 1);
-            if (!n.transient) center.history.unshift(entry);
+            // A sender replacing its notification (same id, a download's
+            // progress, say) updates this one in place: Quickshell does not
+            // announce it again. Several fields change at once, so the update
+            // runs once, later, and pops the notification up again.
+            // The entry is replaced by a new object, not changed in place: the
+            // views hold entries and only see a different one.
+            const update = () => {
+                if (!entry.notif) return;
+                const next = Object.assign({}, entry, {
+                    summary: n.summary || "",
+                    body: n.body || "",
+                    image: n.image || "",
+                    appIcon: n.appIcon || "",
+                    urgency: center.urgencyName(n.urgency),
+                    expire: n.expireTimeout,
+                    read: center.hubOpen
+                });
+                const i = center.history.indexOf(entry);
+                if (i >= 0) center.history[i] = next;
+                if (center.transients[entry.nid] === entry) center.transients[entry.nid] = next;
+                entry = next;
+                center.touch();
+                if (!center.dnd || entry.urgency === "critical") center.arrived(entry);
+            };
+            for (const sig of [n.summaryChanged, n.bodyChanged, n.imageChanged, n.appIconChanged, n.urgencyChanged])
+                sig.connect(() => Qt.callLater(update));
+            if (n.transient) center.transients[n.id] = entry;
+            else center.history.unshift(entry);
             n.closed.connect(reason => {
                 entry.notif = null;
+                if (center.transients[entry.nid] === entry) delete center.transients[entry.nid];
                 // The sender withdrew it: it is gone everywhere, as in SwayNC.
                 if (reason === NotificationCloseReason.CloseRequested) {
                     const i = center.history.indexOf(entry);
