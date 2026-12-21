@@ -24,6 +24,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerClipHandlers()
 	d.registerKeybindsHandlers()
 	d.registerLangHandlers()
+	d.registerNotifyHandlers()
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {

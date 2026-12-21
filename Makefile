@@ -94,9 +94,9 @@ arch-lint:
 test:
 	$(TEST_RUNNER) -race $(TEST_FLAGS) ./...
 
-## test-integration: run integration tests when present
+## test-integration: run the integration tests (build tag integration; each brings its own private bus or socket)
 test-integration:
-	@if [ -d tests/integration ]; then $(TEST_RUNNER) -race -count=1 -tags=integration $(TEST_FLAGS) ./tests/integration/...; else echo "no tests/integration directory"; fi
+	$(TEST_RUNNER) -race -count=1 -tags=integration $(TEST_FLAGS) -run '^TestIntegration' ./...
 
 ## coverage: measure coverage across ./internal/...
 coverage:

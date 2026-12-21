@@ -86,12 +86,14 @@ func (s *Store) Notify(in Incoming) Arrival {
 	if in.ReplacesID != 0 {
 		if i := s.indexOf(in.ReplacesID); i >= 0 {
 			n.ID = in.ReplacesID
+			arr.previous = []Notification{s.history[i]}
 			s.history[i] = n
 			arr.Notification, arr.Replaced = n.clone(), true
 			return arr
 		}
 		if _, ok := s.transients[in.ReplacesID]; ok {
 			n.ID = in.ReplacesID
+			arr.previous = []Notification{s.transients[n.ID]}
 			s.transients[n.ID] = n
 			arr.Notification, arr.Replaced = n.clone(), true
 			return arr
@@ -256,6 +258,23 @@ func (s *Store) SetHub(open bool) bool {
 	}
 	s.hubOpen = open
 	return true
+}
+
+// showsImage reports whether any notification still shows this image.
+func (s *Store) showsImage(path string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, n := range s.history {
+		if n.Image == path {
+			return true
+		}
+	}
+	for _, n := range s.transients {
+		if n.Image == path {
+			return true
+		}
+	}
+	return false
 }
 
 // State returns a snapshot the caller may change freely.

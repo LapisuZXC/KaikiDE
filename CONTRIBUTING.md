@@ -62,7 +62,7 @@ make help         # all targets
 - **Compare against literals.** Assertions use literal values, not production constants.
 - **Theme lifecycle.** Changes to themes, targets, fonts, cursors or per-theme stores must keep the `import → apply → delete` zero-artifact tests green, and extend them for new artifacts.
 - **Critical logic** (WCAG math, atomic apply and rollback, the `hyprimate` ABI check, the `kaiki.sock` contract) gets table-driven tests that cover edge cases.
-- **Integration tests** live in `tests/integration/<module>/` behind the `integration` build tag.
+- **Integration tests** live in `tests/integration/<module>/` behind the `integration` build tag, and their names start with `TestIntegration` (`make test-integration` runs exactly those). One that needs an adapter's library, which depguard keeps inside that adapter (godbus in `internal/platform/dbus`), sits next to the adapter instead. Each brings its own bus or socket and never touches the running desktop.
 
 ## Common contributions
 
