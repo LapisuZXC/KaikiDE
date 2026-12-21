@@ -38,9 +38,61 @@ Scope {
         return history.some(e => !e.read && e.urgency === "critical");
     }
 
-    // Reduced motion: a light theme or the animation intensity asks for ink
-    // instead of glitch and fire.
-    readonly property bool ink: kaiki.themeVariant === "light" || (kaiki.animConfig && kaiki.animConfig.intensity === "reduced")
+    // Motion follows the system animation level set in the configuration hub
+    // (SUPER + SHIFT + W, Animations): "full" moves everything, "reduced" is
+    // shorter and swaps glitch and fire for ink, "minimal" does not animate.
+    // The speed scales every duration as it scales Hyprland's curves.
+    readonly property string motion: (kaiki.animConfig && kaiki.animConfig.intensity) || "full"
+    readonly property real motionSpeed: {
+        const s = kaiki.animConfig && kaiki.animConfig.speed;
+        return s === "fast" ? 0.7 : (s === "smooth" ? 1.35 : 1);
+    }
+    readonly property bool ink: kaiki.themeVariant === "light" || motion === "reduced"
+
+    // A duration in milliseconds at the current motion level.
+    function ms(base) {
+        if (motion === "minimal") return 0;
+        return Math.round(base * motionSpeed * (motion === "reduced" ? 0.7 : 1));
+    }
+
+    // Brings a ListModel in line with `keys` in place: removes, moves and
+    // inserts rows instead of rebuilding, so delegates that stay keep their
+    // state and the views can animate what changed. With `leave`, a row that
+    // goes is handed to it (to animate out and remove itself) instead.
+    function syncModel(model, keys, keyName, make, leave) {
+        for (let i = model.count - 1; i >= 0; i--) {
+            const row = model.get(i);
+            if (!keys.includes(row[keyName])) {
+                if (leave) leave(i, row);
+                else model.remove(i);
+            }
+        }
+        for (let i = 0; i < keys.length; i++) {
+            if (i < model.count && model.get(i)[keyName] === keys[i]) continue;
+            let j = -1;
+            for (let k = i + 1; k < model.count; k++) {
+                if (model.get(k)[keyName] === keys[i]) {
+                    j = k;
+                    break;
+                }
+            }
+            if (j >= 0) model.move(j, i, 1);
+            else model.insert(i, make(keys[i]));
+        }
+    }
+
+    // The order of apps (newest first) and the ids of one app's notifications.
+    function appOrder() {
+        const order = [];
+        for (const e of history) {
+            if (!order.includes(e.app)) order.push(e.app);
+        }
+        return order;
+    }
+
+    function idsOf(app) {
+        return history.filter(e => e.app === app).map(e => e.nid);
+    }
 
     signal arrived(var entry)
     signal retracted(int nid)
@@ -225,6 +277,9 @@ Scope {
             if (!n.transient) center.history.unshift(entry);
             n.closed.connect(reason => {
                 entry.notif = null;
+                // Views read entry.notif through the revision; the sender's
+                // buttons go with it.
+                center.revision++;
                 // The sender withdrew it: it is gone everywhere, as in SwayNC.
                 if (reason === NotificationCloseReason.CloseRequested) {
                     const i = center.history.indexOf(entry);

@@ -16,19 +16,49 @@ Scope {
 
     readonly property bool shown: center.hubOpen && center.layout !== "stacks"
 
-    // Apps in order of their newest notification, each with its entries.
-    readonly property var ropes: {
-        center.revision;
-        const order = [];
-        const byApp = {};
-        for (const e of center.history) {
-            if (!byApp[e.app]) {
-                byApp[e.app] = [];
-                order.push(e.app);
-            }
-            byApp[e.app].push(e);
+    // One row per app, newest first, kept in place by syncModel: a rope that
+    // stays keeps its talismans, and a rope whose last talisman burned is
+    // marked gone, folds away and then removes itself.
+    ListModel {
+        id: ropeModel
+    }
+
+    function syncRopes() {
+        center.syncModel(ropeModel, center.appOrder(), "app",
+            app => ({ app: app, gone: false }),
+            (i, row) => { if (!row.gone) ropeModel.setProperty(i, "gone", true); });
+        // An app that came back before its rope finished folding.
+        for (let i = 0; i < ropeModel.count; i++) {
+            const row = ropeModel.get(i);
+            if (row.gone && center.appOrder().includes(row.app)) ropeModel.setProperty(i, "gone", false);
         }
-        return order.map(app => ({ app: app, entries: byApp[app] }));
+    }
+
+    Connections {
+        target: hub.center
+        function onRevisionChanged() { hub.syncRopes(); }
+    }
+
+    Component.onCompleted: syncRopes()
+
+    // Clear all, with the fire: every talisman on the board burns, then the
+    // history is emptied (also of anything the board did not show).
+    function burnAll() {
+        if (!shown || center.motion === "minimal") {
+            center.clearAll();
+            return;
+        }
+        for (let i = 0; i < ropeRep.count; i++) {
+            const r = ropeRep.itemAt(i);
+            if (r) r.burnAll();
+        }
+        clearAfterBurn.restart();
+    }
+
+    Timer {
+        id: clearAfterBurn
+        interval: Math.max(1, hub.center.ms(900))
+        onTriggered: hub.center.clearAll()
     }
 
     function mascotLine() {
@@ -159,7 +189,7 @@ Scope {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: hub.center.clearAll()
+                            onClicked: hub.burnAll()
                         }
                     }
 
@@ -340,15 +370,64 @@ Scope {
                             spacing: 6
 
                             Repeater {
-                                model: hub.ropes
+                                id: ropeRep
+                                model: ropeModel
 
                                 // One rope per app.
                                 Item {
                                     id: rope
-                                    required property var modelData
+                                    required property string app
+                                    required property bool gone
                                     required property int index
+                                    readonly property var first: { hub.center.revision; return slipModel.count > 0 ? hub.center.find(slipModel.get(0).nid) : null; }
+                                    property string label: ""
                                     width: ropesCol.width
-                                    implicitHeight: ropeHead.y + ropeHead.implicitHeight + 10 + slips.implicitHeight + 12
+                                    // The rope eases to its new height when a talisman
+                                    // comes or goes, and folds to nothing when it is gone.
+                                    readonly property real fullHeight: ropeHead.y + ropeHead.implicitHeight + 10 + slips.implicitHeight + 12
+                                    implicitHeight: gone ? 0 : fullHeight
+                                    opacity: gone ? 0 : 1
+                                    clip: gone
+                                    Behavior on implicitHeight { NumberAnimation { duration: hub.center.ms(280); easing.type: Easing.OutCubic } }
+                                    Behavior on opacity { NumberAnimation { duration: hub.center.ms(220) } }
+                                    onFirstChanged: if (first) label = first.kanji + " " + first.appName
+
+                                    // Its talismans, kept in place like the ropes.
+                                    ListModel {
+                                        id: slipModel
+                                    }
+
+                                    function syncSlips() {
+                                        hub.center.syncModel(slipModel, hub.center.idsOf(app), "nid", nid => ({ nid: nid }));
+                                    }
+
+                                    function burnAll() {
+                                        for (let i = 0; i < slipRep.count; i++) {
+                                            const s = slipRep.itemAt(i);
+                                            if (s) s.burn();
+                                        }
+                                    }
+
+                                    Connections {
+                                        target: hub.center
+                                        function onRevisionChanged() { rope.syncSlips(); }
+                                    }
+
+                                    Component.onCompleted: syncSlips()
+
+                                    // Folded away: leave the model.
+                                    Timer {
+                                        running: rope.gone
+                                        interval: Math.max(1, hub.center.ms(300))
+                                        onTriggered: {
+                                            for (let i = 0; i < ropeModel.count; i++) {
+                                                if (ropeModel.get(i).app === rope.app && ropeModel.get(i).gone) {
+                                                    ropeModel.remove(i);
+                                                    return;
+                                                }
+                                            }
+                                        }
+                                    }
 
                                     Canvas {
                                         id: cord
@@ -403,7 +482,7 @@ Scope {
                                         width: parent.width
                                         spacing: 8
                                         Text {
-                                            text: rope.modelData.entries[0].kanji + " " + rope.modelData.entries[0].appName
+                                            text: rope.label
                                             color: hub.kaiki.fg0
                                             font.family: hub.kaiki.fontCJK
                                             font.pixelSize: 11
@@ -417,7 +496,7 @@ Scope {
                                             Text {
                                                 id: cnt
                                                 anchors.centerIn: parent
-                                                text: rope.modelData.entries.length
+                                                text: slipModel.count
                                                 color: hub.kaiki.fg1
                                                 font.family: hub.kaiki.fontUI
                                                 font.pixelSize: 9
@@ -434,12 +513,7 @@ Scope {
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    for (let i = 0; i < slipRep.count; i++) {
-                                                        const s = slipRep.itemAt(i);
-                                                        if (s) s.burn();
-                                                    }
-                                                }
+                                                onClicked: rope.burnAll()
                                             }
                                         }
                                     }
@@ -450,22 +524,32 @@ Scope {
                                         width: parent.width
                                         spacing: 14
 
+                                        // The talismans left behind slide into the gap.
+                                        move: Transition {
+                                            NumberAnimation { properties: "x,y"; duration: hub.center.ms(320); easing.type: Easing.OutCubic }
+                                        }
+
                                         Repeater {
                                             id: slipRep
-                                            model: rope.modelData.entries
+                                            model: slipModel
 
                                             Talisman {
-                                                required property var modelData
+                                                id: slipItem
+                                                required property int nid
                                                 required property int index
+                                                // The entry object outlives its removal from the
+                                                // history long enough for the burn to finish.
+                                                property var held: null
+                                                Component.onCompleted: held = hub.center.find(nid)
                                                 width: (slips.width - 14) / 2
                                                 kaiki: hub.kaiki
                                                 center: hub.center
-                                                entry: modelData
-                                                // Only a talisman that arrived while the hub is open glitches in.
-                                                fresh: hub.center.hubOpen && (Date.now() - modelData.time.getTime()) < 1500
+                                                entry: held || ({ nid: nid, app: rope.app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                                                // Only a talisman that arrives while the hub is open glitches in.
+                                                fresh: hub.shown
                                                 tilt: hub.kaiki.themeVariant === "light" ? 0 : (((rope.index + index) % 3) - 1) * 0.9
-                                                onBurned: hub.center.remove(modelData.nid)
-                                                onClicked: hub.center.activate(modelData.nid)
+                                                onBurned: hub.center.remove(nid)
+                                                onClicked: hub.center.activate(nid)
                                             }
                                         }
                                     }
@@ -474,7 +558,7 @@ Scope {
 
                             // Nothing on the board.
                             Column {
-                                visible: hub.ropes.length === 0
+                                visible: { hub.center.revision; return hub.center.history.length === 0; }
                                 width: ropesCol.width
                                 topPadding: 80
                                 spacing: 6

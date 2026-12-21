@@ -9,6 +9,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - New `kaiki notify toggle|open|close|clear|dnd`, and `kaiki waybar notify` for the bell, which shows the unread count.
 - Upgrading: a config written before 0.3 still starts SwayNC, and then the shell cannot receive notifications. Remove `hl.exec_cmd("swaync")` from `~/.config/hypr/hyprland.lua`, bind `SUPER + N` to `kaiki notify toggle`, take the `custom/notification` module from the default Waybar config, and uninstall `swaync`.
 - `kaiki diag health` checks the shell (`qs -c kaiki`) instead of SwayNC.
+- The hub moves smoothly: when a talisman burns or is swiped away, the rest slide into the gap and an empty rope folds away instead of the board jumping; piles fan out card by card; Clear all burns the board first. All of it follows the animation level and speed in the configuration hub, so `minimal` turns it off.
 - Swipe a talisman or a card to the left to dismiss it, in the popups and in the hub; it springs back if you let go early.
 - A plain look for the hub: `kaiki notify layout stacks` swaps the talisman board for a narrow drawer with one pile of cards per app that fans out on click, and the popups for plain cards. The card's shape follows the theme: rounded in Kage, chamfered in Yomi, a ledger strip in Shiro. `kaiki notify layout talismans` switches back. The choice is saved in `~/.config/kaiki/notifications.json` and applies at once.
 

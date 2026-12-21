@@ -12,6 +12,16 @@ Since 0.3 the KaikiDE shell is the notification daemon: Quickshell owns `org.fre
 - **`NotificationHub.qml`:** the hub (`怪奇 · 御札`, layer namespace `kaiki-notification-hub`), a drawer on the right. Each app's notifications hang as talismans on their own rope with shide streamers; **burn all** clears a rope, **Clear all** the whole board. The side column holds the tabs as ema plaques and the nook reserved for the future mascot, where a placeholder ghost already comments on the board. Inline replies are typed here. Closing the hub marks everything read. `Esc` closes it.
 - **`NotificationStacks.qml`:** the plain hub, a narrow drawer (430 px) with one pile of cards per app. A pile shows its newest card with up to two more peeking out beneath it; **+N more** fans it out into a list, **collapse** stacks it again, **clear** dismisses the app's notifications. No mascot nook here.
 
+## Motion
+
+Both looks follow the system animation level, set in the configuration hub (`SUPER + SHIFT + W`, Animations) and stored in `anim.json`:
+
+- **`full`:** everything moves. Talismans glitch in and burn; the ones left on a rope slide into the gap, a rope eases to its new height and folds away when its last talisman goes, and a new newest app moves its rope to the top. Piles fan out card by card and close up when one goes. Popups below one that leaves slide up.
+- **`reduced`:** the same, about a third shorter, with ink instead of glitch and fire.
+- **`minimal`:** no motion; changes apply at once.
+
+The animation speed (`fast`, `normal`, `smooth`) scales every duration, as it scales Hyprland's curves. The board and the piles are list models updated in place (`syncModel` in `NotificationCenter.qml`), so a change moves only what changed: the other talismans keep their state and do not replay their arrival. **Clear all** burns the board (or slides the cards out) before it empties the history.
+
 ## Swipe to dismiss
 
 Drag a talisman or a card to the left: it follows the pointer and fades. Let go past a third of its width, or flick it, and it flies off (a talisman burns, or bleeds away as ink); short of that it springs back. A drag to the right does nothing. In the hub a drag that starts on the body text selects text instead, so start it on the side strip, the header or an empty part of the card.

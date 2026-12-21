@@ -22,6 +22,8 @@ Item {
     signal clicked()
 
     readonly property bool critical: entry.urgency === "critical"
+    // entry is a plain object: read it through the revision to follow changes.
+    readonly property bool unread: { center.revision; return !entry.read; }
     readonly property bool light: kaiki.themeVariant === "light"
     readonly property color paperTop: light ? Qt.lighter(kaiki.bg0, 1.06) : kaiki.bg2
     readonly property color paperBottom: light ? kaiki.bg1 : kaiki.bg1
@@ -53,7 +55,7 @@ Item {
     }
 
     Component.onCompleted: {
-        if (!fresh) return;
+        if (!fresh || center.motion === "minimal") return;
         if (center.ink) inkIn.start();
         else glitch.start();
     }
@@ -67,7 +69,7 @@ Item {
 
     Timer {
         id: glitch
-        interval: 750 * 0.1
+        interval: Math.max(1, slip.center.ms(75))
         repeat: true
         onTriggered: {
             if (slip.frame >= slip.glitchFrames.length) {
@@ -93,20 +95,20 @@ Item {
     SequentialAnimation {
         id: flicker
         PropertyAction { target: body; property: "opacity"; value: 0.6 }
-        PauseAnimation { duration: 90 }
+        PauseAnimation { duration: slip.center.ms(90) }
         PropertyAction { target: body; property: "opacity"; value: 1 }
     }
 
     ParallelAnimation {
         id: fire
-        NumberAnimation { target: slip; property: "scorch"; from: 0; to: 1; duration: 160; easing.type: Easing.InQuad }
+        NumberAnimation { target: slip; property: "scorch"; from: 0; to: 1; duration: slip.center.ms(160); easing.type: Easing.InQuad }
         SequentialAnimation {
-            PauseAnimation { duration: 120 }
+            PauseAnimation { duration: slip.center.ms(120) }
             ParallelAnimation {
-                NumberAnimation { target: slip; property: "cropBottom"; to: 1; duration: 530; easing.type: Easing.InQuad }
-                NumberAnimation { target: slip; property: "lift"; to: -14; duration: 530; easing.type: Easing.InQuad }
-                NumberAnimation { target: body; property: "rotation"; to: slip.tilt - 4; duration: 530; easing.type: Easing.InQuad }
-                NumberAnimation { target: body; property: "opacity"; to: 0; duration: 530; easing.type: Easing.InQuad }
+                NumberAnimation { target: slip; property: "cropBottom"; to: 1; duration: slip.center.ms(530); easing.type: Easing.InQuad }
+                NumberAnimation { target: slip; property: "lift"; to: -14; duration: slip.center.ms(530); easing.type: Easing.InQuad }
+                NumberAnimation { target: body; property: "rotation"; to: slip.tilt - 4; duration: slip.center.ms(530); easing.type: Easing.InQuad }
+                NumberAnimation { target: body; property: "opacity"; to: 0; duration: slip.center.ms(530); easing.type: Easing.InQuad }
             }
         }
         onFinished: slip.burned()
@@ -114,14 +116,14 @@ Item {
 
     ParallelAnimation {
         id: inkIn
-        NumberAnimation { target: body; property: "opacity"; from: 0; to: 1; duration: 700; easing.type: Easing.OutCubic }
-        NumberAnimation { target: inkState; property: "blur"; from: 1; to: 0; duration: 700; easing.type: Easing.OutCubic }
+        NumberAnimation { target: body; property: "opacity"; from: 0; to: 1; duration: slip.center.ms(700); easing.type: Easing.OutCubic }
+        NumberAnimation { target: inkState; property: "blur"; from: 1; to: 0; duration: slip.center.ms(700); easing.type: Easing.OutCubic }
     }
 
     ParallelAnimation {
         id: inkOut
-        NumberAnimation { target: body; property: "opacity"; to: 0; duration: 450; easing.type: Easing.InCubic }
-        NumberAnimation { target: inkState; property: "blur"; to: 1; duration: 450; easing.type: Easing.InCubic }
+        NumberAnimation { target: body; property: "opacity"; to: 0; duration: slip.center.ms(450); easing.type: Easing.InCubic }
+        NumberAnimation { target: inkState; property: "blur"; to: 1; duration: slip.center.ms(450); easing.type: Easing.InCubic }
         onFinished: slip.burned()
     }
 
@@ -157,8 +159,8 @@ Item {
             }
         }
 
-        NumberAnimation { id: springBack; target: slip; property: "swipe"; to: 0; duration: 260; easing.type: Easing.OutBack }
-        NumberAnimation { id: flyOff; target: slip; property: "swipe"; to: -slip.width * 1.1; duration: 320; easing.type: Easing.OutCubic }
+        NumberAnimation { id: springBack; target: slip; property: "swipe"; to: 0; duration: slip.center.ms(260); easing.type: Easing.OutBack }
+        NumberAnimation { id: flyOff; target: slip; property: "swipe"; to: -slip.width * 1.1; duration: slip.center.ms(320); easing.type: Easing.OutCubic }
 
         layer.enabled: inkState.blur > 0
         layer.effect: MultiEffect {
@@ -272,7 +274,7 @@ Item {
 
                         // An unread seal glows until the hub has been seen.
                         SequentialAnimation on opacity {
-                            running: !slip.entry.read && !slip.popup
+                            running: slip.unread && !slip.popup && slip.center.motion !== "minimal"
                             loops: Animation.Infinite
                             NumberAnimation { to: 0.45; duration: 1400; easing.type: Easing.InOutSine }
                             NumberAnimation { to: 1; duration: 1400; easing.type: Easing.InOutSine }

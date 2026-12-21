@@ -19,6 +19,10 @@ ColumnLayout {
 
     signal dismissed()
 
+    // The sender's live notification, or null once it closed; through the
+    // revision, so its buttons go when it does.
+    readonly property var notif: { root.center.revision; return root.entry.notif; }
+
     spacing: 5
 
     // The body as rich text. Markup from the sender is kept (the server says it
@@ -162,7 +166,7 @@ ColumnLayout {
         visible: actionsRep.count > 0
         Repeater {
             id: actionsRep
-            model: root.entry.notif ? root.entry.notif.actions.filter(a => a.identifier !== "default") : []
+            model: root.notif ? root.notif.actions.filter(a => a.identifier !== "default") : []
             Rectangle {
                 required property var modelData
                 implicitWidth: actLabel.implicitWidth + 14
@@ -191,13 +195,13 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: !root.compact && root.entry.notif !== null && root.entry.notif.hasInlineReply
+        visible: !root.compact && root.notif !== null && root.notif.hasInlineReply
         Layout.fillWidth: true
         spacing: 6
         TextField {
             id: replyField
             Layout.fillWidth: true
-            placeholderText: (root.entry.notif && root.entry.notif.inlineReplyPlaceholder) || ("Reply to " + root.entry.appName + "…")
+            placeholderText: (root.notif && root.notif.inlineReplyPlaceholder) || ("Reply to " + root.entry.appName + "…")
             font.family: root.kaiki.fontUI
             font.pixelSize: 11
             color: root.kaiki.fg0

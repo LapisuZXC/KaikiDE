@@ -74,6 +74,11 @@ Scope {
             width: parent.width
             spacing: 6
 
+            // The popups below close up when one leaves.
+            move: Transition {
+                NumberAnimation { properties: "y"; duration: popups.center.ms(260); easing.type: Easing.OutCubic }
+            }
+
             Repeater {
                 model: shown
 
