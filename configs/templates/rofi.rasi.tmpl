@@ -16,4 +16,11 @@ configuration {
     accent1-fg: {{ .Colors.Accent1FG }};
     ui-radius: {{ .UI.Radius }}px;
     banner-image: {{ .RofiBanner }};
+    /* rofi's built-in theme still styles what config.rasi leaves alone (the
+       error dialog's text, the -mesg separator) through these names; unset,
+       they fall back to its dark teal, unreadable on a dark theme. */
+    foreground: {{ .Colors.FG0 }};
+    background: {{ .Colors.BG0 }};
+    separatorcolor: {{ .Colors.BorderIn }};
+    border-color: {{ .Colors.BorderIn }};
 }
