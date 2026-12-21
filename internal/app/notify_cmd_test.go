@@ -151,3 +151,76 @@ func failingBin(t *testing.T, dir, name string) {
 		t.Fatal(err)
 	}
 }
+
+// The hub layout is a setting in ~/.config/kaiki/notifications.json, which the
+// shell watches; the file keeps any other keys a user put there.
+func TestRunCLINotifyLayoutReadsAndWritesTheSetting(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	path := filepath.Join(cfg, "kaiki", "notifications.json")
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"notify", "layout"}, &stdout, &stderr); code != 0 || stdout.String() != "talismans\n" {
+		t.Fatalf("default layout: code=%d out=%q err=%q", code, stdout.String(), stderr.String())
+	}
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"history": false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"notify", "layout", "stacks"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("set stacks: code=%d err=%q", code, stderr.String())
+	}
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the path is the test's own temp file.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"layout": "stacks"`) || !strings.Contains(string(raw), `"history": false`) {
+		t.Errorf("notifications.json = %s, want layout stacks and the history key kept", raw)
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"notify", "layout"}, &stdout, &stderr); code != 0 || stdout.String() != "stacks\n" {
+		t.Errorf("layout after set: code=%d out=%q", code, stdout.String())
+	}
+}
+
+func TestRunCLINotifyLayoutRejectsUnknownAndBrokenFile(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"notify", "layout", "timeline"}, &stdout, &stderr); code != 2 {
+		t.Errorf("unknown layout code = %d, want 2", code)
+	}
+	path := filepath.Join(cfg, "kaiki", "notifications.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{broken`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := app.RunCLI(context.Background(), []string{"notify", "layout", "stacks"}, &stdout, &stderr); code != 1 {
+		t.Errorf("broken file code = %d, want 1", code)
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != `{broken` { //nolint:gosec // G304: the path is the test's own temp file.
+		t.Errorf("a broken file was overwritten: %q", raw)
+	}
+}
+
+func TestRunCLINotifyLayoutDryRunWritesNothing(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"notify", "--dry-run", "layout", "stacks"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d err=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "would set layout to stacks") {
+		t.Errorf("stdout = %q", stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(cfg, "kaiki", "notifications.json")); !os.IsNotExist(err) {
+		t.Errorf("dry run wrote notifications.json: %v", err)
+	}
+}

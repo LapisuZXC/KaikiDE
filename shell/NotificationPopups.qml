@@ -77,21 +77,49 @@ Scope {
             Repeater {
                 model: shown
 
-                Talisman {
+                // A talisman, or a plain card in the stacks layout.
+                Item {
                     id: toast
                     required property int nid
                     required property int index
 
-                    readonly property var found: popups.center.find(nid)
+                    readonly property var entry: popups.center.find(nid) || ({ nid: nid, app: "", appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                    readonly property bool burning: shape.item ? shape.item.burning : false
 
                     width: column.width
-                    kaiki: popups.kaiki
-                    center: popups.center
-                    entry: found || ({ nid: nid, app: "", appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
-                    popup: true
+                    implicitHeight: shape.item ? shape.item.implicitHeight : 0
 
-                    onBurned: popups.drop(nid)
-                    onClicked: {
+                    Loader {
+                        id: shape
+                        width: parent.width
+                        sourceComponent: popups.center.layout === "stacks" ? cardShape : talismanShape
+                    }
+
+                    Component {
+                        id: talismanShape
+                        Talisman {
+                            kaiki: popups.kaiki
+                            center: popups.center
+                            entry: toast.entry
+                            popup: true
+                            onBurned: popups.drop(toast.nid)
+                            onClicked: toast.open()
+                        }
+                    }
+
+                    Component {
+                        id: cardShape
+                        NotificationCard {
+                            kaiki: popups.kaiki
+                            center: popups.center
+                            entry: toast.entry
+                            popup: true
+                            onBurned: popups.drop(toast.nid)
+                            onClicked: toast.open()
+                        }
+                    }
+
+                    function open() {
                         if (!popups.center.activate(nid)) popups.center.setHub(true);
                         popups.drop(nid);
                     }
@@ -103,7 +131,7 @@ Scope {
                     Timer {
                         interval: Math.max(1, popups.timeoutFor(toast.entry))
                         running: popups.timeoutFor(toast.entry) > 0 && !hover.hovered && !toast.burning
-                        onTriggered: toast.burn()
+                        onTriggered: if (shape.item) shape.item.burn()
                     }
                 }
             }

@@ -1,0 +1,213 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Quickshell
+
+// The content of one notification, shared by the talisman and the plain card:
+// app and time, summary, body (three lines until expanded, selectable, links and
+// paths that open, copy), image, the sender's actions and the inline reply. The
+// frame around it, and how it appears and leaves, belong to the caller.
+ColumnLayout {
+    id: root
+
+    required property var kaiki
+    required property var center
+    required property var entry
+    // A popup is compact: no expanding, no selection, no reply box.
+    property bool compact: false
+    property bool expanded: false
+
+    signal dismissed()
+
+    spacing: 5
+
+    // The body as rich text. Markup from the sender is kept (the server says it
+    // supports it); plain text is escaped, and bare URLs and absolute paths
+    // become links, so they open on click.
+    function bodyHtml(raw) {
+        const hasTags = /<\/?[a-z][^>]*>/i.test(raw);
+        let s = hasTags ? raw : raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        if (!hasTags) {
+            s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
+            s = s.replace(/(^|[\s(])(\/(?:[\w.\-@+]+\/)*[\w.\-@+]+)/g, '$1<a href="file://$2">$2</a>');
+            s = s.replace(/\n/g, "<br>");
+        }
+        const link = root.kaiki.accent1;
+        return "<style>a { color: " + link + "; }</style>" + s;
+    }
+
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+
+        Image {
+            visible: status === Image.Ready
+            source: root.entry.appIcon === "" ? "" : (root.entry.appIcon.startsWith("/") || root.entry.appIcon.includes("://") ? root.entry.appIcon : Quickshell.iconPath(root.entry.appIcon, true))
+            sourceSize: Qt.size(16, 16)
+            Layout.preferredWidth: 16
+            Layout.preferredHeight: 16
+        }
+        Text {
+            text: root.entry.appName
+            color: root.kaiki.fg1
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+        Text {
+            text: Qt.formatTime(root.entry.time, "hh:mm")
+            color: root.kaiki.muted
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
+        }
+        Text {
+            text: "✕"
+            color: closeHover.containsMouse ? root.kaiki.err : root.kaiki.muted
+            font.pixelSize: 11
+            MouseArea {
+                id: closeHover
+                anchors.fill: parent
+                anchors.margins: -4
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.dismissed()
+            }
+        }
+    }
+
+    Text {
+        text: root.entry.summary
+        visible: text !== ""
+        color: root.kaiki.fg0
+        font.family: root.kaiki.fontUI
+        font.pixelSize: 12
+        font.bold: true
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
+        Layout.fillWidth: true
+    }
+
+    // Long text: three lines until expanded, then all of it,
+    // selectable, with links and paths that open on click.
+    Item {
+        visible: root.entry.body !== ""
+        Layout.fillWidth: true
+        implicitHeight: (root.expanded && !root.compact) ? bodyText.implicitHeight : Math.min(bodyText.implicitHeight, bodyText.font.pixelSize * 1.45 * 3)
+        clip: true
+
+        TextEdit {
+            id: bodyText
+            width: parent.width
+            readOnly: true
+            selectByMouse: !root.compact
+            // Read-only text: selectable, but no caret.
+            cursorDelegate: Item {}
+            textFormat: TextEdit.RichText
+            text: root.bodyHtml(root.entry.body)
+            color: root.kaiki.fg1
+            selectionColor: root.kaiki.accent1
+            selectedTextColor: root.kaiki.accent1Fg
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 11
+            wrapMode: TextEdit.Wrap
+            onLinkActivated: link => Qt.openUrlExternally(link)
+        }
+    }
+
+    RowLayout {
+        visible: !root.compact && root.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
+        Layout.fillWidth: true
+        spacing: 10
+        Text {
+            text: root.expanded ? "less" : "more"
+            color: root.kaiki.accent1
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.expanded = !root.expanded
+            }
+        }
+        Text {
+            text: "copy"
+            color: root.kaiki.accent1
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length)
+            }
+        }
+    }
+
+    Image {
+        visible: root.entry.image !== "" && status === Image.Ready
+        source: root.entry.image
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        Layout.fillWidth: true
+        Layout.maximumHeight: root.compact ? 90 : 160
+        sourceSize.width: 480
+    }
+
+    // The sender's buttons; "default" is the click on the root.
+    Flow {
+        Layout.fillWidth: true
+        spacing: 6
+        visible: actionsRep.count > 0
+        Repeater {
+            id: actionsRep
+            model: root.entry.notif ? root.entry.notif.actions.filter(a => a.identifier !== "default") : []
+            Rectangle {
+                required property var modelData
+                implicitWidth: actLabel.implicitWidth + 14
+                implicitHeight: 22
+                radius: 3
+                color: actHover.containsMouse ? root.kaiki.accent1 : root.kaiki.bg2
+                border.width: 1
+                border.color: root.kaiki.borderIn
+                Text {
+                    id: actLabel
+                    anchors.centerIn: parent
+                    text: modelData.text
+                    color: actHover.containsMouse ? root.kaiki.accent1Fg : root.kaiki.fg0
+                    font.family: root.kaiki.fontUI
+                    font.pixelSize: 10
+                }
+                MouseArea {
+                    id: actHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.center.invokeAction(root.entry.nid, modelData.identifier)
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        visible: !root.compact && root.entry.notif !== null && root.entry.notif.hasInlineReply
+        Layout.fillWidth: true
+        spacing: 6
+        TextField {
+            id: replyField
+            Layout.fillWidth: true
+            placeholderText: (root.entry.notif && root.entry.notif.inlineReplyPlaceholder) || ("Reply to " + root.entry.appName + "…")
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 11
+            color: root.kaiki.fg0
+            background: Rectangle {
+                radius: 3
+                color: root.kaiki.bg0
+                border.width: 1
+                border.color: replyField.activeFocus ? root.kaiki.accent1 : root.kaiki.borderIn
+            }
+            onAccepted: if (text !== "") root.center.reply(root.entry.nid, text)
+        }
+    }
+}

@@ -1,0 +1,124 @@
+import QtQuick
+import QtQuick.Shapes
+
+// One notification as a plain card, for the stacks layout and its popups. The
+// theme's `ui.layout` sets its shape: rounded and translucent for glass,
+// chamfered corners for shrine, an accent strip and a flat offset shadow for
+// ledger. It slides in and fades out; no glitch, no fire.
+Item {
+    id: card
+
+    required property var kaiki
+    required property var center
+    required property var entry
+    property bool popup: false
+    property bool fresh: true
+
+    signal burned()
+    signal clicked()
+
+    readonly property bool critical: entry.urgency === "critical"
+    readonly property string shape: kaiki.uiLayout === "shrine" ? "shrine" : (kaiki.uiLayout === "ledger" ? "ledger" : "glass")
+    readonly property real cut: 11
+    readonly property color edge: critical
+        ? Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.err.r, kaiki.err.g, kaiki.err.b, 0.7))
+        : Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.accent1.r, kaiki.accent1.g, kaiki.accent1.b, 0.4))
+    readonly property color fill: shape === "glass" ? Qt.rgba(kaiki.bg1.r, kaiki.bg1.g, kaiki.bg1.b, 0.92) : kaiki.bg1
+    property bool burning: false
+
+    implicitWidth: 320
+    implicitHeight: frame.height + (shape === "ledger" ? 2 : 0)
+
+    function burn() {
+        if (burning) return;
+        burning = true;
+        leave.start();
+    }
+
+    Component.onCompleted: if (fresh) enter.start()
+
+    ParallelAnimation {
+        id: enter
+        NumberAnimation { target: frame; property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { target: frame; property: "x"; from: 24; to: 0; duration: 260; easing.type: Easing.OutCubic }
+    }
+
+    ParallelAnimation {
+        id: leave
+        NumberAnimation { target: frame; property: "opacity"; to: 0; duration: 200; easing.type: Easing.InCubic }
+        NumberAnimation { target: frame; property: "x"; to: 24; duration: 200; easing.type: Easing.InCubic }
+        onFinished: card.burned()
+    }
+
+    Item {
+        id: frame
+        width: parent.width
+        height: Math.max(card.popup ? 64 : 72, body.implicitHeight + 22)
+
+        // Ledger: a flat shadow offset down and right, like a card on paper.
+        Rectangle {
+            visible: card.shape === "ledger"
+            x: 2; y: 2
+            width: parent.width; height: parent.height
+            color: card.kaiki.borderIn
+        }
+
+        Rectangle {
+            visible: card.shape !== "shrine"
+            anchors.fill: parent
+            radius: card.shape === "glass" ? card.kaiki.uiRadius : Math.min(card.kaiki.uiRadius, 4)
+            color: card.fill
+            border.width: card.shape === "ledger" ? 0 : 1
+            border.color: card.edge
+        }
+
+        // Shrine: the top-left and bottom-right corners cut off.
+        Shape {
+            visible: card.shape === "shrine"
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: card.fill
+                strokeColor: card.edge
+                strokeWidth: 1
+                PathPolyline {
+                    path: [
+                        Qt.point(card.cut, 0.5), Qt.point(frame.width - 0.5, 0.5),
+                        Qt.point(frame.width - 0.5, frame.height - card.cut), Qt.point(frame.width - card.cut, frame.height - 0.5),
+                        Qt.point(0.5, frame.height - 0.5), Qt.point(0.5, card.cut), Qt.point(card.cut, 0.5)
+                    ]
+                }
+            }
+        }
+
+        // The accent strip: ledger's mark on every card, red on a critical one
+        // in any shape.
+        Rectangle {
+            visible: card.shape === "ledger" || card.critical
+            width: card.shape === "ledger" ? 2 : 3
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: card.shape === "shrine" ? card.cut : 0 }
+            color: card.critical ? card.kaiki.err : card.kaiki.accent2
+            radius: card.shape === "glass" ? 1.5 : 0
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton) card.burn();
+                else card.clicked();
+            }
+        }
+
+        NotificationBody {
+            id: body
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 11; leftMargin: 13 }
+            kaiki: card.kaiki
+            center: card.center
+            entry: card.entry
+            compact: card.popup
+            onDismissed: card.burn()
+        }
+    }
+}
