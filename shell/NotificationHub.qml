@@ -16,19 +16,46 @@ Scope {
 
     readonly property bool shown: center.hubOpen && center.layout !== "stacks"
 
-    // Apps in order of their newest notification, each with its entries.
-    readonly property var ropes: {
-        center.revision;
-        const order = [];
-        const byApp = {};
-        for (const e of center.history) {
-            if (!byApp[e.app]) {
-                byApp[e.app] = [];
-                order.push(e.app);
-            }
-            byApp[e.app].push(e);
+    // One row per app, newest first, kept in place by syncModel: a rope that
+    // stays keeps its talismans, and a rope whose last talisman burned is
+    // marked gone, folds away and then removes itself.
+    ListModel {
+        id: ropeModel
+    }
+
+    function syncRopes() {
+        center.syncApps(ropeModel);
+    }
+
+    Connections {
+        target: hub.center
+        function onRevisionChanged() { hub.syncRopes(); }
+    }
+
+    Component.onCompleted: syncRopes()
+
+    // Clear all, with the fire: every talisman on the board burns, then the
+    // history is emptied (also of anything the board did not show).
+    // Only what was there at the click goes: one arriving during the fire stays.
+    function burnAll() {
+        const ids = center.allIds();
+        if (!shown || center.motion === "minimal") {
+            center.removeMany(ids);
+            return;
         }
-        return order.map(app => ({ app: app, entries: byApp[app] }));
+        for (let i = 0; i < ropeRep.count; i++) {
+            const r = ropeRep.itemAt(i);
+            if (r) r.burnAll();
+        }
+        clearAfterBurn.ids = ids;
+        clearAfterBurn.restart();
+    }
+
+    Timer {
+        id: clearAfterBurn
+        property var ids: []
+        interval: Math.max(1, hub.center.ms(900))
+        onTriggered: hub.center.removeMany(ids)
     }
 
     function mascotLine() {
@@ -54,7 +81,6 @@ Scope {
         WlrLayershell.keyboardFocus: hub.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         Rectangle {
-            id: panel
             width: parent.width
             height: parent.height
             radius: hub.kaiki.uiRadius
@@ -68,7 +94,7 @@ Scope {
             transform: Translate {
                 x: hub.shown ? 0 : win.implicitWidth + 20
                 Behavior on x {
-                    NumberAnimation { id: slide; duration: 280; easing.type: Easing.OutCubic }
+                    NumberAnimation { id: slide; duration: hub.center.ms(280); easing.type: Easing.OutCubic }
                 }
             }
 
@@ -80,110 +106,15 @@ Scope {
                 spacing: 10
 
                 // Header: title, counts, Do Not Disturb, burn everything.
-                RowLayout {
+                NotificationHeader {
                     Layout.fillWidth: true
                     spacing: 10
-
-                    ColumnLayout {
-                        spacing: 1
-                        Layout.fillWidth: true
-                        Text {
-                            text: "怪奇 · 御札"
-                            color: hub.kaiki.fg0
-                            font.family: hub.kaiki.fontCJK
-                            font.pixelSize: 16
-                            font.bold: true
-                        }
-                        Text {
-                            text: { hub.center.revision; return hub.center.history.length + " in history · " + hub.center.unread + " unread"; }
-                            color: hub.kaiki.muted
-                            font.family: hub.kaiki.fontUI
-                            font.pixelSize: 10
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: dndRow.implicitWidth + 16
-                        implicitHeight: 26
-                        radius: 13
-                        color: hub.center.dnd ? hub.kaiki.accent1 : hub.kaiki.bg2
-                        border.width: 1
-                        border.color: hub.kaiki.borderIn
-                        Row {
-                            id: dndRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                text: hub.center.dnd ? "󰂛" : "󰂚"
-                                color: hub.center.dnd ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                                font.family: hub.kaiki.fontUI
-                                font.pixelSize: 12
-                            }
-                            Text {
-                                text: "DND"
-                                color: hub.center.dnd ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                                font.family: hub.kaiki.fontUI
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                hub.center.dnd = !hub.center.dnd;
-                                hub.center.signalBar();
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: burnAllTxt.implicitWidth + 18
-                        implicitHeight: 26
-                        radius: Math.max(4, Math.min(hub.kaiki.uiRadius, 8))
-                        opacity: hub.center.history.length > 0 ? 1 : 0.4
-                        color: burnAllHover.containsMouse && hub.center.history.length > 0 ? hub.kaiki.err : hub.kaiki.bg2
-                        border.width: 1
-                        border.color: hub.kaiki.borderIn
-                        Text {
-                            id: burnAllTxt
-                            anchors.centerIn: parent
-                            text: "Clear all"
-                            color: burnAllHover.containsMouse && hub.center.history.length > 0 ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                            font.family: hub.kaiki.fontUI
-                            font.pixelSize: 11
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: burnAllHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: hub.center.clearAll()
-                        }
-                    }
-
-                    Rectangle {
-                        width: 26; height: 26
-                        radius: Math.max(4, Math.min(hub.kaiki.uiRadius, 8))
-                        color: closeHover.containsMouse ? hub.kaiki.err : hub.kaiki.bg2
-                        border.width: 1
-                        border.color: hub.kaiki.borderIn
-                        Text {
-                            anchors.centerIn: parent
-                            text: "✕"
-                            color: closeHover.containsMouse ? hub.kaiki.accent1Fg : hub.kaiki.fg1
-                            font.pixelSize: 12
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: closeHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: hub.center.setHub(false)
-                        }
-                    }
+                    center: hub.center
+                    kaiki: hub.kaiki
+                    title: "怪奇 · 御札"
+                    titleFont: hub.kaiki.fontCJK
+                    titleSize: 16
+                    onClearRequested: hub.burnAll()
                 }
 
                 Rectangle {
@@ -254,7 +185,6 @@ Scope {
                             border.color: Qt.tint(hub.kaiki.borderIn, Qt.rgba(hub.kaiki.accent1.r, hub.kaiki.accent1.g, hub.kaiki.accent1.b, 0.4))
 
                             Rectangle {
-                                id: bubble
                                 anchors { top: parent.top; left: parent.left; right: parent.right; margins: 8 }
                                 implicitHeight: bubbleTxt.implicitHeight + 10
                                 radius: 10
@@ -283,9 +213,10 @@ Scope {
 
                                 SequentialAnimation on y {
                                     loops: Animation.Infinite
-                                    running: hub.center.hubOpen
-                                    NumberAnimation { from: ghost.parent.height - 124; to: ghost.parent.height - 130; duration: 2000; easing.type: Easing.InOutSine }
-                                    NumberAnimation { from: ghost.parent.height - 130; to: ghost.parent.height - 124; duration: 2000; easing.type: Easing.InOutSine }
+                                    // Only while this drawer is the one on screen.
+                                    running: hub.shown && hub.center.motion !== "minimal"
+                                    NumberAnimation { from: ghost.parent.height - 124; to: ghost.parent.height - 130; duration: hub.center.ms(2000); easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: ghost.parent.height - 130; to: ghost.parent.height - 124; duration: hub.center.ms(2000); easing.type: Easing.InOutSine }
                                 }
 
                                 ShapePath {
@@ -340,21 +271,63 @@ Scope {
                             spacing: 6
 
                             Repeater {
-                                model: hub.ropes
+                                id: ropeRep
+                                model: ropeModel
 
                                 // One rope per app.
                                 Item {
                                     id: rope
-                                    required property var modelData
+                                    required property string app
+                                    required property bool gone
                                     required property int index
+                                    readonly property var first: { hub.center.revision; return slipModel.count > 0 ? hub.center.find(slipModel.get(0).nid) : null; }
+                                    property string label: ""
                                     width: ropesCol.width
-                                    implicitHeight: ropeHead.y + ropeHead.implicitHeight + 10 + slips.implicitHeight + 12
+                                    // The rope eases to its new height when a talisman
+                                    // comes or goes, and folds to nothing when it is gone.
+                                    readonly property real fullHeight: ropeHead.y + ropeHead.implicitHeight + 10 + slips.implicitHeight + 12
+                                    implicitHeight: gone ? 0 : fullHeight
+                                    opacity: gone ? 0 : 1
+                                    clip: gone
+                                    Behavior on implicitHeight { NumberAnimation { duration: hub.center.ms(280); easing.type: Easing.OutCubic } }
+                                    Behavior on opacity { NumberAnimation { duration: hub.center.ms(220) } }
+                                    onFirstChanged: if (first) label = first.kanji + " " + first.appName
+
+                                    // Its talismans, kept in place like the ropes.
+                                    ListModel {
+                                        id: slipModel
+                                    }
+
+                                    function syncSlips() {
+                                        hub.center.syncModel(slipModel, hub.center.idsOf(app), "nid", nid => ({ nid: nid }));
+                                    }
+
+                                    function burnAll() {
+                                        for (let i = 0; i < slipRep.count; i++) {
+                                            const s = slipRep.itemAt(i);
+                                            if (s) s.burn();
+                                        }
+                                    }
+
+                                    Connections {
+                                        target: hub.center
+                                        function onRevisionChanged() { rope.syncSlips(); }
+                                    }
+
+                                    Component.onCompleted: syncSlips()
+
+                                    // Folded away: leave the model.
+                                    Timer {
+                                        running: rope.gone
+                                        interval: Math.max(1, hub.center.ms(300))
+                                        onTriggered: hub.center.dropGone(ropeModel, rope.app)
+                                    }
 
                                     Canvas {
-                                        id: cord
                                         x: -4; y: 8
                                         width: parent.width + 8; height: 5
-                                        property color c: hub.kaiki.themeVariant === "light" ? "#9a8b6c" : hub.kaiki.accent2
+                                        // A light theme gets a straw rope, mixed from its own palette.
+                                        property color c: hub.kaiki.themeVariant === "light" ? Qt.tint(hub.kaiki.borderIn, Qt.rgba(hub.kaiki.warn.r, hub.kaiki.warn.g, hub.kaiki.warn.b, 0.35)) : hub.kaiki.accent2
                                         onCChanged: requestPaint()
                                         onWidthChanged: requestPaint()
                                         onPaint: {
@@ -387,9 +360,9 @@ Scope {
                                             opacity: hub.kaiki.themeVariant === "light" ? 0.95 : 0.55
                                             ShapePath {
                                                 // White paper needs an edge on a light board.
-                                                strokeColor: hub.kaiki.themeVariant === "light" ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
+                                                strokeColor: hub.kaiki.themeVariant === "light" ? Qt.rgba(hub.kaiki.fg0.r, hub.kaiki.fg0.g, hub.kaiki.fg0.b, 0.3) : "transparent"
                                                 strokeWidth: 1
-                                                fillColor: hub.kaiki.themeVariant === "light" ? "#ffffff" : hub.kaiki.fg0
+                                                fillColor: hub.kaiki.themeVariant === "light" ? hub.kaiki.accent1Fg : hub.kaiki.fg0
                                                 PathPolyline {
                                                     path: [Qt.point(0, 0), Qt.point(10, 0), Qt.point(10, 4.8), Qt.point(4, 4.8), Qt.point(4, 9.6), Qt.point(10, 9.6), Qt.point(10, 16), Qt.point(0, 16), Qt.point(0, 11.2), Qt.point(6, 11.2), Qt.point(6, 6.4), Qt.point(0, 6.4), Qt.point(0, 0)]
                                                 }
@@ -403,7 +376,7 @@ Scope {
                                         width: parent.width
                                         spacing: 8
                                         Text {
-                                            text: rope.modelData.entries[0].kanji + " " + rope.modelData.entries[0].appName
+                                            text: rope.label
                                             color: hub.kaiki.fg0
                                             font.family: hub.kaiki.fontCJK
                                             font.pixelSize: 11
@@ -417,7 +390,7 @@ Scope {
                                             Text {
                                                 id: cnt
                                                 anchors.centerIn: parent
-                                                text: rope.modelData.entries.length
+                                                text: slipModel.count
                                                 color: hub.kaiki.fg1
                                                 font.family: hub.kaiki.fontUI
                                                 font.pixelSize: 9
@@ -434,12 +407,7 @@ Scope {
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    for (let i = 0; i < slipRep.count; i++) {
-                                                        const s = slipRep.itemAt(i);
-                                                        if (s) s.burn();
-                                                    }
-                                                }
+                                                onClicked: rope.burnAll()
                                             }
                                         }
                                     }
@@ -450,22 +418,44 @@ Scope {
                                         width: parent.width
                                         spacing: 14
 
+                                        // The talismans left behind slide into the gap.
+                                        move: Transition {
+                                            NumberAnimation { properties: "x,y"; duration: hub.center.ms(320); easing.type: Easing.OutCubic }
+                                        }
+
                                         Repeater {
                                             id: slipRep
-                                            model: rope.modelData.entries
+                                            model: slipModel
 
                                             Talisman {
-                                                required property var modelData
+                                                id: slipItem
+                                                required property int nid
                                                 required property int index
+                                                // The entry object outlives its removal from the
+                                                // history long enough for the burn to finish.
+                                                // The entry outlives its removal from the history
+                                                // long enough for the burn, and follows a
+                                                // replacement (same id) while it is there.
+                                                property var held: null
+                                                function refresh() {
+                                                    const e = hub.center.find(nid);
+                                                    if (e) held = e;
+                                                }
+                                                Component.onCompleted: refresh()
+                                                Connections {
+                                                    target: hub.center
+                                                    function onRevisionChanged() { slipItem.refresh(); }
+                                                }
                                                 width: (slips.width - 14) / 2
                                                 kaiki: hub.kaiki
                                                 center: hub.center
-                                                entry: modelData
-                                                // Only a talisman that arrived while the hub is open glitches in.
-                                                fresh: hub.center.hubOpen && (Date.now() - modelData.time.getTime()) < 1500
+                                                entry: held || hub.center.blankEntry(nid, rope.app)
+                                                // Only a talisman that arrives while the hub is open glitches in.
+                                                fresh: hub.shown
+                                                live: hub.shown
                                                 tilt: hub.kaiki.themeVariant === "light" ? 0 : (((rope.index + index) % 3) - 1) * 0.9
-                                                onBurned: hub.center.remove(modelData.nid)
-                                                onClicked: hub.center.activate(modelData.nid)
+                                                onBurned: hub.center.remove(nid)
+                                                onClicked: hub.center.activate(nid)
                                             }
                                         }
                                     }
@@ -474,7 +464,7 @@ Scope {
 
                             // Nothing on the board.
                             Column {
-                                visible: hub.ropes.length === 0
+                                visible: { hub.center.revision; return hub.center.history.length === 0; }
                                 width: ropesCol.width
                                 topPadding: 80
                                 spacing: 6

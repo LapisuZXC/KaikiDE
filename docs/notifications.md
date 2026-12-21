@@ -4,13 +4,24 @@ Since 0.3 the KaikiDE shell is the notification daemon: Quickshell owns `org.fre
 
 ## Pieces
 
-- **`NotificationCenter.qml`:** the `NotificationServer` and its state: the history (newest first, in memory for now), Do Not Disturb, the unread count. It answers the `notify` IPC target and sends Waybar signal 11 after every change. A notification the sender withdraws (`CloseRequested`) leaves the history too; one with the `transient` hint pops up but is never kept.
+- **`NotificationCenter.qml`:** the `NotificationServer` and its state: the history (newest first, in memory for now), Do Not Disturb, the unread count. It answers the `notify` IPC target and sends Waybar signal 11 when it starts and after every change. A notification the sender withdraws (`CloseRequested`) leaves the history too; one with the `transient` hint pops up but is never kept.
 - **`NotificationBody.qml`:** the content both looks share: app and time, summary, body, image, the sender's actions and the inline reply. Long text shows three lines until **more** expands it, is selectable, and opens links and absolute paths on click; **copy** puts summary and body on the clipboard.
 - **`Talisman.qml`:** one notification drawn as an ofuda talisman: the app's kanji down a side strip and an urgency seal (`微` low, `常` normal, `急` critical, with `祟` added to a critical one's strip) around the shared content. A talisman glitches in and burns away (right click, `✕`, or a swipe left). In a light theme, or with the animation intensity `reduced`, it bleeds in and out like ink instead.
 - **`NotificationCard.qml`:** the same content as a plain card, for the stacks layout. The theme's `ui.layout` sets its shape: rounded and slightly translucent for `glass` (Kage), chamfered corners for `shrine` (Yomi), an accent strip and a flat offset shadow for `ledger` (Shiro); any other layout gets the rounded card. A critical card has a red strip. It slides in and fades out; a swipe left dismisses it too.
-- **`NotificationPopups.qml`:** the popups, talismans or plain cards to match the layout, in the top-right corner (layer namespace `kaiki-notifications`), at most four. Low stays 4 s, normal 7 s, critical until dismissed; a sender's own timeout wins. The pointer over a popup pauses it. A popup that times out leaves the screen, not the history. A click runs the sender's default action, or opens the hub when there is none.
+- **`NotificationPopups.qml`:** the popups, talismans or plain cards to match the layout, in the top-right corner (layer namespace `kaiki-notifications`), at most four. Low stays 4 s, normal 7 s, critical until dismissed; a sender's own timeout wins, critical included, and a sender's `0` means it stays. The pointer over a popup holds it (the time starts again when the pointer leaves). A popup that times out or is dismissed (`✕`, right click, a swipe) leaves the screen, not the history: burn it in the hub to forget it. A transient notification is forgotten with its popup. Nothing pops up while the hub is open. A click runs the sender's default action, or opens the hub when there is none.
 - **`NotificationHub.qml`:** the hub (`怪奇 · 御札`, layer namespace `kaiki-notification-hub`), a drawer on the right. Each app's notifications hang as talismans on their own rope with shide streamers; **burn all** clears a rope, **Clear all** the whole board. The side column holds the tabs as ema plaques and the nook reserved for the future mascot, where a placeholder ghost already comments on the board. Inline replies are typed here. Closing the hub marks everything read. `Esc` closes it.
 - **`NotificationStacks.qml`:** the plain hub, a narrow drawer (430 px) with one pile of cards per app. A pile shows its newest card with up to two more peeking out beneath it; **+N more** fans it out into a list, **collapse** stacks it again, **clear** dismisses the app's notifications. No mascot nook here.
+- **`NotificationHeader.qml`:** the header both hubs share: title, counts, the Do Not Disturb pill, **Clear all** and the close button. Each hub decides how its notifications leave on **Clear all**.
+
+## Motion
+
+Both looks follow the system animation level, set in the configuration hub (`SUPER + SHIFT + W`, Animations) and stored in `anim.json`:
+
+- **`full`:** everything moves. Talismans glitch in and burn; the ones left on a rope slide into the gap, a rope eases to its new height and folds away when its last talisman goes, and a new newest app moves its rope to the top. Piles fan out card by card and close up when one goes. Popups below one that leaves slide up.
+- **`reduced`:** the same, about a third shorter, with ink instead of glitch and fire.
+- **`minimal`:** no motion; changes apply at once.
+
+The animation speed (`fast`, `normal`, `smooth`) scales every duration, as it scales Hyprland's curves. The board and the piles are list models updated in place (`syncModel` in `NotificationCenter.qml`), so a change moves only what changed: the other talismans keep their state and do not replay their arrival. **Clear all** burns the board (or slides the cards out) before it removes what was there at the click; a notification that arrives during the animation stays. A pile's **clear** removes the whole pile, collapsed or not.
 
 ## Swipe to dismiss
 
@@ -34,7 +45,7 @@ A broken `notifications.json` is reported and never overwritten; the shell then 
 
 ## Do Not Disturb
 
-While it is on, popups stay hidden but the history still fills; critical notifications break through. It lives in memory and starts off with each shell start.
+While it is on, popups stay hidden (turning it on also hides the ones on screen) but the history still fills; critical notifications break through. It lives in memory and starts off with each shell start.
 
 ## Commands
 

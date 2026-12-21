@@ -19,23 +19,25 @@ ColumnLayout {
 
     signal dismissed()
 
+    // The sender's live notification, or null once it closed; through the
+    // revision, so its buttons go when it does.
+    readonly property var notif: { root.center.revision; return root.entry.notif; }
+
     spacing: 5
 
     // The body as rich text. Markup from the sender is kept (the server says it
     // supports it); plain text is escaped, and bare URLs and absolute paths
     // become links, so they open on click.
     function bodyHtml(raw) {
-        const hasTags = /<\/?[a-z][^>]*>/i.test(raw);
-        let s = hasTags ? raw : raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        if (!hasTags) {
+        let s = raw;
+        if (!/<\/?[a-z][^>]*>/i.test(raw)) {
+            s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
             s = s.replace(/(^|[\s(])(\/(?:[\w.\-@+]+\/)*[\w.\-@+]+)/g, '$1<a href="file://$2">$2</a>');
             s = s.replace(/\n/g, "<br>");
         }
-        const link = root.kaiki.accent1;
-        return "<style>a { color: " + link + "; }</style>" + s;
+        return "<style>a { color: " + root.kaiki.accent1 + "; }</style>" + s;
     }
-
 
     RowLayout {
         Layout.fillWidth: true
@@ -162,7 +164,7 @@ ColumnLayout {
         visible: actionsRep.count > 0
         Repeater {
             id: actionsRep
-            model: root.entry.notif ? root.entry.notif.actions.filter(a => a.identifier !== "default") : []
+            model: root.notif ? root.notif.actions.filter(a => a.identifier !== "default") : []
             Rectangle {
                 required property var modelData
                 implicitWidth: actLabel.implicitWidth + 14
@@ -191,13 +193,13 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: !root.compact && root.entry.notif !== null && root.entry.notif.hasInlineReply
+        visible: !root.compact && root.notif !== null && root.notif.hasInlineReply
         Layout.fillWidth: true
         spacing: 6
         TextField {
             id: replyField
             Layout.fillWidth: true
-            placeholderText: (root.entry.notif && root.entry.notif.inlineReplyPlaceholder) || ("Reply to " + root.entry.appName + "…")
+            placeholderText: (root.notif && root.notif.inlineReplyPlaceholder) || ("Reply to " + root.entry.appName + "…")
             font.family: root.kaiki.fontUI
             font.pixelSize: 11
             color: root.kaiki.fg0

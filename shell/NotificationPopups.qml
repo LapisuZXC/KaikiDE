@@ -18,9 +18,11 @@ Scope {
         id: shown
     }
 
+    // The sender's own timeout wins, critical included; 0 from the sender
+    // means never expire (the freedesktop spec), and none means our default.
     function timeoutFor(entry) {
-        if (entry.urgency === "critical") return 0;
         if (entry.expire > 0) return Math.round(entry.expire * 1000);
+        if (entry.expire === 0 || entry.urgency === "critical") return 0;
         return entry.urgency === "low" ? 4000 : 7000;
     }
 
@@ -31,27 +33,48 @@ Scope {
         return -1;
     }
 
-    function drop(nid) {
+    function unlist(nid) {
         const i = indexOf(nid);
         if (i >= 0) shown.remove(i);
+    }
+
+    // A popup that leaves the screen: the hub keeps the notification, unless
+    // it was transient.
+    function drop(nid) {
+        unlist(nid);
+        center.release(nid);
     }
 
     Connections {
         target: popups.center
 
         function onArrived(entry) {
-            popups.drop(entry.nid);
+            popups.unlist(entry.nid);
+            // An open hub shows everything, so nothing pops up over it.
+            if (popups.center.hubOpen) {
+                popups.center.release(entry.nid);
+                return;
+            }
             shown.insert(0, { nid: entry.nid });
-            while (shown.count > popups.maxShown) shown.remove(shown.count - 1);
+            while (shown.count > popups.maxShown) popups.drop(shown.get(shown.count - 1).nid);
         }
 
         function onRetracted(nid) {
-            popups.drop(nid);
+            popups.unlist(nid);
         }
 
-        // An open hub shows everything, so the popups step aside.
         function onHubOpenChanged() {
-            if (popups.center.hubOpen) shown.clear();
+            if (!popups.center.hubOpen) return;
+            for (let i = shown.count - 1; i >= 0; i--) popups.drop(shown.get(i).nid);
+        }
+
+        // Do Not Disturb hides what is on screen too, except critical ones.
+        function onDndChanged() {
+            if (!popups.center.dnd) return;
+            for (let i = shown.count - 1; i >= 0; i--) {
+                const e = popups.center.find(shown.get(i).nid);
+                if (!e || e.urgency !== "critical") popups.drop(shown.get(i).nid);
+            }
         }
     }
 
@@ -74,6 +97,11 @@ Scope {
             width: parent.width
             spacing: 6
 
+            // The popups below close up when one leaves.
+            move: Transition {
+                NumberAnimation { properties: "y"; duration: popups.center.ms(260); easing.type: Easing.OutCubic }
+            }
+
             Repeater {
                 model: shown
 
@@ -81,9 +109,20 @@ Scope {
                 Item {
                     id: toast
                     required property int nid
-                    required property int index
 
-                    readonly property var entry: popups.center.find(nid) || ({ nid: nid, app: "", appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", time: new Date(), read: true, notif: null })
+                    // Holds its entry through the leave animation, and follows
+                    // a replacement (same id).
+                    property var held: null
+                    function refresh() {
+                        const e = popups.center.find(nid);
+                        if (e) held = e;
+                    }
+                    Component.onCompleted: refresh()
+                    Connections {
+                        target: popups.center
+                        function onRevisionChanged() { toast.refresh(); }
+                    }
+                    readonly property var entry: held || popups.center.blankEntry(nid, "")
                     readonly property bool burning: shape.item ? shape.item.burning : false
 
                     width: column.width

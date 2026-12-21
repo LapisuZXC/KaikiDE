@@ -38,18 +38,31 @@ Item {
         leave.start();
     }
 
-    Component.onCompleted: if (fresh) enter.start()
+    Component.onCompleted: if (fresh && center.motion !== "minimal") enter.start()
+
+    // A card that is not a delegate (the top of a stacked pile) shows the next
+    // entry after one left: undo the leave and slide in again.
+    function reveal() {
+        leave.stop();
+        swipeOut.stop();
+        springBack.stop();
+        burning = false;
+        swipe = 0;
+        frame.opacity = 1;
+        frame.x = 0;
+        if (center.motion !== "minimal") enter.start();
+    }
 
     ParallelAnimation {
         id: enter
-        NumberAnimation { target: frame; property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
-        NumberAnimation { target: frame; property: "x"; from: 24; to: 0; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: frame; property: "opacity"; from: 0; to: 1; duration: card.center.ms(220); easing.type: Easing.OutCubic }
+        NumberAnimation { target: frame; property: "x"; from: 24; to: 0; duration: card.center.ms(260); easing.type: Easing.OutCubic }
     }
 
     ParallelAnimation {
         id: leave
-        NumberAnimation { target: frame; property: "opacity"; to: 0; duration: 200; easing.type: Easing.InCubic }
-        NumberAnimation { target: frame; property: "x"; to: 24; duration: 200; easing.type: Easing.InCubic }
+        NumberAnimation { target: frame; property: "opacity"; to: 0; duration: card.center.ms(200); easing.type: Easing.InCubic }
+        NumberAnimation { target: frame; property: "x"; to: 24; duration: card.center.ms(200); easing.type: Easing.InCubic }
         onFinished: card.burned()
     }
 
@@ -74,10 +87,10 @@ Item {
         }
     }
 
-    NumberAnimation { id: springBack; target: card; property: "swipe"; to: 0; duration: 260; easing.type: Easing.OutBack }
+    NumberAnimation { id: springBack; target: card; property: "swipe"; to: 0; duration: card.center.ms(260); easing.type: Easing.OutBack }
     NumberAnimation {
         id: swipeOut
-        target: card; property: "swipe"; to: -card.width * 1.1; duration: 220; easing.type: Easing.OutCubic
+        target: card; property: "swipe"; to: -card.width * 1.1; duration: card.center.ms(220); easing.type: Easing.OutCubic
         onFinished: card.burned()
     }
 

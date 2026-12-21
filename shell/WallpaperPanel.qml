@@ -600,7 +600,7 @@ ColumnLayout {
             RowLayout {
                 spacing: 8
                 Text { text: "Intensity"; color: kaiki ? kaiki.fg0 : "#ededf0"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                Text { text: "(full: physics + shimmer · reduced: softer · minimal: fastest)"; color: kaiki ? kaiki.muted : "#666670"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                Text { text: "(full: physics + shimmer · reduced: softer · minimal: fastest; notifications follow it)"; color: kaiki ? kaiki.muted : "#666670"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
             }
             Flow {
                 Layout.fillWidth: true
@@ -625,7 +625,7 @@ ColumnLayout {
             RowLayout {
                 spacing: 8
                 Text { text: "Speed"; color: kaiki ? kaiki.fg0 : "#ededf0"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
-                Text { text: "(Hyprland workspace, window & layer curve speed)"; color: kaiki ? kaiki.muted : "#666670"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
+                Text { text: "(Hyprland workspace, window & layer curve speed; notification motion too)"; color: kaiki ? kaiki.muted : "#666670"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10 }
             }
             Flow {
                 Layout.fillWidth: true

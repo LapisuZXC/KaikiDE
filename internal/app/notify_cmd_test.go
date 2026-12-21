@@ -210,6 +210,27 @@ func TestRunCLINotifyLayoutRejectsUnknownAndBrokenFile(t *testing.T) {
 	}
 }
 
+// JSON null decodes into a nil map without an error; it is a broken file too,
+// not a reason to panic.
+func TestRunCLINotifyLayoutRejectsNullFile(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	path := filepath.Join(cfg, "kaiki", "notifications.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("null"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"notify", "layout", "stacks"}, &stdout, &stderr); code != 1 {
+		t.Errorf("null file code = %d, want 1 (err=%q)", code, stderr.String())
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != "null" { //nolint:gosec // G304: the path is the test's own temp file.
+		t.Errorf("a null file was overwritten: %q", raw)
+	}
+}
+
 func TestRunCLINotifyLayoutDryRunWritesNothing(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)

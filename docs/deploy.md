@@ -21,7 +21,7 @@ flowchart LR
 2. **HyDE starter defaults (`configs/defaults/`):** `kaiki deploy apply` embeds starter configs for `hypr/hyprland.lua` (sourcing `hypr-kaiki.lua` and optional `user.lua`), `waybar/config.jsonc`, `waybar/style.css`, `kitty/kitty.conf`, and `tmux/tmux.conf` via `configs.Defaults`. Each file is installed **only when absent** — pre-existing user configs are skipped untouched, and newly created defaults are snapshotted so `rollback` removes them cleanly. Keybinds ship as one Lua module per group in `hypr/keybinds/` (`apps`, `kaiki`, `system`, `windows`, `workspaces`, `screenshots`, `media`), loaded by the default `hyprland.lua` from an ordered list that a broken module cannot abort (it raises a Hyprland notification instead). The modules are installed only together with that `hyprland.lua`: a user's own `hyprland.lua` would never load them, so they are skipped with it.
 3. **Modular DE packs (`pack.json` + `kaiki pack export/apply`):** supports both unpacked directories and `.tar.gz`/`.tgz` archives with tar-slip/symlink/size validation and pre-apply snapshot rollback (`kaiki deploy rollback`). A pack carries settings only: state (`~/.local/state/kaiki`, such as the active theme) and the cache stay on the machine. The reserved machine-local file `local.json` (KaikiDE does not read it yet) is **never exported** and **never overwritten** when a manifest is present or when invoked via `kaiki pack apply`:
    - **`themes` (default `additive`; `fonts.json` and `theme.json` `replace`):** `themes/*.json`, `themes/fonts.json`, `themes/theme.json` (`default_theme`), `themes/wallpapers/<theme>/`, `themes/emblems/`, `themes/logos/`, `themes/fonts/` (triggers `fc-cache -f`), and referenced `themes/cursors/<name>/`.
-   - **`wm` (default `replace`):** `wm/hypr/user.lua`, `wm/waybar/{config.jsonc,style.css}`, `wm/anim.json`, `wm/overlay.json`, `wm/hypridle.conf`.
+   - **`wm` (default `replace`):** `wm/hypr/user.lua`, `wm/waybar/{config.jsonc,style.css}`, `wm/anim.json`, `wm/overlay.json`, `wm/notifications.json`, `wm/hypridle.conf`.
    - **`apps` (default `replace`):** `apps/templates/*.tmpl`, `apps/targets.json`.
    - **`packages` (default `additive`):** `packages/pkg_user.lst` merged line-by-line without duplicates (or replaced when `"strategy": "replace"` is set in `pack.json`).
    - **Packs from 0.1** are refused: since 0.3 a pack that carries `pack.yaml`, `local.yaml` or `targets.yaml` stops with an error naming the file, rather than applying without its manifest or settings. Convert those files to JSON (`pack.json`, `local.json`, `targets.json`) or export the pack again. Export writes JSON only.
@@ -95,7 +95,7 @@ A pack is a directory, a `.tar.gz` archive or a git repository laid out like thi
 ```text
 pack.json                 # metadata and per-module switches
 themes/                   # *.json, fonts.json, theme.json, wallpapers/<theme>/, emblems/, logos/, fonts/, cursors/
-wm/                       # hypr/user.lua, waybar/{config.jsonc,style.css}, anim.json, overlay.json, hypridle.conf
+wm/                       # hypr/user.lua, waybar/{config.jsonc,style.css}, anim.json, overlay.json, notifications.json, hypridle.conf
 apps/                     # templates/*.tmpl, targets.json
 packages/pkg_user.lst     # one Arch package per line; # starts a comment
 ```

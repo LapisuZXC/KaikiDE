@@ -39,6 +39,7 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	mustWriteFile(t, filepath.Join(srcCfg, "waybar", "style.css"), "* { font-size: 12px; }\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "anim.json"), `{"engine":"hyprimate"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "overlay.json"), `{"clock":{"enabled":true}}`+"\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "notifications.json"), `{"layout":"stacks"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "theme.json"), `{"default_theme":"yomi"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "hypr", "hypridle.conf"), "general {}\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "templates", "kitty.conf.tmpl"), "# {{ .ID }}\n")
@@ -117,6 +118,9 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
 		t.Errorf("overlay.json not applied to the config dir: %q", got)
 	}
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "notifications.json")); got != `{"layout":"stacks"}`+"\n" {
+		t.Errorf("notifications.json not applied to the config dir: %q", got)
+	}
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "theme.json")); got != `{"default_theme":"yomi"}`+"\n" {
 		t.Errorf("theme.json not applied: %q", got)
 	}
@@ -166,6 +170,7 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 		filepath.Join(dstShare, "icons", "yomi-cur", "cursors", "left_ptr"),
 		filepath.Join(dstCfg, "kaiki", "targets.json"),
 		filepath.Join(dstCfg, "kaiki", "overlay.json"),
+		filepath.Join(dstCfg, "kaiki", "notifications.json"),
 		filepath.Join(dstCfg, "kaiki", "theme.json"),
 		filepath.Join(dstCfg, "kaiki", "pkg_user.lst"),
 	} {

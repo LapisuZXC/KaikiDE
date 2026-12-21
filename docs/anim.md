@@ -12,7 +12,7 @@ flowchart LR
   SVC --> RES
   RES -->|ABI ok| HYPRLUA["RenderAnimationsLua (hyprimate + invariants)"]
   RES -->|ABI mismatch / missing .so| NATLUA["RenderAnimationsLua (native bezier)"]
-  RES -->|Fallback| NOTIFY["Notifier (SwayNC)"]
+  RES -->|Fallback| NOTIFY["Notifier (desktop notification)"]
   HYPRLUA --> OUT["~/.cache/kaiki/animations.lua"]
   NATLUA --> OUT
   OUT --> RELOAD["hypripc PluginLoad/Unload + Reload"]

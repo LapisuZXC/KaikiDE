@@ -78,6 +78,8 @@ close_all_windows() {
 }
 
 panel() { qs -c kaiki ipc call kaiki "$@" >/dev/null; }
+# KaikiDE's notification hub, in the same shell.
+hub() { qs -c kaiki ipc call notify "$@" >/dev/null; }
 
 # The panel opens centered (and focused); the notification center slides in on the
 # right, so move the hub to the left edge first.
@@ -139,15 +141,15 @@ inner_shots() {
         close_all_windows
 
         # The configuration hub with the notification center beside it.
-        swaync-client -C >/dev/null
+        hub clear
         send_sample_notifications
         panel open wallpaper
         sleep 1
         hub_aside
-        swaync-client -op >/dev/null
+        hub open
         sleep 1.5
         shot "$t-hub"
-        swaync-client -cp >/dev/null
+        hub close
         panel close
         sleep 0.8
 
@@ -201,7 +203,7 @@ inner_gif() {
     record_stop theme-switch
 
     # 2. The panels: the theme selector following switches, the hub, notifications.
-    swaync-client -C >/dev/null
+    hub clear
     sleep 1
     record_start
     panel open theme; sleep 0.5
@@ -214,8 +216,8 @@ inner_gif() {
     hub_aside; sleep 1
     send_sample_notifications
     sleep 1.5
-    swaync-client -op >/dev/null; sleep 2.5
-    swaync-client -cp >/dev/null; sleep 0.8
+    hub open; sleep 2.5
+    hub close; sleep 0.8
     panel close; sleep 1
     record_stop panels
 }
@@ -333,7 +335,7 @@ if [[ "$mode" == page ]]; then
     exit 0
 fi
 
-for bin in kaiki hyprctl grim kitty swaync-client swaync waybar awww qs Hyprland unshare dbus-run-session python3 notify-send nvim fastfetch; do
+for bin in kaiki hyprctl grim kitty waybar awww qs Hyprland unshare dbus-run-session python3 notify-send nvim fastfetch; do
     command -v "$bin" >/dev/null || { echo "showcase: $bin not found" >&2; exit 1; }
 done
 [[ -x "$REPO_ROOT/bin/kaiki" && -x "$REPO_ROOT/bin/kaikid" ]] || { echo "showcase: run 'make build' first" >&2; exit 1; }
@@ -345,7 +347,7 @@ LIVE_RUNTIME="$XDG_RUNTIME_DIR"
 LIVE_SIG="$HYPRLAND_INSTANCE_SIGNATURE"
 LIVE_WAYLAND="$LIVE_RUNTIME/${WAYLAND_DISPLAY:-wayland-1}"
 orig_workspace="$(hyprctl -j activeworkspace | json_field '["id"]')"
-orig_dnd="$(swaync-client --get-dnd 2>/dev/null || echo false)"
+orig_dnd="$(qs -c kaiki ipc call notify bar 2>/dev/null | grep -q '"alt":"dnd"' && echo true || echo false)"
 
 if [[ "$(hyprctl -j workspaces | python3 -I -c "import json,sys; print(sum(w['windows'] for w in json.load(sys.stdin) if w['id']==$WORKSPACE))")" != 0 ]]; then
     echo "showcase: workspace $WORKSPACE has windows; pick an empty one with --workspace" >&2
@@ -359,7 +361,7 @@ chmod 700 "$session_run"
 
 restore() {
     set +e
-    [[ "$orig_dnd" == true ]] || swaync-client --dnd-off >/dev/null 2>&1
+    [[ "$orig_dnd" == true ]] || qs -c kaiki ipc call notify dnd off >/dev/null 2>&1
     hyprctl dispatch "hl.dsp.focus({ workspace = $orig_workspace })" >/dev/null
     rm -rf "$session_home" "$session_run"
     echo "showcase: restored workspace $orig_workspace and Do Not Disturb"
@@ -413,7 +415,7 @@ hl.window_rule({ name = "showcase-tiled", match = { class = "^kaiki-showcase$" }
 LUA
 
 # --- run ---
-swaync-client --dnd-on >/dev/null
+qs -c kaiki ipc call notify dnd on >/dev/null
 hyprctl dispatch "hl.dsp.focus({ workspace = $WORKSPACE })" >/dev/null
 sleep 0.5
 

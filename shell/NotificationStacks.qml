@@ -17,18 +17,44 @@ Scope {
     // Apps whose pile is fanned out.
     property var fanned: ({})
 
-    readonly property var piles: {
-        center.revision;
-        const order = [];
-        const byApp = {};
-        for (const e of center.history) {
-            if (!byApp[e.app]) {
-                byApp[e.app] = [];
-                order.push(e.app);
-            }
-            byApp[e.app].push(e);
+    // One row per app, newest first, kept in place by syncModel; a pile whose
+    // last card went folds away and then removes itself.
+    ListModel {
+        id: pileModel
+    }
+
+    function syncPiles() {
+        center.syncApps(pileModel);
+    }
+
+    Connections {
+        target: stacks.center
+        function onRevisionChanged() { stacks.syncPiles(); }
+    }
+
+    Component.onCompleted: syncPiles()
+
+    // Clear all: the cards slide out first, then the history is emptied.
+    // Only what was there at the click goes: one arriving meanwhile stays.
+    function leaveAll() {
+        const ids = center.allIds();
+        if (!shown || center.motion === "minimal") {
+            center.removeMany(ids);
+            return;
         }
-        return order.map(app => ({ app: app, entries: byApp[app] }));
+        for (let i = 0; i < pileRep.count; i++) {
+            const p = pileRep.itemAt(i);
+            if (p) p.leaveAll();
+        }
+        clearAfterLeave.ids = ids;
+        clearAfterLeave.restart();
+    }
+
+    Timer {
+        id: clearAfterLeave
+        property var ids: []
+        interval: Math.max(1, stacks.center.ms(300))
+        onTriggered: stacks.center.removeMany(ids)
     }
 
     function setFanned(app, on) {
@@ -52,7 +78,6 @@ Scope {
         WlrLayershell.keyboardFocus: stacks.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         Rectangle {
-            id: panel
             width: parent.width
             height: parent.height
             radius: stacks.kaiki.uiRadius
@@ -65,7 +90,7 @@ Scope {
             transform: Translate {
                 x: stacks.shown ? 0 : win.implicitWidth + 20
                 Behavior on x {
-                    NumberAnimation { id: slide; duration: 240; easing.type: Easing.OutCubic }
+                    NumberAnimation { id: slide; duration: stacks.center.ms(240); easing.type: Easing.OutCubic }
                 }
             }
 
@@ -76,110 +101,13 @@ Scope {
                 anchors.margins: 14
                 spacing: 10
 
-                RowLayout {
+                NotificationHeader {
                     Layout.fillWidth: true
                     spacing: 8
-
-                    ColumnLayout {
-                        spacing: 1
-                        Layout.fillWidth: true
-                        Text {
-                            text: "Notifications"
-                            color: stacks.kaiki.fg0
-                            font.family: stacks.kaiki.fontUI
-                            font.pixelSize: 15
-                            font.bold: true
-                        }
-                        Text {
-                            text: { stacks.center.revision; return stacks.center.history.length + " in history · " + stacks.center.unread + " unread"; }
-                            color: stacks.kaiki.muted
-                            font.family: stacks.kaiki.fontUI
-                            font.pixelSize: 10
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: dndRow.implicitWidth + 16
-                        implicitHeight: 26
-                        radius: 13
-                        color: stacks.center.dnd ? stacks.kaiki.accent1 : stacks.kaiki.bg2
-                        border.width: 1
-                        border.color: stacks.kaiki.borderIn
-                        Row {
-                            id: dndRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                text: stacks.center.dnd ? "󰂛" : "󰂚"
-                                color: stacks.center.dnd ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                                font.family: stacks.kaiki.fontUI
-                                font.pixelSize: 12
-                            }
-                            Text {
-                                text: "DND"
-                                color: stacks.center.dnd ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                                font.family: stacks.kaiki.fontUI
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                stacks.center.dnd = !stacks.center.dnd;
-                                stacks.center.signalBar();
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        implicitWidth: clearTxt.implicitWidth + 18
-                        implicitHeight: 26
-                        radius: Math.max(4, Math.min(stacks.kaiki.uiRadius, 8))
-                        opacity: stacks.center.history.length > 0 ? 1 : 0.4
-                        color: clearHover.containsMouse && stacks.center.history.length > 0 ? stacks.kaiki.err : stacks.kaiki.bg2
-                        border.width: 1
-                        border.color: stacks.kaiki.borderIn
-                        Text {
-                            id: clearTxt
-                            anchors.centerIn: parent
-                            text: "Clear all"
-                            color: clearHover.containsMouse && stacks.center.history.length > 0 ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                            font.family: stacks.kaiki.fontUI
-                            font.pixelSize: 11
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: clearHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: stacks.center.clearAll()
-                        }
-                    }
-
-                    Rectangle {
-                        width: 26; height: 26
-                        radius: Math.max(4, Math.min(stacks.kaiki.uiRadius, 8))
-                        color: closeHover.containsMouse ? stacks.kaiki.err : stacks.kaiki.bg2
-                        border.width: 1
-                        border.color: stacks.kaiki.borderIn
-                        Text {
-                            anchors.centerIn: parent
-                            text: "✕"
-                            color: closeHover.containsMouse ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                            font.pixelSize: 12
-                            font.bold: true
-                        }
-                        MouseArea {
-                            id: closeHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: stacks.center.setHub(false)
-                        }
-                    }
+                    center: stacks.center
+                    kaiki: stacks.kaiki
+                    title: "Notifications"
+                    onClearRequested: stacks.leaveAll()
                 }
 
                 Rectangle {
@@ -202,140 +130,252 @@ Scope {
                         spacing: 14
 
                         Repeater {
-                            model: stacks.piles
+                            id: pileRep
+                            model: pileModel
 
                             // One pile per app.
-                            Column {
+                            Item {
                                 id: pile
-                                required property var modelData
-                                readonly property var entries: modelData.entries
-                                readonly property bool open: stacks.fanned[modelData.app] === true || entries.length === 1
+                                required property string app
+                                required property bool gone
+                                readonly property int count: cardModel.count
+                                readonly property bool open: stacks.fanned[app] === true || count === 1
+                                readonly property var first: { stacks.center.revision; return count > 0 ? stacks.center.find(cardModel.get(0).nid) : null; }
+                                property string label: ""
+                                onFirstChanged: if (first) label = first.appName
+
                                 width: pilesCol.width
-                                spacing: 6
+                                // Eases to its new height; folds to nothing when gone.
+                                implicitHeight: gone ? 0 : body.implicitHeight
+                                opacity: gone ? 0 : 1
+                                clip: true
+                                Behavior on implicitHeight { NumberAnimation { duration: stacks.center.ms(260); easing.type: Easing.OutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: stacks.center.ms(200) } }
 
-                                RowLayout {
+                                ListModel {
+                                    id: cardModel
+                                }
+
+                                function syncCards() {
+                                    stacks.center.syncModel(cardModel, stacks.center.idsOf(app), "nid", nid => ({ nid: nid }));
+                                }
+
+                                // Clears the whole pile, not just the cards in view:
+                                // a collapsed pile shows only its top card.
+                                property bool leaving: false
+                                function leaveAll() {
+                                    const ids = stacks.center.idsOf(app);
+                                    if (stacks.center.motion === "minimal") {
+                                        stacks.center.removeMany(ids);
+                                        return;
+                                    }
+                                    leaving = true;
+                                    for (let i = 0; i < fanRep.count; i++) {
+                                        const c = fanRep.itemAt(i);
+                                        if (c) c.burn();
+                                    }
+                                    if (topCard.visible) topCard.burn();
+                                    pileClear.ids = ids;
+                                    pileClear.restart();
+                                }
+
+                                Timer {
+                                    id: pileClear
+                                    property var ids: []
+                                    interval: Math.max(1, stacks.center.ms(260))
+                                    onTriggered: {
+                                        stacks.center.removeMany(ids);
+                                        pile.leaving = false;
+                                        topCard.reveal();
+                                    }
+                                }
+
+                                Connections {
+                                    target: stacks.center
+                                    function onRevisionChanged() { pile.syncCards(); }
+                                }
+
+                                Component.onCompleted: syncCards()
+
+                                Timer {
+                                    running: pile.gone
+                                    interval: Math.max(1, stacks.center.ms(280))
+                                    onTriggered: stacks.center.dropGone(pileModel, pile.app)
+                                }
+
+                                Column {
+                                    id: body
                                     width: parent.width
-                                    spacing: 8
-                                    Text {
-                                        text: pile.entries[0].appName
-                                        color: stacks.kaiki.fg0
-                                        font.family: stacks.kaiki.fontUI
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                    }
-                                    Rectangle {
-                                        implicitWidth: cnt.implicitWidth + 10
-                                        implicitHeight: 16
-                                        radius: 8
-                                        color: stacks.kaiki.bg2
+                                    spacing: 6
+
+                                    RowLayout {
+                                        width: parent.width
+                                        spacing: 8
                                         Text {
-                                            id: cnt
-                                            anchors.centerIn: parent
-                                            text: pile.entries.length
-                                            color: stacks.kaiki.fg1
+                                            text: pile.label
+                                            color: stacks.kaiki.fg0
                                             font.family: stacks.kaiki.fontUI
-                                            font.pixelSize: 9
+                                            font.pixelSize: 11
+                                            font.bold: true
                                         }
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Text {
-                                        visible: pile.entries.length > 1 && pile.open
-                                        text: "collapse"
-                                        color: stacks.kaiki.accent1
-                                        font.family: stacks.kaiki.fontUI
-                                        font.pixelSize: 10
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: stacks.setFanned(pile.modelData.app, false)
-                                        }
-                                    }
-                                    Text {
-                                        text: "clear"
-                                        color: clearAppHover.containsMouse ? stacks.kaiki.err : stacks.kaiki.accent1
-                                        font.family: stacks.kaiki.fontUI
-                                        font.pixelSize: 10
-                                        MouseArea {
-                                            id: clearAppHover
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: stacks.center.removeApp(pile.modelData.app)
-                                        }
-                                    }
-                                }
-
-                                // Fanned out: every card in a list.
-                                Repeater {
-                                    model: pile.open ? pile.entries : []
-                                    NotificationCard {
-                                        required property var modelData
-                                        width: pile.width
-                                        kaiki: stacks.kaiki
-                                        center: stacks.center
-                                        entry: modelData
-                                        fresh: stacks.shown && (Date.now() - modelData.time.getTime()) < 1500
-                                        onBurned: stacks.center.remove(modelData.nid)
-                                        onClicked: stacks.center.activate(modelData.nid)
-                                    }
-                                }
-
-                                // Stacked: the newest card, with up to two more
-                                // peeking out beneath it.
-                                Item {
-                                    visible: !pile.open
-                                    width: pile.width
-                                    height: visible ? topCard.implicitHeight + Math.min(pile.entries.length - 1, 2) * 7 : 0
-
-                                    Repeater {
-                                        model: pile.open ? 0 : Math.min(pile.entries.length - 1, 2)
                                         Rectangle {
-                                            required property int index
-                                            x: (index + 1) * 8
-                                            width: pile.width - (index + 1) * 16
-                                            y: topCard.implicitHeight - 20 + (index + 1) * 7
-                                            height: 20
-                                            radius: stacks.kaiki.uiLayout === "glass" ? stacks.kaiki.uiRadius : 2
-                                            // A shade lighter than the board and edged like a
-                                            // card, so the pile reads in dark themes too.
+                                            implicitWidth: cnt.implicitWidth + 10
+                                            implicitHeight: 16
+                                            radius: 8
                                             color: stacks.kaiki.bg2
-                                            opacity: 1 - index * 0.35
-                                            border.width: 1
-                                            border.color: Qt.tint(stacks.kaiki.borderIn, Qt.rgba(stacks.kaiki.accent1.r, stacks.kaiki.accent1.g, stacks.kaiki.accent1.b, 0.3))
+                                            Text {
+                                                id: cnt
+                                                anchors.centerIn: parent
+                                                text: pile.count
+                                                color: stacks.kaiki.fg1
+                                                font.family: stacks.kaiki.fontUI
+                                                font.pixelSize: 9
+                                            }
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Text {
+                                            visible: pile.count > 1 && pile.open
+                                            text: "collapse"
+                                            color: stacks.kaiki.accent1
+                                            font.family: stacks.kaiki.fontUI
+                                            font.pixelSize: 10
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: stacks.setFanned(pile.app, false)
+                                            }
+                                        }
+                                        Text {
+                                            text: "clear"
+                                            color: clearAppHover.containsMouse ? stacks.kaiki.err : stacks.kaiki.accent1
+                                            font.family: stacks.kaiki.fontUI
+                                            font.pixelSize: 10
+                                            MouseArea {
+                                                id: clearAppHover
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: pile.leaveAll()
+                                            }
                                         }
                                     }
 
-                                    NotificationCard {
-                                        id: topCard
-                                        width: pile.width
-                                        kaiki: stacks.kaiki
-                                        center: stacks.center
-                                        entry: pile.entries[0]
-                                        fresh: false
-                                        onBurned: stacks.center.remove(pile.entries[0].nid)
-                                        onClicked: stacks.center.activate(pile.entries[0].nid)
-                                    }
-                                }
+                                    // Fanned out: every card in a list. They drop out of
+                                    // the pile one after another, and the rest close up
+                                    // when one goes.
+                                    Column {
+                                        id: fan
+                                        visible: pile.open
+                                        width: parent.width
+                                        spacing: 6
 
-                                Text {
-                                    visible: !pile.open
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "+" + (pile.entries.length - 1) + " more · click to fan out"
-                                    color: stacks.kaiki.muted
-                                    font.family: stacks.kaiki.fontUI
-                                    font.pixelSize: 10
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        anchors.margins: -4
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: stacks.setFanned(pile.modelData.app, true)
+                                        add: Transition {
+                                            id: fanIn
+                                            SequentialAnimation {
+                                                PauseAnimation { duration: stacks.center.ms(40) * fanIn.ViewTransition.index }
+                                                ParallelAnimation {
+                                                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: stacks.center.ms(200) }
+                                                    NumberAnimation { property: "y"; from: 0; duration: stacks.center.ms(280); easing.type: Easing.OutCubic }
+                                                }
+                                            }
+                                        }
+                                        move: Transition {
+                                            NumberAnimation { properties: "y"; duration: stacks.center.ms(260); easing.type: Easing.OutCubic }
+                                        }
+
+                                        Repeater {
+                                            id: fanRep
+                                            model: pile.open ? cardModel : null
+                                            NotificationCard {
+                                                id: fanCard
+                                                required property int nid
+                                                // Outlives its removal for the slide out, and
+                                                // follows a replacement (same id).
+                                                property var held: null
+                                                function refresh() {
+                                                    const e = stacks.center.find(nid);
+                                                    if (e) held = e;
+                                                }
+                                                Component.onCompleted: refresh()
+                                                Connections {
+                                                    target: stacks.center
+                                                    function onRevisionChanged() { fanCard.refresh(); }
+                                                }
+                                                width: fan.width
+                                                kaiki: stacks.kaiki
+                                                center: stacks.center
+                                                entry: held || stacks.center.blankEntry(nid, pile.app)
+                                                fresh: false
+                                                onBurned: stacks.center.remove(nid)
+                                                onClicked: stacks.center.activate(nid)
+                                            }
+                                        }
+                                    }
+
+                                    // Stacked: the newest card, with up to two more
+                                    // peeking out beneath it.
+                                    Item {
+                                        visible: !pile.open && pile.count > 0
+                                        width: parent.width
+                                        height: visible ? topCard.implicitHeight + Math.min(pile.count - 1, 2) * 7 : 0
+
+                                        Repeater {
+                                            model: pile.open ? 0 : Math.min(pile.count - 1, 2)
+                                            Rectangle {
+                                                required property int index
+                                                x: (index + 1) * 8
+                                                width: pile.width - (index + 1) * 16
+                                                y: topCard.implicitHeight - 20 + (index + 1) * 7
+                                                height: 20
+                                                radius: stacks.kaiki.uiLayout === "glass" ? stacks.kaiki.uiRadius : 2
+                                                // A shade lighter than the board and edged like a
+                                                // card, so the pile reads in dark themes too.
+                                                color: stacks.kaiki.bg2
+                                                opacity: 1 - index * 0.35
+                                                border.width: 1
+                                                border.color: Qt.tint(stacks.kaiki.borderIn, Qt.rgba(stacks.kaiki.accent1.r, stacks.kaiki.accent1.g, stacks.kaiki.accent1.b, 0.3))
+                                            }
+                                        }
+
+                                        NotificationCard {
+                                            id: topCard
+                                            width: pile.width
+                                            kaiki: stacks.kaiki
+                                            center: stacks.center
+                                            entry: pile.first || stacks.center.blankEntry(-1, pile.app)
+                                            fresh: false
+                                            onBurned: {
+                                                // Clearing the pile removes it with the rest.
+                                                if (pile.leaving) return;
+                                                const nid = entry.nid;
+                                                stacks.center.remove(nid);
+                                                // The next card takes the top.
+                                                reveal();
+                                            }
+                                            onClicked: stacks.center.activate(entry.nid)
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: !pile.open && pile.count > 1
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "+" + (pile.count - 1) + " more · click to fan out"
+                                        color: stacks.kaiki.muted
+                                        font.family: stacks.kaiki.fontUI
+                                        font.pixelSize: 10
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: stacks.setFanned(pile.app, true)
+                                        }
                                     }
                                 }
                             }
                         }
 
                         Column {
-                            visible: stacks.piles.length === 0
+                            visible: { stacks.center.revision; return stacks.center.history.length === 0; }
                             width: pilesCol.width
                             topPadding: 80
                             spacing: 6
