@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Themes
+- Fix: rofi's error dialog (for example "Failed to execute" from an app whose program is gone) is readable again. Its text used rofi's built-in dark teal instead of the theme's colors; `theme.rasi` now maps rofi's own palette names to the theme, so the next theme switch fixes it on an existing install too.
+
 ## 0.2.0
 
 ### Waybar

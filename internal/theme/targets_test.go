@@ -744,6 +744,60 @@ func TestRofiTargetEntrypointSync(t *testing.T) {
 	}
 }
 
+// rofi merges its built-in theme under ours, and that theme still styles
+// widgets the launcher config never names (the error dialog's textbox, the
+// -mesg separator) through its own palette variables. Left unset they fall back
+// to a dark Solarized teal, which is unreadable on a dark KaikiDE theme.
+func TestRofiThemeMapsBuiltinPalette(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	cfgDir := filepath.Join(home, ".config")
+	if err := os.MkdirAll(filepath.Join(cfgDir, "rofi"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	svc := theme.New(theme.Deps{
+		HomeDir:   home,
+		ConfigDir: cfgDir,
+		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
+		StateFile: filepath.Join(home, ".cache", "kaiki", "state.json"),
+		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
+	})
+
+	for _, id := range []string{"yomi", "shiro"} {
+		if _, err := svc.Apply(context.Background(), id, theme.ApplyOptions{}); err != nil {
+			t.Fatalf("Apply(%s) failed: %v", id, err)
+		}
+		vars := rasiVars(readFileStr(t, filepath.Join(cfgDir, "rofi", "theme.rasi")))
+		for builtin, own := range map[string]string{
+			"foreground":     "fg0",
+			"background":     "bg0",
+			"separatorcolor": "border-in",
+			"border-color":   "border-in",
+		} {
+			if vars[own] == "" {
+				t.Fatalf("%s: theme.rasi has no %s variable", id, own)
+			}
+			if vars[builtin] != vars[own] {
+				t.Errorf("%s: %s = %q, want the theme's %s %q", id, builtin, vars[builtin], own, vars[own])
+			}
+		}
+	}
+}
+
+// rasiVars reads the "name: value;" lines of a rasi file into a map.
+func rasiVars(content string) map[string]string {
+	vars := map[string]string{}
+	for line := range strings.SplitSeq(content, "\n") {
+		name, value, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok || !strings.HasSuffix(value, ";") {
+			continue
+		}
+		vars[name] = strings.TrimSuffix(strings.TrimSpace(value), ";")
+	}
+	return vars
+}
+
 func TestWallpaperSwitchUpdatesRofiBanner(t *testing.T) {
 	t.Parallel()
 
