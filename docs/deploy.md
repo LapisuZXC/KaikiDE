@@ -24,7 +24,7 @@ flowchart LR
    - **`wm` (default `replace`):** `wm/hypr/user.lua`, `wm/waybar/{config.jsonc,style.css}`, `wm/anim.json`, `wm/overlay.json`, `wm/hypridle.conf`.
    - **`apps` (default `replace`):** `apps/templates/*.tmpl`, `apps/targets.json`.
    - **`packages` (default `additive`):** `packages/pkg_user.lst` merged line-by-line without duplicates (or replaced when `"strategy": "replace"` is set in `pack.json`).
-   - **Packs from 0.1** still apply: `pack.yaml` is read when there is no `pack.json`, and a YAML `targets.yaml` or `local.yaml` is written as `targets.json` or `local.json`. When a pack carries both, the JSON file wins. Export writes JSON only.
+   - **Packs from 0.1** are refused: since 0.3 a pack that carries `pack.yaml`, `local.yaml` or `targets.yaml` stops with an error naming the file, rather than applying without its manifest or settings. Convert those files to JSON (`pack.json`, `local.json`, `targets.json`) or export the pack again. Export writes JSON only.
    - Legacy `kaiki deploy pack [--only=...] <path>` remains compatible with unpacked packs without a manifest.
    - **Consent:** like `deploy apply`, `kaiki pack apply` without `--yes` prints the dry-run plan and asks `[y/N]`, and outside a terminal it refuses with exit 2. A pack can replace `hypr/user.lua`, which Hyprland runs, so nothing from a pack is written unasked.
    - **Your files are kept:** before a pack replaces a file outside KaikiDE's own directories that KaikiDE did not write (say a `hypr/user.lua` you wrote), the file is copied to `<file>.kaiki-backup` (then `.1`, `.2`, …; the first copy is never overwritten), and the plan and the report list each copy (`Would keep` / `Kept your previous … as …`). This is the same guard theme targets use (`internal/platform/writeguard`, [`theme.md`](theme.md)) with the same ledger (`~/.local/state/kaiki/written.json`), so re-applying a pack over its own output makes no new copy. It comes on top of the snapshot: `kaiki deploy rollback` restores the file and leaves the copy in place.
@@ -125,6 +125,6 @@ packages/pkg_user.lst     # one Arch package per line; # starts a comment
 | `homepage` | no | An `http(s)` URL; up to 200 bytes. |
 | `modules` | no | Per-module `enabled` and `strategy` (`replace` or `additive`); every module is on by default. |
 
-The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. A 0.1 pack's `pack.yaml` with the same fields is still read when there is no `pack.json`.
+The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`.
 
 **Not a wallpaper pack.** A theme repository's wallpaper pack (`kaiki theme import`, [`theme.md`](theme.md)) also has a `pack.json`, with `{"theme", "default"}`. The two never pass for each other: a config pack has `version` and never `theme`, so `kaiki pack apply` refuses a `pack.json` with `theme` and points to `kaiki theme import`, and `kaiki theme import` refuses one with `version` or `modules` and points to `kaiki pack apply`.

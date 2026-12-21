@@ -32,14 +32,14 @@ func validatePackMetadata(m PackManifest) error {
 	}
 	for _, f := range fields {
 		if len(f.value) > f.limit {
-			return fmt.Errorf("%w: pack.yaml %s is longer than %d bytes", ErrInvalidPack, f.key, f.limit)
+			return fmt.Errorf("%w: pack.json %s is longer than %d bytes", ErrInvalidPack, f.key, f.limit)
 		}
 		if strings.ContainsFunc(f.value, unicode.IsControl) {
-			return fmt.Errorf("%w: pack.yaml %s contains a control character", ErrInvalidPack, f.key)
+			return fmt.Errorf("%w: pack.json %s contains a control character", ErrInvalidPack, f.key)
 		}
 	}
 	if m.Homepage != "" && !strings.HasPrefix(m.Homepage, "https://") && !strings.HasPrefix(m.Homepage, "http://") {
-		return fmt.Errorf("%w: pack.yaml homepage must be an http(s) URL", ErrInvalidPack)
+		return fmt.Errorf("%w: pack.json homepage must be an http(s) URL", ErrInvalidPack)
 	}
 	return nil
 }

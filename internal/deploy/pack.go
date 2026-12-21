@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LapisuZXC/KaikiDE/internal/layout"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
 
@@ -27,8 +26,6 @@ type packOp struct {
 	src        string
 	dst        string
 	mergeLines bool
-	// fromYAML converts a settings file from a 0.1 pack, which used YAML, to JSON on apply.
-	fromYAML bool
 }
 
 func (s *Service) dataDir() string {
@@ -48,7 +45,7 @@ func (s *Service) userShareDir() string {
 	return filepath.Join(s.deps.HomeDir, ".local", "share")
 }
 
-// ApplyPack idempotently installs a modular pack.json (or legacy pack.yaml) bundle or legacy user config pack with snapshot rollback.
+// ApplyPack idempotently installs a modular pack.json bundle or legacy user config pack with snapshot rollback.
 func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, error) {
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return PackReport{}, ErrInvalidHome
@@ -205,7 +202,6 @@ type singleFilePackSpec struct {
 	relSrcs    []string
 	dst        string
 	mergeLines bool
-	fromYAML   bool
 }
 
 func (s *Service) collectSingleFilePackOps(rootReal string, excludeLocal bool, active map[string]string) ([]packOp, error) {
@@ -214,7 +210,6 @@ func (s *Service) collectSingleFilePackOps(rootReal string, excludeLocal bool, a
 		local := filepath.Join(s.deps.ConfigDir, "kaiki", "local.json")
 		specs = append(specs,
 			singleFilePackSpec{name: "local-config", module: PackModuleWM, strategy: packStrategyReplace, relSrcs: []string{"local.json"}, dst: local},
-			singleFilePackSpec{name: "local-config", module: PackModuleWM, strategy: packStrategyReplace, relSrcs: []string{"local.yaml"}, dst: local, fromYAML: true},
 		)
 	}
 
@@ -239,29 +234,26 @@ func (s *Service) collectSingleFilePackOps(rootReal string, excludeLocal bool, a
 			src:        srcReal,
 			dst:        spec.dst,
 			mergeLines: spec.mergeLines && strategy == packStrategyAdditive,
-			fromYAML:   spec.fromYAML,
 		})
 	}
 	return ops, nil
 }
 
 // packSingleFileSpecs lists every single file a pack carries. A spec earlier in
-// the list wins when two land on one destination, so the JSON files of a 0.2
-// pack win over the YAML ones a 0.1 pack carried.
+// the list wins when two land on one destination.
 func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
 	kaiki := filepath.Join(s.deps.ConfigDir, "kaiki")
 	return []singleFilePackSpec{
-		{"hypr-user", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypr", "user.lua"), filepath.Join("hypr", "user.lua")}, filepath.Join(s.deps.ConfigDir, "hypr", "user.lua"), false, false},
-		{"waybar-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "config.jsonc"), filepath.Join("waybar", "config.jsonc")}, filepath.Join(s.deps.ConfigDir, "waybar", "config.jsonc"), false, false},
-		{"waybar-style", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "style.css"), filepath.Join("waybar", "style.css")}, filepath.Join(s.deps.ConfigDir, "waybar", "style.css"), false, false},
-		{"anim-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "anim.json"), "anim.json"}, filepath.Join(kaiki, "anim.json"), false, false},
-		{"overlay-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "overlay.json"), "overlay.json"}, filepath.Join(kaiki, "overlay.json"), false, false},
-		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false, false},
-		{"fonts-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "fonts.json"), "fonts.json"}, filepath.Join(kaiki, "fonts.json"), false, false},
-		{"theme-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "theme.json")}, filepath.Join(kaiki, "theme.json"), false, false},
-		{"targets-config", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "targets.json"), "targets.json"}, filepath.Join(kaiki, "targets.json"), false, false},
-		{"targets-config", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "targets.yaml"), "targets.yaml"}, filepath.Join(kaiki, "targets.json"), false, true},
-		{"pkg-user-list", PackModulePackages, packStrategyAdditive, []string{filepath.Join("packages", "pkg_user.lst"), "pkg_user.lst"}, filepath.Join(kaiki, "pkg_user.lst"), true, false},
+		{"hypr-user", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypr", "user.lua"), filepath.Join("hypr", "user.lua")}, filepath.Join(s.deps.ConfigDir, "hypr", "user.lua"), false},
+		{"waybar-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "config.jsonc"), filepath.Join("waybar", "config.jsonc")}, filepath.Join(s.deps.ConfigDir, "waybar", "config.jsonc"), false},
+		{"waybar-style", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "waybar", "style.css"), filepath.Join("waybar", "style.css")}, filepath.Join(s.deps.ConfigDir, "waybar", "style.css"), false},
+		{"anim-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "anim.json"), "anim.json"}, filepath.Join(kaiki, "anim.json"), false},
+		{"overlay-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "overlay.json"), "overlay.json"}, filepath.Join(kaiki, "overlay.json"), false},
+		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false},
+		{"fonts-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "fonts.json"), "fonts.json"}, filepath.Join(kaiki, "fonts.json"), false},
+		{"theme-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "theme.json")}, filepath.Join(kaiki, "theme.json"), false},
+		{"targets-config", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "targets.json"), "targets.json"}, filepath.Join(kaiki, "targets.json"), false},
+		{"pkg-user-list", PackModulePackages, packStrategyAdditive, []string{filepath.Join("packages", "pkg_user.lst"), "pkg_user.lst"}, filepath.Join(kaiki, "pkg_user.lst"), true},
 	}
 }
 
@@ -532,9 +524,6 @@ func buildPackPayload(op packOp) ([]byte, error) {
 	raw, err := os.ReadFile(filepath.Clean(op.src))
 	if err != nil {
 		return nil, fmt.Errorf("read pack file %s: %w", op.src, err)
-	}
-	if op.fromYAML {
-		return layout.YAMLToJSON(raw)
 	}
 	if !op.mergeLines {
 		return raw, nil

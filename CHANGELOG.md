@@ -4,6 +4,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Config
+- The 0.1 copies that 0.2 kept after moving your files (`state.json`, `pomodoro.json`, `calendar.json` and `overlay.json` in `~/.cache/kaiki/`, `written.json` in `~/.local/share/kaiki/`) are removed on the first `kaiki` or `kaikid` run, once the new file is in place. Your `targets.yaml` and `local.yaml` in `~/.config/kaiki/` are left alone. A downgrade to 0.1 no longer finds its state.
+- Packs exported by 0.1 no longer apply: `kaiki pack apply` refuses a pack with `pack.yaml`, `local.yaml` or `targets.yaml` and names the file to convert to JSON.
+
 ### Themes
 - Fix: rofi's error dialog (for example "Failed to execute" from an app whose program is gone) is readable again. Its text used rofi's built-in dark teal instead of the theme's colors; `theme.rasi` now maps rofi's own palette names to the theme, so the next theme switch fixes it on an existing install too.
 

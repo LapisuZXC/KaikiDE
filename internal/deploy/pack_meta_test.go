@@ -114,19 +114,6 @@ func TestPackRejectsBadPackageNames(t *testing.T) {
 	}
 }
 
-// A pack exported by 0.1 keeps its pack.yaml, and the same fields are read
-// from it, so an old add-on pack still describes itself in the plan.
-func TestPackPlanReadsMetadataFromLegacyYAML(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	mustWriteFile(t, filepath.Join(root, "pack.yaml"), "version: 1\nname: old\npack_version: 0.0.9\n")
-	mustWriteFile(t, filepath.Join(root, "themes", "x.json"), `{"id":"x"}`+"\n")
-	rep, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{Path: root, DryRun: true})
-	if err != nil || rep.PackName != "old" || rep.PackVersion != "0.0.9" {
-		t.Errorf("legacy pack = (%q %q, %v)", rep.PackName, rep.PackVersion, err)
-	}
-}
-
 // A theme repository's wallpaper pack also has a pack.json, with "theme"
 // instead of "version": it is refused with a pointer to kaiki theme import
 // rather than a bare version error.

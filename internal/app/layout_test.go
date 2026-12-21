@@ -12,7 +12,7 @@ import (
 )
 
 // The first command after an upgrade from 0.1 finds the active theme where 0.1
-// kept it, in the cache, and copies it into the state dir.
+// kept it, in the cache, and moves it into the state dir.
 func TestRunCLIMigratesLegacyStateOnFirstRun(t *testing.T) {
 	home := isolateThemeHome(t)
 	legacy := filepath.Join(home, ".cache", "kaiki", "state.json")
@@ -31,10 +31,10 @@ func TestRunCLIMigratesLegacyStateOnFirstRun(t *testing.T) {
 		t.Errorf("theme current = %q, want shiro from the migrated state", stdout.String())
 	}
 	if !strings.Contains(stderr.String(), "state.json") {
-		t.Errorf("stderr = %q, want a note about the copied file", stderr.String())
+		t.Errorf("stderr = %q, want a note about the moved file", stderr.String())
 	}
-	if _, err := os.Stat(legacy); err != nil {
-		t.Errorf("legacy state.json removed: %v", err)
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Errorf("legacy state.json kept: %v", err)
 	}
 
 	stderr.Reset()

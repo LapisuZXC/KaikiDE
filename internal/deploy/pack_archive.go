@@ -91,6 +91,8 @@ func unwrapExtractedPackDir(tmpDir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrInvalidPack, err)
 	}
+	// pack.yaml still marks the pack root, so a 0.1 archive unwraps and is
+	// then refused with a message that names the file, not a vague layout error.
 	for _, manifest := range []string{"pack.json", "pack.yaml"} {
 		if _, err := os.Stat(filepath.Join(realTmp, manifest)); err == nil {
 			return realTmp, nil

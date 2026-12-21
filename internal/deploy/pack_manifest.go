@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 func canonicalPackModules() []string {
@@ -61,41 +59,50 @@ func ParsePackModules(raw []string) ([]string, error) {
 	return out, nil
 }
 
-// loadPackManifest reads pack.json, or pack.yaml from a pack exported by 0.1.
-func loadPackManifest(rootReal string) (PackManifest, bool, error) {
-	for _, name := range []string{"pack.json", "pack.yaml"} {
-		manifestPath, ok, err := safePackFile(rootReal, filepath.Join(rootReal, name))
+// rejectLegacyYAMLPack refuses a pack with the YAML files a pack exported by
+// 0.1 carried. 0.2 still read them; since 0.3 such a pack is refused as a
+// whole, because applying it without its manifest or settings would quietly
+// drop them.
+func rejectLegacyYAMLPack(rootReal string) error {
+	for _, rel := range []string{"pack.yaml", "local.yaml", "targets.yaml", filepath.Join("apps", "targets.yaml")} {
+		_, ok, err := safePackFile(rootReal, filepath.Join(rootReal, rel))
 		if err != nil {
-			return PackManifest{}, false, err
+			return err
 		}
-		if !ok {
-			continue
+		if ok {
+			return fmt.Errorf("%w: %s is from a KaikiDE 0.1 pack, and YAML is no longer read: convert it to JSON (%s) or export the pack again", ErrInvalidPack, rel, strings.TrimSuffix(rel, ".yaml")+".json")
 		}
-		m, err := parsePackManifest(manifestPath, name)
-		if err != nil {
-			return PackManifest{}, false, err
-		}
-		return m, true, nil
 	}
-	return PackManifest{}, false, nil
+	return nil
 }
 
-func parsePackManifest(path, name string) (PackManifest, error) {
+// loadPackManifest reads pack.json.
+func loadPackManifest(rootReal string) (PackManifest, bool, error) {
+	if err := rejectLegacyYAMLPack(rootReal); err != nil {
+		return PackManifest{}, false, err
+	}
+	manifestPath, ok, err := safePackFile(rootReal, filepath.Join(rootReal, "pack.json"))
+	if err != nil || !ok {
+		return PackManifest{}, false, err
+	}
+	m, err := parsePackManifest(manifestPath)
+	if err != nil {
+		return PackManifest{}, false, err
+	}
+	return m, true, nil
+}
+
+func parsePackManifest(path string) (PackManifest, error) {
 	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
-		return PackManifest{}, fmt.Errorf("%w: read %s: %w", ErrInvalidPack, name, err)
+		return PackManifest{}, fmt.Errorf("%w: read pack.json: %w", ErrInvalidPack, err)
+	}
+	if err := rejectWallpaperPack(raw); err != nil {
+		return PackManifest{}, err
 	}
 	var m PackManifest
-	if name == "pack.json" {
-		if err := rejectWallpaperPack(raw); err != nil {
-			return PackManifest{}, err
-		}
-		err = json.Unmarshal(raw, &m)
-	} else {
-		err = yaml.Unmarshal(raw, &m)
-	}
-	if err != nil {
-		return PackManifest{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidPack, name, err)
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return PackManifest{}, fmt.Errorf("%w: parse pack.json: %w", ErrInvalidPack, err)
 	}
 	if err := validatePackManifest(m); err != nil {
 		return PackManifest{}, err

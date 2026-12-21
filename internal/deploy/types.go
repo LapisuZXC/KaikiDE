@@ -97,7 +97,7 @@ type PackOptions struct {
 type PackReport struct {
 	PackPath string `json:"pack_path"`
 	PackName string `json:"pack_name,omitempty"`
-	// Description, PackVersion and Homepage come from pack.yaml.
+	// Description, PackVersion and Homepage come from pack.json.
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`
 	Homepage    string `json:"homepage,omitempty"`
@@ -134,20 +134,19 @@ type PackExportReport struct {
 }
 
 // PackModuleSpec configures one module inside pack.json.
-// The yaml tags read pack.yaml from packs exported by 0.1.
 type PackModuleSpec struct {
-	Enabled  *bool  `json:"enabled,omitempty"  yaml:"enabled,omitempty"`
-	Strategy string `json:"strategy,omitempty" yaml:"strategy,omitempty"`
+	Enabled  *bool  `json:"enabled,omitempty"`
+	Strategy string `json:"strategy,omitempty"`
 }
 
-// PackManifest describes a portable modular DE pack in pack.json (pack.yaml before 0.2).
+// PackManifest describes a portable modular DE pack in pack.json.
 type PackManifest struct {
-	Version     int                       `json:"version"                yaml:"version"`
-	Name        string                    `json:"name"                   yaml:"name"`
-	Description string                    `json:"description,omitempty"  yaml:"description,omitempty"`
-	PackVersion string                    `json:"pack_version,omitempty" yaml:"pack_version,omitempty"`
-	Homepage    string                    `json:"homepage,omitempty"     yaml:"homepage,omitempty"`
-	Modules     map[string]PackModuleSpec `json:"modules,omitempty"      yaml:"modules,omitempty"`
+	Version     int                       `json:"version"`
+	Name        string                    `json:"name"`
+	Description string                    `json:"description,omitempty"`
+	PackVersion string                    `json:"pack_version,omitempty"`
+	Homepage    string                    `json:"homepage,omitempty"`
+	Modules     map[string]PackModuleSpec `json:"modules,omitempty"`
 }
 
 // ActionResult records the outcome of a single deploy or rollback step.

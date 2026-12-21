@@ -83,7 +83,7 @@ func readFile(t *testing.T, path string) string {
 	return string(raw)
 }
 
-func TestMigrateCopiesLegacyFilesAndKeepsOldCopies(t *testing.T) {
+func TestMigrateMovesLegacyFiles(t *testing.T) {
 	t.Parallel()
 	d := testDirs(t)
 	legacy := map[string]string{
@@ -111,20 +111,23 @@ func TestMigrateCopiesLegacyFilesAndKeepsOldCopies(t *testing.T) {
 			t.Errorf("%s = %q, want %q", p, got, body)
 		}
 	}
-	for p, body := range legacy {
-		if got := readFile(t, p); got != body {
-			t.Errorf("legacy %s changed or removed: %q", p, got)
+	for p := range legacy {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("legacy %s kept: %v", p, err)
 		}
 	}
-	if len(rep.Copied) != 5 || len(rep.Warnings) != 0 {
-		t.Errorf("report = %+v, want 5 copies and no warnings", rep)
+	if len(rep.Copied) != 5 || len(rep.Removed) != 5 || len(rep.Warnings) != 0 {
+		t.Errorf("report = %+v, want 5 copies, 5 removals and no warnings", rep)
 	}
 }
 
-func TestMigrateIsIdempotentAndNeverOverwrites(t *testing.T) {
+// 0.2 copied and kept the old files; the next start removes those leftovers
+// once the new file is in place, without touching the new one.
+func TestMigrateRemovesLeftoverCopiesAndNeverOverwrites(t *testing.T) {
 	t.Parallel()
 	d := testDirs(t)
-	writeFile(t, filepath.Join(d.Cache, "state.json"), `{"theme":"old"}`)
+	old := filepath.Join(d.Cache, "state.json")
+	writeFile(t, old, `{"theme":"old"}`)
 	writeFile(t, filepath.Join(d.State, "state.json"), `{"theme":"new"}`)
 
 	first := layout.Migrate(d)
@@ -133,8 +136,33 @@ func TestMigrateIsIdempotentAndNeverOverwrites(t *testing.T) {
 	if got := readFile(t, filepath.Join(d.State, "state.json")); got != `{"theme":"new"}` {
 		t.Errorf("new state overwritten: %q", got)
 	}
-	if len(first.Copied) != 0 || len(second.Copied) != 0 {
-		t.Errorf("copies = %d then %d, want 0 and 0", len(first.Copied), len(second.Copied))
+	if _, err := os.Lstat(old); !os.IsNotExist(err) {
+		t.Errorf("leftover %s kept: %v", old, err)
+	}
+	if len(first.Copied) != 0 || len(first.Removed) != 1 {
+		t.Errorf("first run = %+v, want no copy and one removal", first)
+	}
+	if len(second.Copied) != 0 || len(second.Removed) != 0 || len(second.Warnings) != 0 {
+		t.Errorf("second run = %+v, want a no-op", second)
+	}
+}
+
+// When the new file cannot be put in place the old one is the only copy, so it stays.
+func TestMigrateKeepsLegacyFileWhenCopyFails(t *testing.T) {
+	t.Parallel()
+	d := testDirs(t)
+	old := filepath.Join(d.Cache, "pomodoro.json")
+	writeFile(t, old, `{"status":"idle"}`)
+	// A file where the state dir should be makes the copy fail.
+	writeFile(t, d.State, "not a dir")
+
+	rep := layout.Migrate(d)
+
+	if got := readFile(t, old); got != `{"status":"idle"}` {
+		t.Errorf("legacy file changed after a failed copy: %q", got)
+	}
+	if len(rep.Copied) != 0 || len(rep.Removed) != 0 {
+		t.Errorf("report = %+v, want no copy and no removal", rep)
 	}
 }
 
@@ -163,6 +191,7 @@ func TestMigrateConvertsYAMLToJSON(t *testing.T) {
 	if got := readFile(t, filepath.Join(d.Config, "local.json")); got != "{}\n" {
 		t.Errorf("empty local.yaml became %q, want {}", got)
 	}
+	// The YAML settings are the user's own files in the config dir: kept.
 	if got := readFile(t, filepath.Join(d.Config, "targets.yaml")); got == "" {
 		t.Error("targets.yaml was emptied")
 	}
