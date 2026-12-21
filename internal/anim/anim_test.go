@@ -594,3 +594,17 @@ func TestPerThemePresetsOverrideSwitchAndReset(t *testing.T) {
 		t.Errorf("kage override still present in Themes map after reset")
 	}
 }
+
+// The notification popups and hub are layer surfaces of the shell; with blur on
+// they get the same frosted backdrop as the other KaikiDE panels.
+func TestRenderBlursNotificationLayers(t *testing.T) {
+	t.Parallel()
+	cfg := anim.DefaultConfig()
+	cfg.BlurEnabled = true
+	lua := anim.RenderAnimationsLua(cfg, anim.Resolution{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineNative})
+	for _, ns := range []string{`"kaiki-notifications"`, `"kaiki-notification-hub"`} {
+		if !strings.Contains(lua, ns) {
+			t.Errorf("layer blur rules miss %s", ns)
+		}
+	}
+}

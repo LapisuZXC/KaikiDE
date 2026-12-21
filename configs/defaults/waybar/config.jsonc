@@ -158,25 +158,16 @@
     "on-scroll-down": "kaiki theme wallpaper prev"
   },
 
+  // The bell of KaikiDE's notification hub. The shell sends signal 11
+  // (SIGRTMIN+11) whenever the count or Do Not Disturb changes, and Waybar
+  // reruns `exec`; nothing polls.
   "custom/notification": {
-    "tooltip-format": "Notifications (click: open · right click: Do Not Disturb)",
-    "format": "{icon}",
-    "format-icons": {
-      "notification": "󱅫",
-      "none": "󰂚",
-      "dnd-notification": "󰂛",
-      "dnd-none": "󰪑",
-      "inhibited-notification": "󱅫",
-      "inhibited-none": "󰂚",
-      "dnd-inhibited-notification": "󰂛",
-      "dnd-inhibited-none": "󰪑"
-    },
+    "exec": "kaiki waybar notify",
     "return-type": "json",
-    "exec-if": "which swaync-client",
-    "exec": "swaync-client -swb",
-    "on-click": "swaync-client -t -sw",
-    "on-click-right": "swaync-client -d -sw",
-    "escape": true
+    "interval": "once",
+    "signal": 11,
+    "on-click": "kaiki notify toggle",
+    "on-click-right": "kaiki notify dnd"
   },
 
   "tray": {

@@ -1,0 +1,261 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Notifications
+
+// KaikiDE's notification daemon. The shell holds org.freedesktop.Notifications
+// itself, so popups, the history and Do Not Disturb are one state: the hub and
+// the popups draw it, `kaiki notify` and the Waybar bell drive it over IPC.
+Scope {
+    id: center
+
+    required property var kaiki
+
+    property bool dnd: false
+    property bool hubOpen: false
+    // Bumped on every history change so bindings over the plain JS list update.
+    property int revision: 0
+
+    // Newest first. Each entry is a plain object, so it outlives the
+    // Notification it came from; `notif` is null once the sender is gone.
+    property var history: []
+    readonly property int unread: {
+        revision;
+        return history.filter(e => !e.read).length;
+    }
+    readonly property bool criticalUnread: {
+        revision;
+        return history.some(e => !e.read && e.urgency === "critical");
+    }
+
+    // Reduced motion: a light theme or the animation intensity asks for ink
+    // instead of glitch and fire.
+    readonly property bool ink: kaiki.themeVariant === "light" || (kaiki.animConfig && kaiki.animConfig.intensity === "reduced")
+
+    signal arrived(var entry)
+    signal retracted(int nid)
+
+    function urgencyName(u) {
+        if (u === NotificationUrgency.Critical) return "critical";
+        if (u === NotificationUrgency.Low) return "low";
+        return "normal";
+    }
+
+    function appKey(n) {
+        return (n.desktopEntry || n.appName || "unknown").toLowerCase();
+    }
+
+    // One kanji per app sits on the talisman's side strip.
+    function kanjiFor(key) {
+        const table = [
+            [/telegram|signal|whatsapp|element|message/, "信"],
+            [/discord|slack|chat|vesktop/, "談"],
+            [/firefox|chrom|browser|zen|brave/, "網"],
+            [/thunderbird|mail|evolution/, "文"],
+            [/screenshot|grim|hyprshot|flameshot|satty|swappy/, "写"],
+            [/systemd|journal/, "祟"],
+            [/pacman|update|yay|paru/, "包"],
+            [/battery|power|upower/, "電"],
+            [/spotify|music|mpd|player|mpv/, "音"],
+            [/kaiki/, "怪"]
+        ];
+        for (const [re, k] of table) {
+            if (re.test(key)) return k;
+        }
+        return "札";
+    }
+
+    function find(nid) {
+        return history.find(e => e.nid === nid) || null;
+    }
+
+    function touch() {
+        revision++;
+        signalBar();
+    }
+
+    function remove(nid) {
+        const i = history.findIndex(e => e.nid === nid);
+        if (i < 0) return;
+        const e = history[i];
+        history.splice(i, 1);
+        if (e.notif) e.notif.dismiss();
+        touch();
+    }
+
+    function removeApp(key) {
+        const gone = history.filter(e => e.app === key);
+        history = history.filter(e => e.app !== key);
+        for (const e of gone) {
+            if (e.notif) e.notif.dismiss();
+        }
+        touch();
+    }
+
+    function clearAll() {
+        const gone = history;
+        history = [];
+        for (const e of gone) {
+            if (e.notif) e.notif.dismiss();
+        }
+        touch();
+    }
+
+    function markAllRead() {
+        let changed = false;
+        for (const e of history) {
+            if (!e.read) {
+                e.read = true;
+                changed = true;
+            }
+        }
+        if (changed) touch();
+    }
+
+    // Clicking a talisman runs the sender's default action when it has one.
+    function activate(nid) {
+        const e = find(nid);
+        if (!e || !e.notif) return false;
+        const def = e.notif.actions.find(a => a.identifier === "default");
+        if (!def) return false;
+        def.invoke();
+        return true;
+    }
+
+    function invokeAction(nid, identifier) {
+        const e = find(nid);
+        if (!e || !e.notif) return;
+        const a = e.notif.actions.find(x => x.identifier === identifier);
+        if (a) a.invoke();
+        if (e.notif && !e.notif.resident) remove(nid);
+    }
+
+    function reply(nid, text) {
+        const e = find(nid);
+        if (!e || !e.notif || !e.notif.hasInlineReply) return;
+        e.notif.sendInlineReply(text);
+        remove(nid);
+    }
+
+    function setHub(open) {
+        if (hubOpen && !open) markAllRead();
+        hubOpen = open;
+    }
+
+    function barStatus() {
+        const n = unread;
+        const glyph = dnd ? "󰂛" : (n > 0 ? "󱅫" : "󰂚");
+        const cls = [];
+        if (dnd) cls.push("dnd");
+        if (n > 0) cls.push("unread");
+        if (criticalUnread) cls.push("critical");
+        let tip = n === 0 ? "No new notifications" : (n + " unread" + (criticalUnread ? " · critical" : ""));
+        if (dnd) tip += " · Do Not Disturb";
+        tip += "\nClick: open · Right click: Do Not Disturb";
+        return JSON.stringify({
+            text: n > 0 ? glyph + " " + n : glyph,
+            alt: dnd ? "dnd" : (n > 0 ? "unread" : "none"),
+            class: cls,
+            tooltip: tip
+        });
+    }
+
+    // Waybar reruns `kaiki waybar notify` on SIGRTMIN+11.
+    function signalBar() {
+        barSignal.running = false;
+        barSignal.running = true;
+    }
+
+    Process {
+        id: barSignal
+        command: ["pkill", "-RTMIN+11", "-x", "waybar"]
+    }
+
+    NotificationServer {
+        id: server
+
+        keepOnReload: true
+        persistenceSupported: true
+        bodySupported: true
+        bodyMarkupSupported: true
+        bodyHyperlinksSupported: true
+        actionsSupported: true
+        imageSupported: true
+        inlineReplySupported: true
+
+        onNotification: n => {
+            n.tracked = true;
+            const entry = {
+                nid: n.id,
+                notif: n,
+                app: center.appKey(n),
+                appName: n.appName || n.desktopEntry || "unknown",
+                appIcon: n.appIcon || "",
+                kanji: center.kanjiFor(center.appKey(n)),
+                summary: n.summary || "",
+                body: n.body || "",
+                image: n.image || "",
+                urgency: center.urgencyName(n.urgency),
+                expire: n.expireTimeout,
+                time: new Date(),
+                read: center.hubOpen,
+                transient: n.transient
+            };
+            // A replaced notification (same id) takes the old one's place.
+            const old = center.history.findIndex(e => e.nid === n.id);
+            if (old >= 0) center.history.splice(old, 1);
+            if (!n.transient) center.history.unshift(entry);
+            n.closed.connect(reason => {
+                entry.notif = null;
+                // The sender withdrew it: it is gone everywhere, as in SwayNC.
+                if (reason === NotificationCloseReason.CloseRequested) {
+                    const i = center.history.indexOf(entry);
+                    if (i >= 0) center.history.splice(i, 1);
+                    center.retracted(entry.nid);
+                    center.touch();
+                }
+            });
+            center.touch();
+            if (!center.dnd || entry.urgency === "critical") center.arrived(entry);
+        }
+    }
+
+    IpcHandler {
+        target: "notify"
+
+        function toggle(): void {
+            center.setHub(!center.hubOpen);
+        }
+
+        function open(): void {
+            center.setHub(true);
+        }
+
+        function close(): void {
+            center.setHub(false);
+        }
+
+        function clear(): void {
+            center.clearAll();
+        }
+
+        function dnd(mode: string): void {
+            center.dnd = mode === "on" ? true : (mode === "off" ? false : !center.dnd);
+            center.signalBar();
+        }
+
+        function bar(): string {
+            return center.barStatus();
+        }
+    }
+
+    NotificationPopups {
+        center: center
+        kaiki: center.kaiki
+    }
+
+    NotificationHub {
+        center: center
+        kaiki: center.kaiki
+    }
+}

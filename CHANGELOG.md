@@ -4,6 +4,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Notifications
+- KaikiDE has its own notification hub and SwayNC is gone: the Quickshell shell now owns `org.freedesktop.Notifications`. Popups are ofuda talismans that glitch in and burn away (ink in light themes). `SUPER + N` opens the hub, where each app's notifications hang on their own rope, with a nook kept for the future mascot. Do Not Disturb hides popups but lets critical ones through. Actions, inline replies, images, and long text that expands and can be copied all work. See `docs/notifications.md`.
+- New `kaiki notify toggle|open|close|clear|dnd`, and `kaiki waybar notify` for the bell, which shows the unread count.
+- Upgrading: a config written before 0.3 still starts SwayNC, and then the shell cannot receive notifications. Remove `hl.exec_cmd("swaync")` from `~/.config/hypr/hyprland.lua`, bind `SUPER + N` to `kaiki notify toggle`, take the `custom/notification` module from the default Waybar config, and uninstall `swaync`.
+- `kaiki diag health` checks the shell (`qs -c kaiki`) instead of SwayNC.
+
 ### Config
 - The 0.1 copies that 0.2 kept after moving your files (`state.json`, `pomodoro.json`, `calendar.json` and `overlay.json` in `~/.cache/kaiki/`, `written.json` in `~/.local/share/kaiki/`) are removed on the first `kaiki` or `kaikid` run, once the new file is in place. Your `targets.yaml` and `local.yaml` in `~/.config/kaiki/` are left alone. A downgrade to 0.1 no longer finds its state.
 - Packs exported by 0.1 no longer apply: `kaiki pack apply` refuses a pack with `pack.yaml`, `local.yaml` or `targets.yaml` and names the file to convert to JSON.

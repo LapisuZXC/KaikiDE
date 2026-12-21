@@ -16,8 +16,8 @@ import (
 )
 
 // pomodoro and theme stream updates from kaikid, lang streams on its own; battery
-// prints one line per run.
-const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|lang|battery>"
+// and notify print one line per run.
+const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|lang|battery|notify>"
 
 const (
 	waybarInitialBackoff = 500 * time.Millisecond
@@ -30,17 +30,23 @@ func runWaybar(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stdout, waybarUsage)
 		return 0
 	}
-	if len(args) == 1 && args[0] == "battery" {
-		return runWaybarBattery(stdout, stderr)
-	}
-	if len(args) == 1 && args[0] == "lang" {
-		return runWaybarLang(ctx, stdout, stderr)
-	}
-	if len(args) != 1 || (args[0] != "pomodoro" && args[0] != "theme") {
+	if len(args) != 1 {
 		_, _ = fmt.Fprintln(stderr, waybarUsage)
 		return 2
 	}
-	return streamWaybar(ctx, args[0], stdout, stderr)
+	switch args[0] {
+	case "battery":
+		return runWaybarBattery(stdout, stderr)
+	case "notify":
+		return runWaybarNotify(ctx, stdout)
+	case "lang":
+		return runWaybarLang(ctx, stdout, stderr)
+	case "pomodoro", "theme":
+		return streamWaybar(ctx, args[0], stdout, stderr)
+	default:
+		_, _ = fmt.Fprintln(stderr, waybarUsage)
+		return 2
+	}
 }
 
 func streamWaybar(ctx context.Context, module string, stdout, stderr io.Writer) int {
