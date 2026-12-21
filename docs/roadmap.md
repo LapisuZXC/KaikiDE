@@ -12,7 +12,6 @@ KaikiDE's own notification hub in Quickshell replaces SwayNC.
 - **Features.** Popups with urgency timeouts; history grouped by app; Do Not Disturb that critical notifications break through, with an unread counter on the bar; actions and replies; images; per-app rules and sounds in `~/.config/kaiki/notifications.json`; long text that expands, can be selected and copied, with clickable paths and links.
 - **History on disk, bounded.** `~/.local/state/kaiki/notifications.json`: the last 200 notifications and at most 7 days, text only (no images), at most 4 KB each, roughly 1 MB in all; muted and transient notifications are not stored; `"history": false` keeps it in memory only.
 - **System problems.** An "Open in terminal" action shows the full text with the journal around that moment; a "System" tab lists failed systemd units and new `.pacnew` files after an update. No pacman hook.
-- **Cleanup after the config move.** Remove the 0.1 copies that the `v0.2` migration left in `~/.cache/kaiki/` and `~/.local/share/kaiki/`, and the YAML fallback for 0.1 packs.
 
 ## `v0.4`: hubs and motion
 

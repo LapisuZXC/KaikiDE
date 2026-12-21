@@ -446,7 +446,7 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 
 	packDir := filepath.Join(tmp, "my-rice-pack")
 	mustWriteFile(t, filepath.Join(packDir, "hypr", "user.lua"), "hl.env(\"EDITOR\", \"nvim\")\n")
-	mustWriteFile(t, filepath.Join(packDir, "local.yaml"), "vault: obsidian\n")
+	mustWriteFile(t, filepath.Join(packDir, "local.json"), `{"vault":"obsidian"}`+"\n")
 	mustWriteFile(t, filepath.Join(packDir, "templates", "kitty.conf.tmpl"), "# custom {{ .ID }}\n")
 	mustWriteFile(t, filepath.Join(packDir, "waybar", "config.jsonc"), `{"height": 30}`+"\n")
 	mustWriteFile(t, filepath.Join(packDir, "anim.json"), `{"engine":"hyprimate"}`+"\n")
@@ -494,8 +494,8 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "anim.json")); got != `{"engine":"hyprimate"}`+"\n" {
 		t.Errorf("anim.json not replaced: %q", got)
 	}
-	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "local.json")); got != "{\n  \"vault\": \"obsidian\"\n}\n" {
-		t.Errorf("legacy local.yaml not converted to local.json: %q", got)
+	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "local.json")); got != `{"vault":"obsidian"}`+"\n" {
+		t.Errorf("local.json not applied: %q", got)
 	}
 	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
 		t.Errorf("overlay.json not applied to the config dir: %q", got)

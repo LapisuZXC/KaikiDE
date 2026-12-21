@@ -181,7 +181,7 @@ EOF
 printf 'fakejpg\n' > "$CASE_C_SRC/.local/share/kaiki/wallpapers/casec/wall.jpg"
 printf '%s\n' '-- pack user lua' > "$CASE_C_SRC/.config/hypr/user.lua"
 # The source home still has the 0.1 layout (YAML settings, state in the cache):
-# the first command copies it into the XDG layout, converting YAML to JSON.
+# the first command moves it into the XDG layout, converting YAML to JSON.
 printf 'targets: []\n' > "$CASE_C_SRC/.config/kaiki/targets.yaml"
 mkdir -p "$CASE_C_SRC/.cache/kaiki"
 printf '{"theme":"shiro"}\n' > "$CASE_C_SRC/.cache/kaiki/state.json"
@@ -202,8 +202,9 @@ XDG_STATE_HOME="$CASE_C_SRC/.local/state" \
 grep -q '"targets"' "$CASE_C_SRC/.config/kaiki/targets.json"
 grep -q 'source-only' "$CASE_C_SRC/.config/kaiki/local.json"
 grep -q 'shiro' "$CASE_C_SRC/.local/state/kaiki/state.json"
+# The YAML settings are the user's own and stay; the cache copy is removed.
 test -f "$CASE_C_SRC/.config/kaiki/targets.yaml"
-test -f "$CASE_C_SRC/.cache/kaiki/state.json"
+test ! -e "$CASE_C_SRC/.cache/kaiki/state.json"
 if tar -tzf "$CASE_C_PACK" | grep -Eq '(^|/)(local\.(json|yaml)|pack\.yaml)$'; then
     echo "clean-arch: Case C export carried local settings or a YAML manifest" >&2
     exit 1

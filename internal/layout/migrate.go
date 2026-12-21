@@ -18,9 +18,11 @@ type Copy struct {
 	To   string `json:"to"`
 }
 
-// Report lists what Migrate copied and what it could not.
+// Report lists what Migrate copied, which old files it removed, and what it
+// could not do.
 type Report struct {
 	Copied   []Copy   `json:"copied"`
+	Removed  []string `json:"removed"`
 	Warnings []string `json:"warnings"`
 }
 
@@ -28,6 +30,11 @@ type move struct {
 	from, to string
 	yaml     bool
 }
+
+// leavesOld reports whether the old file stays after the move: the YAML
+// settings sit in the config dir as the user wrote them, while the cache and
+// data copies are KaikiDE's own leftovers.
+func (m move) leavesOld() bool { return m.yaml }
 
 // legacyMoves lists every file whose home changed in 0.2. Releases up to 0.1
 // kept state and the overlay settings in the cache and two settings files in YAML.
@@ -50,11 +57,12 @@ func join(dir, name string) string {
 	return filepath.Join(dir, name)
 }
 
-// Migrate copies files from the 0.1 layout to the XDG layout. It copies a file
-// only when the new one does not exist yet and never deletes the old copy, so
-// it is idempotent and a downgrade still finds its files. A file it cannot
-// copy is reported as a warning, never as a failure: a stale layout must not
-// keep the desktop from starting.
+// Migrate moves files from the 0.1 layout to the XDG layout. It copies a file
+// only when the new one does not exist yet, so it never overwrites and is
+// idempotent. Once the new file is in place it removes the old copy from the
+// cache or data dir, including the copies 0.2 kept for a downgrade; the YAML
+// settings in the config dir stay. Anything it cannot do is a warning, never
+// a failure: a stale layout must not keep the desktop from starting.
 func Migrate(d Dirs) Report {
 	var rep Report
 	for _, m := range legacyMoves(d) {
@@ -66,8 +74,35 @@ func Migrate(d Dirs) Report {
 		if copied {
 			rep.Copied = append(rep.Copied, Copy{From: m.from, To: m.to})
 		}
+		if m.leavesOld() {
+			continue
+		}
+		removed, err := m.removeOld()
+		if err != nil {
+			rep.Warnings = append(rep.Warnings, err.Error())
+		} else if removed {
+			rep.Removed = append(rep.Removed, m.from)
+		}
 	}
 	return rep
+}
+
+// removeOld deletes the old file, but only when the new one is a regular file:
+// until then the old one may be the only copy of the user's data.
+func (m move) removeOld() (bool, error) {
+	if m.from == "" || m.to == "" {
+		return false, nil
+	}
+	if fi, err := os.Stat(m.to); err != nil || !fi.Mode().IsRegular() {
+		return false, nil
+	}
+	if _, err := os.Lstat(m.from); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err := os.Remove(m.from); err != nil {
+		return false, fmt.Errorf("remove the 0.1 copy %s: %w", m.from, err)
+	}
+	return true, nil
 }
 
 func (m move) run() (bool, error) {

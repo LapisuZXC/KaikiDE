@@ -35,8 +35,8 @@ func kaikiCacheDir() string {
 	return filepath.Join(os.TempDir(), "kaiki-cache")
 }
 
-// migrateLayout copies files left by 0.1 into the XDG layout before any
-// command reads them. A dry run must write nothing, so it skips the copy and
+// migrateLayout moves files left by 0.1 into the XDG layout before any
+// command reads them. A dry run must write nothing, so it skips the move and
 // reads the new paths as they are.
 func migrateLayout(args []string, stderr io.Writer) {
 	if slices.ContainsFunc(args, isDryRunFlag) {
@@ -44,7 +44,10 @@ func migrateLayout(args []string, stderr io.Writer) {
 	}
 	rep := layout.Migrate(kaikiDirs())
 	for _, c := range rep.Copied {
-		_, _ = fmt.Fprintf(stderr, "kaiki: copied %s to %s (the old file is kept)\n", c.From, c.To)
+		_, _ = fmt.Fprintf(stderr, "kaiki: copied %s to %s\n", c.From, c.To)
+	}
+	for _, path := range rep.Removed {
+		_, _ = fmt.Fprintf(stderr, "kaiki: removed %s, left from KaikiDE 0.1\n", path)
 	}
 	for _, w := range rep.Warnings {
 		_, _ = fmt.Fprintf(stderr, "kaiki: layout migration: %s\n", w)

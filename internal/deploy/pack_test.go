@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
@@ -307,13 +308,11 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 	}
 
 	for name, content := range map[string]string{
-		"bad-version":  "version: 2\nname: bad\n",
-		"bad-module":   "version: 1\nname: bad\nmodules:\n  bogus:\n    enabled: true\n",
-		"bad-strategy": "version: 1\nname: bad\nmodules:\n  wm:\n    strategy: clobber\n",
+		"bad-module":   `{"version":1,"name":"bad","modules":{"bogus":{"enabled":true}}}`,
+		"bad-strategy": `{"version":1,"name":"bad","modules":{"wm":{"strategy":"clobber"}}}`,
 	} {
 		badDir := filepath.Join(tmp, name)
-		// A legacy pack.yaml is still read, so it is still validated.
-		mustWriteFile(t, filepath.Join(badDir, "pack.yaml"), content)
+		mustWriteFile(t, filepath.Join(badDir, "pack.json"), content)
 		if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: badDir}); !errors.Is(err, deploy.ErrInvalidPack) {
 			t.Errorf("%s err = %v, want ErrInvalidPack", name, err)
 		}
@@ -337,7 +336,6 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 	writeCustomTarGz(t, wrappedTar, []tarSpec{
 		{name: "outer/pack.json", body: `{"version":1,"name":"wrapped","modules":{"packages":{"enabled":true,"strategy":"replace"}}}`, typ: tar.TypeReg},
 		{name: "outer/local.json", body: `{"monitors":["HACKED"]}`, typ: tar.TypeReg},
-		{name: "outer/local.yaml", body: "monitors: [HACKED]\n", typ: tar.TypeReg},
 		{name: "outer/packages/pkg_user.lst", body: "fzf\n", typ: tar.TypeReg},
 	})
 	mustWriteFile(t, filepath.Join(cfg, "kaiki", "pkg_user.lst"), "oldpkg\n")
@@ -357,40 +355,51 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 	}
 }
 
-// A pack exported by 0.1 (pack.yaml, apps/targets.yaml, overlay.json) applies
-// into the new layout: YAML settings land as JSON, so nothing reads YAML again.
-func TestPackApplyLegacyYAMLPack(t *testing.T) {
+// 0.3 reads no YAML from packs. A pack exported by 0.1 is refused as a whole,
+// with the file to convert named, rather than applied without its manifest or
+// settings.
+func TestPackRefusesYAMLFrom01(t *testing.T) {
 	t.Parallel()
-
-	tmp := t.TempDir()
-	home := filepath.Join(tmp, "home")
-	cfg := filepath.Join(home, ".config")
-	pack := filepath.Join(tmp, "old-pack")
-	mustWriteFile(t, filepath.Join(pack, "pack.yaml"), "version: 1\nname: old\n")
-	mustWriteFile(t, filepath.Join(pack, "apps", "targets.yaml"), "targets:\n  - name: foot\n    reload_cmd: [pkill, foot]\n")
-	mustWriteFile(t, filepath.Join(pack, "wm", "overlay.json"), `{"clock":{"enabled":false}}`)
-
-	svc := deploy.New(deploy.Deps{
-		HomeDir:   home,
-		ConfigDir: cfg,
-		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
-	})
-	rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack})
-	if err != nil {
-		t.Fatalf("legacy ApplyPack: %v", err)
+	cases := map[string]map[string]string{
+		"pack.yaml": {
+			"pack.yaml":       "version: 1\nname: old\n",
+			"wm/overlay.json": `{"clock":{"enabled":false}}`,
+		},
+		"targets.yaml": {
+			"pack.json":         `{"version":1,"name":"mixed"}`,
+			"apps/targets.yaml": "targets:\n  - name: foot\n",
+		},
+		"local.yaml": {
+			"local.yaml":    "vault: obsidian\n",
+			"hypr/user.lua": "-- user\n",
+		},
 	}
-	if rep.PackName != "old" {
-		t.Errorf("pack name = %q, want old", rep.PackName)
-	}
-	want := "{\n  \"targets\": [\n    {\n      \"name\": \"foot\",\n      \"reload_cmd\": [\n        \"pkill\",\n        \"foot\"\n      ]\n    }\n  ]\n}\n"
-	if got := readStr(t, filepath.Join(cfg, "kaiki", "targets.json")); got != want {
-		t.Errorf("targets.json = %q, want %q", got, want)
-	}
-	if _, err := os.Stat(filepath.Join(cfg, "kaiki", "targets.yaml")); !os.IsNotExist(err) {
-		t.Errorf("legacy pack wrote targets.yaml")
-	}
-	if got := readStr(t, filepath.Join(cfg, "kaiki", "overlay.json")); got != `{"clock":{"enabled":false}}` {
-		t.Errorf("overlay.json = %q", got)
+	for file, files := range cases {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			tmp := t.TempDir()
+			home := filepath.Join(tmp, "home")
+			cfg := filepath.Join(home, ".config")
+			pack := filepath.Join(tmp, "old-pack")
+			for rel, body := range files {
+				mustWriteFile(t, filepath.Join(pack, rel), body)
+			}
+			svc := deploy.New(deploy.Deps{
+				HomeDir:   home,
+				ConfigDir: cfg,
+				DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
+			})
+			_, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack})
+			if !errors.Is(err, deploy.ErrInvalidPack) {
+				t.Fatalf("err = %v, want ErrInvalidPack", err)
+			}
+			if !strings.Contains(err.Error(), file) || !strings.Contains(err.Error(), "0.1") {
+				t.Errorf("err = %q, want it to name %s and 0.1", err, file)
+			}
+			if _, err := os.Stat(cfg); !os.IsNotExist(err) {
+				t.Errorf("a refused pack wrote into the config dir: %v", err)
+			}
+		})
 	}
 }
 
