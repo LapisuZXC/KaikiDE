@@ -139,7 +139,16 @@ Scope {
         implicitHeight: card.implicitHeight
 
         onVisibleChanged: {
-            if (visible) Qt.callLater(function() { card.forceActiveFocus(); });
+            if (!visible) return;
+            Qt.callLater(function() { card.forceActiveFocus(); });
+            cardIn.restart();
+        }
+
+        // The menu drops in from the bar.
+        ParallelAnimation {
+            id: cardIn
+            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: menu.kaiki.ms(160); easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardShift; property: "y"; from: -8; to: 0; duration: menu.kaiki.ms(200); easing.type: Easing.OutCubic }
         }
 
         HyprlandFocusGrab {
@@ -152,6 +161,7 @@ Scope {
             id: card
             anchors.fill: parent
             owner: menu
+            transform: Translate { id: cardShift }
         }
     }
 }

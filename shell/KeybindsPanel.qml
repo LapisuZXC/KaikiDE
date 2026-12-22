@@ -120,6 +120,7 @@ ColumnLayout {
                 property bool selected: panel.group === modelData
                 width: catTxt.implicitWidth + 20; height: 28; radius: 7
                 color: selected ? kaiki.accent1 : kaiki.bg0
+                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
                 border.width: 1; border.color: kaiki.borderIn
 
                 Text {
@@ -127,6 +128,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     text: modelData
                     color: parent.selected ? kaiki.accent1Fg : kaiki.fg1
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
                     font.bold: parent.selected
@@ -194,6 +196,7 @@ ColumnLayout {
             height: 38
             radius: panel.smallRadius
             color: isFocused ? kaiki.bg2 : "transparent"
+            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
             border.width: isFocused ? 1 : 0
             border.color: kaiki.accent1
 
@@ -245,14 +248,17 @@ ColumnLayout {
                                         height: parent.height - 2
                                         radius: parent.radius
                                         color: row.isFocused ? kaiki.bg1 : kaiki.bg2
+                                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
                                         border.width: 1
                                         border.color: row.isFocused ? kaiki.accent1 : kaiki.borderIn
+                                        Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
 
                                         Text {
                                             id: capTxt
                                             anchors.centerIn: parent
                                             text: modelData
                                             color: row.isFocused ? kaiki.accent1 : kaiki.fg0
+                                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
                                             font.family: kaiki.fontMono
                                             font.pixelSize: 11
                                             font.bold: true
