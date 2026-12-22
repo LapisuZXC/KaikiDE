@@ -42,6 +42,25 @@ Scope {
     property var pomodoro: ({ status: "idle", phase: "focus", remaining_sec: 1500, focus_min: 25, break_min: 5, sessions_today: 0 })
     property var animConfig: ({ engine: "auto", window_style: "liquid", intensity: "full", speed: "smooth", drag_enabled: true, native_wobble: true, border_shimmer: true, blur_enabled: true })
     property string animEffective: "hyprimate"
+
+    // The shell's motion follows the theme's animation token (anim.intensity
+    // and anim.speed, per theme in anim.json, set from SUPER + SHIFT + W):
+    // "full" moves everything, "reduced" is shorter, "minimal" does not
+    // animate; the speed scales every duration as it scales Hyprland's curves.
+    readonly property string motion: (animConfig && animConfig.intensity) || "full"
+    readonly property real motionSpeed: {
+        const s = animConfig && animConfig.speed;
+        return s === "fast" ? 0.7 : (s === "smooth" ? 1.35 : 1);
+    }
+
+    // A duration in milliseconds at the current motion level.
+    function ms(base) {
+        if (motion === "minimal") return 0;
+        return Math.round(base * motionSpeed * (motion === "reduced" ? 0.7 : 1));
+    }
+    // How long a hover or selection colour takes to ease.
+    readonly property int hoverMs: ms(100)
+
     property string animFallbackReason: ""
     property bool pluginLoaded: false
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" }, activate_linux: { enabled: false, lang: "en" } })

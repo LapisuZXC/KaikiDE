@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Shell
+- Every shell surface moves: panels fade and rise in, hover and selection colours ease, the volume and brightness OSD grows in and the language menu unfolds. Durations follow the theme's animation intensity and speed (SUPER + SHIFT + W); `minimal` turns it all off.
+
 ### Diagnostics
 - `kaiki diag health` warns when Hyprland is older than 0.57 (the Lua config will not load), newer than the tested series, or its version cannot be read; `--json` carries `hypr_compat`. A weekly CI job builds `hyprimate` against the Hyprland Arch ships.
 

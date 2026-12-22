@@ -66,6 +66,7 @@ Rectangle {
                 implicitHeight: card.owner.rowHeight
                 radius: Math.max(4, Math.min(card.owner.kaiki.uiRadius, 10))
                 color: selected ? card.owner.kaiki.bg2 : "transparent"
+                Behavior on color { enabled: !selected; ColorAnimation { duration: card.owner.kaiki.hoverMs } }
                 border.width: selected ? 1 : 0
                 border.color: card.owner.kaiki.accent1
 

@@ -137,6 +137,7 @@ ColumnLayout {
                 property bool active: kaiki && kaiki.activeVault && kaiki.activeVault.name === modelData.name
                 width: vLbl.implicitWidth + 18; height: 28; radius: 7
                 color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg1 : "#111114")
+                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                 border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                 Text { id: vLbl; anchors.centerIn: parent; text: modelData.name; color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.active }
                 MouseArea {
@@ -190,7 +191,8 @@ ColumnLayout {
                         required property var modelData
                         width: pbTxt.implicitWidth + 12; height: 22; radius: 5
                         color: pbM.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
-                        Text { id: pbTxt; anchors.centerIn: parent; text: modelData.label; color: pbM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg1 : "#a4a4ae"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+                        Text { id: pbTxt; anchors.centerIn: parent; text: modelData.label; color: pbM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg1 : "#a4a4ae"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea {
                             id: pbM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { if (kaiki) kaiki.call(modelData.method, modelData.params, function() { kaiki.refreshPomodoro(); }); }
@@ -398,7 +400,8 @@ ColumnLayout {
                         Rectangle {
                             width: 22; height: 22; radius: 5
                             color: delM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : "transparent"
-                            Text { anchors.centerIn: parent; text: "✕"; color: delM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11 }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+                            Text { anchors.centerIn: parent; text: "✕"; color: delM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                             MouseArea {
                                 id: delM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: {

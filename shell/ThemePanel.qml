@@ -205,6 +205,7 @@ ColumnLayout {
             height: 24
             radius: 6
             color: impBtnM.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
+            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
             border.width: 1
             border.color: kaiki ? kaiki.accent1 : "#dcdcde"
 
@@ -213,6 +214,7 @@ ColumnLayout {
                 anchors.centerIn: parent
                 text: "+ Import"
                 color: impBtnM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.accent1 : "#dcdcde")
+                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                 font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                 font.pixelSize: 11
                 font.bold: true
@@ -232,6 +234,7 @@ ColumnLayout {
             height: 24
             radius: 6
             color: expBtnM.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
+            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
             border.width: 1
             border.color: kaiki ? kaiki.borderIn : "#27272e"
 
@@ -240,6 +243,7 @@ ColumnLayout {
                 anchors.centerIn: parent
                 text: "Export"
                 color: expBtnM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
+                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                 font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                 font.pixelSize: 11
                 font.bold: true
@@ -394,6 +398,7 @@ ColumnLayout {
                     border.color: (themeCard.confirmingDelete || delBtnM.containsMouse)
                         ? (kaiki ? kaiki.err : "#cf8c8c")
                         : (kaiki ? kaiki.borderIn : "#27272e")
+                    Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
 
                     Text {
                         id: delBtnTxt
@@ -456,6 +461,7 @@ ColumnLayout {
                 height: 32
                 radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
                 color: navMouse.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
+                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                 border.width: 1
                 border.color: kaiki ? kaiki.borderIn : "#27272e"
 
@@ -463,6 +469,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     text: modelData.label
                     color: navMouse.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                     font.pixelSize: 12
                     font.bold: true

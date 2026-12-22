@@ -17,7 +17,7 @@ Scope {
     property bool shown: false
 
     readonly property int holdMs: 1500
-    readonly property int fadeMs: 180
+    readonly property int fadeMs: kaiki.ms(180)
     readonly property real fill: Math.max(0, Math.min(1, percent / 100))
     readonly property color levelColor: muted ? kaiki.muted : kaiki.accent1
 
@@ -79,6 +79,10 @@ Scope {
             border.width: osd.kaiki.uiBorderWidth
             border.color: Qt.tint(osd.kaiki.borderIn, Qt.rgba(osd.kaiki.accent1.r, osd.kaiki.accent1.g, osd.kaiki.accent1.b, 0.35))
             opacity: osd.shown ? 1 : 0
+            // It grows a little as it appears and shrinks as it goes: a scale,
+            // not a slide, so it never leaves its window and gets cut.
+            scale: osd.shown ? 1 : 0.94
+            Behavior on scale { NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic } }
 
             Behavior on opacity {
                 NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic }
@@ -115,7 +119,7 @@ Scope {
                     color: osd.levelColor
 
                     Behavior on width {
-                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: osd.kaiki.ms(120); easing.type: Easing.OutCubic }
                     }
                 }
             }

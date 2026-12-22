@@ -40,21 +40,14 @@ Scope {
     // event) is dropped. A new kaikid starts again from zero.
     property real seq: -1
 
-    // Motion follows the system animation level set in the configuration hub
-    // (SUPER + SHIFT + W, Animations): "full" moves everything, "reduced" is
-    // shorter and swaps glitch and fire for ink, "minimal" does not animate.
-    // The speed scales every duration as it scales Hyprland's curves.
-    readonly property string motion: (kaiki.animConfig && kaiki.animConfig.intensity) || "full"
-    readonly property real motionSpeed: {
-        const s = kaiki.animConfig && kaiki.animConfig.speed;
-        return s === "fast" ? 0.7 : (s === "smooth" ? 1.35 : 1);
-    }
+    // Motion and its durations come from KaikiClient; here "reduced" also
+    // swaps glitch and fire for ink.
+    readonly property string motion: kaiki.motion
     readonly property bool ink: kaiki.themeVariant === "light" || motion === "reduced"
 
-    // A duration in milliseconds at the current motion level.
+    // A duration in milliseconds at the current motion level (KaikiClient).
     function ms(base) {
-        if (motion === "minimal") return 0;
-        return Math.round(base * motionSpeed * (motion === "reduced" ? 0.7 : 1));
+        return kaiki.ms(base);
     }
 
     // Brings a ListModel in line with `keys` in place: removes, moves and
