@@ -100,17 +100,12 @@ Flickable {
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
-                        Text {
+                        NotificationLink {
+                            kaiki: rules.kaiki
                             visible: row.custom
                             text: "reset"
                             color: rules.kaiki.muted
-                            font.family: rules.kaiki.fontUI
-                            font.pixelSize: 10
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: rules.center.setRule(row.modelData, { reset: true })
-                            }
+                            onClicked: rules.center.setRule(row.modelData, { reset: true })
                         }
                     }
 

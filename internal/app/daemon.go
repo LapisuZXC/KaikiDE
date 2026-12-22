@@ -20,6 +20,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/watch"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/syshealth"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -44,6 +45,7 @@ type daemonRuntime struct {
 	notifySvc     *notify.Service
 	notifyBus     notifyBusRelay
 	notifySaveCh  chan struct{}
+	system        systemWatch
 	notifyBarMu   sync.Mutex
 	notifyLastBar notify.BarStatus
 	dbusClient    *dbus.Client
@@ -58,6 +60,8 @@ type daemonRuntime struct {
 
 // RunDaemon runs the 24/7 kaikid daemon (IPC server, adaptive Pomodoro ticker, reminders, and fsnotify watcher).
 func RunDaemon(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	// Several loops log at once; serialise writes so lines do not interleave.
+	stderr = &lockedWriter{w: stderr}
 	if handleDaemonMetaArgs(args, stdout) {
 		return 0
 	}
@@ -146,6 +150,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runNotifyHistory,
 		d.runNotifySettingsWatcher,
 		d.runVaultWatcher,
+		d.runSystemWatch,
 	} {
 		wg.Go(func() { loop(ctx) })
 	}
@@ -209,6 +214,8 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		ImageDir:  notifyImageDir(),
 	})
 	d.reloadNotifyRules()
+	d.system.announcer = syshealth.NewAnnouncer()
+	d.system.report = syshealth.Report{Failed: []syshealth.Unit{}, Pacnew: []syshealth.Pacnew{}, Unanswered: []string{}}
 	return d
 }
 
@@ -293,4 +300,16 @@ func (d *daemonRuntime) watchSingleDir(ctx context.Context, dir string) bool {
 
 func (d *daemonRuntime) publishEvent(topic protocol.Topic, evType string, payload any) {
 	_ = d.srv.Publish(topic, evType, payload)
+}
+
+// lockedWriter serialises writes to a writer shared by kaikid's loops.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }

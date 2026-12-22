@@ -52,6 +52,9 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if code, ok := runNotifyFileCmd(fs.Args(), *dryRun, stdout, stderr); ok {
 		return code
 	}
+	if code, ok := runNotifySystemCmd(ctx, fs.Args(), stdout, stderr); ok {
+		return code
+	}
 	method, params, ok := notifyCall(fs.Args())
 	if !ok {
 		_, _ = fmt.Fprintln(stderr, notifyUsage)

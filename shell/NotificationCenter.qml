@@ -24,7 +24,7 @@ Scope {
         }
     }
     property bool hubOpen: false
-    // The hub's tab: "board" (the notifications) or "rules".
+    // The hub's tab: "board" (the notifications), "rules" or "system".
     property string tab: "board"
     // Per-app rules from kaikid, by app key: { mute, popup, sound }.
     property var rules: ({})
@@ -185,6 +185,25 @@ Scope {
 
     function setRule(app, change) {
         rpc("v1/notify.rule", Object.assign({ app: app }, change));
+    }
+
+    // Failed units and .pacnew files, from kaikid.
+    readonly property var system: kaiki.notifySystem
+    readonly property int problems: (system.failed || []).length + (system.pacnew || []).length
+
+    // Opens a terminal: { show: id }, { unit, scope } or { pacnew: path }.
+    function openTerminal(what) {
+        rpc("v1/notify.terminal", what);
+    }
+
+    function refreshSystem() {
+        rpc("v1/notify.system", { refresh: true });
+    }
+
+    // Notifications about the system get "terminal": the full text and the
+    // journal around that moment.
+    function isSystemEntry(e) {
+        return e.urgency === "critical" || /^(kaiki-system|systemd.*|journald?|pacman|.*-?updates?|yay|paru|upower|udiskie|udisks.*|kernel)$/i.test(e.app);
     }
 
     function previewSound(sound) {

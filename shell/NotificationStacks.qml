@@ -69,13 +69,13 @@ Scope {
         title: "Notifications"
         onClearRequested: stacks.leaveAll()
 
-        // Two plain tabs: the piles and the rules.
+        // Plain tabs: the piles, the rules and the system.
         Row {
             id: tabs
             anchors { top: parent.top; left: parent.left }
             spacing: 6
             Repeater {
-                model: [{ tab: "board", label: "Notifications" }, { tab: "rules", label: "Rules" }]
+                model: [{ tab: "board", label: "Notifications" }, { tab: "rules", label: "Rules" }, { tab: "system", label: stacks.center.problems ? "System · " + stacks.center.problems : "System" }]
                 NotificationChip {
                     required property var modelData
                     kaiki: stacks.kaiki
@@ -88,6 +88,13 @@ Scope {
             }
         }
 
+        NotificationSystem {
+            visible: stacks.center.tab === "system"
+            anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
+            center: stacks.center
+            kaiki: stacks.kaiki
+        }
+
         NotificationRules {
             visible: stacks.center.tab === "rules"
             anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -97,7 +104,7 @@ Scope {
 
         Flickable {
             id: list
-            visible: stacks.center.tab !== "rules"
+            visible: stacks.center.tab === "board"
             anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
             contentHeight: pilesCol.implicitHeight + 16
             clip: true
