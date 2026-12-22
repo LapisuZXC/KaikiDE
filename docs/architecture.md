@@ -6,7 +6,7 @@ KaikiDE consists of **two CGO-free Go binaries** (`kaiki`, `kaikid`) plus a thin
 flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
-        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd"]
+        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · apps"]
         Platform["internal/platform\nhypripc · kittyipc · imgmeta\ndbus · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
@@ -40,6 +40,8 @@ Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <pan
 Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode and falls back to `kaiki tui` when Quickshell is unavailable. Both frontends sit on the same domain logic behind `kaiki.sock`.
 
 kaikid is the notification daemon ([ADR-0010](adr/0010-kaikid-notification-daemon.md)): it owns `org.freedesktop.Notifications` through `internal/platform/dbus`, keeps the state in `internal/notify`, and pushes it to the shell over `kaiki.sock`; the shell only draws it. `internal/syshealth` finds failed systemd units and `.pacnew` files for the hub's System tab. See [`notifications.md`](notifications.md).
+
+`internal/apps` lists the open windows by workspace for the apps hub and focuses or closes only windows it lists; the hub reads the tray itself through Quickshell. See [`apps.md`](apps.md).
 
 The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD with `qs ipc call osd level`; see [`overlay.md`](overlay.md#volume-and-brightness-osd).
 

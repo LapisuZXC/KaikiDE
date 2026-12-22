@@ -18,8 +18,11 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return 2
 	}
-	if panel == "lang" {
+	switch panel {
+	case "lang":
 		return runUILang(ctx, mode, stdout, stderr)
+	case "apps":
+		return runUIApps(ctx, mode, stderr)
 	}
 	if mode == "fast" {
 		return runUIFallbackTUI(ctx, panel, stdout, stderr)
@@ -55,7 +58,7 @@ func parseUIArgs(args []string, stderr io.Writer) (mode, panel string, ok bool) 
 
 func isValidUIPanel(panel string) bool {
 	switch panel {
-	case "calendar", "wallpaper", "theme", "keybinds", "clip", "lang":
+	case "calendar", "wallpaper", "theme", "keybinds", "clip", "lang", "apps":
 		return true
 	default:
 		return false
@@ -104,7 +107,7 @@ func runUIFallbackTUI(ctx context.Context, panel string, stdout, stderr io.Write
 }
 
 func printUIUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|wallpaper|theme|keybinds|clip|lang>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|wallpaper|theme|keybinds|clip|lang|apps>")
 }
 
 // runUILang opens the language dropdown under the cursor, which is on the Waybar
@@ -133,4 +136,22 @@ func langMenuCall(ctx context.Context) []string {
 		return []string{"toggle"}
 	}
 	return []string{"toggleAt", strconv.Itoa(x), strconv.Itoa(y)}
+}
+
+// runUIApps toggles the apps hub. Without the shell, or in fast mode, rofi's
+// window switcher covers half of it: the open windows.
+func runUIApps(ctx context.Context, mode string, stderr io.Writer) int {
+	if mode != "fast" {
+		if callQuickshell(ctx, mode == "pretty", stderr, "apps", "toggle") {
+			return 0
+		}
+		if mode == "pretty" {
+			return 1
+		}
+	}
+	if _, errOut, err := (execRunner{}).Run(ctx, "rofi", "-show", "window"); err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki ui apps: rofi: %v (%s)\n", err, errOut)
+		return 1
+	}
+	return 0
 }

@@ -2,12 +2,21 @@ package hypripc
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
 // formatFocusWorkspaceLua formats a Hyprland 0.57 Lua dispatcher call to switch workspaces.
 func formatFocusWorkspaceLua(id int) string {
 	return fmt.Sprintf("hl.dsp.focus({ workspace = %d })", id)
+}
+
+// windowAddress matches the window addresses Hyprland reports ("0x55d0…").
+var windowAddress = regexp.MustCompile(`^0x[0-9a-fA-F]+$`)
+
+// formatWindowSelectorLua names one window by its address for a dispatcher.
+func formatWindowSelectorLua(address string) string {
+	return fmt.Sprintf(`{ window = "address:%s" }`, address)
 }
 
 // formatExecCmdLua formats an exec Lua dispatcher call with safe string escaping.

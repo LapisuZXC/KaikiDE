@@ -1,0 +1,128 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import Quickshell.Services.SystemTray
+
+// The apps hub, in place of the tray: the background apps (tray items, read
+// straight from D-Bus by Quickshell) and the open windows by workspace (from
+// kaikid, which knows Hyprland). It slides out from the bar like the
+// notification hub and follows its layout: "talismans" draws the shrine
+// shelf (AppsKamidana), "stacks" the plain list (AppsPlain).
+Scope {
+    id: appsHub
+
+    required property var kaiki
+    // The notification hub's layout, so the two hubs keep one style.
+    property string layout: "talismans"
+    property bool shown: false
+    // What kaikid last reported: { active, count, workspaces: [{ id, name, windows }] }.
+    property var snapshot: ({ active: 0, count: 0, workspaces: [] })
+    readonly property var trayItems: SystemTray.items.values
+
+    function toggle() { setShown(!shown); }
+    function setShown(open) {
+        shown = open;
+        if (open) refresh();
+    }
+
+    function refresh() {
+        kaiki.call("v1/apps.windows", null, function(res) {
+            if (res) appsHub.snapshot = res;
+        });
+    }
+
+    // A window or workspace picked in the hub: go there and get out of the way.
+    function focusWindow(address) {
+        kaiki.call("v1/apps.focus", { address: address }, null);
+        setShown(false);
+    }
+    function closeWindow(address) {
+        kaiki.call("v1/apps.close", { address: address }, function() { refreshSoon.restart(); });
+    }
+    function switchTo(id) {
+        kaiki.call("v1/apps.workspace", { id: id }, null);
+        setShown(false);
+    }
+
+    // A tray item: left click opens the app; an item that is only a menu,
+    // or a right click, opens its menu.
+    function activate(item) {
+        if (item.onlyMenu && item.hasMenu) return false;
+        item.activate();
+        setShown(false);
+        return true;
+    }
+
+    // The icon of a window's app: its desktop entry's icon, else one named
+    // after the class.
+    function windowIcon(cls) {
+        const entry = DesktopEntries.heuristicLookup(cls);
+        const name = entry && entry.icon ? entry.icon : cls.toLowerCase();
+        return Quickshell.iconPath(name, "application-x-executable");
+    }
+
+    function workspaceTitle(ws) {
+        return ws.windows.length > 0 ? ws.windows[0].title : "";
+    }
+
+    // Hyprland's events keep the open hub current: windows come, go, move
+    // and get renamed while it is up.
+    Connections {
+        target: Hyprland
+        enabled: appsHub.shown
+        function onRawEvent(ev) {
+            if (/^(openwindow|closewindow|movewindow|windowtitle|workspace|focusedmon|createworkspace|destroyworkspace)/.test(ev.name)) refreshSoon.restart();
+        }
+    }
+    Timer { id: refreshSoon; interval: 120; onTriggered: appsHub.refresh() }
+
+    IpcHandler {
+        target: "apps"
+        function toggle(): void { appsHub.toggle(); }
+        function open(): void { appsHub.setShown(true); }
+        function close(): void { appsHub.setShown(false); }
+    }
+
+    PanelWindow {
+        id: win
+        // Hyprland's layer animation moves the drawer in and out.
+        visible: appsHub.shown
+        color: "transparent"
+        anchors { top: true; right: true; bottom: true }
+        margins { top: 8; right: 10; bottom: 10 }
+        implicitWidth: Math.min(appsHub.layout === "stacks" ? 410 : 450, (screen ? screen.width : 1280) - 40)
+        exclusionMode: ExclusionMode.Normal
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "kaiki-apps-hub"
+        WlrLayershell.keyboardFocus: appsHub.shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+        HyprlandFocusGrab {
+            windows: [win]
+            active: appsHub.shown
+            onCleared: appsHub.setShown(false)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: appsHub.kaiki.uiRadius
+            color: appsHub.kaiki.bg0
+            border.width: appsHub.kaiki.uiBorderWidth
+            border.color: Qt.tint(appsHub.kaiki.borderIn, Qt.rgba(appsHub.kaiki.accent1.r, appsHub.kaiki.accent1.g, appsHub.kaiki.accent1.b, 0.35))
+            clip: true
+            focus: appsHub.shown
+            Keys.onEscapePressed: appsHub.setShown(false)
+
+            Loader {
+                anchors.fill: parent
+                anchors.margins: 14
+                active: appsHub.shown
+                sourceComponent: appsHub.layout === "stacks" ? plain : kamidana
+            }
+        }
+
+        Component { id: kamidana; AppsKamidana { hub: appsHub; kaiki: appsHub.kaiki } }
+        Component { id: plain; AppsPlain { hub: appsHub; kaiki: appsHub.kaiki } }
+    }
+}

@@ -14,7 +14,7 @@ KaikiDE's own notification hub in Quickshell replaces SwayNC.
 ## `v0.4`: hubs and motion
 
 - **Done:** motion in the shell's interactive surfaces (panel swaps fade and rise in, hover and selection colours ease; Hyprland animates surfaces appearing, so the two never stack), timed by the theme's animation token (`anim.intensity`, `anim.speed`) through one `ms()` in `KaikiClient.qml`.
-- **Apps hub instead of the tray.** Background apps from the tray as tiles with their menus, and open windows by workspace. One bar button and a key open it.
+- **Done:** the apps hub in place of the tray ([`apps.md`](apps.md)): background apps with their own menus and open windows by workspace, as a kamidana shrine shelf or a plain list after the notification layout; the bar button and `SUPER + Tab` open it.
 - **Showcase animation.** Theme switches with `hyprimate` animations and the hubs opening, recorded once the hubs are new; `scripts/showcase/showcase.sh gif` records it through OBS.
 
 ## `v0.5`: a configurable core

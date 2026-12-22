@@ -182,6 +182,22 @@ func (c *Client) FocusWorkspace(ctx context.Context, id int) error {
 	return c.expectOK(ctx, "/dispatch "+formatFocusWorkspaceLua(id))
 }
 
+// FocusWindow focuses a window by its address, switching to its workspace.
+func (c *Client) FocusWindow(ctx context.Context, address string) error {
+	if !windowAddress.MatchString(address) {
+		return fmt.Errorf("%w: invalid window address %q", ErrCommandFailed, address)
+	}
+	return c.expectOK(ctx, "/dispatch hl.dsp.focus("+formatWindowSelectorLua(address)+")")
+}
+
+// CloseWindow asks a window to close, as its close button would.
+func (c *Client) CloseWindow(ctx context.Context, address string) error {
+	if !windowAddress.MatchString(address) {
+		return fmt.Errorf("%w: invalid window address %q", ErrCommandFailed, address)
+	}
+	return c.expectOK(ctx, "/dispatch hl.dsp.window.close("+formatWindowSelectorLua(address)+")")
+}
+
 // Exec executes a shell command in Hyprland via the `hl.dsp.exec_cmd` Lua dispatcher.
 func (c *Client) Exec(ctx context.Context, cmd string) error {
 	return c.expectOK(ctx, "/dispatch "+formatExecCmdLua(cmd))

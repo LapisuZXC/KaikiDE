@@ -76,7 +76,7 @@ func cliCommands(in Input) []cliCommand {
 	return []cliCommand{
 		{"theme", "Switch, list, import and export themes; wallpapers and fonts", runTheme},
 		{"anim", "Window animations: hyprimate physics or native fallback", runAnim},
-		{"ui", "Open a panel: theme, wallpaper, calendar, clipboard, keybinds, lang", runUI},
+		{"ui", "Open a panel: theme, wallpaper, calendar, clipboard, keybinds, lang, apps", runUI},
 		{"menu", "Power, Wi-Fi, clipboard and keybind menus in a launcher", runMenu},
 		{"tui", "Keyboard control panel in the terminal", runTUI},
 		{"calendar", "Calendar days, months and vaults", runCalendar},

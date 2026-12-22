@@ -49,7 +49,13 @@ ShellRoot {
     }
 
     NotificationCenter {
+        id: notifications
         kaiki: root.kaikiClient
+    }
+
+    AppsHub {
+        kaiki: root.kaikiClient
+        layout: notifications.layout
     }
 
     IpcHandler {
