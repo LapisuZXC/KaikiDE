@@ -14,6 +14,7 @@ type HealthReport struct {
 	// so a bug report names the exact commit it was built from.
 	KaikiVersion       string          `json:"kaiki_version"`
 	HyprVersion        string          `json:"hypr_version"`
+	HyprCompat         Compat          `json:"hypr_compat"`
 	KaikiSocketPresent bool            `json:"kaiki_socket_present"`
 	Daemons            map[string]bool `json:"daemons"`
 	Wallpaper          string          `json:"wallpaper"`
@@ -52,6 +53,7 @@ func (s *Service) Health(ctx context.Context) (HealthReport, error) {
 			rep.HyprVersion = ver.Tag
 		}
 	}
+	rep.HyprCompat = HyprCompat(rep.HyprVersion)
 
 	if s.runtimeDir != "" {
 		_, err := os.Stat(filepath.Join(s.runtimeDir, "kaiki.sock"))

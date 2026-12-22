@@ -63,6 +63,9 @@ func formatHealth(w io.Writer, rep diag.HealthReport) {
 		sockStatus = "UP"
 	}
 	_, _ = fmt.Fprintf(w, "=== HYPRLAND & KAIKID ===\n  kaiki=%s  hyprland=%s  kaiki.sock=%s\n", rep.KaikiVersion, ver, sockStatus)
+	if note := hyprCompatNote(rep.HyprCompat); note != "" {
+		_, _ = fmt.Fprintf(w, "  [WARN] %s\n", note)
+	}
 	_, _ = fmt.Fprintln(w, "\n=== DAEMONS ===")
 	names := make([]string, 0, len(rep.Daemons))
 	for name := range rep.Daemons {
@@ -174,4 +177,17 @@ func formatLogs(w io.Writer, res diag.LogsResult) {
 	for _, line := range res.Lines {
 		_, _ = fmt.Fprintln(w, line)
 	}
+}
+
+// hyprCompatNote explains a Hyprland version KaikiDE is not built for.
+func hyprCompatNote(c diag.Compat) string {
+	switch c {
+	case diag.CompatTooOld:
+		return "Hyprland is older than " + diag.HyprTarget() + ": the Lua config KaikiDE writes will not load; update Hyprland"
+	case diag.CompatNewer:
+		return "Hyprland is newer than " + diag.HyprTarget() + ", which KaikiDE is tested on: config keys or the hyprimate ABI may have changed (kaiki anim status shows the engine in use)"
+	case diag.CompatUnknown:
+		return "could not read the Hyprland version (a git build, or no Hyprland IPC)"
+	}
+	return ""
 }

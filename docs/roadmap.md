@@ -21,12 +21,12 @@ KaikiDE's own notification hub in Quickshell replaces SwayNC.
 
 KaikiDE should work as a framework for a rice: everything a user sees can be traced to a file and changed without forking.
 
+- **Done:** a Hyprland version check in `kaiki diag health` and a weekly CI job that builds `hyprimate` against the current Arch Hyprland ([`diag.md`](diag.md)).
 - **Transparency.** Show where each effective value comes from; document every knob.
 - **Sound feedback.** A configurable sound theme for desktop events, each event on or off on its own.
 - **One settings hub.** A `kaiki ui settings` surface with Theme as the first tab, plus a clear rule for which surfaces stay in rofi (power, Wi-Fi).
 - **Core vs personal config.** Optional Obsidian integration for the calendar (fix the calendar bind that opens Obsidian). Move `activate-linux` and the prototype migration shims out of the core. Turn personal app targets into examples. Drop the legacy `kaiki deploy pack` in favour of `kaiki pack`.
 - **Extension points.** Plugins that add hub tabs or bar buttons, shaped by what the add-on packs turn out to need.
-- **Compatibility.** A Hyprland version check in `kaiki diag health` and a CI job that builds `hyprimate` against the current Arch Hyprland.
 
 ## Add-on packs, in parallel
 

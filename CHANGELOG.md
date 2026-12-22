@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Diagnostics
+- `kaiki diag health` warns when Hyprland is older than 0.57 (the Lua config will not load), newer than the tested series, or its version cannot be read; `--json` carries `hypr_compat`. A weekly CI job builds `hyprimate` against the Hyprland Arch ships.
+
 ### Notifications
 - Talismans glitch in and burn away through shaders: the slip tears into jolting bands with split colours and ghosts, and a ragged ember front climbs the paper.
 - KaikiDE has its own notification hub and SwayNC is gone: the Quickshell shell now owns `org.freedesktop.Notifications`. Popups are ofuda talismans that glitch in and burn away (ink in light themes). `SUPER + N` opens the hub, where each app's notifications hang on their own rope, with a nook kept for the future mascot. Do Not Disturb hides popups but lets critical ones through. Actions, inline replies, images, and long text that expands and can be copied all work. See `docs/notifications.md`.
