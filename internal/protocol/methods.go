@@ -58,17 +58,19 @@ const (
 	MethodLangSet  = "v1/lang.set"
 
 	// Notifications (ADR-0010): kaikid keeps the state, the shell draws it.
-	MethodNotifyState   = "v1/notify.state"
-	MethodNotifyBar     = "v1/notify.bar"
-	MethodNotifyDismiss = "v1/notify.dismiss"
-	MethodNotifyClear   = "v1/notify.clear"
-	MethodNotifyRelease = "v1/notify.release"
-	MethodNotifyInvoke  = "v1/notify.invoke"
-	MethodNotifyReply   = "v1/notify.reply"
-	MethodNotifyDND     = "v1/notify.dnd"
-	MethodNotifyHub     = "v1/notify.hub"
-	MethodNotifyRule    = "v1/notify.rule"
-	MethodNotifySound   = "v1/notify.sound"
+	MethodNotifyState    = "v1/notify.state"
+	MethodNotifyBar      = "v1/notify.bar"
+	MethodNotifyDismiss  = "v1/notify.dismiss"
+	MethodNotifyClear    = "v1/notify.clear"
+	MethodNotifyRelease  = "v1/notify.release"
+	MethodNotifyInvoke   = "v1/notify.invoke"
+	MethodNotifyReply    = "v1/notify.reply"
+	MethodNotifyDND      = "v1/notify.dnd"
+	MethodNotifyHub      = "v1/notify.hub"
+	MethodNotifyRule     = "v1/notify.rule"
+	MethodNotifySound    = "v1/notify.sound"
+	MethodNotifySystem   = "v1/notify.system"
+	MethodNotifyTerminal = "v1/notify.terminal"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.

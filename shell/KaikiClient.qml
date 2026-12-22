@@ -49,6 +49,8 @@ Scope {
     property var activeVault: ({ name: "", path: "", daily_folder: "" })
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
     property var notifyState: null
+    // The System tab's report: failed units and .pacnew files.
+    property var notifySystem: ({ failed: [], pacnew: [] })
 
     property int _nextId: 1
     property var _pending: ({})
@@ -165,6 +167,9 @@ Scope {
         call("v1/notify.state", null, function(res) {
             if (res) notifyState = res;
         });
+        call("v1/notify.system", null, function(res) {
+            if (res) notifySystem = res;
+        });
     }
 
     function refreshVaults() {
@@ -206,6 +211,8 @@ Scope {
                 refreshOverlay();
             } else if (ev.topic === "notify" && ev.type === "state" && ev.data) {
                 notifyState = ev.data;
+            } else if (ev.topic === "notify" && ev.type === "system" && ev.data) {
+                notifySystem = ev.data;
             } else if (ev.topic === "calendar" && ev.type === "vault_changed") {
                 refreshVaults();
             }

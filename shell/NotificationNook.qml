@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
 
-// The talisman hub's side column: the tabs as ema plaques (Talismans, Rules), then the nook
+// The talisman hub's side column: the tabs as ema plaques (Talismans, Rules, System), then the nook
 // kept for the future mascot, where a dashed ghost already comments on the
 // board.
 ColumnLayout {
@@ -32,7 +32,8 @@ ColumnLayout {
     Repeater {
         model: [
             { tab: "board", kanji: "札", label: "Talismans" },
-            { tab: "rules", kanji: "律", label: "Rules" }
+            { tab: "rules", kanji: "律", label: "Rules" },
+            { tab: "system", kanji: "系", label: "System" }
         ]
 
         Rectangle {
@@ -68,6 +69,7 @@ ColumnLayout {
                         text: {
                             nook.center.revision;
                             if (plaque.modelData.tab === "rules") return Object.keys(nook.center.rules).length + " set";
+                            if (plaque.modelData.tab === "system") return nook.center.problems ? nook.center.problems + " to look at" : "all quiet";
                             return nook.center.history.length;
                         }
                         color: nook.kaiki.muted

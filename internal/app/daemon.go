@@ -44,6 +44,7 @@ type daemonRuntime struct {
 	notifySvc     *notify.Service
 	notifyBus     notifyBusRelay
 	notifySaveCh  chan struct{}
+	system        systemWatch
 	notifyBarMu   sync.Mutex
 	notifyLastBar notify.BarStatus
 	dbusClient    *dbus.Client
@@ -146,6 +147,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runNotifyHistory,
 		d.runNotifySettingsWatcher,
 		d.runVaultWatcher,
+		d.runSystemWatch,
 	} {
 		wg.Go(func() { loop(ctx) })
 	}

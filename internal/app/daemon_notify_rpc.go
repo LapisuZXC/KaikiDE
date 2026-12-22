@@ -186,3 +186,45 @@ func (d *daemonRuntime) registerNotifyRuleHandlers() {
 		return notifyAck(), nil
 	})
 }
+
+type notifySystemParams struct {
+	Refresh bool `json:"refresh"`
+}
+
+// registerNotifySystemHandlers serves the System tab: the report (looked at
+// again on request) and terminals for a notification, a unit or a .pacnew.
+func (d *daemonRuntime) registerNotifySystemHandlers() {
+	d.srv.Handle(protocol.MethodNotifySystem, d.handleNotifySystem)
+	d.srv.Handle(protocol.MethodNotifyTerminal, d.handleNotifyTerminal)
+}
+
+func (d *daemonRuntime) handleNotifySystem(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p notifySystemParams
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+	}
+	if p.Refresh {
+		return d.checkSystem(ctx), nil
+	}
+	return d.systemReport(), nil
+}
+
+func (d *daemonRuntime) handleNotifyTerminal(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p notifyTerminalParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	args, err := d.terminalArgs(p)
+	switch {
+	case errors.Is(err, errNotListed):
+		return nil, invalidParams(err.Error())
+	case err != nil:
+		return nil, mapNotifyError(err)
+	}
+	if err := openTerminal(d.stderr, args...); err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return notifyAck(), nil
+}

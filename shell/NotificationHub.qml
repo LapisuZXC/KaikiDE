@@ -82,6 +82,15 @@ Scope {
                 live: hub.shown
             }
 
+            NotificationSystem {
+                visible: hub.center.tab === "system"
+                Layout.fillWidth: true
+                Layout.preferredWidth: 400
+                Layout.fillHeight: true
+                center: hub.center
+                kaiki: hub.kaiki
+            }
+
             NotificationRules {
                 visible: hub.center.tab === "rules"
                 Layout.fillWidth: true
@@ -94,7 +103,7 @@ Scope {
             // The board.
             Flickable {
                 id: board
-                visible: hub.center.tab !== "rules"
+                visible: hub.center.tab === "board"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 400
                 Layout.fillHeight: true

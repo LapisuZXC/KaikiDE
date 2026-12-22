@@ -127,10 +127,12 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: !root.compact && root.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
+        readonly property bool long: root.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
+        visible: !root.compact && (long || root.center.isSystemEntry(root.entry))
         Layout.fillWidth: true
         spacing: 10
         Text {
+            visible: parent.long
             text: root.expanded ? "less" : "more"
             color: root.kaiki.accent1
             font.family: root.kaiki.fontUI
@@ -142,6 +144,19 @@ ColumnLayout {
             }
         }
         Text {
+            visible: root.center.isSystemEntry(root.entry)
+            text: "terminal"
+            color: root.kaiki.accent1
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.center.openTerminal({ show: root.entry.nid })
+            }
+        }
+        Text {
+            visible: parent.long
             text: "copy"
             color: root.kaiki.accent1
             font.family: root.kaiki.fontUI
