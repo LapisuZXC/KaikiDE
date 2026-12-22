@@ -58,6 +58,9 @@ Scope {
         if (motion === "minimal") return 0;
         return Math.round(base * motionSpeed * (motion === "reduced" ? 0.7 : 1));
     }
+    // How long a hover or selection colour takes to ease.
+    readonly property int hoverMs: ms(100)
+
     property string animFallbackReason: ""
     property bool pluginLoaded: false
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" }, activate_linux: { enabled: false, lang: "en" } })

@@ -87,9 +87,9 @@ ColumnLayout {
         Rectangle {
             width: 82; height: 34; radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
             color: wipeM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg2 : "#19191e")
-            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
             border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-            Text { anchors.centerIn: parent; text: "Wipe"; color: wipeM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true }
+            Text { anchors.centerIn: parent; text: "Wipe"; color: wipeM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
             MouseArea {
                 id: wipeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: {
@@ -116,10 +116,10 @@ ColumnLayout {
             height: 42
             radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
             color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+            Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
             border.width: isFocused ? 2 : 1
             border.color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
-            Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+            Behavior on border.color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
 
             RowLayout {
                 anchors.fill: parent
@@ -147,8 +147,8 @@ ColumnLayout {
                 Rectangle {
                     width: 24; height: 24; radius: 5; z: 2
                     color: delClipM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : "transparent"
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
-                    Text { anchors.centerIn: parent; text: "✕"; color: delClipM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11 }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+                    Text { anchors.centerIn: parent; text: "✕"; color: delClipM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                     MouseArea {
                         id: delClipM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {

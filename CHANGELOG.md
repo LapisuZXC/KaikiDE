@@ -5,7 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 ### Shell
-- Every shell surface moves: panels fade and rise in, hover and selection colours ease, the volume and brightness OSD rises as it appears and the language menu drops in. Durations follow the theme's animation intensity and speed (SUPER + SHIFT + W); `minimal` turns it all off.
+- Every shell surface moves: panels fade and rise in, hover and selection colours ease, the volume and brightness OSD grows in and the language menu unfolds. Durations follow the theme's animation intensity and speed (SUPER + SHIFT + W); `minimal` turns it all off.
 
 ### Notifications
 - Talismans glitch in and burn away through shaders: the slip tears into jolting bands with split colours and ghosts, and a ragged ember front climbs the paper.

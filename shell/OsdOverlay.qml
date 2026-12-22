@@ -79,8 +79,10 @@ Scope {
             border.width: osd.kaiki.uiBorderWidth
             border.color: Qt.tint(osd.kaiki.borderIn, Qt.rgba(osd.kaiki.accent1.r, osd.kaiki.accent1.g, osd.kaiki.accent1.b, 0.35))
             opacity: osd.shown ? 1 : 0
-            // It rises a little as it appears and sinks as it goes.
-            transform: Translate { y: osd.shown ? 0 : 8; Behavior on y { NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic } } }
+            // It grows a little as it appears and shrinks as it goes: a scale,
+            // not a slide, so it never leaves its window and gets cut.
+            scale: osd.shown ? 1 : 0.94
+            Behavior on scale { NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic } }
 
             Behavior on opacity {
                 NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic }

@@ -157,7 +157,7 @@ ShellRoot {
                             height: 28
                             radius: Math.max(4, Math.min(kaiki.uiRadius, 8))
                             color: closeMouse.containsMouse ? kaiki.err : kaiki.bg2
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                             border.width: 1
                             border.color: kaiki.borderIn
 
@@ -165,7 +165,7 @@ ShellRoot {
                                 anchors.centerIn: parent
                                 text: "✕"
                                 color: closeMouse.containsMouse ? kaiki.accent1Fg : kaiki.fg1
-                                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                                Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                                 font.pixelSize: 13
                                 font.bold: true
                             }
@@ -211,6 +211,8 @@ ShellRoot {
                     // A panel fades and rises into the card when it opens or
                     // another one replaces it; Hyprland animates the window.
                     transform: Translate { id: panelShift }
+                    // Fade the panel as one picture, not each item through the next.
+                    layer.enabled: panelIn.running
                     ParallelAnimation {
                         id: panelIn
                         NumberAnimation { target: panelLoader; property: "opacity"; from: 0; to: 1; duration: kaiki.ms(220); easing.type: Easing.OutCubic }

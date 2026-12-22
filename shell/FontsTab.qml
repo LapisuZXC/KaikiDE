@@ -222,7 +222,7 @@ Item {
                     height: 22
                     radius: 6
                     color: impM.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1
                     border.color: kaiki ? kaiki.accent1 : "#dcdcde"
                     Text {
@@ -230,7 +230,7 @@ Item {
                         anchors.centerIn: parent
                         text: "+ Import"
                         color: impM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.accent1 : "#dcdcde")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                         font.pixelSize: 11
                         font.bold: true
@@ -243,7 +243,7 @@ Item {
                     height: 22
                     radius: 6
                     color: rstM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1
                     border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text {
@@ -288,13 +288,13 @@ Item {
                     property bool selected: root.activeFonts && root.activeFonts.size === modelData
                     width: 28; height: 22; radius: 5
                     color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text {
                         anchors.centerIn: parent
                         text: modelData
                         color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
                         font.bold: parent.selected
@@ -324,10 +324,10 @@ Item {
                     height: 56
                     radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
                     color: active ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: active ? 2 : 1
                     border.color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
-                    Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -337,7 +337,7 @@ Item {
                         Text {
                             text: modelData.label
                             color: roleCard.active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.muted : "#666670")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
                             font.bold: true
@@ -577,7 +577,7 @@ Item {
                             height: 40
                             radius: 6
                             color: impRowM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg1 : "#111114")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                             border.width: 1
                             border.color: kaiki ? kaiki.borderIn : "#27272e"
 
@@ -612,13 +612,13 @@ Item {
                                 Rectangle {
                                     width: 22; height: 22; radius: 5
                                     color: delFM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg0 : "#09090b")
-                                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                                     Text {
                                         anchors.centerIn: parent
                                         text: "✕"
                                         color: delFM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670")
-                                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                                         font.pixelSize: 10
                                         font.bold: true
                                     }
