@@ -248,6 +248,7 @@ for _, ns in ipairs({
 	"swaync-notification-window",
 	"kaiki-notifications",
 	"kaiki-notification-hub",
+	"kaiki-apps-hub",
 	"kaiki-calendar",
 	"kaiki-wallpaper",
 	"kaiki-clip",

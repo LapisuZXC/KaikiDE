@@ -3,7 +3,9 @@
 The apps hub takes the place of the Waybar tray. It holds what runs in the
 background (the tray's apps, with their menus) and the open windows by
 workspace. The `󰀻` button at the right end of the bar and `SUPER + Tab` open
-it; `kaiki ui apps` toggles it from a script.
+it; `kaiki ui apps` toggles it from a script. Its layer namespace is
+`kaiki-apps-hub` (blurred like the notification hub). Without Hyprland or
+kaikid it says so in place of the windows.
 
 ## Two layouts
 
@@ -29,7 +31,7 @@ hubs keep one style:
 
 The menus are the apps' own (DBusMenu, read through Quickshell's
 `QsMenuOpener`), drawn in the theme; a submenu opens in place with a row to go
-back. `Esc` or a click outside closes the hub.
+back. `Esc` closes an open menu, then the hub; a click outside closes it too. In the plain layout the filter has the keys: `Enter` picks the first match, `Tab` switches tabs.
 
 ## Where the data comes from
 

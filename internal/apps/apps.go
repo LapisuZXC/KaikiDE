@@ -75,6 +75,8 @@ func (s *Service) Windows(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	snap := Snapshot{Workspaces: []Workspace{}}
+	// The active workspace only lights a gate: without it the list is still
+	// right, so a failed query leaves Active at 0 instead of failing the hub.
 	if ws, err := s.hypr.ActiveWorkspace(ctx); err == nil {
 		snap.Active = ws.ID
 	}
@@ -129,16 +131,16 @@ func (s *Service) Workspace(ctx context.Context, id int) error {
 	if id < 1 {
 		return fmt.Errorf("%w: %d", ErrNoWorkspace, id)
 	}
-	snap, err := s.Windows(ctx)
-	if err != nil {
-		return err
-	}
-	for _, g := range snap.Workspaces {
-		if g.ID == id {
-			return s.hypr.FocusWorkspace(ctx, id)
+	if id > fixedWorkspaces {
+		clients, err := s.listed(ctx)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(clients, func(c hypripc.ClientInfo) bool { return c.Workspace.ID == id }) {
+			return fmt.Errorf("%w: %d", ErrNoWorkspace, id)
 		}
 	}
-	return fmt.Errorf("%w: %d", ErrNoWorkspace, id)
+	return s.hypr.FocusWorkspace(ctx, id)
 }
 
 // check refuses an address the hub would not list: the socket must not be a

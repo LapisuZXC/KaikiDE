@@ -23,7 +23,32 @@ ColumnLayout {
         const q = query.trim().toLowerCase();
         return q === "" || texts.some(t => (t || "").toLowerCase().includes(q));
     }
-    function itemName(item) { return item.tooltipTitle || item.title || item.id; }
+    function itemName(item) { return hub.itemName(item); }
+
+    // What the filter leaves on the current tab, in order: Enter picks the first.
+    readonly property var shownTray: hub.trayItems.filter(i => matches(itemName(i), i.id))
+    readonly property var shownWindows: {
+        const out = [];
+        for (const ws of hub.snapshot.workspaces)
+            for (const w of ws.windows)
+                if (matches(w.title, w.class)) out.push(w);
+        return out;
+    }
+    function pickFirst() {
+        if (tab === "bg" && shownTray.length > 0) {
+            if (!hub.activate(shownTray[0])) openItem = shownTray[0];
+        } else if (tab === "win" && shownWindows.length > 0) {
+            hub.focusWindow(shownWindows[0].address);
+        }
+    }
+
+    // A menu whose app quit goes with it.
+    Connections {
+        target: plain.hub
+        function onTrayItemsChanged() {
+            if (plain.openItem !== null && plain.hub.trayItems.indexOf(plain.openItem) < 0) plain.openItem = null;
+        }
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -52,6 +77,9 @@ ColumnLayout {
                 clip: true
                 focus: true
                 onTextChanged: plain.query = text
+                Keys.onReturnPressed: plain.pickFirst()
+                Keys.onEnterPressed: plain.pickFirst()
+                Keys.onTabPressed: plain.tab = plain.tab === "bg" ? "win" : "bg"
                 Keys.onEscapePressed: text !== "" ? text = "" : plain.hub.setShown(false)
                 Text {
                     visible: search.text === ""
@@ -144,11 +172,15 @@ ColumnLayout {
             }
 
             Text {
-                visible: (plain.tab === "bg" ? plain.hub.trayItems.length : plain.hub.snapshot.count) === 0
+                readonly property int total: plain.tab === "bg" ? plain.hub.trayItems.length : plain.hub.snapshot.count
+                readonly property int shown: plain.tab === "bg" ? plain.shownTray.length : plain.shownWindows.length
+                visible: shown === 0
                 width: rows.width
                 topPadding: 40
                 horizontalAlignment: Text.AlignHCenter
-                text: plain.tab === "bg" ? "Nothing runs in the background." : "No open windows."
+                text: plain.tab === "win" && plain.hub.windowsUnavailable ? "Windows need Hyprland and kaikid."
+                    : total > 0 ? "Nothing matches “" + plain.query.trim() + "”."
+                    : plain.tab === "bg" ? "Nothing runs in the background." : "No open windows."
                 color: plain.kaiki.muted
                 font.family: plain.kaiki.fontUI
                 font.pixelSize: 11
@@ -176,13 +208,20 @@ ColumnLayout {
         border.width: 1
         border.color: rowHover.hovered ? plain.kaiki.borderIn : "transparent"
         Behavior on color { ColorAnimation { duration: plain.kaiki.hoverMs } }
-        HoverHandler { id: rowHover }
-
         Item {
             id: head
             width: parent.width
             height: 48
-            TapHandler { onTapped: r.picked() }
+            // Under the row's content, so the action link takes its own clicks
+            // (a TapHandler here would fire with it).
+            MouseArea {
+                id: rowHover
+                readonly property bool hovered: containsMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: r.picked()
+            }
             RowLayout {
                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                 spacing: 12

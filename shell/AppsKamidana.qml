@@ -23,12 +23,29 @@ Item {
     function openMenu(item, plaque) {
         if (!item.hasMenu) return;
         const p = plaque.mapToItem(shelf, 0, plaque.height + 4);
-        menuAt = Qt.point(Math.max(0, Math.min(p.x, shelf.width - menu.implicitWidth)), p.y);
+        menuAt = p;
         menuItem = item;
+    }
+
+    // Esc closes an open menu before the hub.
+    Keys.onEscapePressed: event => {
+        if (menuItem !== null) menuItem = null;
+        else event.accepted = false;
+    }
+    focus: true
+
+    // A menu whose app quit goes with it.
+    Connections {
+        target: shelf.hub
+        function onTrayItemsChanged() {
+            if (shelf.menuItem !== null && shelf.hub.trayItems.indexOf(shelf.menuItem) < 0) shelf.menuItem = null;
+        }
     }
 
     Flickable {
         anchors.fill: parent
+        // An open menu is placed in the shelf's coordinates: no scrolling under it.
+        interactive: shelf.menuItem === null
         contentHeight: col.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -96,7 +113,17 @@ Item {
 
             Section { kanji: "門"; label: "windows by workspace" }
 
+            Text {
+                visible: shelf.hub.windowsUnavailable
+                Layout.fillWidth: true
+                text: "Windows need Hyprland and kaikid."
+                color: shelf.kaiki.muted
+                font.family: shelf.kaiki.fontUI
+                font.pixelSize: 11
+            }
+
             GridLayout {
+                visible: !shelf.hub.windowsUnavailable
                 Layout.fillWidth: true
                 columns: 5
                 columnSpacing: 8
@@ -128,9 +155,12 @@ Item {
     AppsMenu {
         id: menu
         visible: shelf.menuItem !== null
-        x: shelf.menuAt.x
-        y: shelf.menuAt.y
+        // Kept inside the hub: below the plaque when it fits, else lifted. A
+        // binding, since the entries arrive over D-Bus after it opens.
+        x: Math.max(0, Math.min(shelf.menuAt.x, shelf.width - width))
+        y: Math.max(0, Math.min(shelf.menuAt.y, shelf.height - height))
         kaiki: shelf.kaiki
+        maxHeight: shelf.height
         menu: shelf.menuItem ? shelf.menuItem.menu : null
         onDone: { shelf.menuItem = null; shelf.hub.setShown(false); }
     }
@@ -207,7 +237,7 @@ Item {
             Text {
                 width: ema.width - 6
                 horizontalAlignment: Text.AlignHCenter
-                text: ema.item.tooltipTitle || ema.item.title || ema.item.id
+                text: shelf.hub.itemName(ema.item)
                 color: Qt.tint(shelf.kaiki.fg0, Qt.rgba(shelf.kaiki.warn.r, shelf.kaiki.warn.g, shelf.kaiki.warn.b, 0.2))
                 font.family: shelf.kaiki.fontUI
                 font.pixelSize: 9
@@ -221,14 +251,18 @@ Item {
             width: 7; height: 7; radius: 4
             color: shelf.kaiki.err
         }
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        TapHandler {
-            acceptedButtons: Qt.LeftButton
-            onTapped: if (!shelf.hub.activate(ema.item)) shelf.openMenu(ema.item, ema)
-        }
-        TapHandler {
-            acceptedButtons: Qt.RightButton
-            onTapped: shelf.openMenu(ema.item, ema)
+        // MouseAreas, not TapHandlers: a TapHandler only grabs passively,
+        // so the one under it would fire on the same click.
+        MouseArea {
+            id: hover
+            readonly property bool hovered: containsMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton || !shelf.hub.activate(ema.item)) shelf.openMenu(ema.item, ema);
+            }
         }
     }
 
@@ -243,7 +277,7 @@ Item {
         radius: 9
         color: here ? Qt.tint(shelf.kaiki.bg1, Qt.rgba(shelf.kaiki.accent2.r, shelf.kaiki.accent2.g, shelf.kaiki.accent2.b, 0.08)) : shelf.kaiki.bg1
         border.width: 1
-        border.color: here ? shelf.kaiki.accent2 : (gateHover.hovered ? shelf.kaiki.accent1 : shelf.kaiki.borderIn)
+        border.color: here ? shelf.kaiki.accent2 : (gateArea.containsMouse && ws.id > 0 ? shelf.kaiki.accent1 : shelf.kaiki.borderIn)
         Behavior on border.color { ColorAnimation { duration: shelf.kaiki.hoverMs } }
 
         // The torii: two crossbeams over the gate.
@@ -257,8 +291,14 @@ Item {
             font.pixelSize: 10
         }
 
-        HoverHandler { id: gateHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { enabled: gate.ws.id > 0; onTapped: shelf.hub.switchTo(gate.ws.id) }
+        // Under the window icons, which take their own clicks.
+        MouseArea {
+            id: gateArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: gate.ws.id > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: if (gate.ws.id > 0) shelf.hub.switchTo(gate.ws.id)
+        }
 
         Flow {
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 30; leftMargin: 6; rightMargin: 6 }
@@ -270,10 +310,18 @@ Item {
                     source: shelf.hub.windowIcon(modelData.class)
                     sourceSize: Qt.size(24, 24)
                     width: 24; height: 24
-                    opacity: winHover.hovered ? 1 : 0.9
-                    HoverHandler { id: winHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { acceptedButtons: Qt.LeftButton; onTapped: shelf.hub.focusWindow(parent.modelData.address) }
-                    TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: shelf.hub.closeWindow(parent.modelData.address) }
+                    opacity: winArea.containsMouse ? 1 : 0.85
+                    MouseArea {
+                        id: winArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.MiddleButton) shelf.hub.closeWindow(parent.modelData.address);
+                            else shelf.hub.focusWindow(parent.modelData.address);
+                        }
+                    }
                 }
             }
         }

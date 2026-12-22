@@ -123,3 +123,30 @@ func TestDaemonAppsWindowsFocusClose(t *testing.T) {
 		t.Errorf("dispatched to the panel: %q", got)
 	}
 }
+
+// Without Hyprland the apps RPCs say it is unavailable instead of failing
+// as an internal error, so the hub can tell the user why windows are missing.
+func TestDaemonAppsWithoutHyprland(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	defer func() {
+		cancelD()
+		<-doneD
+	}()
+	c, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	for method, params := range map[string]any{
+		protocol.MethodAppsWindows: nil,
+		protocol.MethodAppsFocus:   map[string]string{"address": "0xa1"},
+		protocol.MethodAppsSwitch:  map[string]int{"id": 1},
+	} {
+		var rpcErr *protocol.RPCError
+		if err := c.Call(context.Background(), method, params, nil); !errors.As(err, &rpcErr) || rpcErr.Code != protocol.CodeUnavailable {
+			t.Errorf("%s = %v, want unavailable", method, err)
+		}
+	}
+}

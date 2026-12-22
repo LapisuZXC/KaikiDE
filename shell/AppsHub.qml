@@ -19,19 +19,39 @@ Scope {
     property bool shown: false
     // What kaikid last reported: { active, count, workspaces: [{ id, name, windows }] }.
     property var snapshot: ({ active: 0, count: 0, workspaces: [] })
+    property string _snapshotText: ""
+    // kaikid could not list windows (no Hyprland, or no kaikid): the layouts
+    // say so instead of showing an empty desktop.
+    property bool windowsUnavailable: false
     readonly property var trayItems: SystemTray.items.values
+    // When the focus grab last closed the hub: the click on the bar button
+    // that cleared it also runs `kaiki ui apps`, which must not reopen it.
+    property real _grabClosedAt: 0
 
-    function toggle() { setShown(!shown); }
+    function toggle() {
+        if (!shown && Date.now() - _grabClosedAt < 300) return;
+        setShown(!shown);
+    }
     function setShown(open) {
         shown = open;
         if (open) refresh();
     }
 
     function refresh() {
-        kaiki.call("v1/apps.windows", null, function(res) {
-            if (res) appsHub.snapshot = res;
+        kaiki.call("v1/apps.windows", null, function(res, err) {
+            appsHub.windowsUnavailable = !res;
+            if (!res) return;
+            // Only a real change replaces the model: a new object rebuilds
+            // every delegate, dropping hover and a click in flight, and
+            // window titles change all the time.
+            const text = JSON.stringify(res);
+            if (text === appsHub._snapshotText) return;
+            appsHub._snapshotText = text;
+            appsHub.snapshot = res;
         });
     }
+
+    function itemName(item) { return item.tooltipTitle || item.title || item.id; }
 
     // A window or workspace picked in the hub: go there and get out of the way.
     function focusWindow(address) {
@@ -39,7 +59,7 @@ Scope {
         setShown(false);
     }
     function closeWindow(address) {
-        kaiki.call("v1/apps.close", { address: address }, function() { refreshSoon.restart(); });
+        kaiki.call("v1/apps.close", { address: address }, function() { if (!refreshSoon.running) refreshSoon.start(); });
     }
     function switchTo(id) {
         kaiki.call("v1/apps.workspace", { id: id }, null);
@@ -73,10 +93,11 @@ Scope {
         target: Hyprland
         enabled: appsHub.shown
         function onRawEvent(ev) {
-            if (/^(openwindow|closewindow|movewindow|windowtitle|workspace|focusedmon|createworkspace|destroyworkspace)/.test(ev.name)) refreshSoon.restart();
+            if (/^(openwindow|closewindow|movewindow|windowtitle|workspace|focusedmon|createworkspace|destroyworkspace)/.test(ev.name) && !refreshSoon.running) refreshSoon.start();
         }
     }
-    Timer { id: refreshSoon; interval: 120; onTriggered: appsHub.refresh() }
+    // At most one refresh per interval, however fast the events come.
+    Timer { id: refreshSoon; interval: 150; onTriggered: appsHub.refresh() }
 
     IpcHandler {
         target: "apps"
@@ -87,7 +108,7 @@ Scope {
 
     PanelWindow {
         id: win
-        // Hyprland's layer animation moves the drawer in and out.
+        // Hyprland's layer animations (layersIn/layersOut) show and hide it.
         visible: appsHub.shown
         color: "transparent"
         anchors { top: true; right: true; bottom: true }
@@ -101,7 +122,10 @@ Scope {
         HyprlandFocusGrab {
             windows: [win]
             active: appsHub.shown
-            onCleared: appsHub.setShown(false)
+            onCleared: {
+                appsHub._grabClosedAt = Date.now();
+                appsHub.setShown(false);
+            }
         }
 
         Rectangle {
@@ -111,12 +135,14 @@ Scope {
             border.width: appsHub.kaiki.uiBorderWidth
             border.color: Qt.tint(appsHub.kaiki.borderIn, Qt.rgba(appsHub.kaiki.accent1.r, appsHub.kaiki.accent1.g, appsHub.kaiki.accent1.b, 0.35))
             clip: true
-            focus: appsHub.shown
-            Keys.onEscapePressed: appsHub.setShown(false)
 
+            // The Loader is a focus scope: it, not the frame, must hold the
+            // focus, or the plain layout's filter never gets the keys.
             Loader {
                 anchors.fill: parent
                 anchors.margins: 14
+                focus: appsHub.shown
+                Keys.onEscapePressed: appsHub.setShown(false)
                 active: appsHub.shown
                 sourceComponent: appsHub.layout === "stacks" ? plain : kamidana
             }
