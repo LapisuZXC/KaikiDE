@@ -196,7 +196,12 @@ ShellRoot {
                     // Initial properties reach the panel at creation, so its bindings never
                     // see `kaiki` as null and need no hardcoded fallbacks.
                     readonly property string panelSource: win.meta.source
+                    // True when a panel replaces another in the open window.
+                    property bool swapping: false
+                    property string lastSource: ""
                     onPanelSourceChanged: {
+                        swapping = lastSource !== "" && panelSource !== "";
+                        lastSource = panelSource;
                         // Clearing on close keeps a reopen from first rebuilding the last panel.
                         if (panelSource) setSource(panelSource, { kaiki: kaiki, shellRoot: root });
                         else setSource("");
@@ -204,12 +209,13 @@ ShellRoot {
                     onLoaded: {
                         if (item) {
                             Qt.callLater(function() { item.forceActiveFocus(); });
-                            panelIn.restart();
+                            // Hyprland animates the window opening; only a
+                            // swap inside an open window is ours to move.
+                            if (panelLoader.swapping) panelIn.restart();
                         }
                     }
 
-                    // A panel fades and rises into the card when it opens or
-                    // another one replaces it; Hyprland animates the window.
+                    // A panel that replaces another fades and rises into the card.
                     transform: Translate { id: panelShift }
                     // Fade the panel as one picture, not each item through the next.
                     layer.enabled: panelIn.running
