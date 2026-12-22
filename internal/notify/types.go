@@ -95,6 +95,8 @@ type Notification struct {
 	Transient        bool      `json:"transient"`
 	Time             time.Time `json:"time"`
 	Read             bool      `json:"read"`
+	// Muted is set by the app's rule: shown in the hub, never stored.
+	Muted bool `json:"muted"`
 }
 
 func (n Notification) clone() Notification {
@@ -119,6 +121,8 @@ type Arrival struct {
 	// Popup is false during Do Not Disturb (except critical) and while the hub
 	// is open, which already shows everything.
 	Popup bool
+	// Sound is the app's sound to play, if any.
+	Sound string
 	// Evicted lists what fell off the full history.
 	Evicted []Notification
 	// previous is the replaced version, whose image may now be unused.
@@ -132,6 +136,7 @@ type State struct {
 	HubOpen        bool           `json:"hub_open"`
 	Unread         int            `json:"unread"`
 	CriticalUnread bool           `json:"critical_unread"`
+	Rules          Rules          `json:"rules"`
 }
 
 // BarStatus is the Waybar bell module's JSON.

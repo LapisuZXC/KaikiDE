@@ -17,7 +17,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
-const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [talismans|stacks]>"
+const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [talismans|stacks]|rules|rule <app> ...>"
 
 // The hub layouts: the paranormal talismans (the default) and the plain stacks.
 const (
@@ -37,6 +37,9 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stdout, "the hub's look: talismans (the paranormal board) or stacks (plain cards in")
 		_, _ = fmt.Fprintln(stdout, "one pile per app), saved in ~/.config/kaiki/notifications.json; the shell")
 		_, _ = fmt.Fprintln(stdout, "follows the file at once.")
+		_, _ = fmt.Fprintln(stdout, "\n`rules` lists the per-app rules; `rule <app> ...` changes one (also on the")
+		_, _ = fmt.Fprintln(stdout, "hub's Rules tab). Critical notifications break through every rule.")
+		_, _ = fmt.Fprintln(stdout, notifyRulesUsage)
 		return 0
 	}
 	fs := flag.NewFlagSet("notify", flag.ContinueOnError)
@@ -46,8 +49,8 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
 	}
-	if fs.NArg() > 0 && fs.Arg(0) == "layout" {
-		return runNotifyLayout(fs.Args()[1:], *dryRun, stdout, stderr)
+	if code, ok := runNotifyFileCmd(fs.Args(), *dryRun, stdout, stderr); ok {
+		return code
 	}
 	method, params, ok := notifyCall(fs.Args())
 	if !ok {
@@ -72,6 +75,24 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 1
 	}
 	return 0
+}
+
+// runNotifyFileCmd runs the subcommands that edit notifications.json and so
+// need no kaikid; ok is false for any other.
+func runNotifyFileCmd(args []string, dryRun bool, stdout, stderr io.Writer) (int, bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch args[0] {
+	case "layout":
+		return runNotifyLayout(args[1:], dryRun, stdout, stderr), true
+	case "rule":
+		return runNotifyRule(args[1:], dryRun, stdout, stderr), true
+	case "rules":
+		return runNotifyRules(stdout, stderr), true
+	default:
+		return 0, false
+	}
 }
 
 // notifyCall maps the command line to the kaikid method and its params.

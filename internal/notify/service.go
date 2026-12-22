@@ -26,10 +26,16 @@ type Publisher interface {
 	Popup(n Notification)
 }
 
+// Player plays a rule's sound: a theme name or an absolute path.
+type Player interface {
+	Play(sound string)
+}
+
 // ServiceDeps are the service's ports; any may be left out.
 type ServiceDeps struct {
 	Bus       Bus
 	Publisher Publisher
+	Player    Player
 	// ImageDir holds the PNGs written for senders' image data. An image there
 	// is removed once no notification shows it; files elsewhere are the
 	// sender's and are never touched.
@@ -43,12 +49,13 @@ type Service struct {
 	store    *Store
 	bus      Bus
 	pub      Publisher
+	player   Player
 	imageDir string
 }
 
 // NewService wires the store to its ports.
 func NewService(store *Store, deps ServiceDeps) *Service {
-	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, imageDir: deps.ImageDir}
+	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, player: deps.Player, imageDir: deps.ImageDir}
 }
 
 // Notify takes one Notify call and returns the notification's id.
@@ -59,6 +66,10 @@ func (s *Service) Notify(in Incoming) uint32 {
 	s.changed()
 	if arr.Popup && s.pub != nil {
 		s.pub.Popup(arr.Notification)
+	}
+	// A replacement (a download's progress) does not ring again.
+	if arr.Sound != "" && !arr.Replaced {
+		s.PlaySound(arr.Sound)
 	}
 	return arr.Notification.ID
 }
@@ -168,6 +179,20 @@ func resolveMode(mode, on, off string, cur bool) (bool, error) {
 		return !cur, nil
 	default:
 		return false, fmt.Errorf("%w: %q (want %s, %s or toggle)", ErrBadMode, mode, on, off)
+	}
+}
+
+// SetRules replaces the per-app rules and tells the shell, whose Rules tab
+// shows them.
+func (s *Service) SetRules(rules Rules) {
+	s.store.SetRules(rules)
+	s.changed()
+}
+
+// PlaySound plays a sound now: a rule's, or a preview from the Rules tab.
+func (s *Service) PlaySound(sound string) {
+	if s.player != nil && sound != "" {
+		s.player.Play(sound)
 	}
 }
 

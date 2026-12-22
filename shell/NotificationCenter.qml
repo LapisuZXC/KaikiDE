@@ -24,6 +24,10 @@ Scope {
         }
     }
     property bool hubOpen: false
+    // The hub's tab: "board" (the notifications) or "rules".
+    property string tab: "board"
+    // Per-app rules from kaikid, by app key: { mute, popup, sound }.
+    property var rules: ({})
     // Bumped on every history change so bindings over the plain JS list update.
     property int revision: 0
 
@@ -145,7 +149,7 @@ Scope {
     // Stands in for an entry that already left the history while its view is
     // still animating out, so the views need not know the entry's fields.
     function blankEntry(nid, app) {
-        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", resident: false, transient: false };
+        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", resident: false, transient: false, muted: false };
     }
 
     // One notification as kaikid sends it, in the shape the views use.
@@ -168,8 +172,27 @@ Scope {
             hasReply: !!n.has_reply,
             replyPlaceholder: n.reply_placeholder || "",
             resident: !!n.resident,
-            transient: !!n.transient
+            transient: !!n.transient,
+            muted: !!n.muted
         };
+    }
+
+    // Go writes a rule's "popup" only when it is off.
+    function fromWireRules(raw) {
+        const out = {};
+        for (const app of Object.keys(raw)) {
+            const r = raw[app];
+            out[app] = { mute: !!r.mute, popup: r.popup !== false, sound: r.sound || "" };
+        }
+        return out;
+    }
+
+    function setRule(app, change) {
+        rpc("v1/notify.rule", Object.assign({ app: app }, change));
+    }
+
+    function previewSound(sound) {
+        if (sound) rpc("v1/notify.sound", { sound: sound });
     }
 
     // kaikid's state replaces the mirror; entries are new objects, so the
@@ -181,6 +204,7 @@ Scope {
         history = (st.history || []).map(fromWire);
         dnd = !!st.dnd;
         hubOpen = !!st.hub_open;
+        rules = fromWireRules(st.rules || {});
         revision++;
         const now = history.map(e => e.nid);
         for (const nid of before) {

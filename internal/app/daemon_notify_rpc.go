@@ -145,3 +145,40 @@ func (d *daemonRuntime) registerNotifyModeHandlers() {
 	d.srv.Handle(protocol.MethodNotifyDND, mode(svc.SetDNDMode))
 	d.srv.Handle(protocol.MethodNotifyHub, mode(svc.SetHubMode))
 }
+
+type notifySoundParams struct {
+	Sound string `json:"sound"`
+}
+
+// registerNotifyRuleHandlers serves the hub's Rules tab: kaikid writes the
+// rule to notifications.json (the watcher would pick it up too, but the
+// reply carries the new state at once) and plays sound previews.
+func (d *daemonRuntime) registerNotifyRuleHandlers() {
+	svc := d.notifySvc
+	d.srv.Handle(protocol.MethodNotifyRule, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var ch notifyRuleChange
+		if rpcErr := decodeRequiredParams(raw, &ch); rpcErr != nil {
+			return nil, rpcErr
+		}
+		rules, err := editNotifyRule(ch, false)
+		if err != nil {
+			if errors.Is(err, notify.ErrBadRule) {
+				return nil, invalidParams(err.Error())
+			}
+			return nil, mapDomainRPCError(err)
+		}
+		svc.SetRules(rules)
+		return svc.State(), nil
+	})
+	d.srv.Handle(protocol.MethodNotifySound, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p notifySoundParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		if p.Sound == "" || !notify.ValidSound(p.Sound) {
+			return nil, invalidParams("sound must be a sound name or an absolute path")
+		}
+		svc.PlaySound(p.Sound)
+		return map[string]bool{"ok": true}, nil
+	})
+}

@@ -67,6 +67,8 @@ const (
 	MethodNotifyReply   = "v1/notify.reply"
 	MethodNotifyDND     = "v1/notify.dnd"
 	MethodNotifyHub     = "v1/notify.hub"
+	MethodNotifyRule    = "v1/notify.rule"
+	MethodNotifySound   = "v1/notify.sound"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.

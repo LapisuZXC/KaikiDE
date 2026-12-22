@@ -45,7 +45,7 @@ type historyFile struct {
 func EncodeHistory(ns []Notification, now time.Time) ([]byte, error) {
 	f := historyFile{Version: historyVersion, History: []storedNotification{}}
 	for _, n := range ns {
-		if n.Transient || now.Sub(n.Time) > HistoryMaxAge {
+		if n.Transient || n.Muted || now.Sub(n.Time) > HistoryMaxAge {
 			continue
 		}
 		if len(f.History) == HistoryLimit {

@@ -2,6 +2,7 @@ package notify
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ type Store struct {
 	transients map[uint32]Notification
 	dnd        bool
 	hubOpen    bool
+	rules      Rules
 }
 
 // NewStore returns an empty store; now is injected so tests control time.
@@ -81,7 +83,7 @@ func (s *Store) Notify(in Incoming) Arrival {
 	if n.Urgency == "" {
 		n.Urgency = UrgencyNormal
 	}
-	arr := Arrival{Popup: !s.hubOpen && (!s.dnd || n.Urgency == UrgencyCritical)}
+	arr := s.arrival(&n)
 
 	if in.ReplacesID != 0 {
 		if i := s.indexOf(in.ReplacesID); i >= 0 {
@@ -109,6 +111,25 @@ func (s *Store) Notify(in Incoming) Arrival {
 	if len(s.history) > HistoryLimit {
 		arr.Evicted = append(arr.Evicted, s.history[HistoryLimit:]...)
 		s.history = s.history[:HistoryLimit]
+	}
+	return arr
+}
+
+// arrival applies Do Not Disturb, the open hub and the app's rule. A
+// critical notification breaks through all of them.
+func (s *Store) arrival(n *Notification) Arrival {
+	rule, critical := s.ruleFor(n.App), n.Urgency == UrgencyCritical
+	if critical {
+		rule = DefaultRule()
+		rule.Sound = s.ruleFor(n.App).Sound
+	}
+	if rule.Mute {
+		n.Muted, n.Read = true, true
+		return Arrival{}
+	}
+	arr := Arrival{Popup: rule.Popup && !s.hubOpen && (!s.dnd || critical)}
+	if !s.dnd || critical {
+		arr.Sound = rule.Sound
 	}
 	return arr
 }
@@ -281,7 +302,10 @@ func (s *Store) showsImage(path string) bool {
 func (s *Store) State() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := State{History: make([]Notification, 0, len(s.history)), DND: s.dnd, HubOpen: s.hubOpen}
+	st := State{History: make([]Notification, 0, len(s.history)), DND: s.dnd, HubOpen: s.hubOpen, Rules: maps.Clone(s.rules)}
+	if st.Rules == nil {
+		st.Rules = Rules{}
+	}
 	for _, n := range s.history {
 		st.History = append(st.History, n.clone())
 		if !n.Read {

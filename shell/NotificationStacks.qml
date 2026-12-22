@@ -69,9 +69,51 @@ Scope {
         title: "Notifications"
         onClearRequested: stacks.leaveAll()
 
+        // Two plain tabs: the piles and the rules.
+        Row {
+            id: tabs
+            anchors { top: parent.top; left: parent.left }
+            spacing: 6
+            Repeater {
+                model: [{ tab: "board", label: "Notifications" }, { tab: "rules", label: "Rules" }]
+                Rectangle {
+                    id: tabChip
+                    required property var modelData
+                    readonly property bool current: stacks.center.tab === modelData.tab
+                    implicitWidth: tabText.implicitWidth + 18
+                    implicitHeight: 24
+                    radius: 12
+                    color: tabChip.current ? stacks.kaiki.accent1 : stacks.kaiki.bg2
+                    border.width: 1
+                    border.color: stacks.kaiki.borderIn
+                    Text {
+                        id: tabText
+                        anchors.centerIn: parent
+                        text: tabChip.modelData.label
+                        color: tabChip.current ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
+                        font.family: stacks.kaiki.fontUI
+                        font.pixelSize: 11
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: stacks.center.tab = tabChip.modelData.tab
+                    }
+                }
+            }
+        }
+
+        NotificationRules {
+            visible: stacks.center.tab === "rules"
+            anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
+            center: stacks.center
+            kaiki: stacks.kaiki
+        }
+
         Flickable {
             id: list
-            anchors.fill: parent
+            visible: stacks.center.tab !== "rules"
+            anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
             contentHeight: pilesCol.implicitHeight + 16
             clip: true
             boundsBehavior: Flickable.StopAtBounds

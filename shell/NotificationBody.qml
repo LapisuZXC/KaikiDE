@@ -51,6 +51,13 @@ ColumnLayout {
             Layout.preferredHeight: 16
         }
         Text {
+            visible: !!root.entry.muted
+            text: "󰂛"
+            color: root.kaiki.muted
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
+        }
+        Text {
             text: root.entry.appName
             color: root.kaiki.fg1
             font.family: root.kaiki.fontUI
