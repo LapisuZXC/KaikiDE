@@ -8,10 +8,9 @@ Every item must hold on a **fresh install**, not only on an existing setup: the 
 
 KaikiDE's own notification hub in Quickshell replaces SwayNC.
 
-- **Done:** the shell owns the notifications ([`notifications.md`](notifications.md)): talisman popups with urgency timeouts, the paranormal hub with a rope per app and the mascot nook, Do Not Disturb that critical notifications break through, the unread count on the Waybar bell, actions, inline replies, images, and long text that expands, can be selected and copied, with clickable paths and links. Glitch and burn (ink in light themes) are QML animations.
+- **Done:** kaikid is the notification daemon and the shell draws it ([`notifications.md`](notifications.md), [ADR-0010](adr/0010-kaikid-notification-daemon.md)); the history is kept on disk, bounded (200 notifications, 7 days, text only, 4 KB each; `"history": false` keeps it in memory). There are talisman popups with urgency timeouts, the paranormal hub with a rope per app and the mascot nook, Do Not Disturb that critical notifications break through, the unread count on the Waybar bell, actions, inline replies, images, and long text that expands, can be selected and copied, with clickable paths and links. Glitch and burn (ink in light themes) are QML animations.
 - **Design.** The paranormal prototype is the hub; the plain stacks layout (one pile per app that fans out, plain card popups) is done as `kaiki notify layout stacks`. Still to do: shader versions of the glitch and the burn.
-- **Per-app rules and sounds** in `~/.config/kaiki/notifications.json` (mute, no popup, a sound), on a Rules tab of the hub.
-- **History on disk, bounded.** `~/.local/state/kaiki/notifications.json`: the last 200 notifications and at most 7 days, text only (no images), at most 4 KB each, roughly 1 MB in all; muted and transient notifications are not stored; `"history": false` keeps it in memory only.
+- **Per-app rules and sounds** in `~/.config/kaiki/notifications.json` (mute, no popup, a sound), on a Rules tab of the hub; muted notifications stay out of the history on disk.
 - **System problems.** An "Open in terminal" action shows the full text with the journal around that moment; a "System" tab lists failed systemd units and new `.pacnew` files after an update. No pacman hook.
 
 ## `v0.4`: hubs and motion

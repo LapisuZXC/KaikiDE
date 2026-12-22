@@ -1,0 +1,142 @@
+package app_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+)
+
+func writeHistoryFile(t *testing.T, path string, ns ...notify.Notification) {
+	t.Helper()
+	raw, err := notify.EncodeHistory(ns, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(filepath.Clean(path)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Clean(path), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func notifyStateOf(t *testing.T, sockPath string) notify.State {
+	t.Helper()
+	c, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	var st notify.State
+	if err := c.Call(context.Background(), protocol.MethodNotifyState, nil, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func historyNote(id uint32, summary string) notify.Notification {
+	return notify.Notification{ID: id, App: "telegram", AppName: "Telegram", Summary: summary, Urgency: notify.UrgencyNormal, Time: time.Now().Add(-time.Hour)}
+}
+
+// kaikid restores the last session's notifications and writes every change
+// back, so the hub survives a restart or a reboot.
+func TestDaemonKeepsNotificationHistoryOnDisk(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	path := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "state", "kaiki", "notifications.json")
+	writeHistoryFile(t, path, historyNote(9, "two"), historyNote(8, "one"))
+
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	defer func() {
+		cancelD()
+		<-doneD
+	}()
+	st := notifyStateOf(t, sockPath)
+	if len(st.History) != 2 || st.History[0].Summary != "two" || st.Unread != 2 {
+		t.Fatalf("restored state = %+v, want the two notifications from disk", st)
+	}
+
+	c, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.Call(context.Background(), protocol.MethodNotifyDismiss, map[string]any{"ids": []uint32{9}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(filepath.Clean(path))
+		if err == nil {
+			if ns, err := notify.DecodeHistory(raw, time.Now()); err == nil && len(ns) == 1 && ns[0].ID == 8 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("history file after dismiss = %s, want only id 8", raw)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("history file mode = %v, %v; want 0600, it holds private text", info.Mode().Perm(), err)
+	}
+}
+
+// "history": false keeps notifications in memory only, and nothing from
+// before stays on disk.
+func TestDaemonHistoryOffRemovesTheFile(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	path := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "state", "kaiki", "notifications.json")
+	writeHistoryFile(t, path, historyNote(3, "secret"))
+	settings := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "config", "kaiki", "notifications.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"history": false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	if st := notifyStateOf(t, sockPath); len(st.History) != 0 {
+		t.Errorf("restored %d notifications with history off", len(st.History))
+	}
+	cancelD()
+	<-doneD
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("history file still there with history off: %v", err)
+	}
+}
+
+// A file kaikid cannot read is kept aside, not overwritten, and kaikid
+// starts with an empty history.
+func TestDaemonSetsABrokenHistoryFileAside(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	path := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "state", "kaiki", "notifications.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	if st := notifyStateOf(t, sockPath); len(st.History) != 0 {
+		t.Errorf("history = %d entries from a broken file", len(st.History))
+	}
+	cancelD()
+	<-doneD
+	if raw, err := os.ReadFile(filepath.Clean(path + ".broken")); err != nil || string(raw) != "{broken" {
+		t.Errorf("broken file not kept aside: %q, %v", raw, err)
+	}
+	var f map[string]any
+	if raw, err := os.ReadFile(filepath.Clean(path)); err == nil && json.Unmarshal(raw, &f) != nil {
+		t.Errorf("history file after start is not valid JSON: %s", raw)
+	}
+}
