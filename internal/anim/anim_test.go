@@ -602,7 +602,7 @@ func TestRenderBlursNotificationLayers(t *testing.T) {
 	cfg := anim.DefaultConfig()
 	cfg.BlurEnabled = true
 	lua := anim.RenderAnimationsLua(cfg, anim.Resolution{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineNative})
-	for _, ns := range []string{`"kaiki-notifications"`, `"kaiki-notification-hub"`} {
+	for _, ns := range []string{`"kaiki-notifications"`, `"kaiki-notification-hub"`, `"kaiki-apps-hub"`} {
 		if !strings.Contains(lua, ns) {
 			t.Errorf("layer blur rules miss %s", ns)
 		}

@@ -71,6 +71,12 @@ const (
 	MethodNotifySound    = "v1/notify.sound"
 	MethodNotifySystem   = "v1/notify.system"
 	MethodNotifyTerminal = "v1/notify.terminal"
+
+	// The apps hub: open windows by workspace (the tray is drawn by the shell).
+	MethodAppsWindows = "v1/apps.windows"
+	MethodAppsFocus   = "v1/apps.focus"
+	MethodAppsClose   = "v1/apps.close"
+	MethodAppsSwitch  = "v1/apps.workspace"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.

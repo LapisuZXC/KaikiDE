@@ -25,7 +25,7 @@
     "custom/battery",
     "custom/theme",
     "custom/notification",
-    "tray"
+    "custom/apps"
   ],
 
   "custom/launcher": {
@@ -170,8 +170,9 @@
     "on-click-right": "kaiki notify dnd"
   },
 
-  "tray": {
-    "icon-size": 15,
-    "spacing": 6
+  "custom/apps": {
+    "format": "󰀻",
+    "tooltip-format": "Apps: background apps and open windows (SUPER + Tab)",
+    "on-click": "kaiki ui apps"
   }
 }

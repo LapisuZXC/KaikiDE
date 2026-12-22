@@ -38,7 +38,7 @@ tooltip label {
 #custom-battery,
 #custom-theme,
 #custom-notification,
-#tray {
+#custom-apps {
   background: alpha(@bg0, 0.92);
   color: @fg0;
   border: 1px solid alpha(@accent1, 0.42);
@@ -194,7 +194,11 @@ window#waybar.empty #window {
   border-color: @accent2;
 }
 
-#tray {
-  padding: 2px 9px;
-  border-color: alpha(@border_in, 0.85);
+#custom-apps {
+  color: @accent1;
+  font-size: 13px;
+  padding: 2px 11px;
+}
+#custom-apps:hover {
+  border-color: @accent1;
 }

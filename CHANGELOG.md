@@ -9,6 +9,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - rofi no longer paints every second row cream with unreadable text: its built-in row colours now follow the theme.
 
 ### Shell
+- The apps hub replaces the Waybar tray: the bar's `󰀻` button or `SUPER + Tab` opens what runs in the background, with each app's own menu, and the open windows by workspace, to focus, close or switch to. With talismans it is a kamidana shrine shelf (plaques on a rope, torii gates), with stacks a plain filterable list. See `docs/apps.md`.
 - Shell surfaces move: a panel that replaces another fades and rises in, hover and selection colours ease; windows and layers appearing are left to Hyprland's animations so nothing moves twice. Durations follow the theme's animation intensity and speed (SUPER + SHIFT + W); `minimal` turns it all off.
 
 ### Diagnostics

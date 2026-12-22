@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/apps"
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
@@ -40,6 +41,7 @@ type daemonRuntime struct {
 	animSvc       *anim.Service
 	calSvc        *calendar.Service
 	menuSvc       *menu.Service
+	appsSvc       *apps.Service // nil without Hyprland
 	langSvc       *lang.Service
 	overlayMgr    *overlay.Manager
 	notifySvc     *notify.Service
@@ -184,8 +186,10 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	}
 	hyprClient, _, _ := connectHyprFromEnv()
 	var hyprMenu menu.HyprClient
+	var appsSvc *apps.Service
 	if hyprClient != nil {
 		hyprMenu = hyprClient
+		appsSvc = apps.New(hyprClient)
 	}
 	d := &daemonRuntime{
 		srv:          ipc.NewServer(sockPath),
@@ -194,6 +198,7 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		animSvc:      buildAnimService(),
 		calSvc:       buildCalendarService(calNotifier),
 		menuSvc:      menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu}),
+		appsSvc:      appsSvc,
 		langSvc:      newLangService(hyprClient, dbusClient),
 		overlayMgr:   overlayMgr,
 		dbusClient:   dbusClient,

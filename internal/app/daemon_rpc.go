@@ -27,6 +27,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifyHandlers()
 	d.registerNotifyRuleHandlers()
 	d.registerNotifySystemHandlers()
+	d.registerAppsHandlers()
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {

@@ -104,6 +104,10 @@ components:
   lang:
     in: lang
 
+  # The apps hub: open windows by workspace, focus and close (Hyprland only).
+  apps:
+    in: apps
+
   # Interactive launcher menus (power, wifi, keybinds, clip) behind the Picker seam.
   menu:
     in: menu
@@ -145,6 +149,7 @@ deps:
       - power
       - osd
       - menu
+      - apps
       - lang
       - tui
       - deploy
@@ -168,6 +173,9 @@ deps:
     mayDependOn:
       - platformHyprIPC
   menu:
+    mayDependOn:
+      - platformHyprIPC
+  apps:
     mayDependOn:
       - platformHyprIPC
   lang:
