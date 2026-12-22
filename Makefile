@@ -25,7 +25,9 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 .DEFAULT_GOAL := help
 
-.PHONY: script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
+QSB ?= /usr/lib/qt6/bin/qsb
+
+.PHONY: shaders script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -50,6 +52,7 @@ install-pkg: build
 	install -Dm755 bin/kaikid $(DESTDIR)/usr/bin/kaikid
 	install -dm755 $(DESTDIR)/etc/xdg/quickshell/kaiki
 	install -Dm644 shell/*.qml $(DESTDIR)/etc/xdg/quickshell/kaiki/
+	install -Dm644 shell/shaders/*.qsb -t $(DESTDIR)/etc/xdg/quickshell/kaiki/shaders/
 	for dir in configs/wallpapers/*/; do \
 		theme=$$(basename "$$dir"); \
 		install -dm755 $(DESTDIR)/usr/share/kaiki/wallpapers/$$theme; \
@@ -60,8 +63,14 @@ install-pkg: build
 
 ## install-shell: install Quickshell QML files into $(SHELL_DIR)
 install-shell:
-	mkdir -p $(SHELL_DIR)
+	mkdir -p $(SHELL_DIR)/shaders
 	install -Dm644 shell/*.qml $(SHELL_DIR)/
+	install -Dm644 shell/shaders/*.qsb $(SHELL_DIR)/shaders/
+
+## shaders: rebuild shell/shaders/*.qsb from the .frag sources (needs qt6-shadertools)
+shaders:
+	for f in shell/shaders/*.frag; do $(QSB) --qt6 -o "$$f.qsb" "$$f" || exit 1; done
+	cd shell/shaders && sha256sum *.frag > sources.sha256
 
 ## install-wallpapers: install built-in OSS wallpapers into empty user theme dirs
 install-wallpapers:

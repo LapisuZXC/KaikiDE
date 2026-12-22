@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for the release helper scripts: version.sh and check-changelog.sh.
-# Each case builds a throwaway git repo, so nothing here touches this checkout.
+# Tests for the release helper scripts (version.sh, check-changelog.sh): each
+# case builds a throwaway git repo, so nothing here touches this checkout. At
+# the end, a read-only check that the shell shaders were rebuilt.
 set -euo pipefail
 
 SCRIPTS="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -128,6 +129,16 @@ expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$ou
 
 commit "$co" local
 expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"
+
+# The compiled shaders must be rebuilt with their sources: make shaders
+# records each source's hash in sources.sha256 when it compiles them. A hash
+# rather than recompiling, so the check needs no qsb (CI has none) and does
+# not depend on the qsb version.
+expect "shell shaders were rebuilt after a change (make shaders)" ok \
+    "$(cd "$SCRIPTS/../shell/shaders" && sha256sum --check --quiet --strict sources.sha256 >/dev/null 2>&1 && echo ok || echo stale)"
+expect "every shader source is in sources.sha256" \
+    "$(cd "$SCRIPTS/../shell/shaders" && ls ./*.frag | sed 's|^\./||' | sort | tr '\n' ' ')" \
+    "$(awk '{print $2}' "$SCRIPTS/../shell/shaders/sources.sha256" | sort | tr '\n' ' ')"
 
 if [[ "$fails" -gt 0 ]]; then
     echo "scripts: $fails failure(s)"

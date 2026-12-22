@@ -92,6 +92,7 @@ package() {
   install -Dm755 bin/kaikid "${pkgdir}/usr/bin/kaikid"
   install -dm755 "${pkgdir}/etc/xdg/quickshell/kaiki"
   install -Dm644 shell/*.qml "${pkgdir}/etc/xdg/quickshell/kaiki/"
+  install -Dm644 shell/shaders/*.qsb -t "${pkgdir}/etc/xdg/quickshell/kaiki/shaders/"
   local dir theme
   for dir in configs/wallpapers/*/; do
     theme="$(basename "${dir}")"
