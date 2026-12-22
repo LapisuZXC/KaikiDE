@@ -80,18 +80,17 @@ func (d *daemonRuntime) requestNotifySave() {
 	}
 }
 
-// runNotifyHistory writes the history a moment after it changes, and once
-// more on the way out, so a stop loses nothing.
+// runNotifyHistory writes the history a moment after it changes, and always
+// once more on the way out, so a stop loses nothing.
 func (d *daemonRuntime) runNotifyHistory(ctx context.Context) {
 	pending := false
 	timer := time.NewTimer(notifySaveDelay)
 	timer.Stop()
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			if pending {
-				d.saveNotifyHistory()
-			}
+			d.saveNotifyHistory()
 			return
 		case <-d.notifySaveCh:
 			if !pending {

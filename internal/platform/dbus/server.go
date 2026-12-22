@@ -59,7 +59,8 @@ type NotifyRequest struct {
 // implements it.
 type NotifyHandler interface {
 	Notify(req NotifyRequest) uint32
-	CloseNotification(id uint32)
+	// CloseNotification reports whether the notification existed.
+	CloseNotification(id uint32) bool
 }
 
 // NotifyCapabilities is what GetCapabilities answers: the shell draws bodies
@@ -84,7 +85,7 @@ func DecodeNotify(appName string, replacesID uint32, appIcon, summary, body stri
 		}
 		req.Actions = append(req.Actions, NotifyAction{ID: actions[i], Label: actions[i+1]})
 	}
-	if v, ok := hints["urgency"].Value().(byte); ok {
+	if v, ok := hintUrgency(hints); ok {
 		req.Urgency = v
 	}
 	req.DesktopEntry = hintString(hints, "desktop-entry")
@@ -93,6 +94,31 @@ func DecodeNotify(appName string, replacesID uint32, appIcon, summary, body stri
 	req.Resident = hintBool(hints, "resident")
 	req.ReplyPlaceholder = hintString(hints, "x-kde-reply-placeholder-text")
 	return req
+}
+
+// hintUrgency reads the urgency hint, which the specification types as a
+// byte but senders also pass as other integers.
+func hintUrgency(hints map[string]godbus.Variant) (byte, bool) {
+	var n int64
+	switch v := hints["urgency"].Value().(type) {
+	case byte:
+		n = int64(v)
+	case int16:
+		n = int64(v)
+	case uint16:
+		n = int64(v)
+	case int32:
+		n = int64(v)
+	case uint32:
+		n = int64(v)
+	case int64:
+		n = v
+	case uint64:
+		n = int64(min(v, 255))
+	default:
+		return 0, false
+	}
+	return byte(max(0, min(n, 2))), true
 }
 
 func hintString(hints map[string]godbus.Variant, key string) string {
@@ -114,17 +140,39 @@ func firstHint(hints map[string]godbus.Variant, keys ...string) string {
 	return ""
 }
 
-// imagePath turns a file URI into a path; anything else (a path or an icon
-// name) is passed on as it is.
+// imagePath accepts a file URI (as a path), an absolute path or an icon
+// name. Other URLs are dropped: the shell must not fetch what a sender points
+// it at.
 func imagePath(s string) string {
-	if !strings.HasPrefix(s, "file://") {
+	switch {
+	case strings.HasPrefix(s, "file://"):
+		u, err := url.Parse(s)
+		if err != nil || !filepath.IsAbs(u.Path) {
+			return ""
+		}
+		return u.Path
+	case filepath.IsAbs(s):
+		return s
+	case s == "" || strings.ContainsAny(s, "/:"):
+		return ""
+	default:
 		return s
 	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return strings.TrimPrefix(s, "file://")
+}
+
+// NotifyImage picks the picture in the specification's order: image-data
+// (written as a PNG in dir), image-path, then nothing when there is an app
+// icon, and the old icon_data only without one. A broken image must not lose
+// the notification, so a decoding error is no image.
+func NotifyImage(dir string, req NotifyRequest, hints map[string]godbus.Variant) string {
+	if p, err := writeImageHint(dir, hints, "image-data", "image_data"); err == nil && p != "" {
+		return p
 	}
-	return u.Path
+	if req.ImagePath != "" || req.AppIcon != "" {
+		return req.ImagePath
+	}
+	p, _ := writeImageHint(dir, hints, "icon_data")
+	return p
 }
 
 // WriteImageData writes a sender's raw image hint (image-data, or the older
@@ -132,7 +180,14 @@ func imagePath(s string) string {
 // there is none. Files are named by their content, so the same picture sent
 // again is written once.
 func WriteImageData(dir string, hints map[string]godbus.Variant) (string, error) {
-	raw := rawImageHint(hints)
+	return writeImageHint(dir, hints, "image-data", "image_data", "icon_data")
+}
+
+func writeImageHint(dir string, hints map[string]godbus.Variant, keys ...string) (string, error) {
+	if dir == "" {
+		return "", nil
+	}
+	raw := rawImageHint(hints, keys...)
 	if raw == nil {
 		return "", nil
 	}
@@ -150,8 +205,8 @@ func WriteImageData(dir string, hints map[string]godbus.Variant) (string, error)
 	return path, writePNG(dir, path, img)
 }
 
-func rawImageHint(hints map[string]godbus.Variant) []any {
-	for _, k := range []string{"image-data", "image_data", "icon_data"} {
+func rawImageHint(hints map[string]godbus.Variant, keys ...string) []any {
+	for _, k := range keys {
 		if v, ok := hints[k].Value().([]any); ok {
 			return v
 		}
@@ -266,16 +321,10 @@ type NotifyServer struct {
 
 // ConnectNotifyServer opens a private session connection for the server.
 func ConnectNotifyServer(handler NotifyHandler, imageDir, version string) (*NotifyServer, error) {
-	conn, err := godbus.SessionBusPrivate()
+	// A connection of its own (ConnectSessionBus is private, unlike
+	// SessionBus), separate from the client's.
+	conn, err := godbus.ConnectSessionBus()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
-	}
-	if err := conn.Auth(nil); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
-	}
-	if err := conn.Hello(); err != nil {
-		_ = conn.Close()
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	return &NotifyServer{conn: conn, handler: handler, imageDir: imageDir, version: version}, nil
@@ -332,6 +381,12 @@ func (s *NotifyServer) ActionInvoked(id uint32, action string) {
 	_ = s.conn.Emit(notifyPath, notifyIface+".ActionInvoked", id, action)
 }
 
+// Done is closed when the bus connection goes, and with it the name: kaikid
+// then tries to take the name again.
+func (s *NotifyServer) Done() <-chan struct{} {
+	return s.conn.Context().Done()
+}
+
 // Replied emits NotificationReplied.
 func (s *NotifyServer) Replied(id uint32, text string) {
 	_ = s.conn.Emit(notifyPath, notifyIface+".NotificationReplied", id, text)
@@ -345,17 +400,16 @@ type notifyObject struct {
 
 func (o notifyObject) Notify(appName string, replacesID uint32, appIcon, summary, body string, actions []string, hints map[string]godbus.Variant, expireMS int32) (uint32, *godbus.Error) {
 	req := DecodeNotify(appName, replacesID, appIcon, summary, body, actions, hints, expireMS)
-	if req.ImagePath == "" {
-		// A broken image must not lose the notification.
-		if p, err := WriteImageData(o.s.imageDir, hints); err == nil {
-			req.ImagePath = p
-		}
-	}
+	req.ImagePath = NotifyImage(o.s.imageDir, req, hints)
 	return o.s.handler.Notify(req), nil
 }
 
+// CloseNotification answers an id that does not exist with an empty error,
+// as the specification asks.
 func (o notifyObject) CloseNotification(id uint32) *godbus.Error {
-	o.s.handler.CloseNotification(id)
+	if !o.s.handler.CloseNotification(id) {
+		return godbus.NewError(notifyIface+".Error.NotFound", nil)
+	}
 	return nil
 }
 

@@ -70,6 +70,19 @@ func ValidSound(s string) bool {
 	return filepath.IsAbs(s) && filepath.Clean(s) == s
 }
 
+// RuleKey is the key a rule for app is stored under: the app key's form.
+func RuleKey(app string) string {
+	return strings.ToLower(strings.TrimSpace(app))
+}
+
+// CheckSound explains why a sound cannot be played, or returns nil.
+func CheckSound(s string) error {
+	if ValidSound(s) {
+		return nil
+	}
+	return fmt.Errorf("%w: sound %q is neither a sound name nor an absolute path", ErrBadRule, s)
+}
+
 // ParseRules reads the "rules" key of notifications.json; nothing there is no
 // rules.
 func ParseRules(raw json.RawMessage) (Rules, error) {
@@ -82,23 +95,28 @@ func ParseRules(raw json.RawMessage) (Rules, error) {
 		return nil, fmt.Errorf("%w: %w", ErrBadRule, err)
 	}
 	for app, r := range in {
-		key := strings.ToLower(strings.TrimSpace(app))
+		key := RuleKey(app)
 		if key == "" {
 			return nil, fmt.Errorf("%w: a rule without an app", ErrBadRule)
 		}
-		if !ValidSound(r.Sound) {
-			return nil, fmt.Errorf("%w: %s: sound %q is neither a sound name nor an absolute path", ErrBadRule, key, r.Sound)
+		if err := CheckSound(r.Sound); err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
 		}
 		rules[key] = r
 	}
 	return rules, nil
 }
 
-// SetRules replaces the rules; they apply to notifications from now on.
-func (s *Store) SetRules(rules Rules) {
+// SetRules replaces the rules, which apply from now on, and reports whether
+// they changed.
+func (s *Store) SetRules(rules Rules) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if maps.Equal(s.rules, rules) {
+		return false
+	}
 	s.rules = maps.Clone(rules)
+	return true
 }
 
 // ruleFor returns the app's rule; the caller holds the lock.

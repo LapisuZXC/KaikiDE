@@ -18,6 +18,10 @@ import (
 )
 
 const (
+	// notifySettingsDebounce batches the events of one atomic write.
+	notifySettingsDebounce = 250 * time.Millisecond
+	// notifyWatchRetry is how soon a failed watch on the config dir is tried again.
+	notifyWatchRetry = 5 * time.Second
 	notifyRulesUsage = "Usage: kaiki notify [--dry-run] rule <app> <mute|unmute|popup on|off|sound <name|/path|none>|reset>"
 	// notifySoundTimeout stops a sound that will not end (a long file, a
 	// stuck player).
@@ -50,12 +54,14 @@ func loadNotifyRules() (notify.Rules, error) {
 // other key kept. A rule back at the defaults is dropped, so the file holds
 // only what the user changed.
 func editNotifyRule(ch notifyRuleChange, dryRun bool) (notify.Rules, error) {
-	app := strings.ToLower(strings.TrimSpace(ch.App))
+	app := notify.RuleKey(ch.App)
 	if app == "" {
 		return nil, fmt.Errorf("%w: no app", notify.ErrBadRule)
 	}
-	if ch.Sound != nil && !notify.ValidSound(*ch.Sound) {
-		return nil, fmt.Errorf("%w: sound %q is neither a sound name nor an absolute path", notify.ErrBadRule, *ch.Sound)
+	if ch.Sound != nil {
+		if err := notify.CheckSound(*ch.Sound); err != nil {
+			return nil, err
+		}
 	}
 	path := notifySettingsPath()
 	settings, err := readNotifySettings(path)
@@ -161,7 +167,7 @@ func runNotifyRule(args []string, dryRun bool, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "kaiki notify: %v\n", err)
 		return 1
 	}
-	app := strings.ToLower(ch.App)
+	app := notify.RuleKey(ch.App)
 	desc := "default"
 	if r, ok := rules[app]; ok {
 		desc = describeRule(r)
@@ -228,10 +234,12 @@ func (d *daemonRuntime) runNotifySettingsWatcher(ctx context.Context) {
 	dir := filepath.Dir(path)
 	for ctx.Err() == nil {
 		if err := os.MkdirAll(dir, 0o700); err == nil {
-			if w, err := watch.New([]string{dir}, vaultWatchDebounce); err == nil {
+			if w, err := watch.New([]string{dir}, notifySettingsDebounce); err == nil {
 				_ = w.Run(ctx, func(changed string) {
 					if filepath.Clean(changed) == path {
 						d.reloadNotifyRules()
+						// "history": false deletes the file at once.
+						d.requestNotifySave()
 					}
 				})
 				_ = w.Close()
@@ -239,7 +247,7 @@ func (d *daemonRuntime) runNotifySettingsWatcher(ctx context.Context) {
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(notifyWatchRetry):
 		}
 	}
 }

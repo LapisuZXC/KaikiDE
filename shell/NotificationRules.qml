@@ -47,35 +47,6 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
-    // A small switch-like chip.
-    component Chip: Rectangle {
-        id: chip
-        property string label: ""
-        property bool on: false
-        property bool dim: false
-        signal clicked()
-        implicitWidth: chipText.implicitWidth + 16
-        implicitHeight: 22
-        radius: 11
-        color: on ? rules.kaiki.accent1 : rules.kaiki.bg2
-        border.width: 1
-        border.color: rules.kaiki.borderIn
-        opacity: dim ? 0.45 : 1
-        Text {
-            id: chipText
-            anchors.centerIn: parent
-            text: chip.label
-            color: chip.on ? rules.kaiki.accent1Fg : rules.kaiki.fg1
-            font.family: rules.kaiki.fontUI
-            font.pixelSize: 10
-        }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: chip.clicked()
-        }
-    }
-
     Column {
         id: col
         width: rules.width - 6
@@ -146,18 +117,21 @@ Flickable {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
-                        Chip {
+                        NotificationChip {
+                            kaiki: rules.kaiki
                             label: row.rule.mute ? "󰂛 Muted" : "󰂚 Mute"
                             on: row.rule.mute
                             onClicked: rules.center.setRule(row.modelData, { mute: !row.rule.mute })
                         }
-                        Chip {
+                        NotificationChip {
+                            kaiki: rules.kaiki
                             label: row.rule.popup ? "Popups on" : "Popups off"
                             on: !row.rule.popup
                             dim: row.rule.mute
                             onClicked: rules.center.setRule(row.modelData, { popup: !row.rule.popup })
                         }
-                        Chip {
+                        NotificationChip {
+                            kaiki: rules.kaiki
                             label: "♪ " + rules.soundLabel(row.rule.sound)
                             on: row.rule.sound !== ""
                             dim: row.rule.mute
@@ -167,7 +141,8 @@ Flickable {
                                 rules.center.previewSound(s);
                             }
                         }
-                        Chip {
+                        NotificationChip {
+                            kaiki: rules.kaiki
                             visible: row.rule.sound !== ""
                             label: "▶"
                             onClicked: rules.center.previewSound(row.rule.sound)

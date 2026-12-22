@@ -59,10 +59,11 @@ func (h *busHandler) Notify(req dbus.NotifyRequest) uint32 {
 	return h.next
 }
 
-func (h *busHandler) CloseNotification(id uint32) {
+func (h *busHandler) CloseNotification(id uint32) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed = append(h.closed, id)
+	return true
 }
 
 func TestIntegrationNotifyServerOnAPrivateBus(t *testing.T) {

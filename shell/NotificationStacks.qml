@@ -76,29 +76,14 @@ Scope {
             spacing: 6
             Repeater {
                 model: [{ tab: "board", label: "Notifications" }, { tab: "rules", label: "Rules" }]
-                Rectangle {
-                    id: tabChip
+                NotificationChip {
                     required property var modelData
-                    readonly property bool current: stacks.center.tab === modelData.tab
-                    implicitWidth: tabText.implicitWidth + 18
+                    kaiki: stacks.kaiki
+                    label: modelData.label
+                    on: stacks.center.tab === modelData.tab
                     implicitHeight: 24
-                    radius: 12
-                    color: tabChip.current ? stacks.kaiki.accent1 : stacks.kaiki.bg2
-                    border.width: 1
-                    border.color: stacks.kaiki.borderIn
-                    Text {
-                        id: tabText
-                        anchors.centerIn: parent
-                        text: tabChip.modelData.label
-                        color: tabChip.current ? stacks.kaiki.accent1Fg : stacks.kaiki.fg1
-                        font.family: stacks.kaiki.fontUI
-                        font.pixelSize: 11
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: stacks.center.tab = tabChip.modelData.tab
-                    }
+                    textSize: 11
+                    onClicked: stacks.center.tab = modelData.tab
                 }
             }
         }

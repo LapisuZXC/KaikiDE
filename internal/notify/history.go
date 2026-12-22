@@ -79,9 +79,13 @@ func fitEntry(sn storedNotification) (storedNotification, error) {
 			sn.Body = cutText(sn.Body, over)
 		case sn.Summary != "":
 			sn.Summary = cutText(sn.Summary, over)
-		default:
+		case sn.AppIcon != "":
+			sn.AppIcon = ""
+		case sn.AppName != "" || sn.App != "":
 			// Only the app fields are left; a sender this odd is not kept whole.
-			sn.AppIcon, sn.AppName = "", cutText(sn.AppName, over)
+			sn.AppName, sn.App = cutText(sn.AppName, over), cutText(sn.App, over)
+		default:
+			return sn, fmt.Errorf("%w: entry %d cannot fit", ErrHistoryFormat, sn.ID)
 		}
 	}
 }

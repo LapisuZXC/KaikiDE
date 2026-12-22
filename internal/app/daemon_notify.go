@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
-	"syscall"
+	"sync/atomic"
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
-	"github.com/LapisuZXC/KaikiDE/internal/power"
 )
 
 const (
@@ -24,44 +22,36 @@ const (
 )
 
 // notifyImageDir holds the PNGs written for senders' image data; it lives in
-// the runtime dir, so it goes with the session.
+// the runtime dir, so it goes with the session. Without a runtime dir there
+// is none, and image data is not kept.
 func notifyImageDir() string {
-	return filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki", "notify")
+	runtime := os.Getenv("XDG_RUNTIME_DIR")
+	if runtime == "" {
+		return ""
+	}
+	return filepath.Join(runtime, "kaiki", "notify")
 }
 
 // notifyBusRelay is the service's Bus port: it forwards to the D-Bus server
-// once kaikid owns the name, and drops signals before that.
+// while kaikid owns the name, and drops signals otherwise.
 type notifyBusRelay struct {
-	mu  sync.Mutex
-	srv *dbus.NotifyServer
-}
-
-func (r *notifyBusRelay) set(srv *dbus.NotifyServer) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.srv = srv
-}
-
-func (r *notifyBusRelay) server() *dbus.NotifyServer {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.srv
+	srv atomic.Pointer[dbus.NotifyServer]
 }
 
 func (r *notifyBusRelay) Closed(id uint32, reason notify.CloseReason) {
-	if s := r.server(); s != nil {
+	if s := r.srv.Load(); s != nil {
 		s.Closed(id, uint32(reason))
 	}
 }
 
 func (r *notifyBusRelay) ActionInvoked(id uint32, action string) {
-	if s := r.server(); s != nil {
+	if s := r.srv.Load(); s != nil {
 		s.ActionInvoked(id, action)
 	}
 }
 
 func (r *notifyBusRelay) Replied(id uint32, text string) {
-	if s := r.server(); s != nil {
+	if s := r.srv.Load(); s != nil {
 		s.Replied(id, text)
 	}
 }
@@ -94,8 +84,8 @@ func (h notifyBusHandler) Notify(req dbus.NotifyRequest) uint32 {
 	})
 }
 
-func (h notifyBusHandler) CloseNotification(id uint32) {
-	h.svc.CloseBySender(id)
+func (h notifyBusHandler) CloseNotification(id uint32) bool {
+	return h.svc.CloseBySender(id)
 }
 
 // runNotifyServer takes org.freedesktop.Notifications and holds it until
@@ -103,16 +93,27 @@ func (h notifyBusHandler) CloseNotification(id uint32) {
 // bus yet, it tries again every few seconds and says so once.
 func (d *daemonRuntime) runNotifyServer(ctx context.Context) {
 	// Images from a previous run belong to notifications that are gone.
-	_ = os.RemoveAll(notifyImageDir())
+	if dir := notifyImageDir(); dir != "" {
+		_ = os.RemoveAll(dir)
+	}
 	var lastErr string
 	for {
 		srv, err := d.startNotifyServer()
 		if err == nil {
-			d.notifyBus.set(srv)
-			<-ctx.Done()
-			d.notifyBus.set(nil)
+			lastErr = ""
+			d.notifyBus.srv.Store(srv)
+			// The connection can go (the bus restarts): take the name again.
+			select {
+			case <-ctx.Done():
+			case <-srv.Done():
+				_, _ = fmt.Fprintln(d.stderr, "kaikid: notifications: lost the session bus; taking the name again")
+			}
+			d.notifyBus.srv.Store(nil)
 			_ = srv.Close()
-			return
+			if ctx.Err() != nil {
+				return
+			}
+			continue
 		}
 		if msg := err.Error(); msg != lastErr {
 			_, _ = fmt.Fprintf(d.stderr, "kaikid: notifications: %v; trying again every %s\n", err, notifyRetryInterval)
@@ -144,19 +145,16 @@ func (d *daemonRuntime) startNotifyServer() (*dbus.NotifyServer, error) {
 // refreshWaybarNotify makes Waybar rerun the bell when it changed. Only the
 // daemon that owns the name does it, so a kaikid without the bus (a test, a
 // second instance) never pokes the desktop's bar.
-func (d *daemonRuntime) refreshWaybarNotify() {
-	if d.notifyBus.server() == nil {
+func (d *daemonRuntime) refreshWaybarNotify(st notify.State) {
+	if d.notifyBus.srv.Load() == nil {
 		return
 	}
-	bar := d.notifySvc.Bar()
+	bar := notify.BarOf(st)
 	d.notifyBarMu.Lock()
 	same := bar.Text == d.notifyLastBar.Text && bar.Alt == d.notifyLastBar.Alt && bar.Tooltip == d.notifyLastBar.Tooltip
 	d.notifyLastBar = bar
 	d.notifyBarMu.Unlock()
-	if same {
-		return
-	}
-	for _, pid := range power.PIDsByComm("/proc", "waybar") {
-		_ = syscall.Kill(pid, syscall.Signal(sigRTMIN+waybarNotifySignal))
+	if !same {
+		signalWaybar(waybarNotifySignal)
 	}
 }

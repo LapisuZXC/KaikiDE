@@ -123,7 +123,10 @@ type Arrival struct {
 	Popup bool
 	// Sound is the app's sound to play, if any.
 	Sound string
-	// Evicted lists what fell off the full history.
+	// Expired is a transient notification that will not pop up: it was not
+	// kept, and its sender is told at once.
+	Expired bool
+	// Evicted lists what fell off the full history (or the transients).
 	Evicted []Notification
 	// previous is the replaced version, whose image may now be unused.
 	previous []Notification
@@ -137,6 +140,12 @@ type State struct {
 	Unread         int            `json:"unread"`
 	CriticalUnread bool           `json:"critical_unread"`
 	Rules          Rules          `json:"rules"`
+	// Popups lists the transient notifications still waiting for their popup
+	// to go, so the shell drops one the sender withdrew.
+	Popups []uint32 `json:"popups"`
+	// Seq grows with every change: the shell ignores a state older than the
+	// one it has (a reply racing an event).
+	Seq uint64 `json:"seq"`
 }
 
 // BarStatus is the Waybar bell module's JSON.

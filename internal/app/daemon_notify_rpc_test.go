@@ -42,8 +42,10 @@ func TestDaemonNotifyRPCAndTopic(t *testing.T) {
 		t.Fatalf("v1/notify.state = %+v, %v; want an empty, quiet, closed hub", st, err)
 	}
 
-	if err := client.Call(ctx, protocol.MethodNotifyDND, map[string]string{"mode": "toggle"}, &st); err != nil || !st.DND {
-		t.Fatalf("v1/notify.dnd toggle = %+v, %v", st, err)
+	// A change answers with a short ack; the new state comes as the event.
+	var ack map[string]bool
+	if err := client.Call(ctx, protocol.MethodNotifyDND, map[string]string{"mode": "toggle"}, &ack); err != nil || !ack["ok"] {
+		t.Fatalf("v1/notify.dnd toggle = %v, %v; want {ok: true}", ack, err)
 	}
 	assertNotifyStateEvent(t, sub, func(s notify.State) bool { return s.DND })
 
@@ -52,8 +54,8 @@ func TestDaemonNotifyRPCAndTopic(t *testing.T) {
 		t.Errorf("v1/notify.bar = %+v, %v; want alt dnd", bar, err)
 	}
 
-	if err := client.Call(ctx, protocol.MethodNotifyHub, map[string]string{"mode": "open"}, &st); err != nil || !st.HubOpen {
-		t.Errorf("v1/notify.hub open = %+v, %v", st, err)
+	if err := client.Call(ctx, protocol.MethodNotifyHub, map[string]string{"mode": "open"}, nil); err != nil {
+		t.Errorf("v1/notify.hub open = %v", err)
 	}
 	assertNotifyStateEvent(t, sub, func(s notify.State) bool { return s.HubOpen })
 
@@ -76,11 +78,14 @@ func TestDaemonNotifyRPCAndTopic(t *testing.T) {
 		}
 	}
 
-	if err := client.Call(ctx, protocol.MethodNotifyDismiss, map[string]any{"ids": []int{1}}, &st); err != nil {
+	if err := client.Call(ctx, protocol.MethodNotifyDismiss, map[string]any{"ids": []int{1}}, nil); err != nil {
 		t.Errorf("v1/notify.dismiss of an unknown id = %v, want a quiet no-op", err)
 	}
-	if err := client.Call(ctx, protocol.MethodNotifyClear, nil, &st); err != nil || len(st.History) != 0 {
-		t.Errorf("v1/notify.clear = %+v, %v", st, err)
+	if err := client.Call(ctx, protocol.MethodNotifyClear, nil, nil); err != nil {
+		t.Errorf("v1/notify.clear = %v", err)
+	}
+	if err := client.Call(ctx, protocol.MethodNotifyState, nil, &st); err != nil || len(st.History) != 0 || !st.DND || !st.HubOpen {
+		t.Errorf("state after the changes = %+v, %v", st, err)
 	}
 	if err := client.Call(ctx, protocol.MethodNotifyRelease, map[string]any{"id": 9}, nil); err != nil {
 		t.Errorf("v1/notify.release of an unknown id = %v, want a quiet no-op", err)

@@ -142,7 +142,7 @@ func notifySettingsPath() string {
 var errNotifySettingsNotObject = errors.New("not a JSON object")
 
 // readNotifySettings returns the settings as raw keys, so a write keeps every
-// key it does not know (the coming per-app rules among them). A missing file
+// key it does not know. A missing file
 // is empty settings; a broken one is an error, never silently replaced.
 func readNotifySettings(path string) (map[string]json.RawMessage, error) {
 	raw, err := os.ReadFile(filepath.Clean(path))
