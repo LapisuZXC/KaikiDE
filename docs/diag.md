@@ -37,6 +37,8 @@ kaiki diag [--json] mimes
 kaiki diag [--json] logs <hypr|portal|waybar|swaync|fcitx5|kaikid> [lines]
 ```
 
+`health` also compares the Hyprland version with the series KaikiDE targets (0.57, where the Lua config arrived, and the series the `hyprimate` pin is verified on): older gets a warning that the config will not load, newer a warning that keys or the `hyprimate` ABI may have moved, and an unreadable version (a git build) says so; `--json` reports it as `hypr_compat` (`ok`, `too-old`, `newer`, `unknown`). The target lives in `internal/diag/compat.go` and moves together with `anim.HyprimateRef`. The weekly `Hyprland compatibility` workflow builds the pinned `hyprimate` against the Hyprland Arch currently ships, through the clean-Arch check with `KAIKI_DOCKER_HYPRIMATE=1`.
+
 Exit codes: `0` — OK; `1` — a problem was found (Hyprland config errors, `LOW_RES`/`WARN_MODE` warnings in `asset-check`, a failed `reload` step or external tool); `2` — invalid CLI arguments.
 
 ## Coming later

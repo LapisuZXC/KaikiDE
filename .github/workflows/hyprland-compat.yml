@@ -1,0 +1,26 @@
+name: Hyprland compatibility
+
+# Arch moves Hyprland on its own schedule, and a new release can break the
+# hyprimate build (headers, ABI) without any change here. Once a week, and on
+# demand, build the pinned hyprimate against the Hyprland Arch ships today,
+# through the real installer (Cases D and E of the clean-Arch check). Not on
+# every pull request: it downloads ~130 MB and compiles for several minutes.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hyprimate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build hyprimate against the current Arch Hyprland
+        env:
+          KAIKI_DOCKER_HYPRIMATE: '1'
+        run: ./tests/docker/arch-clean/run.sh

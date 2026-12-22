@@ -61,7 +61,7 @@ func TestHealthReadsProcSocketWithoutGit(t *testing.T) {
 
 func assertHealthReport(t *testing.T, rep diag.HealthReport) {
 	t.Helper()
-	if rep.HyprVersion != "v0.57.2" || !rep.KaikiSocketPresent {
+	if rep.HyprVersion != "v0.57.2" || rep.HyprCompat != diag.CompatOK || !rep.KaikiSocketPresent {
 		t.Errorf("Health header = %+v", rep)
 	}
 	for name, want := range map[string]bool{
