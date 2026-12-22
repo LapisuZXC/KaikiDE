@@ -43,6 +43,7 @@ type daemonRuntime struct {
 	overlayMgr    *overlay.Manager
 	notifySvc     *notify.Service
 	notifyBus     notifyBusRelay
+	notifySaveCh  chan struct{}
 	notifyBarMu   sync.Mutex
 	notifyLastBar notify.BarStatus
 	dbusClient    *dbus.Client
@@ -119,7 +120,7 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
 
 	loopCtx, cancelLoops := context.WithCancel(ctx)
 	var bgWG sync.WaitGroup
-	bgWG.Add(3)
+	bgWG.Add(4)
 	go func() {
 		defer bgWG.Done()
 		d.runScheduler(loopCtx)
@@ -127,6 +128,10 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
 	go func() {
 		defer bgWG.Done()
 		d.runNotifyServer(loopCtx)
+	}()
+	go func() {
+		defer bgWG.Done()
+		d.runNotifyHistory(loopCtx)
 	}()
 	go func() {
 		defer bgWG.Done()
@@ -194,10 +199,13 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		startedAt:    time.Now(),
 		pomoWakeCh:   make(chan struct{}, 1),
 		watchResetCh: make(chan struct{}, 1),
+		notifySaveCh: make(chan struct{}, 1),
 	}
 	// kaikid is the notification daemon (ADR-0010): runNotifyServer takes the
 	// bus name and plugs the server into the relay.
-	d.notifySvc = notify.NewService(notify.NewStore(nil), notify.ServiceDeps{
+	store := notify.NewStore(nil)
+	d.loadNotifyHistory(store)
+	d.notifySvc = notify.NewService(store, notify.ServiceDeps{
 		Bus:       &d.notifyBus,
 		Publisher: notifyPublisher{d: d},
 		ImageDir:  notifyImageDir(),

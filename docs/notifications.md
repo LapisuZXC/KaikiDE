@@ -4,7 +4,7 @@ Since 0.3 KaikiDE has its own notifications and SwayNC is no longer part of the 
 
 ## The daemon
 
-- **`internal/notify`:** the state, tested in Go. The history is newest first and capped at 200. A sender replacing its notification (same id) updates it in place and pops it up again; one with the `transient` hint pops up but is never kept; one the sender withdraws (`CloseNotification`) leaves the history. `Service` tells senders why a notification closed (`Dismissed` by the user, `Closed` by the sender, `Expired` for a transient popup that went or one that fell off the full history), forwards actions (`ActionInvoked`) and inline replies (`NotificationReplied`), and computes the Waybar bell.
+- **`internal/notify`:** the state, tested in Go. The history is newest first, capped at 200 and kept on disk (see below). A sender replacing its notification (same id) updates it in place and pops it up again; one with the `transient` hint pops up but is never kept; one the sender withdraws (`CloseNotification`) leaves the history. `Service` tells senders why a notification closed (`Dismissed` by the user, `Closed` by the sender, `Expired` for a transient popup that went or one that fell off the full history), forwards actions (`ActionInvoked`) and inline replies (`NotificationReplied`), and computes the Waybar bell.
 - **`internal/platform/dbus`:** the specification's server side on its own session connection: `Notify`, `CloseNotification`, `GetCapabilities` (`body`, `body-markup`, `body-hyperlinks`, `actions`, `icon-static`, `persistence`, `inline-reply`), `GetServerInformation` (`KaikiDE`, spec 1.2) and the three signals. A sender's image data is written as a PNG under `$XDG_RUNTIME_DIR/kaiki/notify/`, named by its content and removed once nothing shows it. Tested on a private `dbus-daemon` by `make test-integration`.
 - **kaikid:** takes the name at start. While another daemon holds it (an older shell, SwayNC), it says so once in its log and tries again every 5 s. It answers `v1/notify.{state,bar,dismiss,clear,release,invoke,reply,dnd,hub}`, pushes `state` and `popup` on the `notify` topic, and sends Waybar signal 11 when the bell changes.
 
@@ -53,6 +53,12 @@ kaiki notify layout stacks   # or talismans; other keys in the file are kept
 
 A broken `notifications.json` is reported and never overwritten; the shell then uses `talismans`.
 
+## History on disk
+
+kaikid keeps the history in `~/.local/state/kaiki/notifications.json` (`$XDG_STATE_HOME`), so the hub survives a restart or a reboot. It writes a second after a change and once more when it stops. What is kept is bounded: the last 200 notifications and at most 7 days, text only (app, summary, body, urgency, time, read), each cut to about 4 KB, so the file stays under about 1 MB. Images are not kept, and neither are the sender's buttons or the reply field: after a restart there is no sender to answer them. Transient notifications are never stored. The file is readable by you only (`0600`).
+
+`"history": false` in `~/.config/kaiki/notifications.json` keeps the history in memory only: kaikid deletes the file and stops writing it, at once, without a restart. A file kaikid cannot read is moved aside to `notifications.json.broken` and the history starts empty.
+
 ## Do Not Disturb
 
 While it is on, popups stay hidden (turning it on also hides the ones on screen) but the history still fills; critical notifications break through. It lives in kaikid's memory and starts off with each kaikid start.
@@ -75,4 +81,4 @@ Only one program can own `org.freedesktop.Notifications`. A fresh install starts
 
 ## What comes next
 
-The history on disk with bounds, per-app rules and sounds in `~/.config/kaiki/notifications.json`, the System tab (failed units, `.pacnew` files), and shader versions of the glitch and the burn: see the [roadmap](roadmap.md).
+Per-app rules and sounds in `~/.config/kaiki/notifications.json`, the System tab (failed units, `.pacnew` files), and shader versions of the glitch and the burn: see the [roadmap](roadmap.md).
