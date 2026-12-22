@@ -5,6 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 ### Notifications
+- Talismans glitch in and burn away through shaders: the slip tears into jolting bands with colour ghosts, and a ragged ember front climbs the paper.
 - KaikiDE has its own notification hub and SwayNC is gone: the Quickshell shell now owns `org.freedesktop.Notifications`. Popups are ofuda talismans that glitch in and burn away (ink in light themes). `SUPER + N` opens the hub, where each app's notifications hang on their own rope, with a nook kept for the future mascot. Do Not Disturb hides popups but lets critical ones through. Actions, inline replies, images, and long text that expands and can be copied all work. See `docs/notifications.md`.
 - kaikid is the notification daemon, not the shell: notifications and their history survive a shell restart, the Waybar bell works without the shell, and the hub only draws what kaikid keeps. Senders learn why their notification closed, and their images are kept as files only while something shows them.
 - A System tab in the notification hub lists failed systemd units and `.pacnew` files; a click opens the unit's journal or the diff in a terminal. kaikid announces new ones with a notification (a unit at most once an hour) and needs no pacman hook. System notifications get "terminal": the full text and the journal around that moment.

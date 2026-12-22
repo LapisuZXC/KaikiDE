@@ -34,14 +34,12 @@ Item {
     implicitWidth: 300
     implicitHeight: card.implicitHeight + 10
 
-    // Glitch state: the visible band of the slip, a sideways jolt and the
-    // chromatic ghosts behind it.
-    property real cropTop: 0
-    property real cropBottom: 0
-    property real jolt: 0
-    property bool ghosts: false
-    // Burn state.
-    property real scorch: 0
+    // The glitch and the burn are shaders (shaders/*.frag) over the slip's
+    // layer: fx names the one running ("glitch", "burn" or "") and
+    // fxProgress drives it from 0 to 1.
+    property string fx: ""
+    property real fxProgress: 0
+    readonly property real seed: (entry.nid % 97) / 97
     property real lift: 0
     property bool burning: false
     // Swipe state: how far the slip has been dragged left.
@@ -61,55 +59,24 @@ Item {
         else glitch.start();
     }
 
-    // The keyframes of the prototype's glitch: [time %, top %, bottom %, jolt px, ghosts].
-    readonly property var glitchFrames: [
-        [0, 0, 100, 0, false], [8, 12, 62, -7, true], [18, 58, 14, 6, true],
-        [28, 0, 40, -3, true], [40, 34, 30, 4, false], [52, 0, 0, 0, false]
-    ]
-    property int frame: 0
-
-    Timer {
-        id: glitch
-        interval: Math.max(1, slip.center.ms(75))
-        repeat: true
-        onTriggered: {
-            if (slip.frame >= slip.glitchFrames.length) {
-                stop();
-                slip.frame = 0;
-                flicker.start();
-                return;
-            }
-            const f = slip.glitchFrames[slip.frame];
-            slip.cropTop = f[1] / 100;
-            slip.cropBottom = f[2] / 100;
-            slip.jolt = f[3];
-            slip.ghosts = f[4];
-            slip.frame++;
-        }
-        function start() {
-            slip.frame = 0;
-            slip.cropBottom = 1;
-            running = true;
-        }
-    }
-
     SequentialAnimation {
-        id: flicker
-        PropertyAction { target: body; property: "opacity"; value: 0.6 }
-        PauseAnimation { duration: slip.center.ms(90) }
-        PropertyAction { target: body; property: "opacity"; value: 1 }
+        id: glitch
+        PropertyAction { target: slip; property: "fx"; value: "glitch" }
+        NumberAnimation { target: slip; property: "fxProgress"; from: 0; to: 1; duration: slip.center.ms(560); easing.type: Easing.Linear }
+        PropertyAction { target: slip; property: "fx"; value: "" }
     }
 
     ParallelAnimation {
         id: fire
-        NumberAnimation { target: slip; property: "scorch"; from: 0; to: 1; duration: slip.center.ms(160); easing.type: Easing.InQuad }
         SequentialAnimation {
-            PauseAnimation { duration: slip.center.ms(120) }
+            PropertyAction { target: slip; property: "fx"; value: "burn" }
+            NumberAnimation { target: slip; property: "fxProgress"; from: 0; to: 1; duration: slip.center.ms(700); easing.type: Easing.InQuad }
+        }
+        SequentialAnimation {
+            PauseAnimation { duration: slip.center.ms(250) }
             ParallelAnimation {
-                NumberAnimation { target: slip; property: "cropBottom"; to: 1; duration: slip.center.ms(530); easing.type: Easing.InQuad }
-                NumberAnimation { target: slip; property: "lift"; to: -14; duration: slip.center.ms(530); easing.type: Easing.InQuad }
-                NumberAnimation { target: body; property: "rotation"; to: slip.tilt - 4; duration: slip.center.ms(530); easing.type: Easing.InQuad }
-                NumberAnimation { target: body; property: "opacity"; to: 0; duration: slip.center.ms(530); easing.type: Easing.InQuad }
+                NumberAnimation { target: slip; property: "lift"; to: -14; duration: slip.center.ms(450); easing.type: Easing.InQuad }
+                NumberAnimation { target: body; property: "rotation"; to: slip.tilt - 4; duration: slip.center.ms(450); easing.type: Easing.InQuad }
             }
         }
         onFinished: slip.burned()
@@ -133,7 +100,7 @@ Item {
         width: parent.width
         height: card.implicitHeight
         y: 10 + slip.lift
-        x: slip.jolt + slip.swipe
+        x: slip.swipe
         rotation: slip.tilt + slip.swipe / 40
         transformOrigin: Item.Top
 
@@ -162,11 +129,28 @@ Item {
         NumberAnimation { id: springBack; target: slip; property: "swipe"; to: 0; duration: slip.center.ms(260); easing.type: Easing.OutBack }
         NumberAnimation { id: flyOff; target: slip; property: "swipe"; to: -slip.width * 1.1; duration: slip.center.ms(320); easing.type: Easing.OutCubic }
 
-        layer.enabled: inkState.blur > 0
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blurMax: 24
-            blur: inkState.blur
+        layer.enabled: inkState.blur > 0 || slip.fx !== ""
+        layer.effect: slip.fx !== "" ? shaderFx : inkFx
+
+        Component {
+            id: inkFx
+            MultiEffect {
+                blurEnabled: true
+                blurMax: 24
+                blur: inkState.blur
+            }
+        }
+
+        Component {
+            id: shaderFx
+            ShaderEffect {
+                property real progress: slip.fxProgress
+                property real seed: slip.seed
+                // Glitch: the red and accent ghosts. Burn: the ember and the scorch.
+                property color colorA: slip.fx === "burn" ? slip.kaiki.warn : slip.kaiki.err
+                property color colorB: slip.fx === "burn" ? Qt.darker(slip.kaiki.warn, 2.6) : slip.kaiki.accent1
+                fragmentShader: Qt.resolvedUrl("shaders/" + (slip.fx || "glitch") + ".frag.qsb")
+            }
         }
 
         QtObject {
@@ -174,34 +158,13 @@ Item {
             property real blur: 0
         }
 
-        // Chromatic ghosts while the glitch tears the slip.
-        Rectangle {
-            visible: slip.ghosts
-            x: 3; y: viewport.y; width: parent.width; height: viewport.height
-            color: "transparent"
-            border.width: 2
-            border.color: Qt.rgba(slip.kaiki.err.r, slip.kaiki.err.g, slip.kaiki.err.b, 0.8)
-        }
-        Rectangle {
-            visible: slip.ghosts
-            x: -3; y: viewport.y; width: parent.width; height: viewport.height
-            color: "transparent"
-            border.width: 2
-            border.color: Qt.rgba(slip.kaiki.accent1.r, slip.kaiki.accent1.g, slip.kaiki.accent1.b, 0.8)
-        }
-
-        // The visible band: the glitch and the burn crop the slip from the top
-        // and the bottom.
         Item {
             id: viewport
-            clip: true
-            y: card.implicitHeight * slip.cropTop
             width: parent.width
-            height: Math.max(0, card.implicitHeight * (1 - slip.cropTop - slip.cropBottom))
+            height: card.implicitHeight
 
             Rectangle {
                 id: card
-                y: -viewport.y
                 width: viewport.width
                 implicitHeight: Math.max(slip.popup ? 92 : 112, content.implicitHeight + 20)
                 height: implicitHeight
@@ -211,14 +174,6 @@ Item {
                 gradient: Gradient {
                     GradientStop { position: 0; color: slip.paperTop }
                     GradientStop { position: 1; color: slip.paperBottom }
-                }
-
-                // Fire: the paper browns before it goes.
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    color: slip.kaiki.warn
-                    opacity: slip.scorch * 0.55
                 }
 
                 // Side strip: the app's kanji, read top to bottom, and the seal.

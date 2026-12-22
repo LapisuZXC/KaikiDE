@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests for the release helper scripts: version.sh and check-changelog.sh.
+# Tests for the release helper scripts (version.sh, check-changelog.sh) and
+# a check that the compiled shell shaders match their sources.
 # Each case builds a throwaway git repo, so nothing here touches this checkout.
 set -euo pipefail
 
@@ -128,6 +129,18 @@ expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$ou
 
 commit "$co" local
 expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"
+
+# The compiled shaders in shell/shaders must match their sources: the shell
+# installs the .qsb files, and qt6-shadertools is not a runtime dependency.
+QSB="${QSB:-/usr/lib/qt6/bin/qsb}"
+if [[ -x "$QSB" ]]; then
+    for frag in "$SCRIPTS"/../shell/shaders/*.frag; do
+        "$QSB" --qt6 -o "$tmp/shader.qsb" "$frag" >/dev/null
+        expect "$(basename "$frag").qsb is up to date (make shaders)" same "$(cmp -s "$tmp/shader.qsb" "$frag.qsb" && echo same || echo stale)"
+    done
+else
+    echo "skip shaders: $QSB not installed"
+fi
 
 if [[ "$fails" -gt 0 ]]; then
     echo "scripts: $fails failure(s)"
