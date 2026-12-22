@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,16 +31,22 @@ const (
 	systemApp = "kaiki-system"
 )
 
-// unitName is what systemd accepts as a unit name, so a name from the
-// socket or the command line can never become an option or a command.
-var unitName = regexp.MustCompile(`^[A-Za-z0-9:_.@\\-]+\.[a-z]+$`)
+// unitFold is how many failed units get a notification each; more are
+// folded into one, as after a resume when every network mount fails.
+const unitFold = 3
 
-// systemWatch holds the last report and the pacman log's mtime.
+// systemWatch holds the last report. check serialises whole looks, so a
+// refresh and a tick cannot apply their results out of order; mu guards
+// only the report, so readers never wait for a walk of /etc.
 type systemWatch struct {
-	mu      sync.Mutex
-	report  syshealth.Report
-	logTime time.Time
-	started bool
+	check     sync.Mutex
+	logTime   time.Time
+	started   bool
+	lastErr   string
+	announcer *syshealth.Announcer
+
+	mu     sync.Mutex
+	report syshealth.Report
 }
 
 func runSystemCmd(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -51,67 +56,91 @@ func runSystemCmd(ctx context.Context, name string, args ...string) ([]byte, err
 }
 
 // checkSystem looks again and announces what is new since the last look.
-// The first look only records: problems there at start are on the tab.
-func (d *daemonRuntime) checkSystem(ctx context.Context) syshealth.Report {
-	failed, answered, _ := syshealth.FailedUnits(ctx, runSystemCmd)
-	prev, next, first := d.system.update(failed, answered)
-	units, pacnew := syshealth.NewProblems(prev, next)
-	if !first {
-		d.announceProblems(units, pacnew)
+// force walks /etc even if pacman has not run (the tab's "check now").
+func (d *daemonRuntime) checkSystem(ctx context.Context, force bool) syshealth.Report {
+	w := &d.system
+	w.check.Lock()
+	defer w.check.Unlock()
+
+	failed, answered, err := syshealth.FailedUnits(ctx, runSystemCmd)
+	w.logOnce(d.stderr, err)
+	prev := d.systemReport()
+	var pacnew []syshealth.Pacnew
+	if force || !w.started || w.pacmanRan() {
+		pacnew = syshealth.FindPacnew(etcDir)
+	} else {
+		pacnew = syshealth.StillThere(prev.Pacnew)
 	}
-	changed := len(units) > 0 || len(pacnew) > 0 || len(prev.Failed) != len(next.Failed) || len(prev.Pacnew) != len(next.Pacnew)
-	if first || changed {
+	next := syshealth.Merge(prev, failed, answered, pacnew)
+	w.mu.Lock()
+	w.report = next
+	w.mu.Unlock()
+
+	units, newPacnew := syshealth.NewProblems(prev, next)
+	units = w.announcer.Units(freshOnly(units, failed), answered, time.Now())
+	if !w.started {
+		newPacnew = nil // there before kaikid: listed, not announced
+	}
+	w.started = true
+	d.announceProblems(units, newPacnew)
+	if !reportsEqual(prev, next) {
 		d.publishEvent(protocol.TopicNotify, "system", next)
 	}
 	return next
 }
 
-// update records a new look and returns the previous report, the new one
-// and whether this was the first look.
-func (w *systemWatch) update(failed []syshealth.Unit, answered []string) (prev, next syshealth.Report, first bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	// A scope that did not answer this time keeps what it had, so a hiccup
-	// does not announce its units again.
-	for _, u := range w.report.Failed {
-		if !slices.Contains(answered, u.Scope) {
-			failed = append(failed, u)
-		}
-	}
-	next = syshealth.Report{Failed: failed, Pacnew: w.report.Pacnew}
-	if w.pacmanRan() {
-		next.Pacnew = syshealth.FindPacnew(etcDir)
-	}
-	if next.Failed == nil {
-		next.Failed = []syshealth.Unit{}
-	}
-	if next.Pacnew == nil {
-		next.Pacnew = []syshealth.Pacnew{}
-	}
-	prev, first = w.report, !w.started
-	w.report, w.started = next, true
-	return prev, next, first
+// freshOnly keeps the new units systemd reported this time, not those
+// carried over from a scope that did not answer.
+func freshOnly(units, failed []syshealth.Unit) []syshealth.Unit {
+	return slices.DeleteFunc(units, func(u syshealth.Unit) bool { return !slices.Contains(failed, u) })
 }
 
-// pacmanRan reports whether pacman's log changed since the last look (or
-// this is the first); the caller holds the lock.
+func reportsEqual(a, b syshealth.Report) bool {
+	samePath := func(x, y syshealth.Pacnew) bool { return x.Path == y.Path }
+	return slices.Equal(a.Failed, b.Failed) && slices.EqualFunc(a.Pacnew, b.Pacnew, samePath) && slices.Equal(a.Unanswered, b.Unanswered)
+}
+
+// logOnce reports a systemd error once, not every minute.
+func (w *systemWatch) logOnce(stderr io.Writer, err error) {
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	if msg != "" && msg != w.lastErr {
+		_, _ = fmt.Fprintf(stderr, "kaikid: system check: %v\n", err)
+	}
+	w.lastErr = msg
+}
+
+// pacmanRan reports whether pacman's log changed since the last look.
 func (w *systemWatch) pacmanRan() bool {
 	info, err := os.Stat(pacmanLog)
 	if err != nil {
-		return !w.started
+		return false
 	}
-	ran := !w.started || !info.ModTime().Equal(w.logTime)
+	ran := !info.ModTime().Equal(w.logTime)
 	w.logTime = info.ModTime()
 	return ran
 }
 
 func (d *daemonRuntime) announceProblems(units []syshealth.Unit, pacnew []syshealth.Pacnew) {
-	for _, u := range units {
-		body := u.Description
-		if u.Scope == syshealth.ScopeUser {
-			body += " (user unit)"
+	system := func(icon, summary, body string) {
+		d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: icon, Summary: summary, Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1})
+	}
+	if len(units) > unitFold {
+		names := make([]string, 0, len(units))
+		for _, u := range units {
+			names = append(names, u.Name)
 		}
-		d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: "dialog-warning", Summary: u.Name + " failed", Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1})
+		system("dialog-warning", strconv.Itoa(len(units))+" units failed", strings.Join(names, "\n"))
+	} else {
+		for _, u := range units {
+			body := u.Description
+			if u.Scope == syshealth.ScopeUser {
+				body += " (user unit)"
+			}
+			system("dialog-warning", u.Name+" failed", body)
+		}
 	}
 	if len(pacnew) > 0 {
 		paths := make([]string, 0, len(pacnew))
@@ -122,20 +151,19 @@ func (d *daemonRuntime) announceProblems(units []syshealth.Unit, pacnew []syshea
 		if len(pacnew) > 1 {
 			summary = strconv.Itoa(len(pacnew)) + " new .pacnew files"
 		}
-		d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: "system-software-update", Summary: summary, Body: strings.Join(paths, "\n"), Urgency: notify.UrgencyNormal, ExpireMS: -1})
+		system("system-software-update", summary, strings.Join(paths, "\n"))
 	}
 }
 
 func (d *daemonRuntime) systemReport() syshealth.Report {
 	d.system.mu.Lock()
 	defer d.system.mu.Unlock()
-	rep := syshealth.Report{Failed: append([]syshealth.Unit{}, d.system.report.Failed...), Pacnew: append([]syshealth.Pacnew{}, d.system.report.Pacnew...)}
-	return rep
+	return d.system.report
 }
 
 // runSystemWatch looks at start and then every minute.
 func (d *daemonRuntime) runSystemWatch(ctx context.Context) {
-	d.checkSystem(ctx)
+	d.checkSystem(ctx, false)
 	t := time.NewTicker(systemCheckInterval)
 	defer t.Stop()
 	for {
@@ -143,21 +171,23 @@ func (d *daemonRuntime) runSystemWatch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			d.checkSystem(ctx)
+			d.checkSystem(ctx, false)
 		}
 	}
 }
 
-// openTerminal runs `kaiki notify <args> --pager` in kitty, the terminal
-// KaikiDE ships.
+// openTerminal runs `kaiki notify <args>` in kitty, the terminal KaikiDE
+// ships, in a scope of its own when systemd-run is there: otherwise the
+// window would live in kaikid's cgroup and close with every kaikid restart.
 func openTerminal(stderr io.Writer, args ...string) error {
-	kitty, err := exec.LookPath("kitty")
-	if err != nil {
+	if _, err := exec.LookPath("kitty"); err != nil {
 		return err
 	}
-	kaiki := kaikiBinary()
-	argv := append([]string{"--class", "kaiki-terminal", kaiki, "notify"}, args...)
-	cmd := exec.CommandContext(context.Background(), kitty, argv...) //nolint:gosec // fixed binaries; args validated by the handler
+	argv := append([]string{"kitty", "--class", "kaiki-terminal", kaikiBinary(), "notify"}, args...)
+	if _, err := exec.LookPath("systemd-run"); err == nil {
+		argv = append([]string{"systemd-run", "--user", "--scope", "--quiet", "--collect"}, argv...)
+	}
+	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...) //nolint:gosec // fixed binaries; args validated by the handler
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -169,16 +199,13 @@ func openTerminal(stderr io.Writer, args ...string) error {
 	return nil
 }
 
-// kaikiBinary finds kaiki beside kaikid, else on PATH.
+// kaikiBinary finds kaiki beside kaikid, else leaves it to PATH.
 func kaikiBinary() string {
 	if self, err := os.Executable(); err == nil {
 		beside := filepath.Join(filepath.Dir(self), "kaiki")
 		if info, err := os.Stat(beside); err == nil && !info.IsDir() {
 			return beside
 		}
-	}
-	if p, err := exec.LookPath("kaiki"); err == nil {
-		return p
 	}
 	return "kaiki"
 }
@@ -200,7 +227,7 @@ func (d *daemonRuntime) terminalArgs(p notifyTerminalParams) ([]string, error) {
 	case p.Show != nil:
 		for _, n := range d.notifySvc.State().History {
 			if n.ID == *p.Show {
-				return []string{"show", "--pager", strconv.FormatUint(uint64(n.ID), 10)}, nil
+				return []string{"show", "--pager", "--", strconv.FormatUint(uint64(n.ID), 10)}, nil
 			}
 		}
 		return nil, fmt.Errorf("%w: notification %d", notify.ErrNotFound, *p.Show)
@@ -209,14 +236,15 @@ func (d *daemonRuntime) terminalArgs(p notifyTerminalParams) ([]string, error) {
 			return nil, fmt.Errorf("%w: %s (%s)", errNotListed, p.Unit, p.Scope)
 		}
 		if p.Scope == syshealth.ScopeUser {
-			return []string{"unit", "--user", "--pager", p.Unit}, nil
+			return []string{"unit", "--user", "--pager", "--", p.Unit}, nil
 		}
-		return []string{"unit", "--pager", p.Unit}, nil
+		// "--": units such as -.mount start with a dash.
+		return []string{"unit", "--pager", "--", p.Unit}, nil
 	case p.Pacnew != "":
 		if !rep.HasPacnew(p.Pacnew) {
 			return nil, fmt.Errorf("%w: %s", errNotListed, p.Pacnew)
 		}
-		return []string{"pacnew", "--pager", p.Pacnew}, nil
+		return []string{"pacnew", "--pager", "--", p.Pacnew}, nil
 	default:
 		return nil, fmt.Errorf("%w: want show, unit or pacnew", errNotListed)
 	}

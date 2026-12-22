@@ -128,44 +128,27 @@ ColumnLayout {
 
     RowLayout {
         readonly property bool long: root.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
-        visible: !root.compact && (long || root.center.isSystemEntry(root.entry))
+        readonly property bool system: root.center.isSystemEntry(root.entry)
+        visible: !root.compact && (long || system)
         Layout.fillWidth: true
         spacing: 10
-        Text {
+        NotificationLink {
+            kaiki: root.kaiki
             visible: parent.long
             text: root.expanded ? "less" : "more"
-            color: root.kaiki.accent1
-            font.family: root.kaiki.fontUI
-            font.pixelSize: 10
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.expanded = !root.expanded
-            }
+            onClicked: root.expanded = !root.expanded
         }
-        Text {
-            visible: root.center.isSystemEntry(root.entry)
+        NotificationLink {
+            kaiki: root.kaiki
+            visible: parent.system
             text: "terminal"
-            color: root.kaiki.accent1
-            font.family: root.kaiki.fontUI
-            font.pixelSize: 10
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.center.openTerminal({ show: root.entry.nid })
-            }
+            onClicked: root.center.openTerminal({ show: root.entry.nid })
         }
-        Text {
+        NotificationLink {
+            kaiki: root.kaiki
             visible: parent.long
             text: "copy"
-            color: root.kaiki.accent1
-            font.family: root.kaiki.fontUI
-            font.pixelSize: 10
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length)
-            }
+            onClicked: Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length)
         }
     }
 

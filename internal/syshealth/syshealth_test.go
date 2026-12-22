@@ -106,3 +106,57 @@ func TestNewProblemsListsOnlyWhatAppeared(t *testing.T) {
 		t.Error("Has/HasPacnew wrong")
 	}
 }
+
+// Merge keeps the units of a scope that did not answer, so a hiccup does not
+// make them "new" again.
+func TestMergeKeepsUnansweredScopes(t *testing.T) {
+	t.Parallel()
+	prev := syshealth.Report{Failed: []syshealth.Unit{{Name: "a.service", Scope: syshealth.ScopeUser}, {Name: "b.service", Scope: syshealth.ScopeSystem}}}
+	got := syshealth.Merge(prev, nil, []string{syshealth.ScopeSystem}, nil)
+	if len(got.Failed) != 1 || got.Failed[0].Name != "a.service" {
+		t.Errorf("Merge = %+v, want the user unit kept and the system one gone", got.Failed)
+	}
+	if !slices.Equal(got.Unanswered, []string{syshealth.ScopeUser}) || got.Pacnew == nil {
+		t.Errorf("Merge = %+v, want user unanswered and a non-nil pacnew list", got)
+	}
+}
+
+// A .pacnew merged and removed by hand leaves the list without waiting for
+// the next pacman run.
+func TestStillThereDropsRemovedFiles(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "a.pacnew")
+	if err := os.WriteFile(kept, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := syshealth.StillThere([]syshealth.Pacnew{{Path: kept}, {Path: filepath.Join(dir, "gone.pacnew")}})
+	if len(got) != 1 || got[0].Path != kept {
+		t.Errorf("StillThere = %+v", got)
+	}
+}
+
+// The announcer tells about a unit once an hour at most, ignores the first
+// answer of each scope, and folds a mass failure into one notification.
+func TestAnnouncerCoolsDownAndFolds(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	a := syshealth.NewAnnouncer()
+	u := func(n string) syshealth.Unit { return syshealth.Unit{Name: n, Scope: syshealth.ScopeSystem} }
+	if got := a.Units([]syshealth.Unit{u("x.service")}, []string{syshealth.ScopeSystem}, now); len(got) != 0 {
+		t.Errorf("first answer announced %v", got)
+	}
+	if got := a.Units([]syshealth.Unit{u("y.service")}, []string{syshealth.ScopeSystem}, now); len(got) != 1 {
+		t.Errorf("a new failure = %v, want announced", got)
+	}
+	if got := a.Units([]syshealth.Unit{u("y.service")}, []string{syshealth.ScopeSystem}, now.Add(10*time.Minute)); len(got) != 0 {
+		t.Errorf("a flapping unit announced again within the hour: %v", got)
+	}
+	if got := a.Units([]syshealth.Unit{u("y.service")}, []string{syshealth.ScopeSystem}, now.Add(2*time.Hour)); len(got) != 1 {
+		t.Errorf("after an hour = %v, want announced again", got)
+	}
+	// A scope whose first answer comes late is not announced either.
+	if got := a.Units([]syshealth.Unit{{Name: "w.service", Scope: syshealth.ScopeUser}}, []string{syshealth.ScopeUser}, now); len(got) != 0 {
+		t.Errorf("first user answer announced %v", got)
+	}
+}

@@ -33,9 +33,11 @@ func fakeSystemTools(t *testing.T, tmp string) (log string) {
 		"cat '" + tmp + "'/failed-$scope.json 2>/dev/null || echo '[]'\n"
 	for name, script := range map[string]string{
 		"systemctl":  systemctl,
-		"journalctl": "#!/bin/sh\necho \"journalctl $*\" >> '" + log + "'\necho 'journal line'\n",
+		"journalctl": "#!/bin/sh\necho \"journalctl $*\" >> '" + log + "'\nprintf 'journal line\\033]52;c;evil\\007\\n'\n",
 		"kitty":      "#!/bin/sh\necho \"kitty $*\" >> '" + log + "'\n",
 		"diff":       "#!/bin/sh\necho \"diff $*\" >> '" + log + "'\necho '+new line'\nexit 1\n",
+		// The real systemd-run would make a scope on the desktop's manager.
+		"systemd-run": "#!/bin/sh\necho \"systemd-run $*\" >> '" + log + "'\nwhile [ \"${1#--}\" != \"$1\" ]; do shift; done\nexec \"$@\"\n",
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable.
 			t.Fatal(err)
@@ -111,7 +113,7 @@ func TestDaemonReportsSystemProblems(t *testing.T) {
 	if err := c.Call(context.Background(), protocol.MethodNotifyTerminal, map[string]any{"unit": "waybar.service", "scope": "user"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	waitForLog(t, log, "notify unit --user --pager waybar.service")
+	waitForLog(t, log, "notify unit --user --pager -- waybar.service")
 
 	// Only what the report lists can be opened: the socket is no way to run
 	// arbitrary commands.
@@ -123,7 +125,7 @@ func TestDaemonReportsSystemProblems(t *testing.T) {
 	if err := c.Call(context.Background(), protocol.MethodNotifyTerminal, map[string]any{"show": st.History[0].ID}, nil); err != nil {
 		t.Fatal(err)
 	}
-	waitForLog(t, log, "notify show --pager "+strconv.FormatUint(uint64(st.History[0].ID), 10))
+	waitForLog(t, log, "notify show --pager -- "+strconv.FormatUint(uint64(st.History[0].ID), 10))
 }
 
 // `kaiki notify show` prints the notification and the journal around it.
@@ -160,6 +162,9 @@ func TestRunCLINotifyShowAndUnit(t *testing.T) {
 		t.Fatalf("show: code=%d err=%q", code, stderr.String())
 	}
 	out := stdout.String()
+	if strings.ContainsRune(out, 0x1b) || strings.ContainsRune(out, 0x07) {
+		t.Errorf("show passed control characters to the terminal: %q", out)
+	}
 	if !strings.Contains(out, "cups.service") || !strings.Contains(out, "journal line") {
 		t.Errorf("show output = %q, want the text and the journal", out)
 	}
@@ -168,11 +173,66 @@ func TestRunCLINotifyShowAndUnit(t *testing.T) {
 	if code := runCLI(t, &stdout, &stderr, "notify", "unit", "cups.service"); code != 0 || !strings.Contains(stdout.String(), "status of") {
 		t.Errorf("unit: code=%d out=%q err=%q", code, stdout.String(), stderr.String())
 	}
-	waitForLog(t, log, "journalctl -u cups.service")
+	waitForLog(t, log, "journalctl --unit=cups.service")
 	if code := runCLI(t, &stdout, &stderr, "notify", "show", "99999"); code != 1 {
 		t.Errorf("show of a missing id: code=%d", code)
 	}
 	if code := runCLI(t, &stdout, &stderr, "notify", "unit", "bad name;rm"); code != 2 {
 		t.Errorf("unit with a bad name: code=%d", code)
 	}
+}
+
+func TestNotifyTerminalRefusesWhatIsNotListed(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	tmp := filepath.Dir(filepath.Dir(sockPath))
+	fakeSystemTools(t, tmp)
+	setFailed(t, tmp, "system", `[{"unit":"nfs.mount","description":"NFS"}]`)
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	defer func() {
+		cancelD()
+		<-doneD
+	}()
+	c, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.Call(context.Background(), protocol.MethodNotifySystem, map[string]any{"refresh": true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		params any
+		code   int
+	}{
+		{map[string]any{"show": 4242}, protocol.CodeNotFound},
+		{map[string]any{}, protocol.CodeInvalidParams},
+		{map[string]any{"unit": "nfs.mount", "scope": "user"}, protocol.CodeInvalidParams},
+		{map[string]any{"pacnew": "/etc/not-listed.pacnew"}, protocol.CodeInvalidParams},
+	} {
+		var rpcErr *protocol.RPCError
+		if err := c.Call(context.Background(), protocol.MethodNotifyTerminal, tc.params, nil); !errors.As(err, &rpcErr) || rpcErr.Code != tc.code {
+			t.Errorf("terminal %v = %v, want code %d", tc.params, err, tc.code)
+		}
+	}
+}
+
+func TestRunCLINotifyPacnewAndUnitArguments(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	tmp := filepath.Dir(filepath.Dir(sockPath))
+	log := fakeSystemTools(t, tmp)
+	var stdout, stderr bytes.Buffer
+	for _, bad := range []string{"etc/x.pacnew", "/etc/../etc/x.pacnew", "/etc/x.conf"} {
+		if code := runCLI(t, &stdout, &stderr, "notify", "pacnew", bad); code != 2 {
+			t.Errorf("pacnew %q: code=%d, want 2", bad, code)
+		}
+	}
+	if code := runCLI(t, &stdout, &stderr, "notify", "pacnew", "/etc/x.conf.pacnew"); code != 0 || !strings.Contains(stdout.String(), "+new line") {
+		t.Errorf("pacnew: code=%d out=%q", code, stdout.String())
+	}
+	waitForLog(t, log, "diff -u -- /etc/x.conf /etc/x.conf.pacnew")
+	// -.mount is a real unit; "--" keeps it from being read as a flag.
+	if code := runCLI(t, &stdout, &stderr, "notify", "unit", "--", "-.mount"); code != 0 {
+		t.Errorf("unit -.mount: code=%d err=%q", code, stderr.String())
+	}
+	waitForLog(t, log, "systemctl status --no-pager -- -.mount")
 }

@@ -206,7 +206,7 @@ func (d *daemonRuntime) handleNotifySystem(ctx context.Context, raw json.RawMess
 		}
 	}
 	if p.Refresh {
-		return d.checkSystem(ctx), nil
+		return d.checkSystem(ctx, true), nil
 	}
 	return d.systemReport(), nil
 }

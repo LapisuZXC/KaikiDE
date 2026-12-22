@@ -2,16 +2,17 @@ import QtQuick
 import QtQuick.Layouts
 
 // The hub's System tab: failed systemd units (system and user) and .pacnew
-// files an update left in /etc. kaikid looks every minute and after every
-// pacman run; a click opens the unit's journal or the diff in a terminal.
+// files an update left in /etc. kaikid looks every minute (/etc again once
+// pacman has run); a click opens the unit's journal or the diff in a terminal.
 Flickable {
     id: sys
 
     required property var center
     required property var kaiki
 
-    readonly property var failed: sys.center.system.failed || []
-    readonly property var pacnew: sys.center.system.pacnew || []
+    readonly property var failed: sys.center.system.failed
+    readonly property var pacnew: sys.center.system.pacnew
+    readonly property var unanswered: sys.center.system.unanswered || []
 
     contentHeight: col.implicitHeight + 12
     clip: true
@@ -27,10 +28,9 @@ Flickable {
         width: col.width
         implicitHeight: prowCol.implicitHeight + 14
         radius: Math.max(3, sys.kaiki.uiRadius * 0.5)
-        color: hover.hovered ? sys.kaiki.bg2 : sys.kaiki.bg1
+        color: area.containsMouse ? sys.kaiki.bg2 : sys.kaiki.bg1
         border.width: 1
         border.color: sys.kaiki.borderIn
-        HoverHandler { id: hover }
         RowLayout {
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
             spacing: 8
@@ -64,7 +64,9 @@ Flickable {
             }
         }
         MouseArea {
+            id: area
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: prow.clicked()
         }
@@ -85,24 +87,31 @@ Flickable {
 
         RowLayout {
             width: col.width
+            spacing: 12
             Text {
-                text: "Checked every minute and after every update."
+                text: "Checked every minute; .pacnew after pacman runs."
                 color: sys.kaiki.muted
                 font.family: sys.kaiki.fontUI
                 font.pixelSize: 10
+                elide: Text.ElideRight
                 Layout.fillWidth: true
             }
-            Text {
+            NotificationLink {
+                kaiki: sys.kaiki
                 text: "check now"
-                color: sys.kaiki.accent1
-                font.family: sys.kaiki.fontUI
-                font.pixelSize: 10
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: sys.center.refreshSystem()
-                }
+                onClicked: sys.center.refreshSystem()
             }
+        }
+
+        // A scope systemd did not answer for: its units may be missing.
+        Text {
+            visible: sys.unanswered.length > 0
+            width: col.width
+            wrapMode: Text.WordWrap
+            text: "Could not ask systemd (" + sys.unanswered.join(", ") + "): failed units there may be missing."
+            color: sys.kaiki.warn
+            font.family: sys.kaiki.fontUI
+            font.pixelSize: 10
         }
 
         Heading {
@@ -145,7 +154,7 @@ Flickable {
         }
 
         Column {
-            visible: sys.failed.length === 0 && sys.pacnew.length === 0
+            visible: sys.failed.length === 0 && sys.pacnew.length === 0 && sys.unanswered.length === 0
             width: col.width
             topPadding: 60
             spacing: 6

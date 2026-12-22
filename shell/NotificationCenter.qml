@@ -188,7 +188,7 @@ Scope {
     }
 
     // Failed units and .pacnew files, from kaikid.
-    readonly property var system: kaiki.notifySystem || ({ failed: [], pacnew: [] })
+    readonly property var system: kaiki.notifySystem
     readonly property int problems: (system.failed || []).length + (system.pacnew || []).length
 
     // Opens a terminal: { show: id }, { unit, scope } or { pacnew: path }.
@@ -203,7 +203,7 @@ Scope {
     // Notifications about the system get "terminal": the full text and the
     // journal around that moment.
     function isSystemEntry(e) {
-        return e.urgency === "critical" || /^kaiki-system$|systemd|journal|pacman|update|yay|paru|upower|udisk|kernel/.test(e.app);
+        return e.urgency === "critical" || /^(kaiki-system|systemd.*|journald?|pacman|.*-?updates?|yay|paru|upower|udiskie|udisks.*|kernel)$/i.test(e.app);
     }
 
     function previewSound(sound) {

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,9 @@ type Pacnew struct {
 type Report struct {
 	Failed []Unit   `json:"failed"`
 	Pacnew []Pacnew `json:"pacnew"`
+	// Unanswered lists the scopes systemd could not be asked about, so the tab
+	// says so instead of "all quiet".
+	Unanswered []string `json:"unanswered"`
 }
 
 // Runner runs a command and returns its standard output.
@@ -130,4 +134,73 @@ func NewProblems(before, after Report) ([]Unit, []Pacnew) {
 		}
 	}
 	return units, pacnew
+}
+
+// Merge builds the next report from a look: units from the scopes that
+// answered, the previous ones of a scope that did not (a hiccup must not make
+// them new again), and pacnew, or the previous list when nil.
+func Merge(prev Report, failed []Unit, answered []string, pacnew []Pacnew) Report {
+	next := Report{Failed: append([]Unit{}, failed...), Pacnew: pacnew, Unanswered: []string{}}
+	for _, u := range prev.Failed {
+		if !slices.Contains(answered, u.Scope) {
+			next.Failed = append(next.Failed, u)
+		}
+	}
+	for _, scope := range []string{ScopeSystem, ScopeUser} {
+		if !slices.Contains(answered, scope) {
+			next.Unanswered = append(next.Unanswered, scope)
+		}
+	}
+	if next.Pacnew == nil {
+		next.Pacnew = append([]Pacnew{}, prev.Pacnew...)
+	}
+	return next
+}
+
+// StillThere drops the files that are gone: merged and removed by hand.
+func StillThere(list []Pacnew) []Pacnew {
+	out := make([]Pacnew, 0, len(list))
+	for _, p := range list {
+		if _, err := os.Lstat(p.Path); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// unitCooldown is how long a unit stays quiet after it was announced: a timer
+// that fails on every run must not fill the history.
+const unitCooldown = time.Hour
+
+// Announcer decides which failed units deserve a notification.
+type Announcer struct {
+	seen map[string]bool      // scopes that answered at least once
+	told map[string]time.Time // scope/name → when it was announced
+}
+
+// NewAnnouncer starts with no scope seen: each scope's first answer is
+// only listed, as problems there before kaikid started.
+func NewAnnouncer() *Announcer {
+	return &Announcer{seen: map[string]bool{}, told: map[string]time.Time{}}
+}
+
+// Units returns the failed units to announce now.
+func (a *Announcer) Units(failed []Unit, answered []string, now time.Time) []Unit {
+	var out []Unit
+	for _, u := range failed {
+		key := u.Scope + "/" + u.Name
+		if !a.seen[u.Scope] || !slices.Contains(answered, u.Scope) {
+			a.told[key] = now
+			continue
+		}
+		if last, ok := a.told[key]; ok && now.Sub(last) < unitCooldown {
+			continue
+		}
+		a.told[key] = now
+		out = append(out, u)
+	}
+	for _, scope := range answered {
+		a.seen[scope] = true
+	}
+	return out
 }

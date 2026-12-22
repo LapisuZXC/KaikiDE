@@ -50,7 +50,7 @@ Scope {
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
     property var notifyState: null
     // The System tab's report: failed units and .pacnew files.
-    property var notifySystem: ({ failed: [], pacnew: [] })
+    property var notifySystem: ({ failed: [], pacnew: [], unanswered: [] })
 
     property int _nextId: 1
     property var _pending: ({})
