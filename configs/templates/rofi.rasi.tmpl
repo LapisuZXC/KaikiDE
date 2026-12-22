@@ -23,4 +23,29 @@ configuration {
     background: {{ .Colors.BG0 }};
     separatorcolor: {{ .Colors.BorderIn }};
     border-color: {{ .Colors.BorderIn }};
+    /* Its rows too: element alternate.* paints every second row with lightbg,
+       a Solarized cream, and selected rows use lightfg. Alternate rows look
+       like the rest; config.rasi styles the selected one itself. */
+    lightbg: {{ .Colors.BG1 }};
+    lightfg: {{ .Colors.FG1 }};
+    blue: {{ .Colors.Accent1 }};
+    red: {{ .Colors.Err }};
+    normal-background: transparent;
+    normal-foreground: {{ .Colors.FG1 }};
+    active-background: transparent;
+    active-foreground: {{ .Colors.Accent1 }};
+    urgent-background: transparent;
+    urgent-foreground: {{ .Colors.Err }};
+    alternate-normal-background: transparent;
+    alternate-normal-foreground: {{ .Colors.FG1 }};
+    alternate-active-background: transparent;
+    alternate-active-foreground: {{ .Colors.Accent1 }};
+    alternate-urgent-background: transparent;
+    alternate-urgent-foreground: {{ .Colors.Err }};
+    selected-normal-background: {{ .Colors.BG2 }};
+    selected-normal-foreground: {{ .Colors.FG0 }};
+    selected-active-background: {{ .Colors.BG2 }};
+    selected-active-foreground: {{ .Colors.Accent1 }};
+    selected-urgent-background: {{ .Colors.BG2 }};
+    selected-urgent-foreground: {{ .Colors.Err }};
 }
