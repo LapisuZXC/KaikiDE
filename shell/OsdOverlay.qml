@@ -17,7 +17,6 @@ Scope {
     property bool shown: false
 
     readonly property int holdMs: 1500
-    readonly property int fadeMs: kaiki.ms(180)
     readonly property real fill: Math.max(0, Math.min(1, percent / 100))
     readonly property color levelColor: muted ? kaiki.muted : kaiki.accent1
 
@@ -55,8 +54,9 @@ Scope {
     PanelWindow {
         id: win
 
-        // Stay mapped until the fade-out ends, then unmap so the OSD costs nothing idle.
-        visible: osd.shown || pill.opacity > 0
+        // Mapped only while shown, so it costs nothing idle; Hyprland's layer
+        // animation (layersIn/layersOut) moves it in and out.
+        visible: osd.shown
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "kaiki-osd"
@@ -78,15 +78,6 @@ Scope {
             color: osd.kaiki.bg1
             border.width: osd.kaiki.uiBorderWidth
             border.color: Qt.tint(osd.kaiki.borderIn, Qt.rgba(osd.kaiki.accent1.r, osd.kaiki.accent1.g, osd.kaiki.accent1.b, 0.35))
-            opacity: osd.shown ? 1 : 0
-            // It grows a little as it appears and shrinks as it goes: a scale,
-            // not a slide, so it never leaves its window and gets cut.
-            scale: osd.shown ? 1 : 0.94
-            Behavior on scale { NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic } }
-
-            Behavior on opacity {
-                NumberAnimation { duration: osd.fadeMs; easing.type: Easing.OutCubic }
-            }
 
             Text {
                 id: icon

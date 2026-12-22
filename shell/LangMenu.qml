@@ -141,15 +141,6 @@ Scope {
         onVisibleChanged: {
             if (!visible) return;
             Qt.callLater(function() { card.forceActiveFocus(); });
-            cardIn.restart();
-        }
-
-        // The menu unfolds from its top edge, under the bar: a scale, not a
-        // slide, so it never leaves its window and gets cut.
-        ParallelAnimation {
-            id: cardIn
-            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: menu.kaiki.ms(160); easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardScale; property: "yScale"; from: 0.92; to: 1; duration: menu.kaiki.ms(200); easing.type: Easing.OutCubic }
         }
 
         HyprlandFocusGrab {
@@ -162,7 +153,6 @@ Scope {
             id: card
             anchors.fill: parent
             owner: menu
-            transform: Scale { id: cardScale; origin.y: 0 }
         }
     }
 }
