@@ -18,6 +18,10 @@ flowchart LR
   OUT --> RELOAD["hypripc PluginLoad/Unload + Reload"]
 ```
 
+## The shell follows the same settings
+
+Quickshell reads `intensity` and `speed` live over `kaiki.sock` and times every shell transition with them through `ms()` in `shell/KaikiClient.qml`: panel switches, hover and selection colours, the OSD, the language menu and the notification hub. `speed` scales durations (`fast` 0.7×, `smooth` 1.35×), `reduced` shortens them by a third and `minimal` makes them instant. Per-theme values in `anim.json` make this the theme's motion token.
+
 ## `hyprimate` invariants
 
 With `hyprimate` active, the generator guarantees five rules (without them the plugin crashes or ignores transparent/maximized windows):
