@@ -782,6 +782,26 @@ func TestRofiThemeMapsBuiltinPalette(t *testing.T) {
 				t.Errorf("%s: %s = %q, want the theme's %s %q", id, builtin, vars[builtin], own, vars[own])
 			}
 		}
+		// The built-in theme paints every second row (element alternate.*)
+		// with lightbg, a Solarized cream: alternate rows must look like
+		// the others, and no built-in colour may stay rofi's own.
+		for _, pair := range [][2]string{
+			{"alternate-normal-background", "normal-background"},
+			{"alternate-normal-foreground", "normal-foreground"},
+			{"alternate-active-background", "active-background"},
+			{"alternate-active-foreground", "active-foreground"},
+			{"alternate-urgent-background", "urgent-background"},
+			{"alternate-urgent-foreground", "urgent-foreground"},
+		} {
+			if vars[pair[0]] == "" || vars[pair[0]] != vars[pair[1]] {
+				t.Errorf("%s: %s = %q, want it equal to %s %q", id, pair[0], vars[pair[0]], pair[1], vars[pair[1]])
+			}
+		}
+		for _, name := range []string{"lightbg", "lightfg", "blue", "red", "selected-normal-background", "selected-normal-foreground", "selected-active-background", "selected-urgent-background"} {
+			if vars[name] == "" {
+				t.Errorf("%s: theme.rasi leaves rofi's built-in %s", id, name)
+			}
+		}
 	}
 }
 

@@ -3,6 +3,9 @@
 All notable changes are recorded here. `0.1.0` is the first tagged release; the pre-release history below covers development before it.
 
 ## Unreleased
+### Fixes
+- rofi no longer paints every second row cream with unreadable text: its built-in row colours now follow the theme.
+
 
 ### Shell
 - Every shell surface moves: panels fade and rise in, hover and selection colours ease, the volume and brightness OSD grows in and the language menu unfolds. Durations follow the theme's animation intensity and speed (SUPER + SHIFT + W); `minimal` turns it all off.
