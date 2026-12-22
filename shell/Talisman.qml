@@ -44,7 +44,9 @@ Item {
     property bool burning: false
     // Swipe state: how far the slip has been dragged left.
     property real swipe: 0
-    opacity: 1 + Math.max(-0.7, swipe / Math.max(1, width))
+    // While dragged it keeps a little colour so the slip stays visible; once
+    // let go to fly off it fades out completely.
+    opacity: 1 + Math.max(burning ? -1 : -0.7, swipe / Math.max(1, width))
 
     function burn() {
         if (burning) return;
@@ -55,6 +57,19 @@ Item {
         inkIn.stop();
         if (center.ink) inkOut.start();
         else fire.start();
+    }
+
+    // A swipe is a flick, not a burn: the slip flies off and fades, and is
+    // gone as soon as it leaves, so the slips below close up at once instead
+    // of waiting for a fire behind a fading copy.
+    function flick() {
+        if (burning) return;
+        burning = true;
+        glitch.stop();
+        inkIn.stop();
+        fx = "";
+        inkState.blur = 0;
+        flyOff.start();
     }
 
     Component.onCompleted: {
@@ -109,7 +124,7 @@ Item {
         transformOrigin: Item.Top
 
         // Swipe left to dismiss: past a third of the width, or a quick flick,
-        // the slip flies off and burns; short of that it springs back. A drag
+        // the slip flies off and fades; short of that it springs back. A drag
         // that starts on the body text selects text instead.
         DragHandler {
             target: null
@@ -122,8 +137,7 @@ Item {
             onActiveChanged: {
                 if (active) return;
                 if (slip.swipe < -slip.width / 3 || centroid.velocity.x < -900) {
-                    flyOff.start();
-                    slip.burn();
+                    slip.flick();
                 } else {
                     springBack.start();
                 }
@@ -131,7 +145,11 @@ Item {
         }
 
         NumberAnimation { id: springBack; target: slip; property: "swipe"; to: 0; duration: slip.center.ms(260); easing.type: Easing.OutBack }
-        NumberAnimation { id: flyOff; target: slip; property: "swipe"; to: -slip.width * 1.1; duration: slip.center.ms(320); easing.type: Easing.OutCubic }
+        NumberAnimation {
+            id: flyOff
+            target: slip; property: "swipe"; to: -slip.width * 1.1; duration: slip.center.ms(220); easing.type: Easing.OutCubic
+            onFinished: slip.burned()
+        }
 
         QtObject {
             id: inkState

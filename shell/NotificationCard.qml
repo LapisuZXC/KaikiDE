@@ -27,7 +27,8 @@ Item {
     property bool burning: false
     // Swipe state: how far the card has been dragged left.
     property real swipe: 0
-    opacity: 1 + Math.max(-0.7, swipe / Math.max(1, width))
+    // Faded but visible while dragged; gone once let go to fly off.
+    opacity: 1 + Math.max(burning ? -1 : -0.7, swipe / Math.max(1, width))
 
     implicitWidth: 320
     implicitHeight: frame.height + (shape === "ledger" ? 2 : 0)
