@@ -16,7 +16,7 @@ type notifyPublisher struct {
 
 func (p notifyPublisher) Changed(st notify.State) {
 	p.d.publishEvent(protocol.TopicNotify, "state", st)
-	p.d.refreshWaybarNotify()
+	p.d.refreshWaybarNotify(st)
 	p.d.requestNotifySave()
 }
 
@@ -46,6 +46,10 @@ type notifyModeParams struct {
 	Mode string `json:"mode"`
 }
 
+// notifyAck answers a change: the new state reaches every client as the
+// "state" event, so the reply need not carry the whole history again.
+func notifyAck() any { return map[string]bool{"ok": true} }
+
 func invalidParams(msg string) *protocol.RPCError {
 	return &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: msg}
 }
@@ -70,7 +74,7 @@ func (d *daemonRuntime) registerNotifyHandlers() {
 	})
 	d.srv.Handle(protocol.MethodNotifyClear, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		svc.DismissAll()
-		return svc.State(), nil
+		return notifyAck(), nil
 	})
 	d.srv.Handle(protocol.MethodNotifyDismiss, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyIDsParams
@@ -81,7 +85,7 @@ func (d *daemonRuntime) registerNotifyHandlers() {
 			return nil, invalidParams("ids is required")
 		}
 		svc.Dismiss(p.IDs...)
-		return svc.State(), nil
+		return notifyAck(), nil
 	})
 	d.srv.Handle(protocol.MethodNotifyRelease, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyIDParams
@@ -92,7 +96,7 @@ func (d *daemonRuntime) registerNotifyHandlers() {
 			return nil, invalidParams("id is required")
 		}
 		svc.Release(*p.ID)
-		return svc.State(), nil
+		return notifyAck(), nil
 	})
 	d.registerNotifyActionHandlers()
 	d.registerNotifyModeHandlers()
@@ -111,7 +115,7 @@ func (d *daemonRuntime) registerNotifyActionHandlers() {
 		if err := svc.Invoke(*p.ID, p.Action); err != nil {
 			return nil, mapNotifyError(err)
 		}
-		return svc.State(), nil
+		return notifyAck(), nil
 	})
 	d.srv.Handle(protocol.MethodNotifyReply, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyReplyParams
@@ -124,7 +128,7 @@ func (d *daemonRuntime) registerNotifyActionHandlers() {
 		if err := svc.Reply(*p.ID, p.Text); err != nil {
 			return nil, mapNotifyError(err)
 		}
-		return svc.State(), nil
+		return notifyAck(), nil
 	})
 }
 
@@ -139,9 +143,46 @@ func (d *daemonRuntime) registerNotifyModeHandlers() {
 			if err := set(p.Mode); err != nil {
 				return nil, mapNotifyError(err)
 			}
-			return svc.State(), nil
+			return notifyAck(), nil
 		}
 	}
 	d.srv.Handle(protocol.MethodNotifyDND, mode(svc.SetDNDMode))
 	d.srv.Handle(protocol.MethodNotifyHub, mode(svc.SetHubMode))
+}
+
+type notifySoundParams struct {
+	Sound string `json:"sound"`
+}
+
+// registerNotifyRuleHandlers serves the hub's Rules tab: kaikid writes the
+// rule to notifications.json (the watcher would pick it up too, but the
+// reply carries the new state at once) and plays sound previews.
+func (d *daemonRuntime) registerNotifyRuleHandlers() {
+	svc := d.notifySvc
+	d.srv.Handle(protocol.MethodNotifyRule, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var ch notifyRuleChange
+		if rpcErr := decodeRequiredParams(raw, &ch); rpcErr != nil {
+			return nil, rpcErr
+		}
+		rules, err := editNotifyRule(ch, false)
+		if err != nil {
+			if errors.Is(err, notify.ErrBadRule) {
+				return nil, invalidParams(err.Error())
+			}
+			return nil, mapDomainRPCError(err)
+		}
+		svc.SetRules(rules)
+		return svc.State(), nil
+	})
+	d.srv.Handle(protocol.MethodNotifySound, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		var p notifySoundParams
+		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+			return nil, rpcErr
+		}
+		if err := notify.CheckSound(p.Sound); err != nil || p.Sound == "" {
+			return nil, invalidParams("sound must be a sound name or an absolute path")
+		}
+		svc.PlaySound(p.Sound)
+		return notifyAck(), nil
+	})
 }

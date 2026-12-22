@@ -120,23 +120,7 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
 
 	loopCtx, cancelLoops := context.WithCancel(ctx)
 	var bgWG sync.WaitGroup
-	bgWG.Add(4)
-	go func() {
-		defer bgWG.Done()
-		d.runScheduler(loopCtx)
-	}()
-	go func() {
-		defer bgWG.Done()
-		d.runNotifyServer(loopCtx)
-	}()
-	go func() {
-		defer bgWG.Done()
-		d.runNotifyHistory(loopCtx)
-	}()
-	go func() {
-		defer bgWG.Done()
-		d.runVaultWatcher(loopCtx)
-	}()
+	d.startLoops(loopCtx, &bgWG)
 
 	var exitCode int
 	select {
@@ -152,6 +136,19 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
 	}
 	bgWG.Wait()
 	return exitCode
+}
+
+// startLoops runs kaikid's background loops until ctx ends.
+func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
+	for _, loop := range []func(context.Context){
+		d.runScheduler,
+		d.runNotifyServer,
+		d.runNotifyHistory,
+		d.runNotifySettingsWatcher,
+		d.runVaultWatcher,
+	} {
+		wg.Go(func() { loop(ctx) })
+	}
 }
 
 func shutdownDaemonServer(srv *ipc.Server, serveErrCh <-chan error, stderr io.Writer) int {
@@ -208,8 +205,10 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	d.notifySvc = notify.NewService(store, notify.ServiceDeps{
 		Bus:       &d.notifyBus,
 		Publisher: notifyPublisher{d: d},
+		Player:    soundPlayer{stderr: stderr},
 		ImageDir:  notifyImageDir(),
 	})
+	d.reloadNotifyRules()
 	return d
 }
 

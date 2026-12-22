@@ -24,20 +24,21 @@ Scope {
         }
     }
     property bool hubOpen: false
+    // The hub's tab: "board" (the notifications) or "rules".
+    property string tab: "board"
+    // Per-app rules from kaikid, by app key: { mute, popup, sound }.
+    property var rules: ({})
     // Bumped on every history change so bindings over the plain JS list update.
     property int revision: 0
 
     // Newest first, mirrored from kaikid. Each entry is a plain object, so a
     // view can hold one through its leave animation after it left.
     property var history: []
-    readonly property int unread: {
-        revision;
-        return history.filter(e => !e.read).length;
-    }
-    readonly property bool criticalUnread: {
-        revision;
-        return history.some(e => !e.read && e.urgency === "critical");
-    }
+    // kaikid counts; the shell shows its count.
+    property int unread: 0
+    // The last state's sequence number: an older state (a reply racing an
+    // event) is dropped. A new kaikid starts again from zero.
+    property real seq: -1
 
     // Motion follows the system animation level set in the configuration hub
     // (SUPER + SHIFT + W, Animations): "full" moves everything, "reduced" is
@@ -145,7 +146,7 @@ Scope {
     // Stands in for an entry that already left the history while its view is
     // still animating out, so the views need not know the entry's fields.
     function blankEntry(nid, app) {
-        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", resident: false, transient: false };
+        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", transient: false, muted: false };
     }
 
     // One notification as kaikid sends it, in the shape the views use.
@@ -167,9 +168,27 @@ Scope {
             actions: n.actions || [],
             hasReply: !!n.has_reply,
             replyPlaceholder: n.reply_placeholder || "",
-            resident: !!n.resident,
-            transient: !!n.transient
+            transient: !!n.transient,
+            muted: !!n.muted
         };
+    }
+
+    // Go writes a rule's "popup" only when it is off.
+    function fromWireRules(raw) {
+        const out = {};
+        for (const app of Object.keys(raw)) {
+            const r = raw[app];
+            out[app] = { mute: !!r.mute, popup: r.popup !== false, sound: r.sound || "" };
+        }
+        return out;
+    }
+
+    function setRule(app, change) {
+        rpc("v1/notify.rule", Object.assign({ app: app }, change));
+    }
+
+    function previewSound(sound) {
+        if (sound) rpc("v1/notify.sound", { sound: sound });
     }
 
     // kaikid's state replaces the mirror; entries are new objects, so the
@@ -177,20 +196,36 @@ Scope {
     // popups too.
     function applyState(st) {
         if (!st) return;
+        if (st.seq !== undefined) {
+            if (st.seq < seq) return;
+            seq = st.seq;
+        }
         const before = history.map(e => e.nid);
         history = (st.history || []).map(fromWire);
         dnd = !!st.dnd;
         hubOpen = !!st.hub_open;
+        unread = st.unread || 0;
+        rules = fromWireRules(st.rules || {});
         revision++;
         const now = history.map(e => e.nid);
         for (const nid of before) {
             if (!now.includes(nid)) retracted(nid);
+        }
+        // A transient the sender withdrew (or that went elsewhere) leaves its popup.
+        const live = st.popups || [];
+        for (const key of Object.keys(transients)) {
+            const nid = Number(key);
+            if (!live.includes(nid)) {
+                delete transients[nid];
+                retracted(nid);
+            }
         }
     }
 
     Connections {
         target: center.kaiki
         function onNotifyStateChanged() { center.applyState(center.kaiki.notifyState); }
+        function onConnectedChanged() { if (!center.kaiki.connected) center.seq = -1; }
         function onEventReceived(topic, eventType, data) {
             if (topic !== "notify" || eventType !== "popup" || !data) return;
             const e = center.fromWire(data);
@@ -200,6 +235,15 @@ Scope {
     }
 
     Component.onCompleted: applyState(kaiki.notifyState)
+
+    // An image or icon as a source: a path (kaikid accepts only paths and
+    // icon names), encoded, since names like "Track #1" break a raw URL.
+    function iconSource(s) {
+        if (!s) return "";
+        if (s.startsWith("/")) return "file://" + encodeURI(s).replace(/#/g, "%23").replace(/\?/g, "%3F");
+        if (s.includes("://")) return "";
+        return Quickshell.iconPath(s, true);
+    }
 
     function rpc(method, params) {
         kaiki.call(method, params, null);

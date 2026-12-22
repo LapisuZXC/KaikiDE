@@ -69,9 +69,36 @@ Scope {
         title: "Notifications"
         onClearRequested: stacks.leaveAll()
 
+        // Two plain tabs: the piles and the rules.
+        Row {
+            id: tabs
+            anchors { top: parent.top; left: parent.left }
+            spacing: 6
+            Repeater {
+                model: [{ tab: "board", label: "Notifications" }, { tab: "rules", label: "Rules" }]
+                NotificationChip {
+                    required property var modelData
+                    kaiki: stacks.kaiki
+                    label: modelData.label
+                    on: stacks.center.tab === modelData.tab
+                    implicitHeight: 24
+                    textSize: 11
+                    onClicked: stacks.center.tab = modelData.tab
+                }
+            }
+        }
+
+        NotificationRules {
+            visible: stacks.center.tab === "rules"
+            anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
+            center: stacks.center
+            kaiki: stacks.kaiki
+        }
+
         Flickable {
             id: list
-            anchors.fill: parent
+            visible: stacks.center.tab !== "rules"
+            anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
             contentHeight: pilesCol.implicitHeight + 16
             clip: true
             boundsBehavior: Flickable.StopAtBounds

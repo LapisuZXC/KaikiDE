@@ -78,8 +78,13 @@ const sigRTMIN = 34
 
 // refreshWaybarBattery makes every Waybar rerun the battery module now.
 func refreshWaybarBattery() {
+	signalWaybar(power.WaybarSignal)
+}
+
+// signalWaybar makes every Waybar rerun the modules on signal n.
+func signalWaybar(n int) {
 	for _, pid := range power.PIDsByComm("/proc", "waybar") {
-		_ = syscall.Kill(pid, syscall.Signal(sigRTMIN+power.WaybarSignal))
+		_ = syscall.Kill(pid, syscall.Signal(sigRTMIN+n))
 	}
 }
 

@@ -13,8 +13,10 @@ Scope {
     IpcHandler {
         target: "notify"
 
+        // Modes go to kaikid as they are: it resolves a toggle against its
+        // own state, not the shell's mirror.
         function toggle(): void {
-            ipc.center.setHub(!ipc.center.hubOpen);
+            ipc.center.rpc("v1/notify.hub", { mode: "toggle" });
         }
 
         function open(): void {
@@ -30,7 +32,7 @@ Scope {
         }
 
         function dnd(mode: string): void {
-            ipc.center.setDnd(mode === "on" ? true : (mode === "off" ? false : !ipc.center.dnd));
+            ipc.center.rpc("v1/notify.dnd", { mode: mode === "on" || mode === "off" ? mode : "toggle" });
         }
     }
 }

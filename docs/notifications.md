@@ -4,9 +4,9 @@ Since 0.3 KaikiDE has its own notifications and SwayNC is no longer part of the 
 
 ## The daemon
 
-- **`internal/notify`:** the state, tested in Go. The history is newest first, capped at 200 and kept on disk (see below). A sender replacing its notification (same id) updates it in place and pops it up again; one with the `transient` hint pops up but is never kept; one the sender withdraws (`CloseNotification`) leaves the history. `Service` tells senders why a notification closed (`Dismissed` by the user, `Closed` by the sender, `Expired` for a transient popup that went or one that fell off the full history), forwards actions (`ActionInvoked`) and inline replies (`NotificationReplied`), and computes the Waybar bell.
-- **`internal/platform/dbus`:** the specification's server side on its own session connection: `Notify`, `CloseNotification`, `GetCapabilities` (`body`, `body-markup`, `body-hyperlinks`, `actions`, `icon-static`, `persistence`, `inline-reply`), `GetServerInformation` (`KaikiDE`, spec 1.2) and the three signals. A sender's image data is written as a PNG under `$XDG_RUNTIME_DIR/kaiki/notify/`, named by its content and removed once nothing shows it. Tested on a private `dbus-daemon` by `make test-integration`.
-- **kaikid:** takes the name at start. While another daemon holds it (an older shell, SwayNC), it says so once in its log and tries again every 5 s. It answers `v1/notify.{state,bar,dismiss,clear,release,invoke,reply,dnd,hub}`, pushes `state` and `popup` on the `notify` topic, and sends Waybar signal 11 when the bell changes.
+- **`internal/notify`:** the state, tested in Go. The history is newest first, capped at 200 and kept on disk (see below). A sender replacing its notification (same id) updates it in place and pops it up again; one with the `transient` hint pops up but is never kept (and when it would not pop up, under Do Not Disturb, with the hub open or by a rule, it expires at once; at most 32 wait for their popup); the replacement follows its own `transient` hint; one the sender withdraws (`CloseNotification`) leaves the history. `Service` tells senders why a notification closed (`Dismissed` by the user, `Closed` by the sender, `Expired` for a transient popup that went or one that fell off the full history), forwards actions (`ActionInvoked`) and inline replies (`NotificationReplied`), and computes the Waybar bell. One change runs at a time, so states reach the shell in order. A sender's fields are cut on arrival: 256 bytes for the app name, 1 KB for the summary, 16 KB for the body.
+- **`internal/platform/dbus`:** the specification's server side on its own session connection: `Notify`, `CloseNotification`, `GetCapabilities` (`body`, `body-markup`, `body-hyperlinks`, `actions`, `icon-static`, `persistence`, `inline-reply`), `GetServerInformation` (`KaikiDE`, spec 1.2) and the three signals. An image is taken in the specification's order: `image-data`, then `image-path` (a file path, a `file://` URI or an icon name; other URLs are dropped, so the shell never fetches what a sender points at), then the app icon, and `icon_data` only without one. Image data is written as a PNG under `$XDG_RUNTIME_DIR/kaiki/notify/`, named by its content and removed once nothing shows it. Tested on a private `dbus-daemon` by `make test-integration`.
+- **kaikid:** takes the name at start. While another daemon holds it (an older shell, SwayNC), it says so once in its log and tries again every 5 s. It answers `v1/notify.{state,bar,dismiss,clear,release,invoke,reply,dnd,hub,rule,sound}`, pushes `state` and `popup` on the `notify` topic, and sends Waybar signal 11 when the bell changes.
 
 ## Pieces
 
@@ -16,6 +16,7 @@ Since 0.3 KaikiDE has its own notifications and SwayNC is no longer part of the 
 - **`NotificationCard.qml`:** the same content as a plain card, for the stacks layout. The theme's `ui.layout` sets its shape: rounded and slightly translucent for `glass` (Kage), chamfered corners for `shrine` (Yomi), an accent strip and a flat offset shadow for `ledger` (Shiro); any other layout gets the rounded card. A critical card has a red strip. It slides in and fades out; a swipe left dismisses it too.
 - **`NotificationPopups.qml`:** the popups, talismans or plain cards to match the layout, in the top-right corner (layer namespace `kaiki-notifications`), at most four. Low stays 4 s, normal 7 s, critical until dismissed; a sender's own timeout wins, critical included, and a sender's `0` means it stays. The pointer over a popup holds it; its time goes on from there when the pointer leaves. A popup that times out or is dismissed (`✕`, right click, a swipe) leaves the screen, not the history: burn it in the hub to forget it. A transient notification is forgotten with its popup. Nothing pops up while the hub is open. A click runs the sender's default action, or opens the hub when there is none.
 - **`NotificationHub.qml`:** the hub (`怪奇 · 御札`, layer namespace `kaiki-notification-hub`), a drawer on the right. Each app's notifications hang as talismans on their own rope with shide streamers; **burn all** clears a rope, **Clear all** the whole board. The side column holds the tabs as ema plaques and the nook reserved for the future mascot, where a placeholder ghost already comments on the board. Inline replies are typed here. Closing the hub marks everything read. `Esc` closes it.
+- **`NotificationRules.qml`:** the Rules tab both hubs show: a row per app that notified you or has a rule, with Mute, Popups and a sound.
 - **`NotificationStacks.qml`:** the plain hub, a narrow drawer (430 px) with one pile of cards per app. A pile shows its newest card with up to two more peeking out beneath it; **+N more** fans it out into a list, **collapse** stacks it again, **clear** dismisses the app's notifications. No mascot nook here.
 - **`NotificationIpc.qml`:** the shell's `notify` IPC target, kept so `qs ipc call notify …` still works; it makes the same calls the hub does.
 - **`NotificationDrawer.qml`:** the drawer both hubs slide in from the right: the frame, the shared header and the layout's content.
@@ -53,6 +54,24 @@ kaiki notify layout stacks   # or talismans; other keys in the file are kept
 
 A broken `notifications.json` is reported and never overwritten; the shell then uses `talismans`.
 
+## Per-app rules and sounds
+
+Each app can have a rule, set on the hub's **Rules** tab (`律` among the talisman hub's plaques, a second tab in the stacks hub) or with `kaiki notify rule`:
+
+- **Mute:** the app's notifications go to the hub already read, marked `󰂛`, with no popup, no sound and no count on the bell, and they are never stored on disk.
+- **Popups off:** they count on the bell and play their sound, but stay off the screen.
+- **Sound:** played for each new notification, at most once per 500 ms for one app, not for a sender's updates to one (a download's progress), and not during Do Not Disturb. A name from the freedesktop sound theme (`message-new-instant`, `bell`, `complete`; looked up in `$XDG_DATA_HOME` and `$XDG_DATA_DIRS` under `sounds/freedesktop/stereo/`) or an absolute path; kaikid plays it with `pw-play`, else `paplay`. On the Rules tab a click on the sound chip steps through a short list and plays the new one; `▶` plays it again.
+
+Critical notifications break through every rule, as they break through Do Not Disturb; only the sound still applies. Rules match the app key: the desktop entry when the sender gives one, else the app name, in lowercase.
+
+They live under `"rules"` in `~/.config/kaiki/notifications.json`, by app; `"popup"` is written only when off:
+
+```json
+{ "rules": { "telegram": { "mute": true }, "firefox": { "popup": false, "sound": "complete" } } }
+```
+
+kaikid follows the file, so a hand edit applies at once; a broken `"rules"` value is reported in its log and the rules in force stay.
+
 ## History on disk
 
 kaikid keeps the history in `~/.local/state/kaiki/notifications.json` (`$XDG_STATE_HOME`), so the hub survives a restart or a reboot. It writes a second after a change and once more when it stops. What is kept is bounded: the last 200 notifications and at most 7 days, text only (app, summary, body, urgency, time, read), each cut to about 4 KB, so the file stays under about 1 MB. Images are not kept, and neither are the sender's buttons or the reply field: after a restart there is no sender to answer them. Transient notifications are never stored. The file is readable by you only (`0600`).
@@ -70,10 +89,14 @@ kaiki notify [--dry-run] toggle|open|close   # the hub; SUPER + N runs toggle
 kaiki notify [--dry-run] clear               # dismiss everything
 kaiki notify [--dry-run] dnd [on|off|toggle] # Do Not Disturb; the bell's right click runs toggle
 kaiki notify [--dry-run] layout [talismans|stacks] # the hub's look, saved in notifications.json
+kaiki notify rules                           # list the per-app rules
+kaiki notify [--dry-run] rule <app> mute|unmute|reset
+kaiki notify [--dry-run] rule <app> popup on|off
+kaiki notify [--dry-run] rule <app> sound <name|/path|none>
 kaiki waybar notify                          # one JSON line for the Waybar bell
 ```
 
-Each `kaiki notify` command but `layout` is one `v1/notify.*` call to kaikid, and fails with a hint when kaikid is not running. `kaiki waybar notify` prints what `v1/notify.bar` returns: the bell glyph with the unread count, `alt` (`none`, `unread`, `dnd`) and the classes `unread`, `critical` and `dnd` for `style.css`. With kaikid down it prints the bell with `alt` `off`, never a stale count; the bell does not need the shell. Waybar runs it once and again on signal 11 (`SIGRTMIN+11`), so nothing polls.
+Each `kaiki notify` command but `layout`, `rules` and `rule` is one `v1/notify.*` call to kaikid, and fails with a hint when kaikid is not running; those three edit `notifications.json` and work without kaikid. `kaiki waybar notify` prints what `v1/notify.bar` returns: the bell glyph with the unread count, `alt` (`none`, `unread`, `dnd`) and the classes `unread`, `critical` and `dnd` for `style.css`. With kaikid down it prints the bell with `alt` `off`, never a stale count; the bell does not need the shell. Waybar runs it once and again on signal 11 (`SIGRTMIN+11`), so nothing polls.
 
 ## Upgrading from SwayNC
 
@@ -81,4 +104,4 @@ Only one program can own `org.freedesktop.Notifications`. A fresh install starts
 
 ## What comes next
 
-Per-app rules and sounds in `~/.config/kaiki/notifications.json`, the System tab (failed units, `.pacnew` files), and shader versions of the glitch and the burn: see the [roadmap](roadmap.md).
+The System tab (failed units, `.pacnew` files), and shader versions of the glitch and the burn: see the [roadmap](roadmap.md).

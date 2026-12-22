@@ -95,6 +95,8 @@ type Notification struct {
 	Transient        bool      `json:"transient"`
 	Time             time.Time `json:"time"`
 	Read             bool      `json:"read"`
+	// Muted is set by the app's rule: shown in the hub, never stored.
+	Muted bool `json:"muted"`
 }
 
 func (n Notification) clone() Notification {
@@ -119,7 +121,12 @@ type Arrival struct {
 	// Popup is false during Do Not Disturb (except critical) and while the hub
 	// is open, which already shows everything.
 	Popup bool
-	// Evicted lists what fell off the full history.
+	// Sound is the app's sound to play, if any.
+	Sound string
+	// Expired is a transient notification that will not pop up: it was not
+	// kept, and its sender is told at once.
+	Expired bool
+	// Evicted lists what fell off the full history (or the transients).
 	Evicted []Notification
 	// previous is the replaced version, whose image may now be unused.
 	previous []Notification
@@ -132,6 +139,13 @@ type State struct {
 	HubOpen        bool           `json:"hub_open"`
 	Unread         int            `json:"unread"`
 	CriticalUnread bool           `json:"critical_unread"`
+	Rules          Rules          `json:"rules"`
+	// Popups lists the transient notifications still waiting for their popup
+	// to go, so the shell drops one the sender withdrew.
+	Popups []uint32 `json:"popups"`
+	// Seq grows with every change: the shell ignores a state older than the
+	// one it has (a reply racing an event).
+	Seq uint64 `json:"seq"`
 }
 
 // BarStatus is the Waybar bell module's JSON.

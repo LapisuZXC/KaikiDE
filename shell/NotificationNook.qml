@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
 
-// The talisman hub's side column: the tabs as ema plaques, then the nook
+// The talisman hub's side column: the tabs as ema plaques (Talismans, Rules), then the nook
 // kept for the future mascot, where a dashed ghost already comments on the
 // board.
 ColumnLayout {
@@ -28,38 +28,58 @@ ColumnLayout {
     Layout.fillHeight: true
     spacing: 8
 
-    Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: 52
-        radius: Math.max(3, nook.kaiki.uiRadius * 0.5)
-        color: nook.kaiki.bg1
-        border.width: 1
-        border.color: nook.kaiki.accent1
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 8
-            spacing: 8
-            Text {
-                text: "札"
-                color: nook.kaiki.accent1
-                font.family: nook.kaiki.fontCJK
-                font.pixelSize: 20
-                font.bold: true
+    // One ema plaque per tab; the one shown has the accent border.
+    Repeater {
+        model: [
+            { tab: "board", kanji: "札", label: "Talismans" },
+            { tab: "rules", kanji: "律", label: "Rules" }
+        ]
+
+        Rectangle {
+            id: plaque
+            required property var modelData
+            readonly property bool current: nook.center.tab === modelData.tab
+            Layout.fillWidth: true
+            implicitHeight: 52
+            radius: Math.max(3, nook.kaiki.uiRadius * 0.5)
+            color: plaque.current ? nook.kaiki.bg1 : "transparent"
+            border.width: 1
+            border.color: plaque.current ? nook.kaiki.accent1 : nook.kaiki.borderIn
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+                Text {
+                    text: plaque.modelData.kanji
+                    color: plaque.current ? nook.kaiki.accent1 : nook.kaiki.muted
+                    font.family: nook.kaiki.fontCJK
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                ColumnLayout {
+                    spacing: 0
+                    Text {
+                        text: plaque.modelData.label
+                        color: nook.kaiki.fg0
+                        font.family: nook.kaiki.fontUI
+                        font.pixelSize: 11
+                    }
+                    Text {
+                        text: {
+                            nook.center.revision;
+                            if (plaque.modelData.tab === "rules") return Object.keys(nook.center.rules).length + " set";
+                            return nook.center.history.length;
+                        }
+                        color: nook.kaiki.muted
+                        font.family: nook.kaiki.fontUI
+                        font.pixelSize: 10
+                    }
+                }
             }
-            ColumnLayout {
-                spacing: 0
-                Text {
-                    text: "Talismans"
-                    color: nook.kaiki.fg0
-                    font.family: nook.kaiki.fontUI
-                    font.pixelSize: 11
-                }
-                Text {
-                    text: { nook.center.revision; return nook.center.history.length; }
-                    color: nook.kaiki.muted
-                    font.family: nook.kaiki.fontUI
-                    font.pixelSize: 10
-                }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: nook.center.tab = plaque.modelData.tab
             }
         }
     }

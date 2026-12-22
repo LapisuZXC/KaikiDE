@@ -140,3 +140,52 @@ func TestServerCapabilitiesAndInformation(t *testing.T) {
 		}
 	}
 }
+
+// Senders pass urgency as any integer type, though the specification says byte.
+func TestDecodeNotifyUrgencyOfAnyIntegerType(t *testing.T) {
+	t.Parallel()
+	for _, v := range []any{byte(2), int32(2), uint32(2), int64(2), int16(2), uint16(2)} {
+		hints := map[string]godbus.Variant{"urgency": godbus.MakeVariant(v)}
+		if got := dbus.DecodeNotify("a", 0, "", "s", "", nil, hints, -1).Urgency; got != 2 {
+			t.Errorf("urgency %T = %d, want 2", v, got)
+		}
+	}
+}
+
+// image-path is a file or an icon name; a remote URL is never fetched.
+func TestDecodeNotifyImagePathKinds(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"file:///home/u/Track%20%231/cover.jpg": "/home/u/Track #1/cover.jpg",
+		"/tmp/a.png":                            "/tmp/a.png",
+		"audio-volume-high":                     "audio-volume-high",
+		"https://evil.example/x.png":            "",
+		"relative/x.png":                        "",
+	} {
+		hints := map[string]godbus.Variant{"image-path": godbus.MakeVariant(in)}
+		if got := dbus.DecodeNotify("a", 0, "", "s", "", nil, hints, -1).ImagePath; got != want {
+			t.Errorf("image-path %q = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The specification's order: image-data, then image-path, then the app icon,
+// and icon_data only when there is no app icon.
+func TestNotifyImagePriority(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	both := map[string]godbus.Variant{"image-data": imageData(2, 3, true), "image-path": godbus.MakeVariant("/tmp/a.png")}
+	req := dbus.DecodeNotify("a", 0, "", "s", "", nil, both, -1)
+	if got := dbus.NotifyImage(dir, req, both); !strings.HasPrefix(got, dir) {
+		t.Errorf("image-data and image-path = %q, want the written image-data", got)
+	}
+	iconData := map[string]godbus.Variant{"icon_data": imageData(2, 2, true)}
+	withIcon := dbus.DecodeNotify("a", 0, "firefox", "s", "", nil, iconData, -1)
+	if got := dbus.NotifyImage(dir, withIcon, iconData); got != "" {
+		t.Errorf("icon_data with an app icon = %q, want none", got)
+	}
+	noIcon := dbus.DecodeNotify("a", 0, "", "s", "", nil, iconData, -1)
+	if got := dbus.NotifyImage(dir, noIcon, iconData); !strings.HasPrefix(got, dir) {
+		t.Errorf("icon_data alone = %q, want it written", got)
+	}
+}

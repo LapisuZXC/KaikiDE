@@ -45,10 +45,17 @@ ColumnLayout {
 
         Image {
             visible: status === Image.Ready
-            source: root.entry.appIcon === "" ? "" : (root.entry.appIcon.startsWith("/") || root.entry.appIcon.includes("://") ? root.entry.appIcon : Quickshell.iconPath(root.entry.appIcon, true))
+            source: root.center.iconSource(root.entry.appIcon)
             sourceSize: Qt.size(16, 16)
             Layout.preferredWidth: 16
             Layout.preferredHeight: 16
+        }
+        Text {
+            visible: !!root.entry.muted
+            text: "󰂛"
+            color: root.kaiki.muted
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 10
         }
         Text {
             text: root.entry.appName
@@ -150,7 +157,7 @@ ColumnLayout {
     Image {
         visible: root.entry.image !== "" && status === Image.Ready
         // A path (kaikid writes image data to PNGs) or an icon name.
-        source: root.entry.image === "" ? "" : (root.entry.image.startsWith("/") ? "file://" + root.entry.image : (root.entry.image.includes("://") ? root.entry.image : Quickshell.iconPath(root.entry.image, true)))
+        source: root.center.iconSource(root.entry.image)
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         Layout.fillWidth: true

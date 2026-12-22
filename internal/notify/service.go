@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 // ErrBadMode is a mode other than on/off/toggle or open/close/toggle.
@@ -26,10 +28,16 @@ type Publisher interface {
 	Popup(n Notification)
 }
 
+// Player plays a rule's sound: a theme name or an absolute path.
+type Player interface {
+	Play(sound string)
+}
+
 // ServiceDeps are the service's ports; any may be left out.
 type ServiceDeps struct {
 	Bus       Bus
 	Publisher Publisher
+	Player    Player
 	// ImageDir holds the PNGs written for senders' image data. An image there
 	// is removed once no notification shows it; files elsewhere are the
 	// sender's and are never touched.
@@ -43,36 +51,66 @@ type Service struct {
 	store    *Store
 	bus      Bus
 	pub      Publisher
+	player   Player
 	imageDir string
+
+	// mu runs one change at a time, from the store through to the publish,
+	// so states reach the shell in the order they happened.
+	mu sync.Mutex
+	// lastSound is when each app last rang: a burst rings once.
+	lastSound map[string]time.Time
 }
+
+// soundGap is how soon one app may ring again.
+const soundGap = 500 * time.Millisecond
 
 // NewService wires the store to its ports.
 func NewService(store *Store, deps ServiceDeps) *Service {
-	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, imageDir: deps.ImageDir}
+	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, player: deps.Player, imageDir: deps.ImageDir, lastSound: map[string]time.Time{}}
 }
 
 // Notify takes one Notify call and returns the notification's id.
 func (s *Service) Notify(in Incoming) uint32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	arr := s.store.Notify(in)
+	if arr.Expired {
+		s.closed([]Notification{arr.Notification}, ReasonExpired)
+	}
 	s.closed(arr.Evicted, ReasonExpired)
 	s.dropImages(arr.previous)
 	s.changed()
 	if arr.Popup && s.pub != nil {
 		s.pub.Popup(arr.Notification)
 	}
+	// A replacement (a download's progress) does not ring again.
+	if arr.Sound != "" && !arr.Replaced {
+		app := arr.Notification.App
+		if now := time.Now(); now.Sub(s.lastSound[app]) >= soundGap {
+			s.lastSound[app] = now
+			s.PlaySound(arr.Sound)
+		}
+	}
 	return arr.Notification.ID
 }
 
-// CloseBySender handles CloseNotification.
-func (s *Service) CloseBySender(id uint32) {
-	if n, ok := s.store.Close(id); ok {
+// CloseBySender handles CloseNotification and reports whether the
+// notification existed: the specification wants an error otherwise.
+func (s *Service) CloseBySender(id uint32) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.store.Close(id)
+	if ok {
 		s.closed([]Notification{n}, ReasonClosed)
 		s.changed()
 	}
+	return ok
 }
 
 // Dismiss removes exactly these notifications for the user.
 func (s *Service) Dismiss(ids ...uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if gone := s.store.Dismiss(ids...); len(gone) > 0 {
 		s.closed(gone, ReasonDismissed)
 		s.changed()
@@ -81,6 +119,8 @@ func (s *Service) Dismiss(ids ...uint32) {
 
 // DismissAll empties the history.
 func (s *Service) DismissAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if gone := s.store.DismissAll(); len(gone) > 0 {
 		s.closed(gone, ReasonDismissed)
 		s.changed()
@@ -90,14 +130,19 @@ func (s *Service) DismissAll() {
 // Release forgets a transient notification whose popup went: for its
 // sender it expired.
 func (s *Service) Release(id uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if n, ok := s.store.Release(id); ok {
 		s.closed([]Notification{n}, ReasonExpired)
+		s.changed() // the state lists transients
 	}
 }
 
 // Invoke runs a sender's action; the notification goes with it unless it is
 // resident.
 func (s *Service) Invoke(id uint32, action string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	n, removed, err := s.store.Invoke(id, action)
 	if err != nil {
 		return err
@@ -114,6 +159,8 @@ func (s *Service) Invoke(id uint32, action string) error {
 
 // Reply sends an inline reply and removes the notification.
 func (s *Service) Reply(id uint32, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	n, err := s.store.Reply(id)
 	if err != nil {
 		return err
@@ -128,6 +175,8 @@ func (s *Service) Reply(id uint32, text string) error {
 
 // SetDNDMode turns Do Not Disturb "on", "off" or "toggle"s it.
 func (s *Service) SetDNDMode(mode string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	on, err := resolveMode(mode, "on", "off", s.store.State().DND)
 	if err != nil {
 		return err
@@ -141,6 +190,8 @@ func (s *Service) SetDNDMode(mode string) error {
 // SetHubMode records the hub as "open", "close"d or "toggle"d; the shell
 // follows the state, so `kaiki notify toggle` works through kaikid.
 func (s *Service) SetHubMode(mode string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	open, err := resolveMode(mode, "open", "close", s.store.State().HubOpen)
 	if err != nil {
 		return err
@@ -153,6 +204,8 @@ func (s *Service) SetHubMode(mode string) error {
 
 // SetHub records the hub as open or closed.
 func (s *Service) SetHub(open bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.store.SetHub(open) {
 		s.changed()
 	}
@@ -171,6 +224,23 @@ func resolveMode(mode, on, off string, cur bool) (bool, error) {
 	}
 }
 
+// SetRules replaces the per-app rules and tells the shell, whose Rules tab
+// shows them.
+func (s *Service) SetRules(rules Rules) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.store.SetRules(rules) {
+		s.changed()
+	}
+}
+
+// PlaySound plays a sound now: a rule's, or a preview from the Rules tab.
+func (s *Service) PlaySound(sound string) {
+	if s.player != nil && sound != "" {
+		s.player.Play(sound)
+	}
+}
+
 // State returns a snapshot.
 func (s *Service) State() State { return s.store.State() }
 
@@ -178,6 +248,7 @@ func (s *Service) State() State { return s.store.State() }
 func (s *Service) Bar() BarStatus { return s.store.Bar() }
 
 func (s *Service) changed() {
+	s.store.bump()
 	if s.pub != nil {
 		s.pub.Changed(s.store.State())
 	}

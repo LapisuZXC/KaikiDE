@@ -173,7 +173,7 @@ func tryDaemonCall(ctx context.Context, method string, params, dst any) (bool, e
 }
 
 func ensureDir(dir string) error {
-	//nolint:gosec // G703: directory validated by calendar.DailyFolderPath (containment, symlinks, no _private).
+	// The directory was validated by calendar.DailyFolderPath (containment, symlinks, no _private).
 	return os.MkdirAll(filepath.Clean(dir), 0o750)
 }
 

@@ -173,8 +173,11 @@ Scope {
                         id: life
                         property real left: popups.timeoutFor(toast.entry)
                         property real since: 0
+                        // Not bound to left, which onRunningChanged changes: that
+                        // would be a binding loop. A sticky popup has no time.
+                        readonly property bool timed: popups.timeoutFor(toast.entry) > 0
                         interval: Math.max(1, left)
-                        running: left > 0 && !hover.hovered && !toast.burning
+                        running: timed && !hover.hovered && !toast.burning
                         onRunningChanged: {
                             if (running) {
                                 since = Date.now();

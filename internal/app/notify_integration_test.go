@@ -86,7 +86,11 @@ func TestIntegrationKaikidOwnsNotifications(t *testing.T) {
 	if len(st.History) != 1 || st.History[0].ID != id || st.History[0].Summary != "Done" || st.History[0].Urgency != notify.UrgencyCritical || !st.CriticalUnread {
 		t.Fatalf("state = %+v, want the notification kaikid received", st)
 	}
-	if err := client.Call(context.Background(), protocol.MethodNotifyDismiss, map[string]any{"ids": []uint32{id}}, &st); err != nil || len(st.History) != 0 {
-		t.Errorf("dismiss = %+v, %v", st, err)
+	if err := client.Call(context.Background(), protocol.MethodNotifyDismiss, map[string]any{"ids": []uint32{id}}, nil); err != nil {
+		t.Errorf("dismiss = %v", err)
+	}
+	st = notify.State{}
+	if err := client.Call(context.Background(), protocol.MethodNotifyState, nil, &st); err != nil || len(st.History) != 0 {
+		t.Errorf("after dismiss = %+v, %v", st, err)
 	}
 }

@@ -11,8 +11,10 @@ const (
 
 // Bar is the Waybar bell: the glyph with the unread count, alt for the
 // module's format-icons and the classes style.css colours.
-func (s *Store) Bar() BarStatus {
-	st := s.State()
+func (s *Store) Bar() BarStatus { return BarOf(s.State()) }
+
+// BarOf computes the bell from a state the caller already has.
+func BarOf(st State) BarStatus {
 	n := st.Unread
 	glyph := glyphIdle
 	switch {
