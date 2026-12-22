@@ -330,7 +330,7 @@ ColumnLayout {
                         height: 24
                         radius: 6
                         color: importMouse.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1
                         border.color: kaiki ? kaiki.accent1 : "#dcdcde"
 
@@ -339,7 +339,7 @@ ColumnLayout {
                             anchors.centerIn: parent
                             text: "+ Import"
                             color: importMouse.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.accent1 : "#dcdcde")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                             font.pixelSize: 11
                             font.bold: true
@@ -365,13 +365,13 @@ ColumnLayout {
                             height: 24
                             radius: 6
                             color: wpNavMouse.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData.label
                                 color: wpNavMouse.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                                 font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                                 font.pixelSize: 11
                                 font.bold: true
@@ -411,7 +411,7 @@ ColumnLayout {
                         color: kaiki ? kaiki.bg0 : "#09090b"
                         border.width: (wpMouse.containsMouse || isFocused) ? 2 : 1
                         border.color: (wpMouse.containsMouse || isFocused) ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
-                        Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on border.color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         clip: true
 
                         Image {
@@ -437,7 +437,7 @@ ColumnLayout {
                                 verticalAlignment: Text.AlignVCenter
                                 text: modelData.name + " (" + modelData.width + "×" + modelData.height + ")"
                                 color: isFocused ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.fg1 : "#a4a4ae")
-                                Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                                Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                                 font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                                 font.pixelSize: 10
                                 font.bold: isFocused
@@ -521,7 +521,7 @@ ColumnLayout {
                     height: 28
                     radius: 8
                     color: animDefM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1
                     border.color: kaiki ? kaiki.borderIn : "#27272e"
 
@@ -565,10 +565,10 @@ ColumnLayout {
                         height: 30
                         radius: 8
                         color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (engM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b"))
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1
                         border.color: kaiki ? kaiki.borderIn : "#27272e"
-                        Text { id: engLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected }
+                        Text { id: engLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea { id: engM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ engine: modelData }) }
                     }
                 }
@@ -597,10 +597,10 @@ ColumnLayout {
                         height: 30
                         radius: 8
                         color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (stM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b"))
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1
                         border.color: kaiki ? kaiki.borderIn : "#27272e"
-                        Text { id: styleLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected }
+                        Text { id: styleLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea { id: stM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ window_style: modelData }) }
                     }
                 }
@@ -623,10 +623,10 @@ ColumnLayout {
                         height: 30
                         radius: 8
                         color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (intM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b"))
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1
                         border.color: kaiki ? kaiki.borderIn : "#27272e"
-                        Text { id: intLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected }
+                        Text { id: intLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea { id: intM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ intensity: modelData }) }
                     }
                 }
@@ -649,10 +649,10 @@ ColumnLayout {
                         height: 30
                         radius: 8
                         color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (spdM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b"))
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1
                         border.color: kaiki ? kaiki.borderIn : "#27272e"
-                        Text { id: spdLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected }
+                        Text { id: spdLbl; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea { id: spdM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ speed: modelData }) }
                     }
                 }
@@ -669,14 +669,14 @@ ColumnLayout {
                     implicitWidth: dragLbl.implicitWidth + 24; height: 32; radius: 8
                     opacity: gatedOut ? 0.55 : 1.0
                     color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text {
                         id: dragLbl
                         anchors.centerIn: parent
                         text: "Drag Physics: " + (parent.active ? "ON" : "OFF") + (parent.gatedOut ? " (off in minimal)" : "")
                         color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ drag_enabled: !parent.active }) }
@@ -686,14 +686,14 @@ ColumnLayout {
                     property bool active: !!(kaiki && kaiki.animConfig && kaiki.animConfig.blur_enabled)
                     implicitWidth: blurLbl.implicitWidth + 24; height: 32; radius: 8
                     color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text {
                         id: blurLbl
                         anchors.centerIn: parent
                         text: "Blur (Kitty & Layers): " + (parent.active ? "ON" : "OFF")
                         color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ blur_enabled: !parent.active }) }
@@ -705,14 +705,14 @@ ColumnLayout {
                     implicitWidth: shimLbl.implicitWidth + 24; height: 32; radius: 8
                     opacity: gatedOut ? 0.55 : 1.0
                     color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text {
                         id: shimLbl
                         anchors.centerIn: parent
                         text: "Border Shimmer: " + (parent.active ? "ON" : "OFF") + (parent.gatedOut ? " (full only)" : "")
                         color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendAnimUpdate({ border_shimmer: !parent.active }) }
@@ -740,7 +740,7 @@ ColumnLayout {
                     property bool active: !!(kaiki && kaiki.overlayConfig && kaiki.overlayConfig.clock && kaiki.overlayConfig.clock.enabled)
                     width: 165; height: 32; radius: 8
                     color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text { anchors.centerIn: parent; text: "Desktop Clock: " + (parent.active ? "ON" : "OFF"); color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendOverlayUpdate({ enabled: !parent.active }, null) }
@@ -749,7 +749,7 @@ ColumnLayout {
                     property bool active: !!(kaiki && kaiki.overlayConfig && kaiki.overlayConfig.activate_linux && kaiki.overlayConfig.activate_linux.enabled)
                     width: 175; height: 32; radius: 8
                     color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text { anchors.centerIn: parent; text: "Activate Linux: " + (parent.active ? "ON" : "OFF"); color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendOverlayUpdate(null, { enabled: !parent.active }) }
@@ -758,7 +758,7 @@ ColumnLayout {
                     id: themeDefaultBtn
                     implicitWidth: tdTxt.implicitWidth + 22; height: 32; radius: 8
                     color: tdM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                     border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
                     Text { id: tdTxt; anchors.centerIn: parent; text: "Theme Default"; color: kaiki ? kaiki.accent1 : "#dcdcde"; font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
                     MouseArea {
@@ -785,9 +785,9 @@ ColumnLayout {
                         property bool selected: kaiki && kaiki.overlayConfig && kaiki.overlayConfig.clock && kaiki.overlayConfig.clock.style === modelData
                         width: csL.implicitWidth + 22; height: 30; radius: 8
                         color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                        Text { id: csL; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected }
+                        Text { id: csL; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendOverlayUpdate({ style: modelData }, null) }
                     }
                 }
@@ -803,9 +803,9 @@ ColumnLayout {
                         property bool selected: kaiki && kaiki.overlayConfig && kaiki.overlayConfig.clock && kaiki.overlayConfig.clock.position === modelData
                         width: cpL.implicitWidth + 22; height: 30; radius: 8
                         color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                         border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                        Text { id: cpL; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected }
+                        Text { id: cpL; anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.selected; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendOverlayUpdate({ position: modelData }, null) }
                     }
                 }
@@ -823,9 +823,9 @@ ColumnLayout {
                             property bool selected: kaiki && kaiki.overlayConfig && kaiki.overlayConfig.clock && kaiki.overlayConfig.clock.size === modelData
                             width: 36; height: 28; radius: 6
                             color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                             border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                            Text { anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
+                            Text { anchors.centerIn: parent; text: modelData; color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendOverlayUpdate({ size: modelData }, null) }
                         }
                     }
@@ -840,9 +840,9 @@ ColumnLayout {
                             property bool selected: kaiki && kaiki.overlayConfig && kaiki.overlayConfig.activate_linux && kaiki.overlayConfig.activate_linux.lang === modelData
                             width: 42; height: 28; radius: 6
                             color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.ms(120) : 0 } }
+                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                             border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                            Text { anchors.centerIn: parent; text: modelData.toUpperCase(); color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true }
+                            Text { anchors.centerIn: parent; text: modelData.toUpperCase(); color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.sendOverlayUpdate(null, { lang: modelData }) }
                         }
                     }

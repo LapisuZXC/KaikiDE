@@ -66,7 +66,7 @@ Rectangle {
                 implicitHeight: card.owner.rowHeight
                 radius: Math.max(4, Math.min(card.owner.kaiki.uiRadius, 10))
                 color: selected ? card.owner.kaiki.bg2 : "transparent"
-                Behavior on color { ColorAnimation { duration: card.owner.kaiki.ms(120) } }
+                Behavior on color { enabled: !selected; ColorAnimation { duration: card.owner.kaiki.hoverMs } }
                 border.width: selected ? 1 : 0
                 border.color: card.owner.kaiki.accent1
 
@@ -81,7 +81,6 @@ Rectangle {
                         implicitHeight: 22
                         radius: Math.max(4, Math.min(card.owner.kaiki.uiRadius, 6))
                         color: row.modelData.active ? card.owner.kaiki.accent1 : card.owner.kaiki.bg0
-                        Behavior on color { ColorAnimation { duration: card.owner.kaiki.ms(120) } }
                         border.width: 1
                         border.color: card.owner.kaiki.borderIn
 
@@ -89,7 +88,6 @@ Rectangle {
                             anchors.centerIn: parent
                             text: row.modelData.label
                             color: row.modelData.active ? card.owner.kaiki.accent1Fg : card.owner.kaiki.fg1
-                            Behavior on color { ColorAnimation { duration: card.owner.kaiki.ms(120) } }
                             font.family: card.owner.kaiki.fontUI
                             font.pixelSize: 11
                             font.bold: true
@@ -100,7 +98,6 @@ Rectangle {
                         Layout.fillWidth: true
                         text: row.modelData.name
                         color: row.modelData.active ? card.owner.kaiki.fg0 : card.owner.kaiki.fg1
-                        Behavior on color { ColorAnimation { duration: card.owner.kaiki.ms(120) } }
                         font.family: card.owner.kaiki.fontUI
                         font.pixelSize: 12
                         font.bold: row.modelData.active

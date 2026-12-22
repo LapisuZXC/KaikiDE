@@ -40,10 +40,8 @@ Scope {
     // event) is dropped. A new kaikid starts again from zero.
     property real seq: -1
 
-    // Motion follows the system animation level set in the configuration hub
-    // (SUPER + SHIFT + W, Animations): "full" moves everything, "reduced" is
-    // shorter and swaps glitch and fire for ink, "minimal" does not animate.
-    // The speed scales every duration as it scales Hyprland's curves.
+    // Motion and its durations come from KaikiClient; here "reduced" also
+    // swaps glitch and fire for ink.
     readonly property string motion: kaiki.motion
     readonly property bool ink: kaiki.themeVariant === "light" || motion === "reduced"
 
