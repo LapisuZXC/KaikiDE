@@ -48,10 +48,14 @@ void main() {
     float edge = 1.0 - smoothstep(0.0, 0.07, abs(level - front)); // the ember line
     float brown = 1.0 - smoothstep(front, front + 0.18, level);   // scorched ahead of it
 
+    // Fade the scorch in rather than switch it on in one frame.
+    float lit = smoothstep(0.0, 0.1, progress);
     vec4 col = base;
-    col.rgb = mix(col.rgb, colorB.rgb, brown * 0.7 * step(0.001, progress));
-    col.rgb = mix(col.rgb, colorA.rgb, edge * step(0.001, progress));
+    // Premultiplied: tints scale with the paper's alpha, so the transparent
+    // margin around the slip stays clear.
+    col.rgb = mix(col.rgb, colorB.rgb * base.a, brown * 0.7 * lit);
+    col.rgb = mix(col.rgb, colorA.rgb * base.a, edge * lit);
     col *= burnt;
-    col.rgb += colorA.rgb * edge * base.a * 0.6 * step(0.001, progress);
+    col.rgb += colorA.rgb * edge * base.a * 0.6 * lit;
     fragColor = col * qt_Opacity;
 }

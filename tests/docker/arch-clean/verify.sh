@@ -17,6 +17,8 @@ for required in \
     /usr/bin/kaiki \
     /usr/bin/kaikid \
     /etc/xdg/quickshell/kaiki/shell.qml \
+    /etc/xdg/quickshell/kaiki/shaders/glitch.frag.qsb \
+    /etc/xdg/quickshell/kaiki/shaders/burn.frag.qsb \
     /usr/lib/systemd/user/kaikid.service \
     /usr/lib/systemd/user/kaiki-shell.service; do
     if [[ ! -e "$required" ]]; then

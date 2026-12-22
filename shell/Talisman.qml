@@ -49,6 +49,10 @@ Item {
     function burn() {
         if (burning) return;
         burning = true;
+        // A slip may go while it still arrives (a short timeout, a quick ✕):
+        // the arrival must not finish over the burn and reset it.
+        glitch.stop();
+        inkIn.stop();
         if (center.ink) inkOut.start();
         else fire.start();
     }
@@ -62,7 +66,7 @@ Item {
     SequentialAnimation {
         id: glitch
         PropertyAction { target: slip; property: "fx"; value: "glitch" }
-        NumberAnimation { target: slip; property: "fxProgress"; from: 0; to: 1; duration: slip.center.ms(560); easing.type: Easing.Linear }
+        NumberAnimation { target: slip; property: "fxProgress"; from: 0; to: 1; duration: slip.center.ms(560) }
         PropertyAction { target: slip; property: "fx"; value: "" }
     }
 
@@ -129,43 +133,55 @@ Item {
         NumberAnimation { id: springBack; target: slip; property: "swipe"; to: 0; duration: slip.center.ms(260); easing.type: Easing.OutBack }
         NumberAnimation { id: flyOff; target: slip; property: "swipe"; to: -slip.width * 1.1; duration: slip.center.ms(320); easing.type: Easing.OutCubic }
 
-        layer.enabled: inkState.blur > 0 || slip.fx !== ""
-        layer.effect: slip.fx !== "" ? shaderFx : inkFx
-
-        Component {
-            id: inkFx
-            MultiEffect {
-                blurEnabled: true
-                blurMax: 24
-                blur: inkState.blur
-            }
-        }
-
-        Component {
-            id: shaderFx
-            ShaderEffect {
-                property real progress: slip.fxProgress
-                property real seed: slip.seed
-                // Glitch: the red and accent ghosts. Burn: the ember and the scorch.
-                property color colorA: slip.fx === "burn" ? slip.kaiki.warn : slip.kaiki.err
-                property color colorB: slip.fx === "burn" ? Qt.darker(slip.kaiki.warn, 2.6) : slip.kaiki.accent1
-                fragmentShader: Qt.resolvedUrl("shaders/" + (slip.fx || "glitch") + ".frag.qsb")
-            }
-        }
-
         QtObject {
             id: inkState
             property real blur: 0
         }
 
+        // The paper and its pin, with a transparent margin around them: the
+        // effects draw into this item's layer, and a torn band, a ghost or
+        // the pin above the slip must not be cut at the card's edge.
         Item {
-            id: viewport
-            width: parent.width
-            height: card.implicitHeight
+            id: paper
+            readonly property real pad: 36
+            readonly property real padTop: 14
+            x: -pad
+            y: -padTop
+            width: body.width + 2 * pad
+            height: card.implicitHeight + padTop + pad
+
+            layer.enabled: inkState.blur > 0 || slip.fx !== ""
+            // Rotated (tilt, burn, swipe): sample smoothly so text stays clean.
+            layer.smooth: true
+            layer.effect: slip.fx !== "" ? shaderFx : inkFx
+
+            Component {
+                id: inkFx
+                MultiEffect {
+                    blurEnabled: true
+                    blurMax: 24
+                    blur: inkState.blur
+                }
+            }
+
+            Component {
+                id: shaderFx
+                ShaderEffect {
+                    property real progress: slip.fxProgress
+                    property real seed: slip.seed
+                    // Glitch: the red and accent ghosts. Burn: the ember and the scorch.
+                    property color colorA: slip.fx === "burn" ? slip.kaiki.warn : slip.kaiki.err
+                    property color colorB: slip.fx === "burn" ? Qt.darker(slip.kaiki.warn, 2.6) : slip.kaiki.accent1
+                    // fx is "" for a moment while the effect item goes away.
+                    fragmentShader: Qt.resolvedUrl("shaders/" + (slip.fx || "glitch") + ".frag.qsb")
+                }
+            }
 
             Rectangle {
                 id: card
-                width: viewport.width
+                x: paper.pad
+                y: paper.padTop
+                width: body.width
                 implicitHeight: Math.max(slip.popup ? 92 : 112, content.implicitHeight + 20)
                 height: implicitHeight
                 radius: Math.max(2, slip.kaiki.uiRadius * 0.25)
@@ -257,26 +273,26 @@ Item {
                     onDismissed: slip.burn()
                 }
             }
-        }
 
-        // The pin that ties the slip to its rope.
-        Rectangle {
-            visible: !slip.popup
-            x: parent.width / 2 - 1; y: -9
-            width: 2; height: 10
-            color: slip.kaiki.accent2
-            opacity: 0.8
+            // The pin that ties the slip to its rope.
             Rectangle {
-                x: -3; y: -4
+                visible: !slip.popup
+                x: paper.pad + body.width / 2 - 1; y: paper.padTop - 9
+                width: 2; height: 10
+                color: slip.kaiki.accent2
+                opacity: 0.8
+                Rectangle {
+                    x: -3; y: -4
+                    width: 8; height: 8; radius: 4
+                    color: slip.kaiki.accent2
+                }
+            }
+            Rectangle {
+                visible: slip.popup
+                x: paper.pad + body.width / 2 - 4; y: paper.padTop - 8
                 width: 8; height: 8; radius: 4
                 color: slip.kaiki.accent2
             }
-        }
-        Rectangle {
-            visible: slip.popup
-            x: parent.width / 2 - 4; y: -8
-            width: 8; height: 8; radius: 4
-            color: slip.kaiki.accent2
         }
     }
 }

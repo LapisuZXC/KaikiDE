@@ -378,6 +378,7 @@ base_env=(env -i PATH="$REPO_ROOT/bin:/usr/local/bin:/usr/bin" HOME="$H" XDG_RUN
 mkdir -p "$H/.local/share/kaiki/wallpapers" "$H/.config/quickshell/kaiki" "$H/.config/nvim" "$H/.config/hypr"
 cp -r "$REPO_ROOT"/configs/wallpapers/*/ "$H/.local/share/kaiki/wallpapers/"
 cp "$REPO_ROOT"/shell/*.qml "$H/.config/quickshell/kaiki/"
+cp -r "$REPO_ROOT"/shell/shaders "$H/.config/quickshell/kaiki/"
 # hyprimate is a user-space build; borrow it read-only when this machine has one.
 if [[ -f "$HOME/.local/share/kaiki/hyprimate/hyprimate.so" ]]; then
     ln -s "$HOME/.local/share/kaiki/hyprimate" "$H/.local/share/kaiki/hyprimate"
