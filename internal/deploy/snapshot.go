@@ -21,15 +21,53 @@ func writeAtomic(path string, data []byte, perm os.FileMode) error {
 	return renameio.WriteFile(clean, data, perm)
 }
 
-func newSnapshotID(now time.Time) string {
-	return now.UTC().Format("20060102-150405.000")
+func (s *Service) now() time.Time {
+	if s.deps.Now != nil {
+		return s.deps.Now()
+	}
+	return time.Now()
 }
 
-func captureSnapshot(backupsDir, snapshotID, homeDir string, profiles, targetPaths []string) error {
+// maxSnapshotsPerTick bounds the suffixes tried for one timestamp.
+const maxSnapshotsPerTick = 100
+
+// reserveSnapshotDir claims a fresh snapshot directory named after now.
+// Two applies in the same millisecond once shared one id, so the second
+// overwrote the first one's backup: the directory is created exclusively,
+// and a taken name gets a two-digit suffix, which still sorts after the
+// bare name so the latest snapshot stays last.
+func reserveSnapshotDir(backupsDir string, now time.Time) (string, error) {
+	if err := os.MkdirAll(backupsDir, 0o700); err != nil {
+		return "", fmt.Errorf("create backups dir: %w", err)
+	}
+	base := now.UTC().Format("20060102-150405.000")
+	for n := range maxSnapshotsPerTick {
+		id := base
+		if n > 0 {
+			id = fmt.Sprintf("%s-%02d", base, n)
+		}
+		err := os.Mkdir(filepath.Join(backupsDir, id), 0o700)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", fmt.Errorf("create snapshot dir: %w", err)
+		}
+	}
+	return "", fmt.Errorf("%w: %s", errSnapshotsExhausted, base)
+}
+
+var errSnapshotsExhausted = errors.New("too many snapshots in one millisecond")
+
+func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles, targetPaths []string) (string, error) {
+	snapshotID, err := reserveSnapshotDir(backupsDir, now)
+	if err != nil {
+		return "", err
+	}
 	snapDir := filepath.Join(backupsDir, snapshotID)
 	filesDir := filepath.Join(snapDir, "files")
 	if err := os.MkdirAll(filesDir, 0o700); err != nil {
-		return fmt.Errorf("create snapshot dir: %w", err)
+		return "", fmt.Errorf("create snapshot dir: %w", err)
 	}
 	manifest := SnapshotManifest{
 		ID:        snapshotID,
@@ -41,11 +79,11 @@ func captureSnapshot(backupsDir, snapshotID, homeDir string, profiles, targetPat
 	for idx, p := range targetPaths {
 		entry, err := backupTargetFile(filesDir, idx, p)
 		if err != nil {
-			return err
+			return "", err
 		}
 		manifest.Files = append(manifest.Files, entry)
 	}
-	return writeManifest(snapDir, manifest)
+	return snapshotID, writeManifest(snapDir, manifest)
 }
 
 func backupTargetFile(filesDir string, idx int, targetPath string) (BackupEntry, error) {

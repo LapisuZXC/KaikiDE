@@ -5,6 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 ### Fixes
+- Two applies in the same millisecond (a pack right after a deploy, say) no longer share one rollback snapshot, where the second overwrote the first one's backup.
 - A swiped notification leaves at once: it flies off and fades instead of burning behind a fading copy of itself, so the ones below close up right away.
 - rofi no longer paints every second row cream with unreadable text: its built-in row colours now follow the theme.
 

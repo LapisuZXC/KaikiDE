@@ -4,6 +4,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 const (
@@ -63,6 +64,8 @@ type Deps struct {
 	LookPath   func(string) (string, error)
 	ApplyTheme func(ctx context.Context, dryRun bool) error
 	ApplyAnim  func(ctx context.Context, dryRun bool) error
+	// Now names snapshots; nil means time.Now. Tests freeze it.
+	Now func() time.Time
 }
 
 // ApplyOptions controls deploy apply behavior.
