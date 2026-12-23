@@ -293,6 +293,22 @@ func assertWMAndTermOutputs(t *testing.T, home string) {
 	if !strings.Contains(hyprLua, `name = "float-kaiki-shell"`) || !strings.Contains(hyprLua, "float = true") {
 		t.Errorf("hypr/theme.lua missing float-kaiki-shell window_rule:\n%s", hyprLua)
 	}
+	// theme.lua applies the geometry itself: a hyprland.lua that only loads the
+	// file, and never reads the table it returns, still gets the theme's frame.
+	for _, want := range []string{
+		"general = { border_size = theme.border_size },",
+		"decoration = { rounding = theme.rounding },",
+	} {
+		if !strings.Contains(hyprLua, want) {
+			t.Errorf("hypr/theme.lua does not apply %q:\n%s", want, hyprLua)
+		}
+	}
+	// The shell draws the frame of its own toplevel, so Hyprland must not draw a second one around it.
+	for _, want := range []string{"rounding = 0,", "border_size = 0,", "no_shadow = true,", "no_blur = true,"} {
+		if !strings.Contains(hyprLua, want) {
+			t.Errorf("hypr/theme.lua float-kaiki-shell rule lacks %q:\n%s", want, hyprLua)
+		}
+	}
 	hyprLock := readFileStr(t, filepath.Join(home, ".config", "hypr", "hyprlock.conf"))
 	if !strings.Contains(hyprLock, "rgba(196,181,220, 0.85)") || !strings.Contains(hyprLock, "rounding = 4") {
 		t.Errorf("hypr/hyprlock.conf missing themed input tokens:\n%s", hyprLock)

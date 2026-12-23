@@ -33,11 +33,12 @@ func printConfigHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "missing (the defaults apply), yours, broken (with the parse error), generated")
 	_, _ = fmt.Fprintln(w, "(KaikiDE rewrites it; the line below says what to change instead), and for")
 	_, _ = fmt.Fprintln(w, "templates built-in or overridden.")
-	_, _ = fmt.Fprintln(w, "\n`edit <id>` opens a listed file: in $VISUAL or $EDITOR right here when run in")
-	_, _ = fmt.Fprintln(w, "a terminal, otherwise in a kitty window, or with xdg-open when no editor is")
-	_, _ = fmt.Fprintln(w, "set. It takes an id from `files`, never a path, and does not create a file")
-	_, _ = fmt.Fprintln(w, "that is missing. `edit --override <template>` first copies a built-in template")
-	_, _ = fmt.Fprintln(w, "to ~/.config/kaiki/templates/, unless your copy is already there.")
+	_, _ = fmt.Fprintln(w, "\n`edit <id>` opens a listed file in $VISUAL, else $EDITOR, else Neovim: right")
+	_, _ = fmt.Fprintln(w, "here when run in a terminal, otherwise in a kitty window. xdg-open is used only")
+	_, _ = fmt.Fprintln(w, "when there is no editor or no kitty. It takes an id from `files`, never a path,")
+	_, _ = fmt.Fprintln(w, "and does not create a file that is missing. `edit --override <template>` first")
+	_, _ = fmt.Fprintln(w, "copies a built-in template to ~/.config/kaiki/templates/, unless your copy is")
+	_, _ = fmt.Fprintln(w, "already there.")
 }
 
 func runConfig(ctx context.Context, args []string, in Input, stdout, stderr io.Writer) int {

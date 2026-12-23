@@ -606,3 +606,24 @@ func TestRenderBlursNotificationLayers(t *testing.T) {
 		}
 	}
 }
+
+// The corner radius and the border width belong to the theme and ui.json.
+// animations.lua loads after theme.lua, so a value here would override them.
+func TestRenderLeavesWindowGeometryToTheTheme(t *testing.T) {
+	t.Parallel()
+	cfg := anim.DefaultConfig()
+	for _, res := range []anim.Resolution{
+		{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineNative},
+		{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineHyprimate, SOPath: "/tmp/hyprimate.so"},
+	} {
+		lua := anim.RenderAnimationsLua(cfg, res)
+		for _, banned := range []string{"rounding = ", "border_size"} {
+			if strings.Contains(lua, banned) {
+				t.Errorf("%s engine: animations.lua sets %q:\n%s", res.EffectiveEngine, banned, lua)
+			}
+		}
+		if !strings.Contains(lua, "rounding_power = 2.4,") {
+			t.Errorf("%s engine: animations.lua lost the corner curve", res.EffectiveEngine)
+		}
+	}
+}

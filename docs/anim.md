@@ -22,6 +22,10 @@ flowchart LR
 
 Quickshell reads `intensity` and `speed` live over `kaiki.sock` and times every shell transition with them through `ms()` in `shell/KaikiClient.qml`: a panel replacing another in the open window, hover and selection colours, the OSD's level bar and the notification hub. A surface appearing or going (a panel window, the OSD, the language menu) is Hyprland's to animate (`windowsIn`, `layersIn`, hyprimate), so the shell does not move it a second time. `speed` scales durations (`fast` 0.7×, `smooth` 1.35×, `normal` 1×), `reduced` shortens them by 30% and `minimal` makes them instant. A row picked with the keyboard lights at once and eases only as it fades, so a held arrow key leaves no smear. Per-theme values in `anim.json` make this the theme's motion token.
 
+## What `animations.lua` does not set
+
+The corner radius and the border width belong to the theme and `ui.json` and are written to `theme.lua` ([`theme.md`](theme.md#per-theme-look-uijson)). `animations.lua` loads after it, so it sets neither; from `decoration` it keeps the opacity, shadow, blur and `rounding_power = 2.4` (the curve of the corner, not its size).
+
 ## `hyprimate` invariants
 
 With `hyprimate` active, the generator guarantees five rules (without them the plugin crashes or ignores transparent/maximized windows):

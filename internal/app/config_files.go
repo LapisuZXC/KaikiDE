@@ -108,7 +108,7 @@ func describeConfigFile(f layout.File, check func() error) configFile {
 	generated := f.Kind == layout.KindGenerated || (f.Marker != "" && bytes.Contains(raw, []byte(f.Marker)))
 	if !generated {
 		// What to change instead only applies to a file KaikiDE rewrites.
-		cf.Instead = ""
+		cf.Instead, cf.EditInstead = "", ""
 	}
 	cf.State, cf.Error = listedFileState(f, err, generated, check)
 	if f.Group == layout.GroupThemes {
