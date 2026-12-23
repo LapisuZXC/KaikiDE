@@ -124,14 +124,7 @@ func (s *Service) buildTargetEnv(t ResolvedTheme, st State) targetEnv {
 		}
 	}
 	if wp == "" {
-		for _, root := range []string{s.deps.DataDir, s.deps.SystemDataDir} {
-			if root == "" {
-				continue
-			}
-			if wp = findFirstWallpaper(filepath.Join(root, "wallpapers", t.ID), t.DefaultWallpaper); wp != "" {
-				break
-			}
-		}
+		wp = s.firstWallpaper(t)
 	}
 	ids, _ := s.DiscoverIDs()
 	return targetEnv{
@@ -277,25 +270,6 @@ func pickIconTheme(home string, candidates []string, isLight bool) string {
 		return "Papirus-Light"
 	}
 	return "Papirus-Dark"
-}
-
-func findFirstWallpaper(dir, preferred string) string {
-	if isSafeFilename(preferred) {
-		cand := filepath.Join(dir, preferred)
-		if pathExists(cand) {
-			return cand
-		}
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return ""
-	}
-	for _, e := range entries {
-		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			return filepath.Join(dir, e.Name())
-		}
-	}
-	return ""
 }
 
 func isSafeFilename(name string) bool {

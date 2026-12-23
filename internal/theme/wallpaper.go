@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/wallpapers"
 )
 
 // WallpaperResult reports the newly selected wallpaper after cycling.
@@ -32,7 +34,7 @@ func (s *Service) CycleWallpaper(ctx context.Context, direction string, noNotify
 	if err != nil {
 		return WallpaperResult{}, err
 	}
-	wps, err := listThemeWallpapers(s.deps.DataDir, s.deps.SystemDataDir, id)
+	wps, err := s.listThemeWallpapers(id)
 	if err != nil {
 		return WallpaperResult{}, err
 	}
@@ -72,7 +74,7 @@ func (s *Service) SetWallpaper(ctx context.Context, path string, noNotify bool) 
 	if err != nil {
 		return WallpaperResult{}, err
 	}
-	idx, total := resolveWallpaperPosition(s.deps.DataDir, s.deps.SystemDataDir, id, cleanPath)
+	idx, total := s.resolveWallpaperPosition(id, cleanPath)
 	st := s.LoadState()
 	if err := s.persistAppliedState(st, id, cleanPath); err != nil {
 		return WallpaperResult{}, err
@@ -110,8 +112,8 @@ func validateWallpaperFile(path string) (string, error) {
 	return cleanPath, nil
 }
 
-func resolveWallpaperPosition(dataDir, systemDataDir, themeID, path string) (idx, total int) {
-	wps, err := listThemeWallpapers(dataDir, systemDataDir, themeID)
+func (s *Service) resolveWallpaperPosition(themeID, path string) (idx, total int) {
+	wps, err := s.listThemeWallpapers(themeID)
 	if err != nil {
 		return 0, 1
 	}
@@ -132,38 +134,41 @@ func parseWallpaperDirection(direction string) (int, error) {
 	}
 }
 
-func listThemeWallpapers(dataDir, systemDataDir, themeID string) ([]string, error) {
-	for _, root := range []string{dataDir, systemDataDir} {
-		if root == "" {
-			continue
-		}
-		out, err := scanWallpaperFiles(filepath.Join(root, "wallpapers", themeID))
-		if err != nil {
-			return nil, err
-		}
-		if len(out) > 0 {
-			return out, nil
-		}
+// listThemeWallpapers returns the paths of the theme's wallpapers, by name; it
+// is an error for a theme to have none.
+func (s *Service) listThemeWallpapers(themeID string) ([]string, error) {
+	var userRoot, systemRoot string
+	if s.deps.DataDir != "" {
+		userRoot = filepath.Join(s.deps.DataDir, "wallpapers")
 	}
-	return nil, fmt.Errorf("%w: no wallpapers for theme %q", ErrNotFound, themeID)
+	if s.deps.SystemDataDir != "" {
+		systemRoot = filepath.Join(s.deps.SystemDataDir, "wallpapers")
+	}
+	files, err := wallpapers.List(userRoot, systemRoot, themeID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotFound, err)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("%w: no wallpapers for theme %q", ErrNotFound, themeID)
+	}
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = f.Path
+	}
+	return out, nil
 }
 
-func scanWallpaperFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+// firstWallpaper returns the theme's own default wallpaper, else its first
+// one, else "".
+func (s *Service) firstWallpaper(t ResolvedTheme) string {
+	wps, err := s.listThemeWallpapers(t.ID)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("%w: read wallpapers %q: %w", ErrNotFound, dir, err)
+		return ""
 	}
-	var out []string
-	for _, e := range entries {
-		if !e.IsDir() && isSafeFilename(e.Name()) && !strings.HasPrefix(e.Name(), ".") && isWallpaperExt(filepath.Ext(e.Name())) {
-			out = append(out, filepath.Join(dir, e.Name()))
-		}
+	if i := slices.IndexFunc(wps, func(p string) bool { return filepath.Base(p) == t.DefaultWallpaper }); i >= 0 {
+		return wps[i]
 	}
-	slices.Sort(out)
-	return out, nil
+	return wps[0]
 }
 
 func isWallpaperExt(ext string) bool {

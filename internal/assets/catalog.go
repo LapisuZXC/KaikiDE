@@ -8,10 +8,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/imgmeta"
+	"github.com/LapisuZXC/KaikiDE/internal/wallpapers"
 )
 
 // WallpaperEntry describes a wallpaper in a local theme collection or built-in fallback.
@@ -39,37 +38,29 @@ type ManifestEntry struct {
 	Changes string `json:"changes,omitempty"`
 }
 
-// ListWallpapers returns a sorted list of wallpapers for the given theme, checking per-theme system wallpapers before generic fallback.
+// ListWallpapers returns the theme's wallpapers by name, the user's own and
+// those of the package, followed by the generic fallback ones.
 func (s *Service) ListWallpapers(themeID string) ([]WallpaperEntry, error) {
 	if err := validateThemeID(themeID); err != nil {
 		return nil, fmt.Errorf("%w: invalid theme id %q", err, themeID)
 	}
-
-	out := []WallpaperEntry{}
+	var userRoot string
 	if s.dataDir != "" {
-		userDir := filepath.Join(s.dataDir, "wallpapers", themeID)
-		items, err := scanWallpaperDir(userDir, "local")
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, items...)
+		userRoot = filepath.Join(s.dataDir, "wallpapers")
 	}
-	if len(out) == 0 && s.systemWallpapersDir != "" {
-		sysDir := filepath.Join(s.systemWallpapersDir, themeID)
-		items, err := scanWallpaperDir(sysDir, "system")
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, items...)
+	files, err := wallpapers.List(userRoot, s.systemWallpapersDir, themeID)
+	if err != nil {
+		return nil, err
 	}
-	if s.fallbackDir != "" {
-		fbItems, err := scanWallpaperDir(s.fallbackDir, "fallback")
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, fbItems...)
+	out := loadWallpaperEntries(files, "local")
+	if s.fallbackDir == "" {
+		return out, nil
 	}
-	return out, nil
+	fallback, err := scanWallpaperDir(filepath.Dir(s.fallbackDir), filepath.Base(s.fallbackDir), "fallback")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, fallback...), nil
 }
 
 // LoadManifest reads the asset provenance JSON manifest.
@@ -86,52 +77,43 @@ func LoadManifest(path string) ([]ManifestEntry, error) {
 	return entries, nil
 }
 
-func scanWallpaperDir(dir, source string) ([]WallpaperEntry, error) {
-	names, err := listImageNames(dir)
-	if err != nil || len(names) == 0 {
+// scanWallpaperDir reads the wallpapers of the one directory root/name.
+func scanWallpaperDir(root, name, source string) ([]WallpaperEntry, error) {
+	files, err := wallpapers.List(root, "", name)
+	if err != nil {
 		return nil, err
 	}
+	return loadWallpaperEntries(files, source), nil
+}
 
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, fmt.Errorf("open wallpapers root %s: %w", dir, err)
-	}
-	defer func() { _ = root.Close() }()
-
-	items := make([]WallpaperEntry, 0, len(names))
-	for _, name := range names {
-		if entry, ok := loadWallpaperEntry(root, dir, name, source); ok {
+// loadWallpaperEntries describes the files that are readable images. source
+// names where the files that are not the package's come from.
+func loadWallpaperEntries(files []wallpapers.File, source string) []WallpaperEntry {
+	items := make([]WallpaperEntry, 0, len(files))
+	for _, f := range files {
+		from := source
+		if f.System {
+			from = "system"
+		}
+		if entry, ok := loadWallpaperEntry(f, from); ok {
 			items = append(items, entry)
 		}
 	}
-	return items, nil
+	return items
 }
 
-func listImageNames(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read wallpapers dir %s: %w", dir, err)
-	}
-	var names []string
-	for _, e := range entries {
-		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && imgmeta.IsSupportedExt(filepath.Ext(e.Name())) {
-			names = append(names, e.Name())
-		}
-	}
-	slices.Sort(names)
-	return names, nil
-}
-
-func loadWallpaperEntry(root *os.Root, dir, name, source string) (WallpaperEntry, bool) {
-	fullPath := filepath.Join(dir, name)
-	info, err := imgmeta.InspectFile(fullPath)
+func loadWallpaperEntry(file wallpapers.File, source string) (WallpaperEntry, bool) {
+	info, err := imgmeta.InspectFile(file.Path)
 	if err != nil {
 		return WallpaperEntry{}, false
 	}
-	f, err := root.Open(name)
+	// A root keeps a symlink from leading the read out of the collection.
+	root, err := os.OpenRoot(filepath.Dir(file.Path))
+	if err != nil {
+		return WallpaperEntry{}, false
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.Open(file.Name)
 	if err != nil {
 		return WallpaperEntry{}, false
 	}
@@ -143,8 +125,8 @@ func loadWallpaperEntry(root *os.Root, dir, name, source string) (WallpaperEntry
 		return WallpaperEntry{}, false
 	}
 	return WallpaperEntry{
-		Name:   name,
-		Path:   fullPath,
+		Name:   file.Name,
+		Path:   file.Path,
 		Width:  info.Width,
 		Height: info.Height,
 		Mode:   info.Mode,

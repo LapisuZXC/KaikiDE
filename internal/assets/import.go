@@ -40,7 +40,7 @@ func (s *Service) ImportWallpaper(themeID, srcPath string, opts ImportOptions) (
 	digest := hex.EncodeToString(sum[:])
 
 	destDir := filepath.Join(s.dataDir, "wallpapers", themeID)
-	existing, err := scanWallpaperDir(destDir, "local")
+	existing, err := scanWallpaperDir(filepath.Dir(destDir), themeID, "local")
 	if err != nil {
 		return WallpaperEntry{}, err
 	}

@@ -241,7 +241,7 @@ func paletteToMap(p Palette) map[string]string {
 }
 
 func (s *Service) collectExportWallpapers(id string) []bundleEntry {
-	files, err := listThemeWallpapers(s.deps.DataDir, s.deps.SystemDataDir, id)
+	files, err := s.listThemeWallpapers(id)
 	if err != nil {
 		return nil
 	}

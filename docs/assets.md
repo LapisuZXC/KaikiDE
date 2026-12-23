@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
     CLI["kaiki assets [--json]\n(internal/app)"] --> Assets["internal/assets\nService"]
+    Assets -->|"a theme's wallpapers"| Walls["internal/wallpapers"]
     Assets -->|"PNG/JPEG/WebP checks"| ImgMeta["platform/imgmeta"]
     Assets -->|"atomic write"| Ren["renameio/v2"]
 ```
@@ -16,7 +17,7 @@ flowchart LR
    - Checks the extension (`.png`, `.jpg`, `.jpeg`, `.webp`), size (`<= 40 MiB`), resolution (`>= 1920x1080` by default), and color mode via `platform/imgmeta` (strictly `RGB` or `RGBA`; grayscale/paletted images are rejected).
    - Sanitizes the file name and deduplicates already imported files by SHA-256 (importing the same file twice is idempotent).
    - Writes the file atomically via `github.com/google/renameio/v2`.
-3. **Catalog listing (`ListWallpapers`):** Scans both the user's theme directory (`source: "local"`) and an optional fallback directory (`source: "fallback"`).
+3. **Catalog listing (`ListWallpapers`):** a theme's wallpapers are the files the package installed (`/usr/share/kaiki/wallpapers/<theme>/`, `source: "system"`) together with the user's own (`source: "local"`), sorted by name; of two files with one name the user's wins. An optional fallback directory (`source: "fallback"`) comes last. `internal/wallpapers` holds this definition, and `internal/theme` uses it too for the wallpaper cycle, the wallpaper of a theme switch and `kaiki theme export`, so importing one picture never hides the bundled ones.
 
 ## Commands
 

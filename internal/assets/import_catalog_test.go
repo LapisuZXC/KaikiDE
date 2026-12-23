@@ -212,7 +212,7 @@ func TestLoadBuiltinAssetManifest(t *testing.T) {
 	}
 }
 
-func TestListWallpapersFallsBackToPerThemeSystemDir(t *testing.T) {
+func TestListWallpapersMergesTheSystemDirWithTheUsersFiles(t *testing.T) {
 	t.Parallel()
 
 	dataDir := t.TempDir()
@@ -239,8 +239,17 @@ func TestListWallpapersFallsBackToPerThemeSystemDir(t *testing.T) {
 	if _, err := svc.ImportWallpaper("yomi", src, assets.ImportOptions{}); err != nil {
 		t.Fatalf("ImportWallpaper: %v", err)
 	}
-	local, err := svc.ListWallpapers("yomi")
-	if err != nil || len(local) != 1 || local[0].Source != "local" || local[0].Name != "fresh.png" {
-		t.Fatalf("ListWallpapers after import = (%+v, %v), want only local fresh.png", local, err)
+	merged, err := svc.ListWallpapers("yomi")
+	if err != nil || len(merged) != 2 ||
+		merged[0].Name != "a.png" || merged[0].Source != "system" ||
+		merged[1].Name != "fresh.png" || merged[1].Source != "local" {
+		t.Fatalf("ListWallpapers after import = (%+v, %v), want system a.png and local fresh.png", merged, err)
+	}
+
+	// A user file takes the place of the bundled one of the same name.
+	writeTestPNG(t, filepath.Join(dataDir, "wallpapers", "yomi", "a.png"), solidRGBA(1920, 1080, color.RGBA{R: 1, G: 2, B: 3, A: 255}))
+	merged, err = svc.ListWallpapers("yomi")
+	if err != nil || len(merged) != 2 || merged[0].Name != "a.png" || merged[0].Source != "local" {
+		t.Fatalf("ListWallpapers with a user a.png = (%+v, %v), want it to replace the system one", merged, err)
 	}
 }

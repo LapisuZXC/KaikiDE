@@ -80,6 +80,10 @@ components:
   assets:
     in: assets
 
+  # Which wallpapers a theme has: the package's files with the user's over them; shared by assets and theme.
+  wallpapers:
+    in: wallpapers
+
   # Theme engine: schemas, inheritance, WCAG validation, and parallel target adapters.
   theme:
     in: theme
@@ -204,9 +208,13 @@ deps:
       - platformHyprIPC
       - platformImgMeta
       - platformWCAG
+  wallpapers:
+    mayDependOn:
+      - platformImgMeta
   assets:
     mayDependOn:
       - platformImgMeta
+      - wallpapers
   theme:
     mayDependOn:
       - platformAtomicFile
@@ -217,6 +225,7 @@ deps:
       - platformWriteGuard
       - platformXcursor
       - origin
+      - wallpapers
   anim:
     mayDependOn:
       - platformAtomicFile
