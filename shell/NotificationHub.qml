@@ -12,7 +12,11 @@ Scope {
     required property var center
     required property var kaiki
 
-    readonly property bool shown: center.hubOpen && center.layout !== "stacks"
+    // Under the other layout this hub keeps no rows, so only one of the two
+    // holds a view for every notification.
+    readonly property bool current: center.layout !== "stacks"
+    readonly property bool shown: center.hubOpen && current
+    onCurrentChanged: syncRopes()
 
     // One row per app, newest first, kept in place by syncModel: a rope that
     // stays keeps its talismans, and a rope whose last talisman burned is
@@ -22,7 +26,8 @@ Scope {
     }
 
     function syncRopes() {
-        center.syncApps(ropeModel);
+        if (current) center.syncApps(ropeModel);
+        else if (!drawer.visible) ropeModel.clear();
     }
 
     Connections {
@@ -57,6 +62,10 @@ Scope {
     }
 
     NotificationDrawer {
+        id: drawer
+        // It slides out with its rows. Later, since a window that starts to
+        // slide is hidden for a moment first.
+        onVisibleChanged: if (!visible) Qt.callLater(hub.syncRopes)
         center: hub.center
         kaiki: hub.kaiki
         shown: hub.shown
