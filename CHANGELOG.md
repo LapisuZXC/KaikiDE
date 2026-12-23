@@ -60,6 +60,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Packs exported by 0.1 no longer apply: `kaiki pack apply` refuses a pack with `pack.yaml`, `local.yaml` or `targets.yaml` and names the file to convert to JSON.
 
 ### Themes
+- Theming Obsidian, Telegram Desktop and Chromium is now opt-in: `kaiki theme switch` no longer writes a snippet and `appearance.json` into every Obsidian vault, or theme files for Telegram and Chromium that you must still load by hand. It reports them as `skipped (off in targets.json)`. To switch them back on, put `{"builtin": {"obsidian": true, "telegram": true, "chromium": true}}` into `~/.config/kaiki/targets.json` (an example is in `docs/examples/targets.json`). Files written earlier stay as they are. The same key switches any other built-in target off, for example `"waybar": false`.
 - Fix: rofi's error dialog (for example "Failed to execute" from an app whose program is gone) is readable again. Its text used rofi's built-in dark teal instead of the theme's colors; `theme.rasi` now maps rofi's own palette names to the theme, so the next theme switch fixes it on an existing install too.
 
 ## 0.2.0
