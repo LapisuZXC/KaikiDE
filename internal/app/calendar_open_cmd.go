@@ -85,7 +85,7 @@ func openCalendarDay(ctx context.Context, res calendarOpenResult, stdout, stderr
 		if callQuickshell(ctx, false, stderr, "kaiki", "open", "calendar") {
 			return 0
 		}
-		return runUIFallbackTUI(ctx, "calendar", stdout, stderr)
+		return runTUI(ctx, []string{"calendar"}, stdout, stderr)
 	}
 	target := res.Path
 	if res.Opens == opensObsidian {
