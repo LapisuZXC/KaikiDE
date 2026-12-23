@@ -153,8 +153,35 @@ func (s *Service) PomodoroSkip() (PomodoroState, error) {
 
 // PomodoroSetPreset configures focus/break durations (1..180 min) and resets the timer to idle.
 func (s *Service) PomodoroSetPreset(focusMin, breakMin int) (PomodoroState, error) {
-	if focusMin < minPresetMin || focusMin > maxPresetMin || breakMin < minPresetMin || breakMin > maxPresetMin {
-		return PomodoroState{}, fmt.Errorf("%w: focus=%d break=%d must be in %d..%d", ErrInvalidPreset, focusMin, breakMin, minPresetMin, maxPresetMin)
+	return s.PomodoroPatchPreset(PresetPatch{FocusMin: &focusMin, BreakMin: &breakMin})
+}
+
+// PresetPatch changes the interval lengths; a nil length stays as it is.
+type PresetPatch struct {
+	FocusMin *int
+	BreakMin *int
+	// KeepTimer leaves an interval that is running or paused alone, so the
+	// new lengths start with the next one. Without it the timer goes back to
+	// idle at the start of a focus interval, as choosing a preset does.
+	KeepTimer bool
+}
+
+func (p PresetPatch) check() error {
+	if p.FocusMin == nil && p.BreakMin == nil {
+		return fmt.Errorf("%w: neither focus nor break minutes given", ErrInvalidPreset)
+	}
+	for _, v := range []*int{p.FocusMin, p.BreakMin} {
+		if v != nil && (*v < minPresetMin || *v > maxPresetMin) {
+			return fmt.Errorf("%w: %d must be in %d..%d", ErrInvalidPreset, *v, minPresetMin, maxPresetMin)
+		}
+	}
+	return nil
+}
+
+// PomodoroPatchPreset changes the focus and break durations (1..180 min).
+func (s *Service) PomodoroPatchPreset(p PresetPatch) (PomodoroState, error) {
+	if err := p.check(); err != nil {
+		return PomodoroState{}, err
 	}
 	s.pomoMu.Lock()
 	defer s.pomoMu.Unlock()
@@ -163,12 +190,22 @@ func (s *Service) PomodoroSetPreset(focusMin, breakMin int) (PomodoroState, erro
 	if err != nil {
 		return PomodoroState{}, err
 	}
-	st.FocusMin = focusMin
-	st.BreakMin = breakMin
-	st.Status = PomoStatusIdle
-	st.Phase = PomoPhaseFocus
-	st.RemainingSec = focusMin * 60
-	st.EndUnix = 0
+	if p.FocusMin != nil {
+		st.FocusMin = *p.FocusMin
+	}
+	if p.BreakMin != nil {
+		st.BreakMin = *p.BreakMin
+	}
+	switch {
+	case !p.KeepTimer:
+		st.Status = PomoStatusIdle
+		st.Phase = PomoPhaseFocus
+		st.RemainingSec = st.FocusMin * 60
+		st.EndUnix = 0
+	case st.Status == PomoStatusIdle:
+		// An idle timer shows a whole interval, which just changed length.
+		st.RemainingSec = phaseDurationSec(st)
+	}
 	if err := s.savePomodoroFile(st); err != nil {
 		return PomodoroState{}, err
 	}

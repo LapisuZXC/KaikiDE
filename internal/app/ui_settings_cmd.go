@@ -39,6 +39,12 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme fonts import <font-file>...",
 			"kaiki theme fonts delete <filename>",
 		}},
+		{"calendar", []string{
+			"kaiki calendar vaults",
+			"kaiki calendar set-vault <name>",
+			"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
+			"kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>",
+		}},
 	}
 }
 

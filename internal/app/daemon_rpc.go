@@ -216,6 +216,7 @@ func (d *daemonRuntime) registerCalendarHandlers() {
 		d.publishEvent(protocol.TopicCalendar, "vault_changed", v)
 		return v, nil
 	})
+	d.srv.Handle(protocol.MethodCalendarSettings, d.rpcCalendarSettings)
 	d.srv.Handle(protocol.MethodCalendarDay, d.rpcCalendarDay)
 	d.srv.Handle(protocol.MethodCalendarMonth, d.rpcCalendarMonth)
 	d.srv.Handle(protocol.MethodCalendarAdd, d.rpcCalendarAdd)
@@ -328,7 +329,7 @@ func (d *daemonRuntime) registerPomodoroHandlers() {
 			return nil, rpcErr
 		}
 		return d.mutatePomodoro("preset", func() (calendar.PomodoroState, error) {
-			return d.calSvc.PomodoroSetPreset(p.FocusMin, p.BreakMin)
+			return d.calSvc.PomodoroPatchPreset(calendar.PresetPatch{FocusMin: p.FocusMin, BreakMin: p.BreakMin, KeepTimer: p.KeepTimer})
 		})
 	})
 }

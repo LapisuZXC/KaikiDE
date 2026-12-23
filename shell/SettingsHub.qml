@@ -131,6 +131,12 @@ FocusScope {
                     kaiki: panel.kaiki
                     onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
                 }
+                CalendarTab {
+                    anchors.fill: parent
+                    visible: panel.currentSection === sectionId
+                    kaiki: panel.kaiki
+                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
+                }
             }
         }
 

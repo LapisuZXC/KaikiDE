@@ -20,7 +20,7 @@ flowchart LR
 - **Non-destructive Markdown:** `AddItem`, `ToggleItem`, and `DeleteItem` change only checkbox lines outside fenced code blocks (` ``` ` / `~~~`), leaving YAML frontmatter, wikilinks `[[...]]`, RU/EN/JP UTF-8 text, and other sections byte-for-byte intact.
 - **Private notes protection:** any path with a `_private` segment and any path traversal outside the vault root is rejected (`ErrUnsafePath`).
 - **Obsidian is opt-in.** Notes live in the `Local` vault (`~/.local/share/kaiki/calendar/daily_notes`) until the user picks an Obsidian vault; see [Where the notes live](#where-the-notes-live).
-- **Pomodoro and reminders:** the timer runs on an injected clock `Now()`, resets `sessions_today` automatically when the day changes, and is stored atomically in `~/.local/state/kaiki/pomodoro.json` (`$XDG_STATE_HOME`), next to `calendar.json` with the active vault. Reminders fire 8–10 minutes before an event (`normal`) and at its start (`-1..0` minutes, `critical`), with deduplication and retry when D-Bus is temporarily unavailable.
+- **Pomodoro and reminders:** the timer runs on an injected clock `Now()`, resets `sessions_today` automatically when the day changes, and is stored atomically in `~/.local/state/kaiki/pomodoro.json` (`$XDG_STATE_HOME`), next to `calendar.json` with the active vault. Reminders fire ahead of an event (`normal`; 10 minutes by default, see [Settings](#settings)) and at its start (`-1..0` minutes, `critical`), with deduplication and retry when D-Bus is temporarily unavailable.
 
 ## Where the notes live
 
@@ -36,6 +36,29 @@ Having Obsidian installed is not a request to have notes written into a vault, s
 The panel's "Vault:" row lists `Local` and one "Obsidian: <name>" entry per vault. Picking an entry there, or with `kaiki calendar set-vault <name>`, is the consent: it writes `source` and remembers the name. `Local` always names the built-in vault, so an Obsidian vault of that name cannot be picked. `kaikid` rereads both files on every call; its file watcher follows a hand edit after the next pick or restart.
 
 **Upgrading from 0.4 or earlier.** There the vault open in Obsidian was used without asking. A vault picked by name back then (the state file names a vault Obsidian still lists) stays selected, and `"source": "obsidian"` is written on first use. Everyone else starts on `Local`; notes already written into a vault stay there and show again once that vault is picked.
+
+## Settings
+
+`~/.config/kaiki/calendar.json` holds the calendar's settings; the settings hub's Calendar section (`kaiki ui settings calendar`, or `S` in the calendar panel) and the commands below write the same file.
+
+```json
+{ "source": "obsidian", "reminder_lead_min": 15 }
+```
+
+- **`reminder_lead_min`** (0–120, default 10) is how long before an event its early reminder comes. The reminder stays due for three minutes, so a late check does not lose it. `0` switches it off; the reminder at the start stays.
+- **The pomodoro lengths** (1–180 minutes each, 25 and 5 by default) are part of the timer's state, `~/.local/state/kaiki/pomodoro.json`, not of this file.
+
+```sh
+kaiki calendar [--json] settings                               # the source and the reminder lead
+kaiki calendar settings [--dry-run] --reminder-lead=<0-120>    # "default" takes the key out of the file
+kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>
+```
+
+`kaiki pomodoro preset` starts the timer over at the new focus length, as the panel's `25/5` and `50/10` buttons do. With `--keep-timer` an interval that is running or paused goes on, and the new lengths start with the next one; this is what the settings hub sends.
+
+Only the key that changes is written: the other keys of the file, also ones this version does not know, stay as they are, and a value that is already in effect writes nothing. A `calendar.json` that does not parse, or holds a value out of range, is an error that names the file. It is never written over, and until it is repaired the calendar reads no notes and sends no reminders.
+
+**RPC.** `v1/calendar.settings` without parameters returns `{source, reminder_lead_min, ranges}`, where `ranges` gives `{min, max, default}` for `reminder_lead_min`, `focus_min` and `break_min`. With `{"reminder_lead_min": n}` or `{"reset": ["reminder_lead_min"]}` it writes that and returns the same object; kaikid then publishes `calendar` / `settings_changed` with it. `v1/pomodoro.preset` takes `{focus_min?, break_min?, keep_timer?}`: a length that is not named stays. The `reminder` event's `stage` is `pre` for the early reminder (it was `pre10`) and `now` for the one at the start.
 
 ## Opening a day's note
 
