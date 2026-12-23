@@ -11,16 +11,28 @@ ShellRoot {
 
     readonly property var panelMeta: ({
         calendar:  { title: "Calendar & Pomodoro", width: 840, height: 520, source: "CalendarPanel.qml" },
-        wallpaper: { title: "Configuration Hub",   width: 820, height: 520, source: "WallpaperPanel.qml" },
+        settings:  { title: "Settings",            width: 900, height: 540, source: "SettingsHub.qml" },
         theme:     { title: "Theme Selector",      width: 480, height: 440, source: "ThemePanel.qml" },
         keybinds:  { title: "Keybind Reference",   width: 760, height: 500, source: "KeybindsPanel.qml" },
         clip:      { title: "Clipboard History",   width: 680, height: 460, source: "ClipPanel.qml" }
     })
 
-    function openPanel(panel) {
-        if (panelMeta[panel]) {
-            activePanel = panel;
+    // The settings hub's section, kept here because the hub itself is
+    // unloaded when it closes: it reopens on the section last used.
+    property string settingsSection: "wallpapers"
+
+    // With a section this is what a section's keybind runs, so it also closes
+    // the hub when that section is already showing.
+    function openPanel(panel, section) {
+        if (!panelMeta[panel]) return;
+        if (panel === "settings" && section) {
+            if (activePanel === panel && settingsSection === section) {
+                activePanel = "";
+                return;
+            }
+            settingsSection = section;
         }
+        activePanel = panel;
     }
 
     function togglePanel(panel) {
@@ -65,8 +77,9 @@ ShellRoot {
             root.togglePanel(panel);
         }
 
-        function open(panel: string): void {
-            root.openPanel(panel);
+        // `section` is a section of the settings hub, or empty.
+        function open(panel: string, section: string): void {
+            root.openPanel(panel, section);
         }
 
         function close(): void {

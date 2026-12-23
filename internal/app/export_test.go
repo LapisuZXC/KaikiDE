@@ -10,3 +10,6 @@ import (
 func IncomingFromRequest(req dbus.NotifyRequest) notify.Incoming {
 	return incomingFromRequest(req)
 }
+
+// UISettingsSections are the section names `kaiki ui settings` accepts.
+func UISettingsSections() []string { return uiSettingsSectionIDs() }

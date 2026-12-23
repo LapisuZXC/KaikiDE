@@ -1,6 +1,6 @@
 import QtQuick
 
-// The settings hub's one button: a tab, a choice, a switch or an action.
+// The settings hub's one button: a section, a choice, a switch or an action.
 // SettingsSection moves the keyboard focus onto it with the arrows; Enter or
 // Space then do what a click does.
 Rectangle {
@@ -17,6 +17,8 @@ Rectangle {
     property int textSize: 11
     property bool bold: true
     property int padding: 11
+    // The label starts at the left edge: a button in a column of them.
+    property bool alignLeft: false
     // SettingsSection collects the items that carry this as its focus stops.
     property bool settingFocusable: true
     readonly property bool hovered: mouse.containsMouse
@@ -41,7 +43,8 @@ Rectangle {
 
     Text {
         id: text
-        anchors.centerIn: parent
+        anchors.verticalCenter: parent.verticalCenter
+        x: btn.alignLeft ? btn.padding : (btn.width - width) / 2
         text: btn.label
         color: btn.on ? btn.kaiki.accent1Fg : btn.textColor
         Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }

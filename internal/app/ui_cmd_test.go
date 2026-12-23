@@ -5,6 +5,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,6 +23,9 @@ func TestRunCLIUIHelpAndBadArgs(t *testing.T) {
 		{"ui", "unknown"},
 		{"ui", "--mode=bogus", "calendar"},
 		{"ui", "calendar", "extra"},
+		{"ui", "settings", "bogus"},
+		{"ui", "settings", "fonts", "extra"},
+		{"ui", "wallpaper", "fonts"},
 	} {
 		stdout.Reset()
 		stderr.Reset()
@@ -59,5 +64,123 @@ func TestRunCLIUIApps(t *testing.T) {
 	want := "qs ipc -c kaiki call apps toggle\nrofi -show window\n"
 	if string(raw) != want {
 		t.Errorf("calls = %q, want %q", raw, want)
+	}
+}
+
+// The settings hub opens on a section by name; without one the shell picks the
+// last section used. `kaiki ui wallpaper` is the hub's old name and stays, so
+// keybind files and bar configs written for it keep working.
+func TestRunCLIUISettingsCallsTheShell(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ui", "settings"}, "qs ipc -c kaiki call kaiki toggle settings\n"},
+		{[]string{"ui", "settings", "fonts"}, "qs ipc -c kaiki call kaiki open settings fonts\n"},
+		{[]string{"ui", "--mode=pretty", "settings", "clock"}, "qs ipc -c kaiki call kaiki open settings clock\n"},
+		{[]string{"ui", "wallpaper"}, "qs ipc -c kaiki call kaiki open settings wallpapers\n"},
+		{[]string{"ui", "theme"}, "qs ipc -c kaiki call kaiki toggle theme\n"},
+	} {
+		bin := t.TempDir()
+		log := filepath.Join(bin, "log")
+		fakeBin(t, bin, "qs", log, "")
+		t.Setenv("PATH", bin)
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), tc.args, &stdout, &stderr); code != 0 {
+			t.Errorf("RunCLI(%v) code = %d (stderr=%q)", tc.args, code, stderr.String())
+		}
+		raw, _ := os.ReadFile(log) //nolint:gosec // G304: the path is the test's own temp file.
+		if string(raw) != tc.want {
+			t.Errorf("RunCLI(%v) calls = %q, want %q", tc.args, raw, tc.want)
+		}
+	}
+}
+
+func TestRunCLIUISettingsUnknownSectionNamesTheValidOnes(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := app.RunCLI(context.Background(), []string{"ui", "settings", "bogus"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), `unknown settings section "bogus"`) ||
+		!strings.Contains(stderr.String(), "wallpapers, animations, clock, fonts") {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+}
+
+// Fast mode has no settings panel. It prints the commands that change the same
+// settings and, when nobody is reading the output (a keybind), says so in a
+// desktop notification instead of doing nothing.
+func TestRunCLIUISettingsFastModePrintsTheCommands(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	fakeBin(t, bin, "qs", log, "")
+	fakeBin(t, bin, "notify-send", log, "")
+	t.Setenv("PATH", bin)
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"ui", "--mode=fast", "settings"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	for _, want := range []string{"fast mode has no settings panel", "kaiki theme wallpaper", "kaiki anim set", "kaiki overlay clock", "kaiki theme fonts set"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout.String())
+		}
+	}
+	raw, _ := os.ReadFile(log) //nolint:gosec // G304: the path is the test's own temp file.
+	if calls := string(raw); strings.Contains(calls, "qs ") || !strings.HasPrefix(calls, "notify-send -a kaiki ") || !strings.Contains(calls, "fast mode has no settings panel") {
+		t.Errorf("calls = %q, want one notify-send with the reason and no qs", calls)
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"ui", "--mode=fast", "settings", "fonts"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if out := stdout.String(); !strings.Contains(out, "kaiki theme fonts set") || strings.Contains(out, "kaiki anim") {
+		t.Errorf("a named section prints only its own commands:\n%s", out)
+	}
+}
+
+// Without Quickshell the hub cannot open: the reason and the commands are
+// shown, and the exit code says the panel did not open.
+func TestRunCLIUISettingsWithoutQuickshell(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	fakeBin(t, bin, "notify-send", log, "")
+	t.Setenv("PATH", bin)
+
+	var stdout, stderr bytes.Buffer
+	code := app.RunCLI(context.Background(), []string{"ui", "wallpaper"}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stdout.String(), "the Quickshell shell is not running") || !strings.Contains(stdout.String(), "kaiki theme wallpaper") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	raw, _ := os.ReadFile(log) //nolint:gosec // G304: the path is the test's own temp file.
+	if !strings.Contains(string(raw), "the Quickshell shell is not running") {
+		t.Errorf("notify-send = %q, want the reason", raw)
+	}
+}
+
+// The section names the CLI accepts are the hub's own: each is the `sectionId`
+// of one tab file, so a section added to the shell alone fails here.
+func TestUISettingsSectionsMatchTheShell(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "shell", "*Tab.qml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no tab files: %v", err)
+	}
+	idRe := regexp.MustCompile(`(?m)^\s*sectionId:\s*"([a-z]+)"`)
+	var shell []string
+	for _, f := range files {
+		raw, err := os.ReadFile(f) //nolint:gosec // G304: files of this repository.
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := idRe.FindSubmatch(raw)
+		if m == nil {
+			t.Fatalf("%s names no sectionId", f)
+		}
+		shell = append(shell, string(m[1]))
+	}
+	slices.Sort(shell)
+	cli := app.UISettingsSections()
+	slices.Sort(cli)
+	if !slices.Equal(cli, shell) {
+		t.Errorf("CLI sections %v, shell sections %v", cli, shell)
 	}
 }
