@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 // The shell's side of KaikiDE's notifications. kaikid is the daemon
 // (ADR-0010): it owns org.freedesktop.Notifications and keeps the history, Do
@@ -14,15 +13,9 @@ Scope {
 
     property bool dnd: false
     // "talismans" (the paranormal board) or "stacks" (plain cards), from
-    // ~/.config/kaiki/notifications.json; `kaiki notify layout` writes it.
-    readonly property string layout: {
-        try {
-            const s = JSON.parse(settingsFile.text() || "{}");
-            return s.layout === "stacks" ? "stacks" : "talismans";
-        } catch (e) {
-            return "talismans";
-        }
-    }
+    // kaikid like every other notification setting: a notifications.json it
+    // refuses must not change the hub while the settings tab says otherwise.
+    readonly property string layout: kaiki.notifySettings.layout === "stacks" ? "stacks" : "talismans"
     property bool hubOpen: false
     // The hub's tab: "board" (the notifications), "rules" or "system".
     property string tab: "board"
@@ -351,15 +344,6 @@ Scope {
         tab = name;
         setHub(true);
     }
-
-    FileView {
-        id: settingsFile
-        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/kaiki/notifications.json"
-        watchChanges: true
-        printErrors: false
-        onFileChanged: reload()
-    }
-
 
     // `qs ipc call notify …` still works; kaiki notify goes to kaikid.
     NotificationIpc {
