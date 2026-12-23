@@ -121,7 +121,15 @@ func applyNotifySettings(ctx context.Context, patch notify.SettingsPatch, dryRun
 		}
 	}
 	s, _, err := editNotifySettings(patch, dryRun)
-	return notify.StatusOf(s), err
+	return notifySettingsStatus(s), err
+}
+
+// notifySettingsStatus is the `v1/notify.settings` reply and the `settings`
+// event: the settings with their defaults, ranges and sources.
+func notifySettingsStatus(s notify.Settings) notify.SettingsStatus {
+	st := notify.StatusOf(s)
+	st.Sources = s.Sources(notifySettingsPath())
+	return st
 }
 
 func formatNotifySettings(w io.Writer, s notify.Settings) {
