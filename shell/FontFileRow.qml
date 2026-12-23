@@ -45,6 +45,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
+                textFormat: Text.PlainText
                 text: row.modelData.family ? row.modelData.family : row.modelData.name
                 color: row.kaiki.fg0
                 font.family: row.modelData.family ? row.modelData.family : row.kaiki.fontUI
@@ -54,6 +55,7 @@ Rectangle {
             }
             Text {
                 Layout.fillWidth: true
+                textFormat: Text.PlainText
                 text: row.modelData.name + " · " + row.modelData.size_kb + " KB"
                 color: row.kaiki.muted
                 font.family: row.kaiki.fontUI

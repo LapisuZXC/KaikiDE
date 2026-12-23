@@ -33,6 +33,7 @@ Row {
         visible: choice.caption !== ""
         height: choice.chipHeight
         verticalAlignment: Text.AlignVCenter
+        textFormat: Text.PlainText
         text: choice.caption
         color: choice.kaiki.fg1
         font.family: choice.kaiki.fontUI

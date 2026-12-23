@@ -92,6 +92,7 @@ Item {
             width: parent.width
             spacing: 8
             Text {
+                textFormat: Text.PlainText
                 text: pile.label
                 color: pile.kaiki.fg0
                 font.family: pile.kaiki.fontUI

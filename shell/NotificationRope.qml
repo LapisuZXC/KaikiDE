@@ -114,6 +114,7 @@ Item {
         width: parent.width
         spacing: 8
         Text {
+            textFormat: Text.PlainText
             text: rope.label
             color: rope.kaiki.fg0
             font.family: rope.kaiki.fontCJK

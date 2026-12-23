@@ -166,7 +166,7 @@ ColumnLayout {
                 color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg1 : "#111114")
                 Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                 border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                Text { id: vLbl; anchors.centerIn: parent; text: modelData.source === "obsidian" ? "Obsidian: " + modelData.name : modelData.name; color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.active }
+                Text { textFormat: Text.PlainText; id: vLbl; anchors.centerIn: parent; text: modelData.source === "obsidian" ? "Obsidian: " + modelData.name : modelData.name; color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.active }
                 MouseArea {
                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: {
@@ -421,6 +421,7 @@ ColumnLayout {
 
                         Text {
                             visible: !!modelData.time_str
+                            textFormat: Text.PlainText
                             text: modelData.time_str || ""
                             color: kaiki ? kaiki.accent1 : "#dcdcde"
                             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
@@ -429,6 +430,7 @@ ColumnLayout {
                         }
 
                         Text {
+                            textFormat: Text.PlainText
                             text: modelData.title || ""
                             color: modelData.done ? (kaiki ? kaiki.muted : "#666670") : (kaiki ? kaiki.fg0 : "#ededf0")
                             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"

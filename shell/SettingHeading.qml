@@ -17,6 +17,7 @@ Row {
 
     Text {
         id: titleText
+        textFormat: Text.PlainText
         text: heading.title
         color: heading.kaiki.fg0
         font.family: heading.kaiki.fontUI
@@ -33,6 +34,7 @@ Row {
     Text {
         visible: heading.note !== ""
         anchors.baseline: titleText.baseline
+        textFormat: Text.PlainText
         text: heading.note
         color: heading.warn ? heading.kaiki.warn : heading.kaiki.muted
         font.family: heading.kaiki.fontUI

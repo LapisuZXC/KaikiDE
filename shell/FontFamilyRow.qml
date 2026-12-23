@@ -32,6 +32,7 @@ Rectangle {
 
         Text {
             Layout.fillWidth: true
+            textFormat: Text.PlainText
             text: row.modelData.family
             color: row.current ? row.kaiki.accent1Fg : row.kaiki.fg0
             font.family: row.modelData.family

@@ -148,6 +148,7 @@ ColumnLayout {
                         width: parent.width
                         spacing: 8
                         Text {
+                            textFormat: Text.PlainText
                             text: (group.modelData.id > 0 ? group.modelData.id : group.modelData.name) + (group.here ? " · here" : "")
                             color: group.here ? plain.kaiki.accent1 : plain.kaiki.muted
                             font.family: plain.kaiki.fontUI
@@ -229,8 +230,8 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
-                    Text { Layout.fillWidth: true; text: r.title; color: plain.kaiki.fg0; font.family: plain.kaiki.fontUI; font.pixelSize: 12; elide: Text.ElideRight }
-                    Text { Layout.fillWidth: true; text: r.detail; color: plain.kaiki.muted; font.family: plain.kaiki.fontUI; font.pixelSize: 10; elide: Text.ElideRight }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: r.title; color: plain.kaiki.fg0; font.family: plain.kaiki.fontUI; font.pixelSize: 12; elide: Text.ElideRight }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: r.detail; color: plain.kaiki.muted; font.family: plain.kaiki.fontUI; font.pixelSize: 10; elide: Text.ElideRight }
                 }
                 Rectangle {
                     visible: r.badge

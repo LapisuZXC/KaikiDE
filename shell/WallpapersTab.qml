@@ -217,6 +217,7 @@ SettingsSection {
                             anchors.leftMargin: 6
                             anchors.rightMargin: 6
                             verticalAlignment: Text.AlignVCenter
+                            textFormat: Text.PlainText
                             text: modelData.name + " (" + modelData.width + "×" + modelData.height + ")"
                             color: isFocused ? kaiki.accent1 : kaiki.fg1
                             Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki.hoverMs } }

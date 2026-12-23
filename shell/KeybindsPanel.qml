@@ -126,6 +126,7 @@ ColumnLayout {
                 Text {
                     id: catTxt
                     anchors.centerIn: parent
+                    textFormat: Text.PlainText
                     text: modelData
                     color: parent.selected ? kaiki.accent1Fg : kaiki.fg1
                     Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
@@ -168,6 +169,7 @@ ColumnLayout {
                 spacing: 8
 
                 Text {
+                    textFormat: Text.PlainText
                     text: section
                     color: kaiki.accent1
                     font.family: kaiki.fontUI
@@ -256,6 +258,7 @@ ColumnLayout {
                                         Text {
                                             id: capTxt
                                             anchors.centerIn: parent
+                                            textFormat: Text.PlainText
                                             text: modelData
                                             color: row.isFocused ? kaiki.accent1 : kaiki.fg0
                                             Behavior on color { enabled: !row.isFocused; ColorAnimation { duration: kaiki.hoverMs } }
@@ -271,6 +274,7 @@ ColumnLayout {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     text: row.action
                     color: kaiki.fg0
                     font.family: kaiki.fontUI
@@ -280,6 +284,7 @@ ColumnLayout {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     text: row.subgroup
                     color: kaiki.muted
                     font.family: kaiki.fontUI

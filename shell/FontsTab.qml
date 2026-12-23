@@ -247,6 +247,7 @@ SettingsSection {
             spacing: 8
 
             Text {
+                textFormat: Text.PlainText
                 text: "Saved per theme (" + kaiki.themeShort + (root.hasOverride ? " · custom" : " · default") + ") — applied live on switch"
                 color: kaiki.muted
                 font.family: kaiki.fontUI
@@ -320,6 +321,7 @@ SettingsSection {
                         }
                         Text {
                             Layout.fillWidth: true
+                            textFormat: Text.PlainText
                             text: roleCard.curFamily || "—"
                             color: kaiki.fg0
                             font.family: roleCard.curFamily || kaiki.fontUI

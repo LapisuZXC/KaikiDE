@@ -121,6 +121,7 @@ Rectangle {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
             text: dropdown.title
             color: dropdown.kaiki.fg0
             font.family: dropdown.kaiki.fontUI
@@ -169,6 +170,7 @@ Rectangle {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     // A value the list does not have is still what is set.
+                    textFormat: Text.PlainText
                     text: dropdown.current ? dropdown.current.label : dropdown.value
                     color: dropdown.kaiki.accent1
                     font.family: dropdown.kaiki.fontUI
@@ -188,6 +190,7 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: dropdown.defaultValue !== "" && dropdown.value !== dropdown.defaultValue
+            textFormat: Text.PlainText
             text: "default " + dropdown.defaultValue
             color: dropdown.kaiki.muted
             font.family: dropdown.kaiki.fontUI
@@ -317,6 +320,7 @@ Rectangle {
                         anchors.leftMargin: dropdown.imageSlots > 0 ? 6 : 0
                         anchors.right: noteText.left
                         anchors.rightMargin: 8
+                        textFormat: Text.PlainText
                         text: option.modelData.label
                         color: option.isValue ? dropdown.kaiki.accent1 : (option.isCurrent ? dropdown.kaiki.fg0 : dropdown.kaiki.fg1)
                         font.family: dropdown.kaiki.fontUI
@@ -330,6 +334,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: parent.right
                         anchors.rightMargin: 10
+                        textFormat: Text.PlainText
                         text: option.note
                         color: dropdown.kaiki.muted
                         font.family: dropdown.kaiki.fontUI

@@ -99,6 +99,7 @@ Rectangle {
                             }
                             Text {
                                 Layout.fillWidth: true
+                                textFormat: Text.PlainText
                                 text: row.modelData.text.replace(/_([^_])/g, "$1")
                                 color: row.modelData.enabled ? (area.containsMouse ? m.kaiki.fg0 : m.kaiki.fg1) : m.kaiki.muted
                                 font.family: m.kaiki.fontUI

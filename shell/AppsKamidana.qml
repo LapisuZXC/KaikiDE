@@ -172,7 +172,7 @@ Item {
         Layout.topMargin: 8
         spacing: 8
         Text { text: parent.kanji; color: shelf.kaiki.accent2; font.family: shelf.kaiki.fontCJK; font.pixelSize: 15 }
-        Text { text: parent.label.toUpperCase(); color: shelf.kaiki.muted; font.family: shelf.kaiki.fontUI; font.pixelSize: 10; font.letterSpacing: 1 }
+        Text { textFormat: Text.PlainText; text: parent.label.toUpperCase(); color: shelf.kaiki.muted; font.family: shelf.kaiki.fontUI; font.pixelSize: 10; font.letterSpacing: 1 }
         Rectangle { Layout.fillWidth: true; height: 1; color: shelf.kaiki.borderIn }
     }
 
@@ -238,6 +238,7 @@ Item {
             Text {
                 width: ema.width - 6
                 horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
                 text: shelf.hub.itemName(ema.item)
                 color: Qt.tint(shelf.kaiki.fg0, Qt.rgba(shelf.kaiki.warn.r, shelf.kaiki.warn.g, shelf.kaiki.warn.b, 0.2))
                 font.family: shelf.kaiki.fontUI
@@ -286,6 +287,7 @@ Item {
         Rectangle { x: 10; y: 10; width: gate.width - 20; height: 2; color: shelf.kaiki.accent2; opacity: 0.45 }
         Text {
             anchors { right: parent.right; top: parent.top; rightMargin: 7; topMargin: 14 }
+            textFormat: Text.PlainText
             text: gate.ws.id > 0 ? gate.ws.id : gate.ws.name
             color: shelf.kaiki.muted
             font.family: shelf.kaiki.fontUI
@@ -339,6 +341,7 @@ Item {
         Text {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6 }
             horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
             text: shelf.hub.workspaceTitle(gate.ws)
             color: shelf.kaiki.muted
             font.family: shelf.kaiki.fontUI

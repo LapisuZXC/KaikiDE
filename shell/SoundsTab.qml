@@ -114,6 +114,7 @@ SettingsSection {
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: !tab.kaiki.connected
                 ? "kaikid is not running: nothing can be read or changed here."
                 : ((tab.status && tab.status.problem) || "") + ". A file that does not parse is not written until it is repaired."
@@ -182,6 +183,7 @@ SettingsSection {
         }
         Text {
             visible: !!tab.status && tab.status.themes.indexOf(tab.status.theme) < 0
+            textFormat: Text.PlainText
             text: "The theme in sounds.json, " + (tab.status ? tab.status.theme : "") + ", is not installed: events have no sound."
             color: tab.kaiki.warn
             font.family: tab.kaiki.fontUI

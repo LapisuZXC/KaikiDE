@@ -39,6 +39,7 @@ Flickable {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
+                    textFormat: Text.PlainText
                     text: prow.title
                     color: sys.kaiki.fg0
                     font.family: sys.kaiki.fontUI
@@ -48,6 +49,7 @@ Flickable {
                 }
                 Text {
                     visible: prow.detail !== ""
+                    textFormat: Text.PlainText
                     text: prow.detail
                     color: sys.kaiki.muted
                     font.family: sys.kaiki.fontUI
@@ -57,6 +59,7 @@ Flickable {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 text: prow.hint
                 color: sys.kaiki.accent1
                 font.family: sys.kaiki.fontUI
@@ -108,6 +111,7 @@ Flickable {
             visible: sys.unanswered.length > 0
             width: col.width
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             text: "Could not ask systemd (" + sys.unanswered.join(", ") + "): failed units there may be missing."
             color: sys.kaiki.warn
             font.family: sys.kaiki.fontUI

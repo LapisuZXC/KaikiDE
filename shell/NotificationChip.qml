@@ -24,6 +24,7 @@ Rectangle {
     Text {
         id: chipText
         anchors.centerIn: parent
+        textFormat: Text.PlainText
         text: chip.label
         color: chip.on ? chip.kaiki.accent1Fg : chip.kaiki.fg1
         font.family: chip.kaiki.fontUI

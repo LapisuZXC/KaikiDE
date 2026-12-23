@@ -72,6 +72,7 @@ FocusScope {
             width: parent.width - 24
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
             text: box.emptyText
             color: box.kaiki.muted
             font.family: box.kaiki.fontUI

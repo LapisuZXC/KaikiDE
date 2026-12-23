@@ -185,6 +185,7 @@ FocusScope {
                 // hint gets what is left of the line.
                 Text {
                     Layout.maximumWidth: parent.width
+                    textFormat: Text.PlainText
                     text: panel.statusMsg !== "" ? panel.statusMsg : "Ready"
                     color: panel.statusIsError ? kaiki.err : (panel.statusMsg !== "" ? kaiki.ok : kaiki.muted)
                     font.family: kaiki.fontUI

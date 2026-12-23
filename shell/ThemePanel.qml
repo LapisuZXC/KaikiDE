@@ -193,6 +193,7 @@ ColumnLayout {
 
         Text {
             Layout.fillWidth: true
+            textFormat: Text.PlainText
             text: kaiki ? ("Active: " + kaiki.themeLabel + " (" + kaiki.themeShort + " · " + kaiki.themeVariant + ")") : ""
             color: kaiki ? kaiki.fg1 : "#a4a4ae"
             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
@@ -332,6 +333,7 @@ ColumnLayout {
                 spacing: 12
 
                 Text {
+                    textFormat: Text.PlainText
                     text: modelData.icon_glyph || "󰏘"
                     color: modelData.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.accent1 : "#dcdcde")
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
@@ -343,6 +345,7 @@ ColumnLayout {
                     spacing: 2
 
                     Text {
+                        textFormat: Text.PlainText
                         text: modelData.label || modelData.id
                         color: modelData.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
@@ -443,6 +446,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
+            textFormat: Text.PlainText
             text: panel.statusMsg !== "" ? panel.statusMsg : "↑↓/jk select · Enter apply · I import · E export · Esc close"
             color: panel.statusIsError ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.muted : "#666670")
             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"

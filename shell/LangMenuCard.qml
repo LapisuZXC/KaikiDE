@@ -46,6 +46,7 @@ Rectangle {
             visible: card.owner.errorText !== ""
             Layout.fillWidth: true
             Layout.margins: 6
+            textFormat: Text.PlainText
             text: card.owner.errorText
             color: card.owner.kaiki.muted
             font.family: card.owner.kaiki.fontUI
@@ -86,6 +87,7 @@ Rectangle {
 
                         Text {
                             anchors.centerIn: parent
+                            textFormat: Text.PlainText
                             text: row.modelData.label
                             color: row.modelData.active ? card.owner.kaiki.accent1Fg : card.owner.kaiki.fg1
                             font.family: card.owner.kaiki.fontUI
@@ -96,6 +98,7 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
+                        textFormat: Text.PlainText
                         text: row.modelData.name
                         color: row.modelData.active ? card.owner.kaiki.fg0 : card.owner.kaiki.fg1
                         font.family: card.owner.kaiki.fontUI

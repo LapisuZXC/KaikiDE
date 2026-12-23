@@ -143,6 +143,7 @@ Column {
         visible: look.ready && !!look.status.file_error
         width: look.width
         wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         text: look.ready && look.status.file_error ? "Not in effect, the theme's own look is used: " + look.status.file_error : ""
         color: look.kaiki.err
         font.family: look.kaiki.fontUI
