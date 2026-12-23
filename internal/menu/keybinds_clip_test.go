@@ -58,7 +58,7 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 		// Excluded live override removes stale catalog entry too.
 		{Modmask: 64, Key: "space", Dispatcher: "exec", Arg: "playerctl play-pause"},
 		// Configuration (theme/wallpaper/clock) and cleaned ~/.local/bin/ labels.
-		{Modmask: 65, Key: "w", Dispatcher: "exec", Arg: "~/.local/bin/kaiki ui wallpaper"},
+		{Modmask: 65, Key: "w", Dispatcher: "exec", Arg: "~/.local/bin/kaiki ui settings"},
 		{Modmask: 65, Key: "up", Dispatcher: "exec", Arg: "~/.local/bin/kaiki theme wallpaper next"},
 		{Modmask: 65, Key: "down", Dispatcher: "exec", Arg: "~/.local/bin/kaiki theme wallpaper prev"},
 		{Modmask: 65, Key: "n", Dispatcher: "exec", Arg: "~/.local/bin/custom-app --flag"},
@@ -112,8 +112,8 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 	if e := byKeys["SUPER+E"]; e.Source != "live" || e.Category != "apps" || e.Action != "obsidian" {
 		t.Errorf("SUPER+E = %+v, want live apps obsidian (not stale thunar)", e)
 	}
-	if e := byKeys["SUPER+SHIFT+W"]; e.Source != "merged" || e.Category != "configuration" || e.Action != "Wallpaper & configuration hub" {
-		t.Errorf("SUPER+SHIFT+W = %+v, want merged Wallpaper & configuration hub", e)
+	if e := byKeys["SUPER+SHIFT+W"]; e.Source != "merged" || e.Category != "configuration" || e.Action != "Settings" || e.Command != "~/.local/bin/kaiki ui settings" {
+		t.Errorf("SUPER+SHIFT+W = %+v, want merged Settings", e)
 	}
 	if e := byKeys["SUPER+SHIFT+UP"]; e.Category != "configuration" || e.Action != "Next wallpaper" {
 		t.Errorf("SUPER+SHIFT+UP = %+v, want configuration Next wallpaper", e)
@@ -310,5 +310,38 @@ func newFakeClipRunner(decoded []byte) *fakeRunner {
 			}
 			return nil, nil, nil
 		},
+	}
+}
+
+// A bind for the settings hub is a configuration bind under any of its
+// commands: a section's own, or `kaiki ui wallpaper` from an older keybind file.
+func TestKeybindsSettingsHubCommands(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		arg, key, combo, source string
+	}{
+		{"kaiki ui wallpaper", "w", "SUPER+SHIFT+W", "merged"},
+		{"kaiki ui settings fonts", "w", "SUPER+SHIFT+W", "merged"},
+		{"kaiki ui settings", "f", "SUPER+SHIFT+F", "live"},
+	} {
+		binds := []hypripc.Bind{{Modmask: 65, Key: tc.key, Dispatcher: "exec", Arg: tc.arg}}
+		all, err := menu.NewService(menu.Deps{Hypr: &fakeHypr{binds: binds}}).Keybinds(context.Background(), "all", "")
+		if err != nil {
+			t.Fatalf("Keybinds(all): %v", err)
+		}
+		found := false
+		for _, e := range all {
+			if e.Keys != tc.combo {
+				continue
+			}
+			found = true
+			if e.Source != tc.source || e.Category != "configuration" || e.Action != "Settings" || e.Command != tc.arg {
+				t.Errorf("%s → %q = %+v, want %s configuration Settings", tc.combo, tc.arg, e, tc.source)
+			}
+		}
+		if !found {
+			t.Errorf("%s → %q is not listed", tc.combo, tc.arg)
+		}
 	}
 }

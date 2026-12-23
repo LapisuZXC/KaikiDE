@@ -1,0 +1,17 @@
+{
+  "builtin": {
+    "obsidian": true,
+    "telegram": true,
+    "chromium": true
+  },
+  "targets": [
+    {
+      "name": "btop",
+      "template": "btop.theme.tmpl",
+      "output": "~/.config/btop/themes/kaiki.theme",
+      "if_bin": "btop",
+      "if_path": "~/.config/btop",
+      "reload_cmd": ["pkill", "-USR2", "btop"]
+    }
+  ]
+}

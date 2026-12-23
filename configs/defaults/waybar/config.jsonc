@@ -148,12 +148,12 @@
     "on-click": "kaiki caffeine toggle"
   },
 
-  // One button for looks: themes on the left click, the configuration hub on the right.
+  // One button for looks: themes on the left click, the settings hub on the right.
   "custom/theme": {
     "exec": "kaiki waybar theme",
     "return-type": "json",
     "on-click": "kaiki ui theme",
-    "on-click-right": "kaiki ui wallpaper",
+    "on-click-right": "kaiki ui settings",
     "on-scroll-up": "kaiki theme wallpaper next",
     "on-scroll-down": "kaiki theme wallpaper prev"
   },

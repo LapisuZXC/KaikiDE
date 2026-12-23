@@ -17,3 +17,6 @@ func IncomingFromRequest(req dbus.NotifyRequest) notify.Incoming {
 func SoundPower(p dbus.Power) sound.Power {
 	return soundPower(p)
 }
+
+// UISettingsSections are the section names `kaiki ui settings` accepts.
+func UISettingsSections() []string { return uiSettingsSectionIDs() }

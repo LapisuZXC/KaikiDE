@@ -2,7 +2,6 @@ package theme
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,10 +12,6 @@ import (
 
 // ErrInvalidTarget reports malformed targets.json or unsafe declarative target entries.
 var ErrInvalidTarget = errors.New("invalid declarative target")
-
-type declarativeTargetsFile struct {
-	Targets []DeclarativeTargetSpec `json:"targets"`
-}
 
 // DeclarativeTargetSpec defines a user-configured theme target in ~/.config/kaiki/targets.json.
 type DeclarativeTargetSpec struct {
@@ -66,25 +61,12 @@ func (d declarativeTarget) Apply(ctx context.Context, t ResolvedTheme, env targe
 	return nil
 }
 
-func loadDeclarativeTargets(env targetEnv, builtIn map[string]bool) []target {
-	if env.deps.ConfigDir == "" {
-		return nil
-	}
-	cfgPath := filepath.Join(env.deps.ConfigDir, "kaiki", "targets.json")
-	raw, err := os.ReadFile(filepath.Clean(cfgPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return []target{errorTarget{name: "targets.json", err: fmt.Errorf("%w: read %s: %w", ErrInvalidTarget, cfgPath, err)}}
-	}
-	var file declarativeTargetsFile
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return []target{errorTarget{name: "targets.json", err: fmt.Errorf("%w: parse %s: %w", ErrInvalidTarget, cfgPath, err)}}
-	}
-	seen := maps.Clone(builtIn)
-	out := make([]target, 0, len(file.Targets))
-	for _, spec := range file.Targets {
+// declarativeTargets validates the user-declared targets of targets.json.
+// reserved holds the built-in names, which a declared target may not take.
+func declarativeTargets(env targetEnv, specs []DeclarativeTargetSpec, reserved map[string]bool) []target {
+	seen := maps.Clone(reserved)
+	out := make([]target, 0, len(specs))
+	for _, spec := range specs {
 		out = append(out, buildDeclarativeTarget(env, spec, seen))
 	}
 	return out

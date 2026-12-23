@@ -128,6 +128,8 @@ func windowActionMatchesDispatcher(action, dispatcher string) bool {
 func configTopic(text string) string {
 	lower := strings.ToLower(text)
 	switch {
+	case isSettingsHubCommand(text):
+		return "settings"
 	case strings.Contains(lower, "wallpaper"):
 		return "wallpaper"
 	case strings.Contains(lower, "clock"), strings.Contains(lower, "overlay"):
@@ -178,7 +180,7 @@ func isExcludedLiveBind(key, dispatcher, arg string) bool {
 
 func classifyLiveBind(dispatcher, arg string) string {
 	combined := strings.ToLower(dispatcher + " " + arg)
-	if containsAny(combined, "theme", "wallpaper", "overlay", "anim") {
+	if isSettingsHubCommand(combined) || containsAny(combined, "theme", "wallpaper", "overlay", "anim") {
 		return CategoryConfiguration
 	}
 	if isExecDispatcher(dispatcher) {
