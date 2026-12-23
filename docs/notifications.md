@@ -120,4 +120,4 @@ Only one program can own `org.freedesktop.Notifications`. A fresh install starts
 
 ## What comes next
 
-The notification hub is complete for v0.3; what follows (the mascot in the nook, motion timed by a theme token) is in the [roadmap](roadmap.md).
+The notification hub is complete for v0.3; the nook is reserved for a future mascot.
