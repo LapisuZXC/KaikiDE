@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":15,"method":"v1/notify.open","params":{"link":"file:///tmp/shot.png"}}

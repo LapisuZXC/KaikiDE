@@ -124,7 +124,7 @@ func DecodeHistory(raw []byte, now time.Time) ([]Notification, error) {
 		}
 		out = append(out, Notification{
 			ID: sn.ID, App: sn.App, AppName: sn.AppName, AppIcon: sn.AppIcon,
-			Summary: sn.Summary, Body: sn.Body, Urgency: sn.Urgency,
+			Summary: sn.Summary, Body: sn.Body, BodyHTML: BodyHTML(sn.Body), Urgency: sn.Urgency,
 			ExpireMS: -1, Time: sn.Time, Read: sn.Read,
 		})
 		if len(out) == HistoryLimit {

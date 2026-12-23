@@ -25,18 +25,19 @@ ColumnLayout {
 
     spacing: 5
 
-    // The body as rich text. Markup from the sender is kept (the server says it
-    // supports it); plain text is escaped, and bare URLs and absolute paths
-    // become links, so they open on click.
-    function bodyHtml(raw) {
-        let s = raw;
-        if (!/<\/?[a-z][^>]*>/i.test(raw)) {
-            s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
-            s = s.replace(/(^|[\s(])(\/(?:[\w.\-@+]+\/)*[\w.\-@+]+)/g, '$1<a href="file://$2">$2</a>');
-            s = s.replace(/\n/g, "<br>");
-        }
-        return "<style>a { color: " + root.kaiki.accent1 + "; }</style>" + s;
+    // The body as rich text. kaikid sends it ready to show (only the markup the
+    // notification specification allows, with checked links); a body it sent
+    // no rich text for is plain text.
+    readonly property string bodyHtml: {
+        const html = root.entry.bodyHtml || root.entry.body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
+        return "<style>a { color: " + root.kaiki.accent1 + "; }</style>" + html;
+    }
+
+    // kaikid opens files: it looks at what the file is first, so a click on a
+    // sender's link never starts a program.
+    function openLink(link) {
+        if (/^(https?:\/\/|mailto:)/i.test(link)) Qt.openUrlExternally(link);
+        else if (/^file:\/\//i.test(link)) root.center.openFile(link);
     }
 
     RowLayout {
@@ -58,6 +59,7 @@ ColumnLayout {
             font.pixelSize: 10
         }
         Text {
+            textFormat: Text.PlainText
             text: root.entry.appName
             color: root.kaiki.fg1
             font.family: root.kaiki.fontUI
@@ -87,6 +89,7 @@ ColumnLayout {
     }
 
     Text {
+        textFormat: Text.PlainText
         text: root.entry.summary
         visible: text !== ""
         color: root.kaiki.fg0
@@ -115,14 +118,41 @@ ColumnLayout {
             // Read-only text: selectable, but no caret.
             cursorDelegate: Item {}
             textFormat: TextEdit.RichText
-            text: root.bodyHtml(root.entry.body)
+            text: root.bodyHtml
             color: root.kaiki.fg1
             selectionColor: root.kaiki.accent1
             selectedTextColor: root.kaiki.accent1Fg
             font.family: root.kaiki.fontUI
             font.pixelSize: 11
             wrapMode: TextEdit.Wrap
-            onLinkActivated: link => Qt.openUrlExternally(link)
+            onLinkActivated: link => root.openLink(link)
+        }
+
+        // Where a link really goes: its text is the sender's word.
+        ToolTip {
+            id: linkTip
+            visible: bodyText.hoveredLink !== ""
+            delay: 300
+            x: 0
+            y: parent.height + 4
+            width: Math.min(implicitWidth, parent.width)
+            padding: 6
+            contentItem: Text {
+                textFormat: Text.PlainText
+                text: bodyText.hoveredLink
+                color: root.kaiki.fg1
+                font.family: root.kaiki.fontUI
+                font.pixelSize: 10
+                wrapMode: Text.WrapAnywhere
+                maximumLineCount: 4
+                elide: Text.ElideRight
+            }
+            background: Rectangle {
+                color: root.kaiki.bg0
+                border.width: 1
+                border.color: root.kaiki.borderIn
+                radius: 3
+            }
         }
     }
 
@@ -148,7 +178,7 @@ ColumnLayout {
             kaiki: root.kaiki
             visible: parent.long
             text: "copy"
-            onClicked: Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length)
+            onClicked: Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length).replace(/[\u2028\u2029]/g, "\n")
         }
     }
 
@@ -182,6 +212,7 @@ ColumnLayout {
                 Text {
                     id: actLabel
                     anchors.centerIn: parent
+                    textFormat: Text.PlainText
                     text: modelData.label
                     color: actHover.containsMouse ? root.kaiki.accent1Fg : root.kaiki.fg0
                     font.family: root.kaiki.fontUI
@@ -205,7 +236,6 @@ ColumnLayout {
         TextField {
             id: replyField
             Layout.fillWidth: true
-            placeholderText: root.entry.replyPlaceholder || ("Reply to " + root.entry.appName + "…")
             font.family: root.kaiki.fontUI
             font.pixelSize: 11
             color: root.kaiki.fg0
@@ -216,6 +246,19 @@ ColumnLayout {
                 border.color: replyField.activeFocus ? root.kaiki.accent1 : root.kaiki.borderIn
             }
             onAccepted: if (text !== "") root.center.reply(root.entry.nid, text)
+
+            // Not placeholderText, which would read a sender's words as markup.
+            Text {
+                visible: replyField.length === 0 && replyField.preeditText === ""
+                x: replyField.leftPadding
+                width: replyField.width - replyField.leftPadding - replyField.rightPadding
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: root.entry.replyPlaceholder || ("Reply to " + root.entry.appName + "…")
+                color: root.kaiki.muted
+                font: replyField.font
+                elide: Text.ElideRight
+            }
         }
     }
 }
