@@ -324,6 +324,21 @@ Scope {
         rpc("v1/notify.hub", { mode: open ? "open" : "close" });
     }
 
+    // The header's link to the settings hub's Notifications section; the
+    // shell root, which owns the panels, opens it.
+    signal settingsRequested()
+
+    function openSettings() {
+        setHub(false);
+        settingsRequested();
+    }
+
+    // The settings hub's link back: the hub on one of its tabs.
+    function showTab(name) {
+        tab = name;
+        setHub(true);
+    }
+
     FileView {
         id: settingsFile
         path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/kaiki/notifications.json"
