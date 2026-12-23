@@ -18,12 +18,41 @@ FocusScope {
     // Where the first arrow press lands; the first stop when unset.
     property Item entryItem: null
     readonly property string themeTag: kaiki.themeShort || kaiki.themeId || "theme"
+    // Where the tab's values come from: field name to { layer, file, theme },
+    // the `sources` of the status reply the tab shows.
+    property var sources: ({})
+    // The source of the control that has the keyboard, in words, or "" when
+    // it has none. A control names its field with `sourceKey`.
+    readonly property string sourceHint: {
+        for (var it = section.Window.activeFocusItem; it && it !== section; it = it.parent) {
+            if (it.sourceKey) return describeSource(sources ? sources[it.sourceKey] : null);
+        }
+        return "";
+    }
 
     signal statusMessage(string msg, bool isError)
 
     // The tab's own keys; return true when the key was used.
     function handleKey(event) {
         return false;
+    }
+
+    // The user set this field: it is not the theme's value or the default.
+    function overridden(key) {
+        var src = sources ? sources[key] : null;
+        return !!src && (src.layer === "user" || src.layer === "user-theme" || src.layer === "local");
+    }
+
+    function describeSource(src) {
+        if (!src || !src.layer) return "";
+        var file = src.file ? src.file.slice(src.file.lastIndexOf("/") + 1) : "";
+        switch (src.layer) {
+        case "user-theme": return "from " + file + " (your override for " + src.theme + ") · R: back to theme default";
+        case "user": return "from " + file + " (yours, for every theme)";
+        case "local": return "from " + file + " (this machine only)";
+        case "theme": return "from theme " + src.theme + (file ? " (" + file + ")" : " (built-in)");
+        default: return "built-in default";
+        }
     }
 
     // Local paths of dropped or picked file URLs.

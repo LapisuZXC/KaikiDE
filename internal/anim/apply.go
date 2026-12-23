@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/google/renameio/v2"
+
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 var errPluginLoadFailed = errors.New("hyprimate plugin load failed")
@@ -31,6 +33,9 @@ type StatusReport struct {
 	SuppressMaximizeRule bool       `json:"suppress_maximize_rule"`
 	HyprimateErrors      []string   `json:"hyprimate_errors,omitempty"`
 	OutputLuaPath        string     `json:"output_lua_path"`
+	// Sources names the layer each field of Config comes from. The caller
+	// fills it from Service.Sources, which needs the active theme.
+	Sources origin.Sources `json:"sources,omitempty"`
 }
 
 // ApplyOptions controls how animations are applied.

@@ -19,6 +19,10 @@ Rectangle {
     property int padding: 11
     // The label starts at the left edge: a button in a column of them.
     property bool alignLeft: false
+    // The field the button writes, as the tab's `sources` name it, and
+    // whether the user changed it: the button then carries the override dot.
+    property string sourceKey: ""
+    property bool overridden: false
     // SettingsSection collects the items that carry this as its focus stops.
     property bool settingFocusable: true
     readonly property bool hovered: mouse.containsMouse
@@ -51,6 +55,15 @@ Rectangle {
         font.family: btn.kaiki.fontUI
         font.pixelSize: btn.textSize
         font.bold: btn.bold
+    }
+
+    SettingSourceDot {
+        kaiki: btn.kaiki
+        visible: btn.overridden
+        onAccent: btn.on
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 5
     }
 
     SettingFocusRing {

@@ -88,7 +88,7 @@ Following the specification means any theme from a package works with `kaiki sou
 
 ## Settings
 
-`~/.config/kaiki/sounds.json` holds what a config pack may carry (`kaiki pack` exports and applies it as `wm/sounds.json`). Absent keys keep their defaults, and `events` holds only what you changed:
+`~/.config/kaiki/sounds.json` holds what a config pack may carry (`kaiki pack` exports and applies it as `wm/sounds.json`). Its keys are listed in [`config.md`](config.md#soundsjson), and `kaiki config explain sound` says for each setting and event whether the value is the default, yours, or from `local.json`. Absent keys keep their defaults, and `events` holds only what you changed:
 
 ```json
 {
