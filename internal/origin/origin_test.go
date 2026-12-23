@@ -65,13 +65,37 @@ func TestLayersNamesTheLayerOfEachField(t *testing.T) {
 			},
 		},
 		{
-			name:      "a saved override for the theme wins over everything",
-			effective: look{Style: "smoke", Size: "M"},
+			// A change in the hub saves the whole look for the theme, so
+			// the entry also holds the fields the user never touched.
+			name:      "of a saved override, only the fields that differ from the theme and the default",
+			effective: look{Style: "smoke", Size: "L"},
 			theme:     look{Style: "smoke"},
-			userTheme: look{Style: "smoke", Size: "M"},
+			userTheme: look{Style: "smoke", Size: "L"},
+			want: origin.Sources{
+				"style": {Layer: origin.Theme, Theme: "base"},
+				"size":  {Layer: origin.UserTheme, File: "/c/x.json", Theme: "kage"},
+			},
+		},
+		{
+			name:      "a saved override that brings a themed field back to the default",
+			effective: look{Style: "cloth", Size: "M"},
+			theme:     look{Style: "smoke"},
+			userTheme: look{Style: "cloth", Size: "M"},
 			want: origin.Sources{
 				"style": {Layer: origin.UserTheme, File: "/c/x.json", Theme: "kage"},
-				"size":  {Layer: origin.UserTheme, File: "/c/x.json", Theme: "kage"},
+				"size":  {Layer: origin.Default},
+			},
+		},
+		{
+			// The global key was edited by hand after the override was
+			// saved: the value in force is the global one.
+			name:      "a global key that differs from the saved override",
+			effective: look{Style: "burn", Size: "M"},
+			theme:     look{Style: "smoke"},
+			userTheme: look{Style: "paper", Size: "M"},
+			want: origin.Sources{
+				"style": {Layer: origin.User, File: "/c/x.json"},
+				"size":  {Layer: origin.Default},
 			},
 		},
 	}
@@ -156,18 +180,5 @@ func TestSubAndPrefixedMoveBetweenAFileAndItsBlock(t *testing.T) {
 	back := sub.Prefixed("anim")
 	if want := (origin.Sources{"anim.speed": {Layer: origin.Theme, Theme: "kage"}}); !reflect.DeepEqual(back, want) {
 		t.Errorf("Prefixed = %+v, want %+v", back, want)
-	}
-}
-
-func TestOverridden(t *testing.T) {
-	t.Parallel()
-
-	for layer, want := range map[origin.Layer]bool{
-		origin.Default: false, origin.Theme: false, origin.Template: false,
-		origin.User: true, origin.UserTheme: true, origin.Local: true,
-	} {
-		if got := (origin.Source{Layer: layer}).Overridden(); got != want {
-			t.Errorf("Overridden(%s) = %v, want %v", layer, got, want)
-		}
 	}
 }

@@ -96,9 +96,17 @@ func assertNotifyStateEvent(t *testing.T, sub *ipc.Subscription, ok func(notify.
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ev, err := sub.Next(ctx)
-	if err != nil {
-		t.Fatalf("waiting for a notify event: %v", err)
+	// kaikid's system check at start publishes notify/system on the same
+	// topic whenever it finishes; only the state events are in order.
+	var ev protocol.Event
+	for {
+		var err error
+		if ev, err = sub.Next(ctx); err != nil {
+			t.Fatalf("waiting for a notify event: %v", err)
+		}
+		if ev.Type != "system" {
+			break
+		}
 	}
 	var st notify.State
 	if ev.Topic != protocol.TopicNotify || ev.Type != "state" || json.Unmarshal(ev.Data, &st) != nil || !ok(st) {

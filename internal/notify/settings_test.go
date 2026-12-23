@@ -3,9 +3,11 @@ package notify_test
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 func settingsKeys(t *testing.T, raw string) map[string]json.RawMessage {
@@ -135,5 +137,20 @@ func TestSettingsStatusCarriesDefaultsAndRanges(t *testing.T) {
 		`"ranges":{"popup_ms":{"min":1000,"max":60000},"popup_max":{"min":1,"max":6}}}`
 	if string(got) != want {
 		t.Errorf("status:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestSettingsSourcesMarkWhatDiffersFromTheDefaults(t *testing.T) {
+	s := notify.DefaultSettings()
+	s.History = false
+	s.Popup.Max = 2
+	def := origin.Source{Layer: origin.Default}
+	mine := origin.Source{Layer: origin.User, File: "/c/notifications.json"}
+	want := origin.Sources{
+		"layout": def, "history": mine,
+		"popup.low_ms": def, "popup.normal_ms": def, "popup.max": mine,
+	}
+	if got := s.Sources("/c/notifications.json"); !reflect.DeepEqual(got, want) {
+		t.Errorf("Sources = %+v, want %+v", got, want)
 	}
 }

@@ -20,13 +20,13 @@ An effective value comes from one of these layers. A later one wins over an earl
 Two rules follow from how the files are written:
 
 - **A theme switch writes the theme's look into `anim.json` and `overlay.json`.** The global keys there hold the look in force, so a key being present does not make it yours. A global key counts as `user` only when its value differs from what the theme and the defaults give.
-- **A change made in the hub or with `kaiki anim set`, `kaiki overlay clock` or `kaiki theme fonts set` is saved for the active theme** (`themes.<id>`, layer `user-theme`). In `anim.json` and `overlay.json` the entry holds the whole look, so every field of it reads `user-theme`, not only the one you changed. Theme Default (`R` in the hub) removes the entry.
+- **A change made in the hub or with `kaiki anim set`, `kaiki overlay clock` or `kaiki theme fonts set` is saved for the active theme** (`themes.<id>`, layer `user-theme`). In `anim.json` and `overlay.json` the entry holds the whole look, so here too the value decides: a field reads `user-theme` only when it differs from what the theme and the defaults give, and the fields you did not change keep reading `theme` or `default`. Theme Default (`R` in the hub) removes the entry.
 
 ## `kaiki config explain`
 
 ```sh
 kaiki config explain                    # every setting: field, value, layer, file
-kaiki config explain anim               # one domain: anim, overlay, fonts, sound
+kaiki config explain anim               # one domain: anim, overlay, fonts, sound, notify
 kaiki config explain overlay.clock.style
 kaiki config explain --json sound.events.device-added
 ```
@@ -42,7 +42,7 @@ The last column is what to edit to change the value: a file, `built-in theme <id
 
 `--json` prints a list of `{"field", "value", "layer", "file", "theme", "shadows_builtin"}`; `file` is absolute, and absent for `default` and for a built-in theme.
 
-With kaikid running the command reads `sources` from the status RPCs (`v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/sound.status`; see [`protocol.md`](protocol.md#where-a-value-comes-from)); without it, it runs the same code on the files. A file that does not parse is reported and the other domains are still printed; the exit status is then 1.
+With kaikid running the command reads `sources` from the status RPCs (`v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/sound.status`, `v1/notify.settings`; see [`protocol.md`](protocol.md#where-a-value-comes-from)); without it, it runs the same code on the files. A file that does not parse is reported and the other domains are still printed; the exit status is then 1.
 
 The domain fills `sources` in the code that merges its layers (`internal/origin` holds the layer names and the comparison `anim.json` and `overlay.json` share). To add a settings file: return `sources` from its status, and add one entry to `explainDomains()` in `internal/app/config_explain.go`.
 
@@ -126,16 +126,22 @@ The active theme is state (`~/.local/state/kaiki/state.json`), not a setting; `k
 
 ## `notifications.json`
 
-Notifications ([`notifications.md`](notifications.md)). kaikid and the shell follow the file.
+Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notifications section and `kaiki notify`; kaikid and the shell follow the file.
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
-| `layout` | `talismans`, `stacks` | `talismans` | `kaiki notify layout` |
-| `history` | `true`, `false`: keep the history on disk | `true` | the file only |
+| `layout` | `talismans`, `stacks` | `talismans` | hub, `kaiki notify layout`, `kaiki notify settings --layout` |
+| `history` | `true`, `false`: keep the history on disk | `true` | hub, `--history` |
+| `popup` | an object with `low_ms`, `normal_ms` and `max` | | |
+| `popup.low_ms` | `1000` to `60000`: how long a low popup stays, in ms | `4000` | hub, `--popup-low` |
+| `popup.normal_ms` | `1000` to `60000`: how long a normal popup stays, in ms | `7000` | hub, `--popup-normal` |
+| `popup.max` | `1` to `6`: how many popups show at once | `4` | hub, `--popup-max` |
 | `rules` | by app, an object with `mute`, `popup` and `sound` | none | `kaiki notify rule`, the hub's Rules tab |
 | `rules.<app>.mute` | `true`, `false` | `false` | `kaiki notify rule <app> mute`, `unmute` |
 | `rules.<app>.popup` | `true`, `false` | `true` | `kaiki notify rule <app> popup on`, `off` |
 | `rules.<app>.sound` | a sound name, an absolute path, or `silent` | the urgency's sound | `kaiki notify rule <app> sound <name>` |
+
+`explain` shows the settings as `notify.<key>`, not the rules. A value equal to the default reads as `default` even when the file spells it out. Do Not Disturb is state (`~/.local/state/kaiki/dnd.json`), not a setting.
 
 ## `calendar.json`
 
@@ -204,7 +210,7 @@ A file in `~/.config/kaiki/templates/` with the name of a built-in template repl
 
 These are fixed in the code. They are listed so that nobody searches for a key that does not exist.
 
-- **Notification history:** 200 entries; at most 4 popups; a low popup stays 4 s, a normal one 7 s, a critical one until dismissed.
+- **Notification history:** 200 entries and 7 days; a critical popup stays until dismissed.
 - **System check** (failed units, `.pacnew` files) for the hub's System tab: once a minute.
 - **Panel sizes:** Settings 900×540, Calendar 840×520, Keybinds 760×500, Clipboard 680×460, Theme 480×440.
 - **Blur and shadow:** blur size 6, 3 passes, vibrancy 0.22, noise 0.015, contrast 0.95; shadow range 18. `blur_enabled` in `anim.json` is the only switch. They are Hyprland options, so `~/.config/hypr/user.lua`, which loads later, can set its own.
