@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -135,7 +137,7 @@ func TestSetColorsErrorsAndBroadcast(t *testing.T) {
 	t.Run("discover sockets returns sorted matches", func(t *testing.T) {
 		t.Parallel()
 		sock, _, _ := startFakeKitty(t, func(map[string]any) string { return `{"ok":true}` })
-		found := kittyipc.DiscoverSockets(filepath.Join(filepath.Dir(sock), "kitty-kaiki*"))
+		found := kittyipc.DiscoverSockets(os.Getuid(), filepath.Join(filepath.Dir(sock), "kitty-kaiki*"))
 		if len(found) != 1 || found[0] != sock {
 			t.Errorf("DiscoverSockets = %v, want [%s]", found, sock)
 		}
@@ -191,5 +193,34 @@ func TestSetColorsMidFlightCancel(t *testing.T) {
 	err := kittyipc.SetColors(ctx, sock, map[string]string{"background": "#101114"})
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want context.Canceled", err)
+	}
+}
+
+// New installs keep the socket in the user's runtime directory; a kitty.conf
+// from before that still names /tmp.
+func TestDiscoverSocketsLooksInTheRuntimeDir(t *testing.T) {
+	sock, _, _ := startFakeKitty(t, func(map[string]any) string { return `{"ok":true}` })
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(sock))
+	if found := kittyipc.DiscoverSockets(os.Getuid()); !slices.Contains(found, sock) {
+		t.Errorf("DiscoverSockets = %v, want %s in it", found, sock)
+	}
+}
+
+func TestDiscoverSocketsSkipsWhatIsNotTheUsersSocket(t *testing.T) {
+	t.Parallel()
+	sock, _, _ := startFakeKitty(t, func(map[string]any) string { return `{"ok":true}` })
+	dir := filepath.Dir(sock)
+	if err := os.WriteFile(filepath.Join(dir, "kitty-kaiki-file"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sock, filepath.Join(dir, "kitty-kaiki-link")); err != nil {
+		t.Fatal(err)
+	}
+	pattern := filepath.Join(dir, "kitty-kaiki*")
+	if found := kittyipc.DiscoverSockets(os.Getuid(), pattern); !slices.Equal(found, []string{sock}) {
+		t.Errorf("DiscoverSockets = %v, want only %s", found, sock)
+	}
+	if found := kittyipc.DiscoverSockets(os.Getuid()+1, pattern); len(found) != 0 {
+		t.Errorf("sockets of another user = %v, want none", found)
 	}
 }

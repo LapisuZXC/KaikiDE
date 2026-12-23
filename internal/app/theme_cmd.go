@@ -17,7 +17,7 @@ import (
 type kittySocketBroadcaster struct{}
 
 func (kittySocketBroadcaster) BroadcastColors(ctx context.Context, colors map[string]string) error {
-	socks := kittyipc.DiscoverSockets()
+	socks := kittyipc.DiscoverSockets(os.Getuid())
 	if errs := kittyipc.BroadcastColors(ctx, socks, colors); len(errs) > 0 {
 		return errs[0].Err
 	}
