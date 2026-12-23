@@ -60,7 +60,7 @@ kaikid listens for these itself; nothing has to be configured, and neither needs
 - **Removal:** a removed device's attributes are gone when its event arrives, so kaikid remembers the devices it counted, starting with those plugged in when it started.
 - **Only the kernel is believed:** a message another local process sends to the socket is dropped (its sender is not port 0).
 - **One sound per plug:** events of the same kind closer than 300 ms are one sound, since a dock is a hub and everything behind it.
-- **Quiet periods:** no device sound for 3 s after kaikid starts, and none from the moment the machine is about to sleep until 3 s after it wakes (logind's `PrepareForSleep`), while the bus enumerates everything again.
+- **Quiet periods:** no device sound for 3 s after kaikid starts, and none from the moment the machine is about to sleep until 3 s after it wakes (logind's `PrepareForSleep`), while the bus enumerates everything again. A burst that begins in a quiet period stays silent to its end.
 
 **The charger and the battery** come from UPower on the system bus (`internal/platform/dbus`):
 
@@ -68,9 +68,10 @@ kaikid listens for these itself; nothing has to be configured, and neither needs
 - The display device (UPower's sum of the machine's batteries) gives the battery warnings while it discharges: `battery-caution` at 25% and `battery-low` at 12%, the lines the Waybar battery colours by ([`power.md`](power.md)). UPower's own warning level (`low`, `critical`) triggers the same sounds if it comes first, as it does when UPower judges by the time left.
 - **Once per discharge:** a warning is not repeated while the estimate wobbles around its line; it is armed again when the battery charges. Falling straight under 12% makes the `battery-low` sound only.
 - **Not at the start:** what kaikid finds when it starts is not news. A restart at 20% is silent, and the next sound is `battery-low` at 12%.
+- **Only UPower and logind are believed:** a signal is taken only from the process that owns the service's name on the system bus, since any local process may address a look-alike to kaikid.
 - **No battery, no UPower:** a desktop makes none of these sounds. Without UPower (the `upower` package is optional) kaikid says so once in its log.
 
-If the netlink socket or the system bus is not available (a sandbox, a container), kaikid logs one line and runs on without those sounds. Every one of these events has its switch like any other: `kaiki sound event device-added off`.
+If the netlink socket or the system bus is not available (a sandbox, a container), kaikid logs one line and runs on without those sounds. The same holds when one of them fails later (the system bus restarted): kaikid does not reconnect, and the sounds come back when it is restarted. Every one of these events has its switch like any other: `kaiki sound event device-added off`.
 
 ## The theme lookup
 

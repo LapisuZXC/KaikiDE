@@ -28,7 +28,10 @@ func TestDeviceGateIsQuietRightAfterTheStart(t *testing.T) {
 	if gate.Allow("device-added") {
 		t.Error("a device sounded 2.999 s after the start")
 	}
-	clock.advance(time.Millisecond)
+
+	clock = &stepClock{now: time.Unix(1000, 0)}
+	gate = sound.NewDeviceGate(clock.Now)
+	clock.advance(3 * time.Second)
 	if !gate.Allow("device-added") {
 		t.Error("a device stayed silent 3 s after the start")
 	}
@@ -59,6 +62,29 @@ func TestDeviceGateMakesOneSoundForABurst(t *testing.T) {
 	clock.advance(300 * time.Millisecond)
 	if !gate.Allow("device-added") {
 		t.Error("a device 300 ms after the burst stayed silent")
+	}
+}
+
+func TestDeviceGateKeepsABurstSilentAcrossTheEndOfTheQuiet(t *testing.T) {
+	t.Parallel()
+
+	clock := &stepClock{now: time.Unix(1000, 0)}
+	gate := sound.NewDeviceGate(clock.Now)
+
+	// A dock still enumerating when the quiet period runs out: its last
+	// devices belong to the burst that began in silence.
+	clock.advance(2900 * time.Millisecond)
+	got := []bool{gate.Allow("device-added")}
+	for range 2 {
+		clock.advance(200 * time.Millisecond)
+		got = append(got, gate.Allow("device-added"))
+	}
+	if want := []bool{false, false, false}; !slices.Equal(got, want) {
+		t.Errorf("a burst across the end of the quiet = %v, want %v", got, want)
+	}
+	clock.advance(300 * time.Millisecond)
+	if !gate.Allow("device-added") {
+		t.Error("a device after that burst stayed silent")
 	}
 }
 

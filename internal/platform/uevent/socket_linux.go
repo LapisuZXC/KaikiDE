@@ -47,8 +47,13 @@ func (s *socket) Receive() ([]byte, bool, error) {
 		recvErr error
 	)
 	err = raw.Read(func(fd uintptr) bool {
-		n, from, recvErr = unix.Recvfrom(int(fd), s.buf, 0)
-		return !errors.Is(recvErr, unix.EAGAIN)
+		for {
+			n, from, recvErr = unix.Recvfrom(int(fd), s.buf, 0)
+			// A signal is no reason to stop listening for good.
+			if !errors.Is(recvErr, unix.EINTR) {
+				return !errors.Is(recvErr, unix.EAGAIN)
+			}
+		}
 	})
 	if err != nil {
 		return nil, false, err

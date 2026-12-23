@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	busGetNameOwner = "org.freedesktop.DBus.GetNameOwner"
+
 	propsGetAll  = "org.freedesktop.DBus.Properties.GetAll"
 	propsIface   = "org.freedesktop.DBus.Properties"
 	propsChanged = "PropertiesChanged"
@@ -125,8 +127,9 @@ func (s *System) Watch(ctx context.Context, ev SystemEvents) error {
 	// Subscribed before the first reading, so no change falls between.
 	signals := make(chan *godbus.Signal, signalBacklog)
 	s.conn.Signal(signals)
-	// The sender is part of each rule: the bus then drops a look-alike
-	// signal from any other service.
+	// The sender is part of each rule, so no other service's broadcast
+	// matches. A signal addressed to this connection passes the rules,
+	// which is why handle checks the sender again.
 	for _, m := range [][4]string{
 		{upowerDest, upowerPath, propsIface, propsChanged},
 		{upowerDest, upowerDisplayPath, propsIface, propsChanged},
@@ -136,8 +139,8 @@ func (s *System) Watch(ctx context.Context, ev SystemEvents) error {
 			return fmt.Errorf("%w: watch %s: %w", ErrSystemUnavailable, m[0], err)
 		}
 	}
-	w := powerWatch{ev: ev}
-	w.start(ctx, s.conn)
+	w := powerWatch{ev: ev, conn: s.conn, owners: map[string]string{}}
+	w.start(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -146,7 +149,7 @@ func (s *System) Watch(ctx context.Context, ev SystemEvents) error {
 			if !ok {
 				return fmt.Errorf("%w: the connection closed", ErrSystemUnavailable)
 			}
-			w.handle(sig)
+			w.handle(ctx, sig)
 		}
 	}
 }
@@ -154,16 +157,19 @@ func (s *System) Watch(ctx context.Context, ev SystemEvents) error {
 // powerWatch keeps the last reading: a change carries only what changed.
 type powerWatch struct {
 	ev      SystemEvents
+	conn    Conn
 	power   Power
 	tracked bool
+	// owners is the unique name behind each watched service, as last seen.
+	owners map[string]string
 }
 
 // start takes the first reading. UPower is started by the bus on demand,
 // like for every other client of it; where it is not installed the call
 // fails and power stays untracked.
-func (w *powerWatch) start(ctx context.Context, conn Conn) {
+func (w *powerWatch) start(ctx context.Context) {
 	for _, obj := range [][2]string{{upowerPath, upowerIface}, {upowerDisplayPath, upowerDeviceIface}} {
-		body, err := conn.CallWithContext(ctx, upowerDest, obj[0], propsGetAll, obj[1])
+		body, err := w.conn.CallWithContext(ctx, upowerDest, obj[0], propsGetAll, obj[1])
 		if err == nil && len(body) == 0 {
 			err = fmt.Errorf("%w: empty GetAll reply", ErrProtocol)
 		}
@@ -186,26 +192,48 @@ func (w *powerWatch) report() {
 	}
 }
 
-func (w *powerWatch) handle(sig *godbus.Signal) {
+func (w *powerWatch) handle(ctx context.Context, sig *godbus.Signal) {
 	switch sig.Name {
 	case logindIface + "." + logindSleep:
 		// true announces the sleep, false the wake-up.
 		start, ok := first[bool](sig.Body)
-		if !ok {
+		if !ok || !w.sentBy(ctx, sig, logindDest) {
 			return
 		}
-		if fn := w.ev.Resume; !start && fn != nil {
-			fn()
+		fn := w.ev.Resume
+		if start {
+			fn = w.ev.Sleep
 		}
-		if fn := w.ev.Sleep; start && fn != nil {
+		if fn != nil {
 			fn()
 		}
 	case propsIface + "." + propsChanged:
-		if props, ok := upowerChange(sig); ok && w.tracked {
+		if props, ok := upowerChange(sig); ok && w.tracked && w.sentBy(ctx, sig, upowerDest) {
 			w.power.apply(props)
 			w.report()
 		}
 	}
+}
+
+// sentBy reports whether the signal comes from the owner of the service's
+// name. On the system bus any user's process may send a signal straight to
+// this connection, and the bus delivers it whatever the match rules say. The
+// owner is asked for again only when the sender is not the one known, which
+// is also how a restarted service is followed.
+func (w *powerWatch) sentBy(ctx context.Context, sig *godbus.Signal, service string) bool {
+	if sig.Sender == "" {
+		return false
+	}
+	if w.owners[service] == sig.Sender {
+		return true
+	}
+	body, err := w.conn.CallWithContext(ctx, busDest, busPath, busGetNameOwner, service)
+	if err != nil {
+		return false
+	}
+	owner, _ := first[string](body)
+	w.owners[service] = owner
+	return owner == sig.Sender
 }
 
 // upowerChange returns the changed properties of a PropertiesChanged

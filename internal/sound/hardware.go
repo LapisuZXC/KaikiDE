@@ -59,12 +59,13 @@ func (g *DeviceGate) Allow(event string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
+	last, seen := g.last[event]
+	// A silenced event extends the burst, so a slow dock is still one, and
+	// so is a burst that began in a quiet period and outlasts it.
+	g.last[event] = now
 	if g.asleep || now.Before(g.quietUntil) {
 		return false
 	}
-	last, seen := g.last[event]
-	// A silenced event extends the burst, so a slow dock is still one.
-	g.last[event] = now
 	return !seen || now.Sub(last) >= deviceBurst
 }
 

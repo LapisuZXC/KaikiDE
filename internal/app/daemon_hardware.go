@@ -106,6 +106,9 @@ func (d *daemonRuntime) runPowerWatch(ctx context.Context) {
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: no more power sounds: %v\n", err)
+		// Nobody is left to announce a wake-up: a sleep announced before
+		// the bus went must not silence devices for good.
+		d.deviceGate.Resume()
 	}
 }
 

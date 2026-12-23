@@ -86,12 +86,14 @@ func (f *fakeUEvents) deliver(t *testing.T, msg []byte) {
 // fakeSystemBus is the system bus: the test calls kaikid's callbacks, one
 // at a time, on the watching goroutine.
 type fakeSystemBus struct {
-	steps  chan func(dbus.SystemEvents)
+	steps chan func(dbus.SystemEvents)
+	// lost ends the watch with an error, as a bus that went away does.
+	lost   chan error
 	closed chan struct{}
 }
 
 func newFakeSystemBus() *fakeSystemBus {
-	return &fakeSystemBus{steps: make(chan func(dbus.SystemEvents)), closed: make(chan struct{})}
+	return &fakeSystemBus{steps: make(chan func(dbus.SystemEvents)), lost: make(chan error), closed: make(chan struct{})}
 }
 
 func (f *fakeSystemBus) Watch(ctx context.Context, ev dbus.SystemEvents) error {
@@ -101,6 +103,8 @@ func (f *fakeSystemBus) Watch(ctx context.Context, ev dbus.SystemEvents) error {
 			return nil
 		case step := <-f.steps:
 			step(ev)
+		case err := <-f.lost:
+			return err
 		}
 	}
 }
@@ -222,6 +226,33 @@ func TestDaemonSoundsUSBDevices(t *testing.T) {
 	events.settle(t)
 	if n := countPlays(t, env); n != 2 {
 		t.Errorf("%d sounds, want 2: %q", n, env.plays(t))
+	}
+}
+
+func TestDaemonSoundsUSBDevicesAgainWhenTheBusGoesDuringASleep(t *testing.T) {
+	env := setupSoundEnv(t)
+	clock := &testClock{now: time.Unix(1000, 0)}
+	events := newFakeUEvents()
+	bus := newFakeSystemBus()
+	stop := startHardwareDaemon(t, env, app.Hardware{
+		UEvents: func() (uevent.Conn, error) { return events, nil },
+		System:  func() (app.SystemBus, error) { return bus, nil },
+		Sysfs:   filepath.Join(env.tmp, "sys"),
+		Now:     clock.Now,
+	})
+	clock.advance(time.Minute)
+
+	// The sleep is announced, and then the bus goes: nobody is left to
+	// announce the wake-up.
+	bus.do(t, func(ev dbus.SystemEvents) { ev.Sleep() })
+	bus.lost <- errNoBus
+	<-bus.closed
+	clock.advance(3 * time.Second)
+
+	events.send(t, "add", "/devices/pci0000:00/0000:00:14.0/usb1/1-2")
+	env.waitForPlay(t, filepath.Join(env.stereo, "device-added.wav"))
+	if log := stop(); !strings.Contains(log, "no more power sounds") {
+		t.Errorf("the lost bus is not in the log: %q", log)
 	}
 }
 

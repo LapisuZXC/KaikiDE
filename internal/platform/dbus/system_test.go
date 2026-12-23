@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	godbus "github.com/godbus/dbus/v5"
@@ -15,6 +16,10 @@ const (
 	upowerPath  = "/org/freedesktop/UPower"
 	displayPath = "/org/freedesktop/UPower/devices/DisplayDevice"
 	logindPath  = "/org/freedesktop/login1"
+
+	// The unique names of the two services on the test bus.
+	upowerOwner = ":1.7"
+	logindOwner = ":1.3"
 )
 
 var errNoService = errors.New("org.freedesktop.DBus.Error.ServiceUnknown")
@@ -22,7 +27,10 @@ var errNoService = errors.New("org.freedesktop.DBus.Error.ServiceUnknown")
 // systemConn is a system bus with UPower's two objects: GetAll answers per
 // object path, and the test sends the signals.
 type systemConn struct {
-	props   map[string]map[string]godbus.Variant
+	props map[string]map[string]godbus.Variant
+	// owners is who owns each well-known name now; the test may change it.
+	mu      sync.Mutex
+	owners  map[string]string
 	matches []string
 	ch      chan<- *godbus.Signal
 	// subscribed is closed once the watcher listens, so the test can send.
@@ -30,10 +38,23 @@ type systemConn struct {
 }
 
 func newSystemConn(props map[string]map[string]godbus.Variant) *systemConn {
-	return &systemConn{props: props, subscribed: make(chan struct{})}
+	return &systemConn{
+		props:      props,
+		owners:     map[string]string{"org.freedesktop.UPower": upowerOwner, "org.freedesktop.login1": logindOwner},
+		subscribed: make(chan struct{}),
+	}
 }
 
-func (c *systemConn) CallWithContext(_ context.Context, _, path, method string, _ ...any) ([]any, error) {
+func (c *systemConn) CallWithContext(_ context.Context, _, path, method string, args ...any) ([]any, error) {
+	if method == "org.freedesktop.DBus.GetNameOwner" {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		name, _ := args[0].(string)
+		if owner, ok := c.owners[name]; ok {
+			return []any{owner}, nil
+		}
+		return nil, errNoService
+	}
 	if method != "org.freedesktop.DBus.Properties.GetAll" {
 		return nil, errNoService
 	}
@@ -75,7 +96,7 @@ func laptopProps() map[string]map[string]godbus.Variant {
 
 func propsChanged(path, iface string, changed map[string]any) *godbus.Signal {
 	return &godbus.Signal{
-		Sender: ":1.7",
+		Sender: upowerOwner,
 		Path:   godbus.ObjectPath(path),
 		Name:   "org.freedesktop.DBus.Properties.PropertiesChanged",
 		Body:   []any{iface, variants(changed), []string{}},
@@ -83,7 +104,7 @@ func propsChanged(path, iface string, changed map[string]any) *godbus.Signal {
 }
 
 func prepareForSleep(start bool) *godbus.Signal {
-	return &godbus.Signal{Sender: ":1.3", Path: logindPath, Name: "org.freedesktop.login1.Manager.PrepareForSleep", Body: []any{start}}
+	return &godbus.Signal{Sender: logindOwner, Path: logindPath, Name: "org.freedesktop.login1.Manager.PrepareForSleep", Body: []any{start}}
 }
 
 // watched is what the watcher reported: every power reading, the number of
@@ -186,11 +207,58 @@ func TestSystemWatchIgnoresWhatItDidNotAskFor(t *testing.T) {
 		propsChanged(displayPath, "org.example.Other", map[string]any{"Percentage": float64(5)}),
 		// A value of the wrong type keeps the old one.
 		propsChanged(displayPath, "org.freedesktop.UPower.Device", map[string]any{"Percentage": "five"}),
-		&godbus.Signal{Path: displayPath, Name: "org.freedesktop.DBus.Properties.PropertiesChanged", Body: []any{"short"}},
+		&godbus.Signal{Sender: upowerOwner, Path: displayPath, Name: "org.freedesktop.DBus.Properties.PropertiesChanged", Body: []any{"short"}},
 	)
 
 	if len(got.power) != 2 || got.power[1].Percentage != 100 {
 		t.Errorf("power = %+v, want the start and one unchanged reading", got.power)
+	}
+}
+
+func TestSystemWatchBelievesOnlyTheServicesThemselves(t *testing.T) {
+	t.Parallel()
+
+	// Any process on the system bus may send a signal straight to kaikid,
+	// past the match rules.
+	fakeBattery := propsChanged(displayPath, "org.freedesktop.UPower.Device", map[string]any{"Percentage": float64(5)})
+	fakeBattery.Sender = ":1.99"
+	fakeSleep := prepareForSleep(true)
+	fakeSleep.Sender = ":1.99"
+
+	got := watch(t, newSystemConn(laptopProps()), fakeBattery, fakeSleep)
+
+	if len(got.power) != 1 || got.sleeps != 0 {
+		t.Errorf("power = %+v, sleeps = %d; want the first reading only and no sleep", got.power, got.sleeps)
+	}
+}
+
+func TestSystemWatchFollowsARestartedService(t *testing.T) {
+	t.Parallel()
+
+	conn := newSystemConn(laptopProps())
+	before := propsChanged(upowerPath, "org.freedesktop.UPower", map[string]any{"OnBattery": true})
+	// UPower restarted and has a new unique name.
+	after := propsChanged(upowerPath, "org.freedesktop.UPower", map[string]any{"OnBattery": false})
+	after.Sender = ":1.50"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	readings := make(chan dbus.Power, 3)
+	go func() {
+		_ = dbus.NewSystem(conn).Watch(ctx, dbus.SystemEvents{Power: func(p dbus.Power) { readings <- p }})
+	}()
+	<-conn.subscribed
+	<-readings
+	conn.ch <- before
+	if p := <-readings; !p.OnBattery {
+		t.Fatalf("reading = %+v, want on battery", p)
+	}
+	conn.mu.Lock()
+	conn.owners["org.freedesktop.UPower"] = ":1.50"
+	conn.mu.Unlock()
+	conn.ch <- after
+	if p := <-readings; p.OnBattery {
+		t.Fatalf("reading after the restart = %+v, want on the charger", p)
 	}
 }
 
@@ -199,7 +267,7 @@ func TestSystemWatchReportsSleepAndResume(t *testing.T) {
 
 	got := watch(t, newSystemConn(laptopProps()),
 		prepareForSleep(true), prepareForSleep(false), prepareForSleep(true),
-		&godbus.Signal{Path: logindPath, Name: "org.freedesktop.login1.Manager.PrepareForSleep", Body: []any{"yes"}},
+		&godbus.Signal{Sender: logindOwner, Path: logindPath, Name: "org.freedesktop.login1.Manager.PrepareForSleep", Body: []any{"yes"}},
 	)
 	if got.sleeps != 2 || got.resumes != 1 {
 		t.Errorf("sleeps = %d, resumes = %d; want 2 and 1", got.sleeps, got.resumes)
