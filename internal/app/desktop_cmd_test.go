@@ -13,6 +13,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/app"
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
@@ -63,9 +64,33 @@ func TestDaemonDesktopSetTakesPartialPatches(t *testing.T) {
 	if !errors.As(err, &rpcErr) || rpcErr.Code != protocol.CodeValidationFailed || !strings.Contains(rpcErr.Message, "hypridle.conf") {
 		t.Errorf("idle change over a user's hypridle.conf err = %v, want validation_failed naming it", err)
 	}
+	st = desktop.Status{} // a decode into the old one would keep its sources
 	mustCall(t, client, protocol.MethodDesktopStatus, nil, &st)
 	if raw, _ := os.ReadFile(filepath.Clean(hypridleConf)); string(raw) != own || st.Hypridle.ManagedBy != hypridleConf {
 		t.Errorf("the user's hypridle.conf: content %q, managed_by %q", raw, st.Hypridle.ManagedBy)
+	}
+	// The hub's Open button asks v1/config.open for a listed id, never a path.
+	if st.Hypridle.OpenID != "hypr/hypridle.conf" {
+		t.Errorf("open_id = %q, want the listed id of hypridle.conf", st.Hypridle.OpenID)
+	}
+	if _, ok := st.Sources["idle.lock"]; ok || st.Sources["osd.volume_step"].Layer != origin.Default {
+		t.Errorf("sources with the user's hypridle.conf = %+v, want no idle source", st.Sources)
+	}
+
+	// A template of the user's with fixed times is opened by its id too.
+	if err := os.Remove(hypridleConf); err != nil {
+		t.Fatal(err)
+	}
+	tmpl := filepath.Join(cfgDir, "templates", "hypridle.conf.tmpl")
+	if err := os.MkdirAll(filepath.Dir(tmpl), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tmpl, []byte(own), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, client, protocol.MethodDesktopStatus, nil, &st)
+	if st.Hypridle.ManagedBy != tmpl || st.Hypridle.OpenID != "templates/hypridle.conf.tmpl" {
+		t.Errorf("the user's template: managed_by %q open_id %q", st.Hypridle.ManagedBy, st.Hypridle.OpenID)
 	}
 }
 

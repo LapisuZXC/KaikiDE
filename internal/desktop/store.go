@@ -12,9 +12,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/google/renameio/v2"
 
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
@@ -37,6 +40,9 @@ type HypridleStatus struct {
 	// ManagedBy is the file of the user's that decides the idle timeouts, or
 	// "" when KaikiDE renders hypridle.conf from the settings.
 	ManagedBy string `json:"managed_by,omitempty"`
+	// OpenID is the id `v1/config.open` takes for the ManagedBy file. The
+	// caller fills it: the list of files that may be opened is not kept here.
+	OpenID string `json:"open_id,omitempty"`
 	// Backup is where the last change kept a hypridle.conf edited by hand.
 	Backup string `json:"backup,omitempty"`
 }
@@ -44,12 +50,16 @@ type HypridleStatus struct {
 // Status is everything a settings surface needs: the values in effect, the
 // defaults, what the user changed, and what each setting accepts.
 type Status struct {
-	Values     Settings       `json:"values"`
-	Defaults   Settings       `json:"defaults"`
-	Overridden []string       `json:"overridden"`
-	Limits     Limits         `json:"limits"`
-	Hypridle   HypridleStatus `json:"hypridle"`
-	File       string         `json:"file"`
+	Values     Settings `json:"values"`
+	Defaults   Settings `json:"defaults"`
+	Overridden []string `json:"overridden"`
+	// Sources names the layer each field of Values comes from, by the names
+	// of Fields. An idle time a file of the user's decides is left out: the
+	// value held here is not the one in force.
+	Sources  origin.Sources `json:"sources,omitempty"`
+	Limits   Limits         `json:"limits"`
+	Hypridle HypridleStatus `json:"hypridle"`
+	File     string         `json:"file"`
 	// FileError says why desktop.json is not in effect; Values are then the defaults.
 	FileError string `json:"file_error,omitempty"`
 }
@@ -111,7 +121,24 @@ func (s *Service) Status() Status {
 	if err != nil {
 		st.FileError = err.Error()
 	}
+	st.Sources = p.sources(s.file(), st.Hypridle.ManagedBy != "")
 	return st
+}
+
+// sources names the layer of each setting: the file for what it holds, the
+// defaults for the rest.
+func (p Patch) sources(file string, idleManaged bool) origin.Sources {
+	out := origin.Sources{}
+	for _, f := range fields() {
+		switch {
+		case f.idle && idleManaged:
+		case *f.patch(&p) != nil:
+			out[f.name] = origin.Source{Layer: origin.User, File: file}
+		default:
+			out[f.name] = origin.Source{Layer: origin.Default}
+		}
+	}
+	return out
 }
 
 // Set merges a patch into desktop.json and returns the fields in reset to
@@ -122,13 +149,34 @@ func (s *Service) Set(ctx context.Context, patch Patch, reset []string) (Status,
 	if err := s.check(patch, reset); err != nil {
 		return Status{}, err
 	}
-	cur, err := s.load()
+	backup, wroteHypridle, err := s.apply(patch, reset)
 	if err != nil {
 		return Status{}, err
 	}
+	if wroteHypridle {
+		s.restartHypridle(ctx)
+	}
+	st := s.Status()
+	st.Hypridle.Backup = backup
+	return st, nil
+}
+
+// apply is the read-change-write of desktop.json and hypridle.conf, under
+// the lock every writer takes. It returns the backup of a hand-edited
+// hypridle.conf, if it made one, and whether hypridle.conf was written.
+func (s *Service) apply(patch Patch, reset []string) (backup string, wroteHypridle bool, err error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return "", false, err
+	}
+	defer unlock()
+	cur, err := s.load()
+	if err != nil {
+		return "", false, err
+	}
 	next := merge(cur, patch, reset)
 	if samePatch(cur, next) {
-		return s.Status(), nil
+		return "", false, nil
 	}
 	before, after := cur.over(Defaults()).Idle, next.over(Defaults()).Idle
 	var conf []byte
@@ -136,21 +184,46 @@ func (s *Service) Set(ctx context.Context, patch Patch, reset []string) (Status,
 		// Rendered before anything is saved: a template that does not render
 		// must not leave desktop.json ahead of hypridle.conf.
 		if conf, err = hypridle.Render(s.deps.ConfigDir, after.timeouts()); err != nil {
-			return Status{}, err
+			return "", false, err
 		}
 	}
 	if err := s.save(next); err != nil {
-		return Status{}, err
+		return "", false, err
 	}
-	backup := ""
-	if conf != nil {
-		if backup, err = s.writeHypridle(ctx, before, conf); err != nil {
-			return Status{}, err
+	if conf == nil {
+		return "", false, nil
+	}
+	backup, err = s.writeHypridle(before, conf)
+	return backup, err == nil, err
+}
+
+// lock holds the one lock every writer of desktop.json takes: kaikid for the
+// hub, and `kaiki desktop set` run without it. Each writes the whole file,
+// so without the lock the slower of two writers puts back the file it read
+// and the other's field is lost. The lock is on the directory, as for
+// notifications.json, so no lock file is left beside the settings. An editor
+// does not take it.
+func (s *Service) lock() (func(), error) {
+	dir := filepath.Dir(s.file())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("create settings dir: %w", err)
+	}
+	f, err := os.Open(filepath.Clean(dir))
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			break
 		}
 	}
-	st := s.Status()
-	st.Hypridle.Backup = backup
-	return st, nil
+	if err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("lock %s: %w", dir, err)
+	}
+	// Closing the directory drops the lock.
+	return func() { _ = f.Close() }, nil
 }
 
 // check refuses a request any part of which cannot be applied, before
@@ -173,10 +246,9 @@ func (s *Service) check(patch Patch, reset []string) error {
 	return nil
 }
 
-// writeHypridle writes the hypridle.conf rendered for the new idle times and
-// restarts hypridle, which reads its config only at start. It returns the
-// backup it made, if any.
-func (s *Service) writeHypridle(ctx context.Context, before Idle, conf []byte) (string, error) {
+// writeHypridle writes the hypridle.conf rendered for the new idle times. It
+// returns the backup it made, if any.
+func (s *Service) writeHypridle(before Idle, conf []byte) (string, error) {
 	path := s.hypridleFile()
 	backup, err := s.keepHandEdits(path, before)
 	if err != nil {
@@ -188,12 +260,23 @@ func (s *Service) writeHypridle(ctx context.Context, before Idle, conf []byte) (
 	if err := renameio.WriteFile(path, conf, 0o600); err != nil {
 		return backup, fmt.Errorf("write %s: %w", path, err)
 	}
-	if s.deps.Live && s.deps.Runner != nil {
-		// try-restart: a hypridle that is not running as the user unit is
-		// left alone and reads the file at the next login.
-		_, _, _ = s.deps.Runner.Run(ctx, "systemctl", "--user", "try-restart", "hypridle.service")
-	}
 	return backup, nil
+}
+
+// restartTimeout bounds systemctl: a user manager that does not answer must
+// not keep the caller, and the hub's reply, waiting.
+const restartTimeout = 5 * time.Second
+
+// restartHypridle makes a running hypridle read the new file: it reads its
+// config only at start. try-restart leaves a hypridle that is not running as
+// the user unit alone; it reads the file at the next login.
+func (s *Service) restartHypridle(ctx context.Context) {
+	if !s.deps.Live || s.deps.Runner == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, restartTimeout)
+	defer cancel()
+	_, _, _ = s.deps.Runner.Run(ctx, "systemctl", "--user", "try-restart", "hypridle.service")
 }
 
 // keepHandEdits copies the hypridle.conf at path aside when it is not what

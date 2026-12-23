@@ -79,6 +79,10 @@ func configFileChecks() map[string]func() error {
 			return err
 		},
 		"ui.json": func() error { return buildThemeService().CheckUIStore() },
+		"desktop.json": func() error {
+			_, err := buildDesktopService().Settings()
+			return err
+		},
 		"sounds.json": func() error {
 			_, errConfig, _ := loadSoundFiles()
 			return errConfig

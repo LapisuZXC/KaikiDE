@@ -13,6 +13,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
 const desktopUsage = `Usage: kaiki desktop [--json] status
@@ -45,6 +46,28 @@ func buildDesktopService() *desktop.Service {
 func desktopIdleTimeouts() hypridle.Timeouts {
 	settings, _ := buildDesktopService().Settings()
 	return hypridle.Timeouts{Lock: settings.Idle.Lock, DPMS: settings.Idle.DPMS, Suspend: settings.Idle.Suspend}
+}
+
+// desktopStatus is the status as a client gets it: with the id under which
+// the user's own hypridle.conf or template is listed, so the hub's Open
+// button asks `v1/config.open` for it and never names a path.
+func desktopStatus(st desktop.Status) desktop.Status {
+	if st.Hypridle.ManagedBy == "" {
+		return st
+	}
+	for _, f := range kaikiDirs().Files(theme.TemplateNames()) {
+		if f.Path == st.Hypridle.ManagedBy {
+			st.Hypridle.OpenID = f.ID
+			break
+		}
+	}
+	return st
+}
+
+// setDesktop applies a patch here, without kaikid.
+func setDesktop(ctx context.Context, p desktopSetParams) (desktop.Status, error) {
+	st, err := buildDesktopService().Set(ctx, p.Patch, p.Reset)
+	return desktopStatus(st), err
 }
 
 // desktopSetParams is a patch: only the fields a client names change, and
@@ -81,7 +104,7 @@ func runDesktop(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	var st desktop.Status
 	used, err := tryDaemonCall(ctx, protocol.MethodDesktopSet, p, &st)
 	if !used {
-		st, err = buildDesktopService().Set(ctx, p.Patch, p.Reset)
+		st, err = setDesktop(ctx, p)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki desktop: %v\n", err)
@@ -98,7 +121,7 @@ func runDesktopStatus(ctx context.Context, args []string, asJSON bool, stdout, s
 	var st desktop.Status
 	used, err := tryDaemonCall(ctx, protocol.MethodDesktopStatus, nil, &st)
 	if !used {
-		st = buildDesktopService().Status()
+		st = desktopStatus(buildDesktopService().Status())
 	} else if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki desktop: %v\n", err)
 		return 1
@@ -209,7 +232,7 @@ func formatDesktopStatus(w io.Writer, st desktop.Status) {
 
 func (d *daemonRuntime) registerDesktopHandlers() {
 	d.srv.Handle(protocol.MethodDesktopStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		return buildDesktopService().Status(), nil
+		return desktopStatus(buildDesktopService().Status()), nil
 	})
 	d.srv.Handle(protocol.MethodDesktopSet, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p desktopSetParams
@@ -218,7 +241,7 @@ func (d *daemonRuntime) registerDesktopHandlers() {
 		}
 		d.desktopMu.Lock()
 		defer d.desktopMu.Unlock()
-		st, err := buildDesktopService().Set(ctx, p.Patch, p.Reset)
+		st, err := setDesktop(ctx, p)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}

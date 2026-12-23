@@ -5,12 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 type fakeRunner struct {
@@ -343,4 +345,95 @@ func TestBrokenTemplateRefusesTheIdleChange(t *testing.T) {
 	if _, statErr := os.Stat(e.file); !errors.Is(statErr, os.ErrNotExist) {
 		t.Errorf("a refused idle change was saved (stat err = %v)", statErr)
 	}
+}
+
+// The status says where each value comes from, in the words of
+// `kaiki config explain`. An idle time a file of the user's decides has no
+// source here: the value KaikiDE holds for it is not the one in force.
+func TestStatusNamesTheSourceOfEveryField(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	st, err := e.svc.Set(context.Background(), desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}, OSD: desktop.OSDPatch{VolumeStep: intPtr(2)}}, nil)
+	if err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	mine, def := origin.Source{Layer: origin.User, File: e.file}, origin.Source{Layer: origin.Default}
+	want := origin.Sources{
+		"idle.lock": mine, "idle.dpms": def, "idle.suspend": def,
+		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def,
+	}
+	if !reflect.DeepEqual(st.Sources, want) {
+		t.Errorf("sources = %+v, want %+v", st.Sources, want)
+	}
+
+	write(t, e.hypridle, "listener {\n    timeout = 42\n}\n")
+	want = origin.Sources{"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def}
+	if got := e.svc.Status().Sources; !reflect.DeepEqual(got, want) {
+		t.Errorf("sources with the user's hypridle.conf = %+v, want %+v", got, want)
+	}
+}
+
+// kaikid and a `kaiki desktop set` run without it each read, change and write
+// the whole file; under one lock neither drops the other's field.
+func TestConcurrentWritersKeepEachOthersFields(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	patches := []desktop.Patch{
+		{Idle: desktop.IdlePatch{Lock: intPtr(600)}},
+		{Idle: desktop.IdlePatch{DPMS: intPtr(700)}},
+		{Idle: desktop.IdlePatch{Suspend: intPtr(1800)}},
+		{OSD: desktop.OSDPatch{VolumeStep: intPtr(2)}},
+		{OSD: desktop.OSDPatch{BrightnessStep: intPtr(3)}},
+		{OSD: desktop.OSDPatch{TimeoutMS: intPtr(4000)}},
+	}
+	errs := make(chan error, len(patches))
+	for _, p := range patches {
+		go func() {
+			_, err := e.svc.Set(context.Background(), p, nil)
+			errs <- err
+		}()
+	}
+	for range patches {
+		if err := <-errs; err != nil {
+			t.Fatalf("Set: %v", err)
+		}
+	}
+	st := e.svc.Status()
+	want := desktop.Settings{
+		Idle: desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
+		OSD:  desktop.OSD{VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
+	}
+	if st.Values != want {
+		t.Errorf("after six writers = %+v, want every field", st.Values)
+	}
+	// hypridle.conf is written under the same lock, so it is the last
+	// writer's and agrees with desktop.json.
+	conf := read(t, e.hypridle)
+	for _, line := range []string{"timeout = 600\n", "timeout = 700\n", "timeout = 1800\n"} {
+		if !strings.Contains(conf, line) {
+			t.Errorf("hypridle.conf lacks %q:\n%s", line, conf)
+		}
+	}
+}
+
+// systemctl is given a deadline: a user manager that does not answer must
+// not hold the settings lock, and the hub's reply, forever.
+func TestHypridleRestartHasADeadline(t *testing.T) {
+	t.Parallel()
+	cfgDir := t.TempDir()
+	runner := &deadlineRunner{}
+	svc := desktop.New(desktop.Deps{ConfigDir: cfgDir, Runner: runner, Live: true})
+	if _, err := svc.Set(context.Background(), desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}}, nil); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if !runner.hadDeadline {
+		t.Error("systemctl ran without a deadline")
+	}
+}
+
+type deadlineRunner struct{ hadDeadline bool }
+
+func (r *deadlineRunner) Run(ctx context.Context, _ string, _ ...string) (string, string, error) {
+	_, r.hadDeadline = ctx.Deadline()
+	return "", "", nil
 }

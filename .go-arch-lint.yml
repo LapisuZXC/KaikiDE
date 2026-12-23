@@ -228,9 +228,11 @@ deps:
   platformHypridle:
     mayDependOn:
       - configsFiles
+      - layout
   desktop:
     mayDependOn:
       - platformHypridle
+      - origin
   deploy:
     mayDependOn:
       - configsFiles

@@ -74,6 +74,7 @@ func TestConfigFilesStates(t *testing.T) {
 	writeListedFile(t, filepath.Join(kaiki, "anim.json"), `{"engine":"warp","window_style":"cloth","intensity":"full","speed":"normal"}`)
 	writeListedFile(t, filepath.Join(kaiki, "sounds.json"), `{"volume": 40}`)
 	writeListedFile(t, filepath.Join(kaiki, "ui.json"), `{"themes": {"kage": {"radius": 99}}}`)
+	writeListedFile(t, filepath.Join(kaiki, "desktop.json"), `{"idle": {"lock": 5}}`)
 	writeListedFile(t, filepath.Join(kaiki, "notifications.json"), `{"popup": 5}`)
 	writeListedFile(t, filepath.Join(kaiki, "themes", "kage.json"), `{"colors":{"bg0":"#101010","accent1":"#ff5555"}}`)
 	writeListedFile(t, filepath.Join(kaiki, "themes", "mine.json"), `{"extends":"kage"}`)
@@ -91,6 +92,7 @@ func TestConfigFilesStates(t *testing.T) {
 		"anim.json":                    "broken",
 		"sounds.json":                  "yours",
 		"ui.json":                      "broken",
+		"desktop.json":                 "broken",
 		"notifications.json":           "broken",
 		"overlay.json":                 "missing",
 		"themes/kage.json":             "yours",
@@ -127,6 +129,9 @@ func TestConfigFilesStates(t *testing.T) {
 	}
 	if e := by["ui.json"].Error; !strings.Contains(e, "radius 99") || by["ui.json"].Section != "desktop" {
 		t.Errorf("ui.json = %+v, want the radius out of range and the desktop section", by["ui.json"])
+	}
+	if e := by["desktop.json"].Error; !strings.Contains(e, "idle.lock 5") || by["desktop.json"].Section != "desktop" {
+		t.Errorf("desktop.json = %+v, want the idle time out of range and the desktop section", by["desktop.json"])
 	}
 	if by["anim.json"].Section != "animations" || by["notifications.json"].Section != "notifications" || by["sounds.json"].Section != "" {
 		t.Errorf("sections: anim %q notifications %q sounds %q", by["anim.json"].Section, by["notifications.json"].Section, by["sounds.json"].Section)

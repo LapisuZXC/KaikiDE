@@ -4,7 +4,7 @@
 
 The Desktop section holds the look of the active theme: corner radius, border width, glow, card layout, cursor theme and cursor size, saved per theme in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)). A changed row shows the theme's own value beside it. Steps are sent a moment after the last one, as one patch, because each change reloads Hyprland.
 
-Below it are the settings that belong to no theme, saved in `desktop.json` ([`desktop.md`](desktop.md)): the idle times before the session locks, the screens switch off and the machine suspends, the size of a volume and a brightness key press, and how long the on-screen display stays. When `hypridle.conf` is your own file, the idle rows are read-only and an **Open** button opens it.
+Below it are the settings that belong to no theme, saved in `desktop.json` ([`desktop.md`](desktop.md)): the idle times before the session locks, the screens switch off and the machine suspends, the size of a volume and a brightness key press, and how long the on-screen display stays. When `hypridle.conf` is your own file, the idle rows are read-only and an **Open** button asks kaikid to open it in your editor (`v1/config.open` with the file's id, as the Files section does).
 
 ## Opening it
 

@@ -61,6 +61,25 @@ Column {
         return field.replace(".", " ").replace(/_/g, " ");
     }
 
+    // The user's file opens in their editor. kaikid starts it, for the id
+    // under which the file is listed (v1/config.open takes an id, never a
+    // path): opening the path from here would hand a .conf to whatever
+    // xdg-open maps it to.
+    function openManaged() {
+        var id = ready ? status.hypridle.open_id : "";
+        if (!id) {
+            sys.statusMessage("Open " + managedBy + " in your editor", true);
+            return;
+        }
+        kaiki.call("v1/config.open", { id: id }, function(res, err) {
+            if (err) {
+                sys.statusMessage(err.message, true);
+                return;
+            }
+            sys.statusMessage("Opened " + id + " with " + res.opens_with, false);
+        });
+    }
+
     function refuseManaged() {
         sys.statusMessage("The idle times are managed by your " + managedBy + ": open it to change them", true);
     }
@@ -202,7 +221,7 @@ Column {
             id: openButton
             kaiki: sys.kaiki
             label: "Open"
-            onClicked: Qt.openUrlExternally("file://" + sys.managedBy)
+            onClicked: sys.openManaged()
         }
     }
 
