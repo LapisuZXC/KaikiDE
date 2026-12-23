@@ -101,6 +101,7 @@ SettingsSection {
         // A change from the command line or an editor, while the hub is open.
         function onEventReceived(topic, eventType, data) {
             if (topic === "sound" && eventType === "updated" && data) tab.status = data;
+            else if (topic === "sound" && eventType === "resync" && tab.visible) tab.load();
         }
     }
 

@@ -137,6 +137,25 @@ Scope {
         refreshDesktop();
     }
 
+    // Reads again what the shell mirrors of one topic. Panels that keep data of
+    // their own follow the same event through eventReceived.
+    function refreshTopic(topic) {
+        switch (topic) {
+        case "theme":
+            refreshTheme();
+            refreshThemes();
+            refreshOverlay();
+            refreshAnim();
+            break;
+        case "pomodoro": refreshPomodoro(); break;
+        case "anim": refreshAnim(); break;
+        case "overlay": refreshOverlay(); break;
+        case "desktop": refreshDesktop(); break;
+        case "notify": refreshNotify(); break;
+        case "calendar": refreshVaults(); break;
+        }
+    }
+
     function refreshTheme() {
         call("v1/theme.current", null, function(res) {
             if (!res) return;
@@ -264,11 +283,12 @@ Scope {
         }
         if (msg.method === "v1/event" && msg.params) {
             var ev = msg.params;
-            if (ev.topic === "theme") {
-                refreshTheme();
-                refreshThemes();
-                refreshOverlay();
-                refreshAnim();
+            if (ev.type === "resync") {
+                // kaikid dropped events of this topic because the shell read
+                // too slowly: what it mirrors may be old.
+                client.refreshTopic(ev.topic);
+            } else if (ev.topic === "theme") {
+                refreshTopic("theme");
             } else if (ev.topic === "pomodoro") {
                 refreshPomodoro();
             } else if (ev.topic === "anim") {

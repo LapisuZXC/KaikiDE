@@ -93,7 +93,7 @@ SettingsSection {
         }
         function onEventReceived(topic, eventType, data) {
             if (topic === "calendar" && eventType === "settings_changed" && data) tab.settings = data;
-            else if (topic === "calendar" && eventType === "vault_changed" && tab.visible) tab.load();
+            else if (topic === "calendar" && (eventType === "vault_changed" || eventType === "resync") && tab.visible) tab.load();
         }
     }
 
