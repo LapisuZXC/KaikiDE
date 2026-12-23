@@ -442,14 +442,23 @@ func TestWiFiFindsProfilesByNetworkNotByName(t *testing.T) {
 
 // nmcli leaves without a word when it asks for the password again; the
 // error must say what that means, and never what the password was.
-func TestWiFiWrongPasswordIsNamed(t *testing.T) {
+func TestWiFiWrongPasswordIsNamedAndForgotten(t *testing.T) {
 	t.Parallel()
-	runner := &fakeRunner{
-		bins:    map[string]bool{"nmcli": true},
-		handler: func(string, []string, []byte) ([]byte, []byte, error) { return nil, nil, errors.New("exit status 1") },
+	inner := newFakeWiFiRunner("no:Cafe:60:WPA2\n", savedWiFi{uuid: "u-cafe", ssid: "Cafe"})
+	saved := inner.handler
+	inner.handler = func(name string, args []string, stdin []byte) ([]byte, []byte, error) {
+		if args[0] == "--ask" {
+			return nil, nil, menu.ErrPasswordRefused
+		}
+		return saved(name, args, stdin)
 	}
-	err := menu.NewService(menu.Deps{Runner: runner}).ConnectWiFi(context.Background(), "Cafe", "s3cr3t")
-	if err == nil || !strings.Contains(err.Error(), "password") || strings.Contains(err.Error(), "s3cr3t") {
-		t.Errorf("err = %v, want one that blames the password without printing it", err)
+	err := menu.NewService(menu.Deps{Runner: inner}).ConnectWiFi(context.Background(), "Cafe", "s3cr3t")
+	if !errors.Is(err, menu.ErrPasswordRefused) || strings.Contains(err.Error(), "s3cr3t") {
+		t.Errorf("err = %v, want ErrPasswordRefused without the password", err)
+	}
+	// Left in place, the profile would make the menu skip the password prompt.
+	want := []string{"connection", "delete", "uuid", "u-cafe"}
+	if last := inner.calls[len(inner.calls)-1]; !slices.Equal(last.args, want) {
+		t.Errorf("last call = %v, want %v", last.args, want)
 	}
 }

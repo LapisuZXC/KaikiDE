@@ -79,7 +79,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - A notification that arrives or is dismissed while kaikid stops is no longer lost or brought back.
 - A client that stalls while reading from kaikid gets a closed connection to reopen, not a garbled reply.
 - The Wi-Fi menu recognises saved networks whose NetworkManager profile has another name ("Home 1"), and can disconnect from them.
-- The password of a new Wi-Fi network is no longer visible to other users in the process list, and a wrong one is reported as such.
+- The password of a new Wi-Fi network is no longer visible to other users in the process list, and a mistyped one is forgotten, so the menu asks again.
 - `kaiki diag logs waybar|swaync|fcitx5|kaikid` shows that program's own log, oldest line first, instead of any line that mentions its name.
 - Changing a task leaves the rest of the daily note untouched: mixed line endings stay, and no final newline is added.
 - kaikid keeps following its settings and the daily notes after their folder is deleted, restored or replaced.

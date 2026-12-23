@@ -1,8 +1,8 @@
 package menu
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -92,7 +92,7 @@ func (s *Service) ConnectSavedWiFi(ctx context.Context, ssid string) error {
 	return nil
 }
 
-// ConnectWiFi connects to the given SSID (with password for new secured networks, or directly if open).
+// ConnectWiFi connects to a network without a saved profile (with password when it is secured, or directly if open).
 func (s *Service) ConnectWiFi(ctx context.Context, ssid, password string) error {
 	if strings.TrimSpace(ssid) == "" {
 		return fmt.Errorf("%w: empty wifi ssid", ErrInvalidEntry)
@@ -111,9 +111,13 @@ func (s *Service) ConnectWiFi(ctx context.Context, ssid, password string) error 
 	}
 	_, stderr, runErr := runner.Run(ctx, stdin, "nmcli", args...)
 	if runErr != nil {
-		if password != "" && ctx.Err() == nil && len(bytes.TrimSpace(stderr)) == 0 {
-			// It asked again, found no second answer and left without a word.
-			return fmt.Errorf("nmcli connect %s: the password was not accepted: %w", ssid, runErr)
+		if errors.Is(runErr, ErrPasswordRefused) {
+			// nmcli leaves the new profile behind. The menu would take the
+			// network for a saved one and never ask for the password again.
+			if uuid, err := wifiProfileFor(ctx, runner, ssid); err == nil {
+				_, _, _ = runner.Run(ctx, nil, "nmcli", "connection", "delete", "uuid", uuid)
+			}
+			return fmt.Errorf("nmcli connect %s: %w", ssid, runErr)
 		}
 		return formatCommandErr("nmcli connect "+ssid, stderr, runErr)
 	}

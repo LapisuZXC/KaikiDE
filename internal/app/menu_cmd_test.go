@@ -168,6 +168,38 @@ echo "0"
 	}
 }
 
+// nmcli --ask repeats its question for as long as the network refuses the
+// password, up to its own limit of 90 s, although its stdin has ended.
+func TestRunCLIMenuWiFiStopsAtARefusedPassword(t *testing.T) {
+	setupIsolatedEnv(t)
+	binDir := t.TempDir()
+	t.Setenv("PATH", binDir+":/usr/bin:/bin")
+	writeExecScript(t, binDir, "nmcli", `#!/bin/sh
+case "$*" in
+--ask*)
+	while :; do
+		echo "Passwords or encryption keys are required to access the wireless network 'Cafe'."
+		read -r pw
+		sleep 0.1
+	done ;;
+*"WIFI g") echo enabled ;;
+*"wifi list"*) echo "no:Cafe:60:WPA2" ;;
+esac
+`)
+	writeExecScript(t, binDir, "rofi", `#!/bin/sh
+case "$*" in *-password*) echo wrong-one; exit ;; esac
+awk '/Cafe/ { print NR - 1; exit }'
+`)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	code := app.RunCLI(ctx, []string{"menu", "wifi", "--picker=rofi"}, &stdout, &stderr)
+	if code == 0 || ctx.Err() != nil || !strings.Contains(stderr.String(), "password was not accepted") {
+		t.Errorf("code=%d ctx=%v out=%q err=%q, want a refused password at once", code, ctx.Err(), stdout.String(), stderr.String())
+	}
+}
+
 func writeExecScript(t *testing.T, dir, name, body string) {
 	t.Helper()
 	p := filepath.Join(dir, name)
