@@ -26,7 +26,8 @@ Each one must hold on a fresh install, not only on an existing setup.
   - An ABI drift after `pacman -Syu` falls back to native curves instead of breaking the session ([ADR-0003](0003-hyprimate-abi-fallback.md)).
   - The plugin itself is a third-party project that anyone can install by hand. KaikiDE's contribution is this integration.
 - **Safe to try.**
-  - Installing KaikiDE must not put an existing system at risk, and it must be fully reversible.
+  - Installing KaikiDE must not put an existing system at risk: outside the home directory only packages change, and the bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
+  - `kaiki deploy rollback` restores the files deploy wrote. It is not a full undo: [`docs/deploy.md`](../deploy.md#uninstall-and-what-stays-behind) lists what stays. (Reworded in December 2026; the first version promised "fully reversible".)
   - HyDE's installer, by contrast, edits the bootloader, SDDM and `pacman.conf`, and its update path discards local changes.
 - **Own surfaces over one daemon.** Settings, theme switching, the keybind reference and the clipboard are Quickshell panels fed by `kaikid` over `kaiki.sock`, not separate scripts.
 
@@ -44,7 +45,7 @@ Two guarantees are not traded against the values:
 
 | Guarantee | Requirement |
 |---|---|
-| **Safe and reversible** | <ul><li>No `sudo` for user configuration.</li><li>Defaults are installed only where no file exists yet.</li><li>A snapshot is taken before any existing file is written.</li><li>Every mutating command supports `--dry-run`.</li><li>Shell rc files and session autostart change only with explicit consent.</li><li>A broken optional component (plugin, theme target) never breaks the session.</li></ul> |
+| **Safe and reversible** | <ul><li>No `sudo` for user configuration.</li><li>Defaults are installed only where no file exists yet.</li><li>A snapshot is taken before any existing file is written.</li><li>Every mutating command supports `--dry-run`.</li><li>Shell rc files and session autostart change only with explicit consent: a yes to that question or its own flag, never `--yes`.</li><li>A broken optional component (plugin, theme target) never breaks the session.</li></ul> |
 | **Responsive** | <ul><li>Interactive surfaces open without visible delay and never stutter.</li><li>Memory and CPU have per-component ceilings set from measurements. They are ceilings to stay under, not targets to minimize.</li></ul> |
 
 Maintainability follows the guarantees: prefer established tools and libraries to custom code.

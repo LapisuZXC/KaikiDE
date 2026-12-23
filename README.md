@@ -13,7 +13,7 @@ A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired
 ## Why KaikiDE
 
 - **Physics animations out of the box.** Each theme picks its [`hyprimate`](https://github.com/JustinBacher/hyprimate) style; if a Hyprland update breaks the plugin, native animations take over.
-- **Safe to try.** Only packages change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` undoes the install. No bootloader, display manager or `pacman.conf` edits.
+- **Safe to try.** Only packages change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` puts back the files the install wrote. No bootloader, initramfs, display manager or `pacman.conf` edits.
 - **One set of panels, not a pile of scripts:** themes, wallpapers, animations, fonts, keybinds and clipboard history. One theme switch recolors the whole desktop and [your apps](docs/theme.md), and a theme or a whole setup travels as one archive.
 
 ## Themes
@@ -37,7 +37,7 @@ cd KaikiDE
 ./scripts/install.sh             # install; optional steps are asked first
 ```
 
-`sudo` is used only for `pacman`; everything else stays in your home directory. The installer asks before setting up your shell, starting Hyprland on TTY1 login and building `hyprimate` (about 130 MB, several minutes). Details: [`docs/deploy.md`](docs/deploy.md).
+`sudo` is used only for `pacman`; everything else stays in your home directory. The installer asks before setting up your shell, starting Hyprland on TTY1 login and building `hyprimate` (about 130 MB, several minutes). With `--yes` it asks nothing and leaves your shell and TTY1 login alone unless you add `--with-shell` and `--with-autostart`. Details: [`docs/deploy.md`](docs/deploy.md).
 
 Then log in on TTY1 (with autostart) or run `uwsm start hyprland-uwsm.desktop`. `SUPER + /` lists every keybind (edit them in `~/.config/hypr/keybinds/`), and `kaiki help` every command.
 

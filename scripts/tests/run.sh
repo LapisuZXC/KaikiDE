@@ -178,6 +178,13 @@ if [[ -f /etc/arch-release ]]; then
     out="$(XDG_CONFIG_HOME="$tmp/xdg" HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --dry-run --only-packages 2>&1)"
     expect "XDG_CONFIG_HOME is honoured" "[dry-run] paru -S --needed yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
 
+    # --yes answers questions about packages, never about rc files (ADR-0008).
+    deploy_line() { lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate "$@")"; }
+    expect "--yes leaves bash and TTY1 autostart alone" "stub kaiki deploy apply --profile=base --yes --dry-run|" "$(deploy_line --yes)"
+    expect "--yes with --with-shell sets up bash only" "stub kaiki deploy apply --profile=base --with-shell --yes --dry-run|" "$(deploy_line --yes --with-shell)"
+    expect "--yes with --with-autostart sets up autostart only" "stub kaiki deploy apply --profile=base --with-autostart --yes --dry-run|" "$(deploy_line --yes --with-autostart)"
+    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate)"
+
     expect_match "--help names the default lists" 'kaiki/pkg_user\.lst' "$("$SCRIPTS/install.sh" --help)"
 else
     echo "skip install.sh package lists: not an Arch machine"
