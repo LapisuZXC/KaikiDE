@@ -73,6 +73,7 @@ const (
 	MethodNotifySound    = "v1/notify.sound"
 	MethodNotifySystem   = "v1/notify.system"
 	MethodNotifyTerminal = "v1/notify.terminal"
+	MethodNotifySettings = "v1/notify.settings"
 
 	// Event sounds: the switches, the theme lookup and a play request.
 	MethodSoundStatus = "v1/sound.status"

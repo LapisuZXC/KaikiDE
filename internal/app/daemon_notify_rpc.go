@@ -18,6 +18,7 @@ func (p notifyPublisher) Changed(st notify.State) {
 	p.d.publishEvent(protocol.TopicNotify, "state", st)
 	p.d.refreshWaybarNotify(st)
 	p.d.requestNotifySave()
+	p.d.saveNotifyDND(st.DND)
 }
 
 func (p notifyPublisher) Popup(n notify.Notification) {

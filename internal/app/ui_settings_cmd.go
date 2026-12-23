@@ -39,6 +39,12 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme fonts import <font-file>...",
 			"kaiki theme fonts delete <filename>",
 		}},
+		{"notifications", []string{
+			"kaiki notify settings [--layout=talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
+			"kaiki notify dnd [on|off|toggle]",
+			"kaiki notify rules",
+			"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",
+		}},
 		{"desktop", []string{
 			"kaiki theme ui status",
 			"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<n>]",
