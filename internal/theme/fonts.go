@@ -20,6 +20,9 @@ const maxFontFileBytes int64 = 64 << 20
 // ErrInvalidFont reports an invalid font file or font operation argument.
 var ErrInvalidFont = errors.New("invalid font")
 
+// ErrInvalidFontsStore reports a fonts.json that does not parse.
+var ErrInvalidFontsStore = errors.New("invalid fonts store")
+
 // FontFamilyInfo describes an installed font family available to themes.
 type FontFamilyInfo struct {
 	Family  string `json:"family"`
@@ -78,9 +81,12 @@ func (s *Service) loadFontsStore() (fontsOverrideStore, error) {
 	if err != nil {
 		return fontsOverrideStore{}, fmt.Errorf("read fonts store: %w", err)
 	}
+	// The file holds the overrides of every theme. Reading a broken one as
+	// empty would let the next save replace them all with a single entry, so
+	// it is an error and the file stays as the user left it.
 	var st fontsOverrideStore
 	if err := json.Unmarshal(raw, &st); err != nil {
-		return fontsOverrideStore{}, nil
+		return fontsOverrideStore{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidFontsStore, s.deps.FontsFile, err)
 	}
 	return st, nil
 }
@@ -96,6 +102,9 @@ func (s *Service) saveFontsStore(st fontsOverrideStore) error {
 	return writeFileAtomic(s.deps.FontsFile, append(raw, '\n'))
 }
 
+// loadFontOverride treats a store it cannot read as "no override": a theme must
+// still load and apply with its own fonts. The error surfaces where the store
+// is written (ApplyFonts).
 func (s *Service) loadFontOverride(themeID string) (FontConfig, bool) {
 	st, err := s.loadFontsStore()
 	if err != nil || len(st.Themes) == 0 {
@@ -304,6 +313,11 @@ func (s *Service) cleanupDeletedFontOverride(ctx context.Context, removedFamily 
 		return false, nil
 	}
 	store, err := s.loadFontsStore()
+	if errors.Is(err, ErrInvalidFontsStore) {
+		// The font file is already gone. A store that cannot be parsed cannot be
+		// pruned without losing its other entries, so it is left for the user to repair.
+		return false, nil
+	}
 	if err != nil || len(store.Themes) == 0 {
 		return false, err
 	}
