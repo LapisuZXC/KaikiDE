@@ -15,7 +15,7 @@ import (
 )
 
 // errNoOpener means neither an editor in a terminal nor xdg-open can be started.
-var errNoOpener = errors.New("nothing to open a file with: set $EDITOR (kitty runs it) or install xdg-open")
+var errNoOpener = errors.New("nothing to open a file with: install neovim or set $EDITOR (kitty runs it), or install xdg-open")
 
 type configOpenParams struct {
 	// ID is a listed file's id. There is no path parameter: kaikid starts a
@@ -29,15 +29,20 @@ type configOpenResult struct {
 	OpensWith string `json:"opens_with"`
 }
 
-// editorFields splits $VISUAL, else $EDITOR, into the program and its
-// arguments ("code --wait"). The value is never given to a shell, so quotes
-// in it mean nothing. A value is skipped when its program starts with a dash
-// (it is no program, and before kitty it would be read as kitty's own
-// option) or is not installed (kitty would open a window that closes at
-// once, and the hub would say the file was opened).
+// fallbackEditor is KaikiDE's editor (ADR-0011), used when the environment
+// names none: kaikid may have started before environment.d said so.
+const fallbackEditor = "nvim"
+
+// editorFields is the editor and its arguments: $VISUAL, else $EDITOR, split
+// into fields ("code --wait"), else Neovim. The value is never given to a
+// shell, so quotes in it mean nothing. A value is skipped when its program
+// starts with a dash (it is no program, and before kitty it would be read as
+// kitty's own option) or is not installed (kitty would open a window that
+// closes at once, and the hub would say the file was opened). nil means there
+// is no editor at all.
 func editorFields(getenv func(string) string) []string {
-	for _, key := range []string{"VISUAL", "EDITOR"} {
-		fields := strings.Fields(getenv(key))
+	for _, value := range []string{getenv("VISUAL"), getenv("EDITOR"), fallbackEditor} {
+		fields := strings.Fields(value)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "-") {
 			continue
 		}
@@ -49,7 +54,8 @@ func editorFields(getenv func(string) string) []string {
 }
 
 // openerArgv is the command that opens path from outside a terminal: the
-// editor in kitty, the terminal KaikiDE ships, or else xdg-open. path is a
+// editor in kitty, the terminal KaikiDE ships, or else xdg-open, which picks
+// by file type and so may pick no text editor at all. path is a
 // listed file's absolute path and goes in as one argument.
 func openerArgv(getenv func(string) string, path string) ([]string, error) {
 	if editor := editorFields(getenv); editor != nil {

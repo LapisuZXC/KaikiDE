@@ -23,6 +23,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | [`adr/0008-de-inspired-by-hyde.md`](adr/0008-de-inspired-by-hyde.md) | Identity: a DE inspired by HyDE; `hyprimate` out of the box and safe install as differentiators; values with acceptance requirements |
 | [`adr/0009-xdg-config-state-cache.md`](adr/0009-xdg-config-state-cache.md) | Settings in `~/.config/kaiki` (JSON only), state in `~/.local/state/kaiki`, rebuildable files in `~/.cache/kaiki`; copy-only migration from 0.1 (`internal/layout`) |
 | [`adr/0010-kaikid-notification-daemon.md`](adr/0010-kaikid-notification-daemon.md) | kaikid owns `org.freedesktop.Notifications`; `internal/notify` holds the state, the shell only draws it (delivered in three steps) |
+| [`adr/0011-neovim-is-the-editor.md`](adr/0011-neovim-is-the-editor.md) | Neovim is a base dependency and the default `EDITOR`/`VISUAL`; a value the user sets wins |
 
 ## Modules
 

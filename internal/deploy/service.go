@@ -61,6 +61,9 @@ func (s *Service) managedTargetPaths(opts ApplyOptions) []string {
 	if hp := s.hypridlePath(); hypridle.Generated(hp) {
 		paths = append(paths, hp)
 	}
+	if ep := s.editorEnvPath(); editorEnvGenerated(ep) {
+		paths = append(paths, ep)
+	}
 	paths = append(paths, s.missingDefaultPaths()...)
 	return paths
 }
@@ -162,6 +165,9 @@ func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *Apply
 	}
 
 	if err := s.applyHypridleConfig(dryRun, rep); err != nil {
+		return err
+	}
+	if err := s.applyEditorEnv(dryRun, rep); err != nil {
 		return err
 	}
 
@@ -331,7 +337,7 @@ func (s *Service) Rollback(_ context.Context, opts RollbackOptions) (RollbackRep
 		}
 		snapID = ids[len(ids)-1]
 	}
-	rep, err := restoreSnapshot(s.backupsDir(), snapID, opts.DryRun)
+	rep, err := restoreSnapshot(s.backupsDir(), snapID, opts.DryRun, s.userTookOver)
 	if err == nil && !opts.DryRun {
 		err = s.resyncPluginBar()
 	}
