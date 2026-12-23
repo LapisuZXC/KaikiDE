@@ -33,7 +33,19 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
 	d.registerAppsHandlers()
+	d.srv.Handle(protocol.MethodPluginsList, rpcPluginsList)
 	d.registerConfigHandlers()
+}
+
+// rpcPluginsList reads the plugin folders as they are now. The shell and the
+// bar use this list and never scan the directory themselves, so nothing is
+// loaded from a plugin that did not pass validation.
+func rpcPluginsList(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	listing, err := listPlugins()
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return listing, nil
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {

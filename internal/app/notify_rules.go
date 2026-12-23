@@ -227,6 +227,16 @@ func (d *daemonRuntime) reloadNotifyRules() {
 	d.notifySvc.SetRules(rules)
 }
 
+// syncPluginBar keeps the Waybar file of the plugin buttons in place: written
+// when kaikid starts, so the include in the bar config finds it on a machine
+// that has never run a deploy with plugins, and again when plugins.json is
+// edited by hand.
+func (d *daemonRuntime) syncPluginBar() {
+	if err := syncPluginBar(); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: plugins: %v\n", err)
+	}
+}
+
 // runSettingsWatcher follows the settings files kaikid reads from the config
 // directory, so an edit by hand or by the command line applies at once:
 // notifications.json (rules, history) and the sound settings.
@@ -243,8 +253,11 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 				d.reloadNotifyRules()
 				d.publishNotifySettings()
 				d.reloadSoundSettings()
+				d.syncPluginBar()
 				_ = w.Run(ctx, func(changed string) {
 					switch filepath.Clean(changed) {
+					case pluginStore().Settings:
+						d.syncPluginBar()
 					case notifyPath:
 						d.reloadNotifyRules()
 						d.publishNotifySettings()

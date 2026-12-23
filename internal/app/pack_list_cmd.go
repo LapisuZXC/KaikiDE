@@ -80,8 +80,11 @@ func packListModules(p deploy.PackInfo) string {
 	}
 	parts := make([]string, 0, len(p.Modules))
 	for _, mod := range p.Modules {
-		if mod == deploy.PackModuleConfig {
+		switch mod {
+		case deploy.PackModuleConfig:
 			mod += ": " + strings.Join(p.ConfigDirs, " ")
+		case deploy.PackModulePlugins:
+			mod += ": " + strings.Join(p.Plugins, " ")
 		}
 		parts = append(parts, mod)
 	}

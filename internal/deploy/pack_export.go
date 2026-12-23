@@ -25,7 +25,7 @@ func (s *Service) ExportPack(_ context.Context, opts PackExportOptions) (PackExp
 	}
 
 	name := resolveExportPackName(opts.Name, absOut)
-	entries, err := s.collectExportModuleEntries(modules, name, opts.Description)
+	modules, entries, err := s.collectExportModuleEntries(modules, name, opts.Description)
 	if err != nil {
 		return PackExportReport{}, err
 	}
@@ -83,14 +83,15 @@ func buildPackExportReport(absOut, name string, archive bool, modules []string, 
 	}
 }
 
-func (s *Service) collectExportModuleEntries(modules []string, name, desc string) ([]packExportEntry, error) {
-	manifest := defaultPackManifest(name, desc, modules)
-	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("marshal pack.json: %w", err)
-	}
-	entries := []packExportEntry{{relPath: "pack.json", data: append(manifestBytes, '\n')}}
-
+// collectExportModuleEntries gathers the files of each module and writes the
+// manifest last, because the plugins decide its version: only a version 2
+// pack carries them, and an export without plugins stays version 1 so an
+// older KaikiDE can still apply it. The plugins module is listed only when
+// there is a plugin to export.
+func (s *Service) collectExportModuleEntries(modules []string, name, desc string) ([]string, []packExportEntry, error) {
+	var entries []packExportEntry
+	version := 1
+	kept := make([]string, 0, len(modules))
 	for _, mod := range modules {
 		switch mod {
 		case PackModuleThemes:
@@ -101,9 +102,23 @@ func (s *Service) collectExportModuleEntries(modules []string, name, desc string
 			entries = append(entries, s.exportAppsEntries()...)
 		case PackModulePackages:
 			entries = appendIfFileExists(entries, "packages/pkg_user.lst", filepath.Join(s.deps.ConfigDir, "kaiki", "pkg_user.lst"))
+		case PackModulePlugins:
+			plugins := s.exportPluginEntries()
+			if len(plugins) == 0 {
+				continue
+			}
+			entries = append(entries, plugins...)
+			version = 2
 		}
+		kept = append(kept, mod)
 	}
-	return entries, nil
+	manifest := defaultPackManifest(name, desc, kept)
+	manifest.Version = version
+	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal pack.json: %w", err)
+	}
+	return kept, append([]packExportEntry{{relPath: "pack.json", data: append(manifestBytes, '\n')}}, entries...), nil
 }
 
 func (s *Service) exportThemesEntries() []packExportEntry {

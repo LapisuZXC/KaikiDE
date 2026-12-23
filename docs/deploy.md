@@ -12,6 +12,7 @@ flowchart LR
     Deploy --> Shell["~/.oh-my-bash +\nfenced ~/.bashrc"]
     Deploy --> Gen["~/.config/kaiki/generated/\n(hypr-kaiki.lua, profile.json)\n+ missing starter defaults"]
     Pack["kaiki pack <export|apply|list>\n(pack.json / .kaiki-pack.tar.gz / git URL, packs/NAME)"] --> Deploy
+    Deploy -->|"plugins/ module"| Plugins["~/.config/kaiki/plugins\n(docs/plugins.md)"]
     Pack -->|"git clone --depth=1"| Git["platform/gitrepo"]
 ```
 
@@ -25,14 +26,16 @@ flowchart LR
    - **`apps` (default `replace`):** `apps/templates/*.tmpl`, `apps/targets.json`.
    - **`packages` (default `additive`):** `packages/pkg_user.lst` merged line-by-line without duplicates (or replaced when `"strategy": "replace"` is set in `pack.json`); in a version 2 pack also `packages/pkg_aur.lst`, which is only shown.
    - **`config` (version 2 only):** `config/<dir>/**` to `~/.config/<dir>/**`, a whole directory or nothing; see "App config directories" below.
+   - **`plugins` (version 2 only):** `plugins/<name>/plugin.json` to `~/.config/kaiki/plugins/<name>/plugin.json`: bar buttons. The plan lists every command a button would run; see "Plugins" below and [`plugins.md`](plugins.md).
    - **Packs from 0.1** are refused: since 0.3 a pack that carries `pack.yaml`, `local.yaml` or `targets.yaml` stops with an error naming the file, rather than applying without its manifest or settings. Convert those files to JSON (`pack.json`, `local.json`, `targets.json`) or export the pack again. Export writes JSON only.
    - **`kaiki deploy pack` is gone** (0.5): it wrote a pack without showing a plan or asking. It exits 2 and names `kaiki pack apply <path>`, which applies the same packs, a directory without `pack.json` included, after the question below.
-   - **Consent:** like `deploy apply`, `kaiki pack apply` without `--yes` prints the dry-run plan and asks `[y/N]`, and outside a terminal it refuses with exit 2. A pack can replace `hypr/user.lua` or add a file to `hypr/user.d/`, which Hyprland runs, and can bring an app's config, so nothing from a pack is written unasked.
+   - **Consent:** like `deploy apply`, `kaiki pack apply` without `--yes` prints the dry-run plan and asks `[y/N]`, and outside a terminal it refuses with exit 2. A pack can replace `hypr/user.lua` or add a file to `hypr/user.d/`, which Hyprland runs, can bring an app's config, and can install a plugin whose bar buttons run programs (each program is named in the plan), so nothing from a pack is written unasked.
    - **Your files are kept:** before a pack replaces a file outside KaikiDE's own directories that KaikiDE did not write (say a `hypr/user.lua` you wrote), the file is copied to `<file>.kaiki-backup` (then `.1`, `.2`, …; the first copy is never overwritten), and the plan and the report list each copy (`Would keep` / `Kept your previous … as …`). This is the same guard theme targets use (`internal/platform/writeguard`, [`theme.md`](theme.md)) with the same ledger (`~/.local/state/kaiki/written.json`), so re-applying a pack over its own output makes no new copy. It comes on top of the snapshot: `kaiki deploy rollback` restores the file and leaves the copy in place.
    - **Packages are listed, never installed:** the plan and the report list the pack's `packages/pkg_user.lst` (comments and blank lines dropped, as `install.sh` reads it) with the command to install them, `sudo pacman -S --needed …`. A version 2 pack names its AUR packages in `packages/pkg_aur.lst`, and they get a line of their own, `AUR (with your helper): paru -S --needed …`: one AUR name on the `pacman` line makes the whole command fail with `target not found`. `pkg_aur.lst` is only shown; unlike `pkg_user.lst` it is not merged into a file under `~/.config/kaiki`. A name in both lists makes the pack invalid. KaikiDE never runs `pacman` or an AUR helper. A line that is not an Arch package name (`[a-z0-9@._+-]`, not starting with `-` or `.`) makes the pack invalid, because the names are printed as a command to copy.
    - **Add-on packs from git:** add-ons that are not part of the core, such as a Neovim config or a Japanese input pack, live together in one shared repository ([`kaiki-theme-extra`](https://github.com/LapisuZXC/kaiki-theme-extra), which also holds theme bundles at its top level), one pack per folder: `packs/<name>/`, each a normal pack with its own `pack.json`. `kaiki pack list <git-url>` prints the packs with their descriptions, and `kaiki pack apply --pack=<name> <git-url>` applies one; the plan and the report name the pack and the URL (`Dry-run pack <name> from <url>`, and `pack` next to `pack_path` in `--json`). A repository that is a single pack, with `pack.json` at its root, still applies without `--pack`. Either way the URL (`https://`, `ssh://`, `git@`, `file://`; plain `http://` is refused) is cloned shallowly with prompts off and no submodules, that one clone is planned and applied, and it is deleted. The same `internal/platform/gitrepo` clones theme repositories for `kaiki theme import <git-url>` ([`theme.md`](theme.md)), which skips `packs/`. See "Pack format" below.
    - **Choosing a pack (`--pack`):** the name is one folder of `packs/` and must match `^[a-z0-9][a-z0-9-]*$`; anything else (a path, `..`, a dot, an upper-case letter) is refused before the clone. In the report `pack` is that folder, the name `--pack` takes, and `pack_name` is the display name from the pack's `pack.json`; the two may differ. Only a real folder with a `pack.json` counts as a pack: a stray folder never applies as a manifest-less pack, and a `packs/<name>` that is a symlink is refused wherever it points (out of the clone, at a neighbour, at the repository itself). An unknown name, or a source with packs in `packs/` and no `pack.json` at its root applied without `--pack`, stops with exit 2 and lists the packs that can be applied. The selected folder becomes the pack root for every symlink check, `pack.json` included, so a pack cannot take files from its neighbours or from the rest of the repository. `--pack` and `list` also take a local directory or an archive of such a repository (an archive may hold `packs/` alone at its top level), for testing and offline use.
    - **`kaiki pack list`** never stops at one bad pack, because the packs of a shared repository have different authors: a pack this KaikiDE cannot apply (a newer `version`, an invalid manifest, a symlinked folder or `pack.json`) is listed as `cannot be applied: …` (`error` in `--json`) next to the ones that work, and a folder of `packs/` whose name `--pack` would not accept is noted on stderr. On a source that is a single pack it says so.
+   - **Generated files:** `kaiki deploy apply` also writes `~/.config/kaiki/generated/waybar-plugins.jsonc`, the bar buttons of installed plugins (an empty group when there are none), which the starter Waybar config includes ([`plugins.md`](plugins.md)).
 4. **Snapshots and rollback:** before writing any file during `kaiki deploy apply` or `kaiki pack apply`, `internal/deploy` saves existing target files and existence metadata into `~/.local/share/kaiki/deploy/backups/<id>/manifest.json`, together with the directories the run is about to create. `kaiki deploy rollback` restores original bytes/permissions, removes newly created files, and removes those directories when they are empty again, so undoing a pack leaves no empty `~/.config/nvim` behind. User-authored `~/.config/hypr/hypridle.conf` files without the `# Auto-generated by kaiki deploy` marker are skipped and never clobbered or removed on rollback. The generated file says so in its header: delete the first line to keep your edits, or put your own `hypridle.conf.tmpl` in `~/.config/kaiki/templates/`; `kaiki config files` shows which of the two the file is now.
 5. **Pre-existing `~/.oh-my-bash` preservation:** `ensureOMB` clones upstream `oh-my-bash` only when `~/.oh-my-bash/oh-my-bash.sh` is missing and marks `omb_cloned: true` in the snapshot manifest. Rollback deletes `~/.oh-my-bash` only if Kaiki cloned it — never when the user already had `oh-my-bash`.
 6. **Opt-in fenced `~/.bashrc` and `~/.bash_profile` blocks:** shell rc files change only on request: `--with-shell` (oh-my-bash clone + `~/.bashrc` block) and `--with-autostart` (`~/.bash_profile` block). Without them the report lists both as `skipped (opt-in)`, and blocks injected by an earlier run are left as they are. `upsertFencedBlock` injects or updates `# >>> kaiki shell >>> ... # <<< kaiki shell <<<` in `~/.bashrc` without touching existing `OSH_THEME`, aliases, or toolchains (checking `[[ -z "${OSH:-}" ]]` / `[[ -z "${STARSHIP_SHELL:-}" ]]` at runtime). The same block runs `fastfetch` once in each new kitty window when fastfetch is installed; it remembers the window in `KAIKI_FASTFETCH_SHOWN` (`$KITTY_PID:$KITTY_WINDOW_ID`), so nested shells and tmux in that window stay quiet, and a `kaiki deploy apply --with-shell` run updates the block in an existing `~/.bashrc`, and `# >>> kaiki uwsm >>> ... # <<< kaiki uwsm <<<` in `~/.bash_profile` to auto-start Hyprland on TTY1 login via `uwsm check may-start && exec systemd-cat -t uwsm_start uwsm start hyprland-uwsm.desktop`.
@@ -83,8 +86,9 @@ user = "greeter"
 ./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
-kaiki pack [--json] export [--only=themes,wm,apps,packages] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
-kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config] [--pack=NAME] [--replace-config=DIR[,DIR]] <dir|archive.tar.gz|git-url>
+kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
+kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] <dir|archive.tar.gz|git-url>
+kaiki plugin [--json] list | enable|disable [--dry-run] <name> | run <name> <button>
 kaiki pack [--json] list <dir|archive.tar.gz|git-url>
 kaiki deploy [--json] rollback [--snapshot=id] [--dry-run]
 ./tests/docker/arch-clean/run.sh
@@ -104,6 +108,7 @@ apps/                     # templates/*.tmpl, targets.json
 packages/pkg_user.lst     # one Arch package per line; # starts a comment
 packages/pkg_aur.lst      # version 2: AUR packages, same line rules
 config/<dir>/**           # version 2: an app's config, to ~/.config/<dir>/**
+plugins/<name>/plugin.json # version 2: a plugin (bar buttons), to ~/.config/kaiki/plugins/<name>/
 ```
 
 `pack.json`:
@@ -129,16 +134,16 @@ config/<dir>/**           # version 2: an app's config, to ~/.config/<dir>/**
 | `description` | no | Up to 200 bytes. |
 | `pack_version` | no | The pack's own release; up to 32 bytes. |
 | `homepage` | no | An `http(s)` URL; up to 200 bytes. |
-| `modules` | no | Per-module `enabled` and `strategy` (`replace` or `additive`); every module is on by default. `config` exists only in version 2, and its `strategy` is not read: only `--replace-config` replaces. |
+| `modules` | no | Per-module `enabled` and `strategy` (`replace` or `additive`); every module is on by default. `config` and `plugins` exist only in version 2, and their `strategy` is not read: for `config` only `--replace-config` replaces, and a plugin of the same name is always replaced. |
 
-The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. It writes `"version": 1`: an export holds only what version 1 carries (it cannot tell which of your `~/.config` directories belong in a pack), so an older KaikiDE can still apply it.
+The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. It writes `"version": 1` when you have no plugins: such an export holds only what version 1 carries (it cannot tell which of your `~/.config` directories belong in a pack), so an older KaikiDE can still apply it. With plugins installed it writes them to `plugins/` and `"version": 2`.
 
 ### Format versions
 
 | `version` | Adds | Read by |
 | --- | --- | --- |
 | `1` | everything above that is not marked "version 2" | every KaikiDE |
-| `2` | `wm/hypr/user.d/`, the `config` module, `packages/pkg_aur.lst` | KaikiDE 0.3 and newer |
+| `2` | `wm/hypr/user.d/`, the `config` module, `packages/pkg_aur.lst`, the `plugins` module | KaikiDE 0.3 and newer |
 
 - **An older KaikiDE refuses a newer pack by name** (`unsupported pack manifest version 2`), so it never applies half of one. This KaikiDE refuses `3` and up the same way.
 - **A version 1 pack means what it always meant.** The version 2 paths are not read from it, as an older KaikiDE would not read them, and the plan says so (`Note: config/ is not applied: only a pack with "version": 2 …`). A pack without `pack.json` is treated the same.
@@ -172,5 +177,16 @@ The text fields may not contain control characters: a pack can come from any rep
 - **What a pack's `config/` may contain.** Directly under `config/`, only real directories named with letters, digits, `.`, `_` and `-`; a loose file there would be a write straight into `~/.config`. Below them, only directories and regular files: any symlink makes the pack invalid, whether it leaves the pack or stays inside it. No file over 16 MiB, no more than 4096 files, no nesting deeper than 32, no control characters in a name (the paths are printed in the plan).
 - **File modes.** Every file is written `0644` and every new directory `0700`, whatever the mode in the pack. A pack carries no executables.
 - **`kaiki pack list`** shows each pack's modules and the directories its `config` module writes (`[wm, packages, config: fcitx5]`), and lists a pack with a refused directory as `cannot be applied`.
+
+### Plugins (`plugins/`)
+
+`plugins/<name>/plugin.json` installs a plugin: buttons on the bar, each running a program when clicked, without replacing your `waybar/config.jsonc`. The manifest, the bar file and the commands are in [`plugins.md`](plugins.md); what the pack side guarantees:
+
+- **The plan shows every command**, quoted so one argument cannot pass for two: `Would install plugin jp-ocr "Japanese OCR" …` / `adds bar button ocr "OCR a region" [󰊄], running: kaiki-ocr --region`. That plan is what the `[y/N]` question is about.
+- **Strict contents.** Under `plugins/`, only real folders with plugin names (`^[a-z0-9][a-z0-9-]*$`), each holding `plugin.json` and nothing else; no symlink anywhere; at most 16 plugins. One plugin that does not validate makes the whole pack invalid.
+- **Installed switched on; your switch is kept.** A plugin you disabled (`kaiki plugin disable`) stays disabled when the pack is applied again.
+- **Never through a symlink** on your side, as for `config/`.
+- **`kaiki deploy rollback`** removes the plugin and its buttons: the snapshot holds the manifest and the generated bar file.
+- **`kaiki pack list`** shows them (`[plugins: jp-ocr]`), and lists a pack with an invalid plugin as `cannot be applied`.
 
 **Not a wallpaper pack.** A theme repository's wallpaper pack (`kaiki theme import`, [`theme.md`](theme.md)) also has a `pack.json`, with `{"theme", "default"}`. The two never pass for each other: a config pack has `version` and never `theme`, so `kaiki pack apply` refuses a `pack.json` with `theme` and points to `kaiki theme import`, and `kaiki theme import` refuses one with `version` or `modules` and points to `kaiki pack apply`.
