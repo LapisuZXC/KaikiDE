@@ -1,4 +1,4 @@
-// Package dbus isolates godbus/dbus/v5: the session bus for notifications, SwayNC DND and the fcitx5 controller, and the system bus for UPower and logind.
+// Package dbus isolates godbus/dbus/v5: the session bus for notifications and the fcitx5 controller, and the system bus for UPower and logind.
 package dbus
 
 import (
@@ -14,11 +14,6 @@ const (
 	notifyDest   = "org.freedesktop.Notifications"
 	notifyPath   = "/org/freedesktop/Notifications"
 	notifyMethod = "org.freedesktop.Notifications.Notify"
-
-	swayncDest   = "org.erikreider.swaync.cc"
-	swayncPath   = "/org/erikreider/swaync/cc"
-	swayncGetDND = "org.erikreider.swaync.cc.GetDnd"
-	swayncSetDND = "org.erikreider.swaync.cc.SetDnd"
 )
 
 // Sentinel errors for the D-Bus adapter.
@@ -70,7 +65,7 @@ type Conn interface {
 	Close() error
 }
 
-// Client sends notifications and manages SwayNC DND over session D-Bus.
+// Client sends notifications over session D-Bus.
 type Client struct {
 	conn Conn
 }
@@ -136,36 +131,6 @@ func (c *Client) Notify(ctx context.Context, n Notification) (uint32, error) {
 		return 0, fmt.Errorf("%w: notify reply type %T, want uint32", ErrProtocol, body[0])
 	}
 	return id, nil
-}
-
-// GetDND returns the current SwayNC Do Not Disturb state.
-func (c *Client) GetDND(ctx context.Context) (bool, error) {
-	if c == nil || c.conn == nil {
-		return false, ErrUnavailable
-	}
-	body, err := c.conn.CallWithContext(ctx, swayncDest, swayncPath, swayncGetDND)
-	if err != nil {
-		return false, fmt.Errorf("swaync get dnd: %w", err)
-	}
-	if len(body) == 0 {
-		return false, fmt.Errorf("%w: empty GetDnd reply", ErrProtocol)
-	}
-	dnd, ok := body[0].(bool)
-	if !ok {
-		return false, fmt.Errorf("%w: GetDnd reply type %T, want bool", ErrProtocol, body[0])
-	}
-	return dnd, nil
-}
-
-// SetDND enables or disables SwayNC Do Not Disturb.
-func (c *Client) SetDND(ctx context.Context, enabled bool) error {
-	if c == nil || c.conn == nil {
-		return ErrUnavailable
-	}
-	if _, err := c.conn.CallWithContext(ctx, swayncDest, swayncPath, swayncSetDND, enabled); err != nil {
-		return fmt.Errorf("swaync set dnd: %w", err)
-	}
-	return nil
 }
 
 type godbusConn struct {

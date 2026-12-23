@@ -19,6 +19,7 @@ sequenceDiagram
 
 - **Socket permissions and protection:** `$XDG_RUNTIME_DIR/kaiki.sock` is created with mode `0600`. Before removing an old file, the server checks that it is a Unix socket and tries to `Dial` it (`200ms`): a live instance yields `ErrAlreadyRunning`, a dead stale socket is removed safely, and a regular file or symlink is never touched.
 - **OOM protection:** each NDJSON line is capped at `MaxLineBytes` (`1 MiB`). On overflow the server responds with `-32600` (`InvalidRequest`) and closes that connection without affecting other clients.
+- **A torn line ends the connection:** when a client stops reading and a response or an event cannot be written whole within 2 s, the server closes that connection, since what follows would be glued to the cut line. The client reconnects and asks again.
 - **Non-blocking pub-sub:** each connection has its own writer goroutine and a bounded buffer (32 events). When a slow subscriber's buffer overflows, the event is dropped (`DroppedEvents()`), so a stuck client never blocks `kaikid` or other subscribers.
 - **A drop is announced.** Once the slow subscriber has read its queue empty, it gets one event of type `resync`, without `data`, for each topic that lost events: `{"topic":"notify","type":"resync","timestamp":"..."}`. A client that mirrors a topic's state reads it again then (`v1/notify.state` and so on); the lost events themselves are not repeated. Any topic can send it. A client that does not know the type ignores it, as every unknown type.
 - **A lost connection ends every open call.** The shell (`KaikiClient.qml`) answers each pending callback with an error, reconnects every 1.5 s and then reads its state again; an open panel that keeps data of its own reloads when `connected` turns true.
@@ -75,6 +76,8 @@ The requests above are golden fixtures (`internal/protocol/testdata/request_*_pa
 ## Notification bodies
 
 A notification in `v1/notify.state` and in the `state` and `popup` events has `body`, the sender's text with whatever markup it holds, and `body_html`, the same as rich text that is safe to show ([`notifications.md`](notifications.md#what-a-body-may-hold)). **Never render `body` as markup.** Without `body_html` (it is left out when it would add nothing, and an older `kaikid` does not send it) show `body` as plain text.
+
+**A state always fits one line.** When the history does not fit in 900 KiB, the oldest notifications in it are cut to 4 KiB of JSON each: the end of `body` goes first and is replaced by `…` (`body_html` is made from the cut text), then the reply placeholder, the summary, the icon and image, and last the buttons. No notification is left out, no field changes its type, and the `popup` event always carries the notification whole.
 
 ```json
 {"jsonrpc":"2.0","id":15,"method":"v1/notify.open","params":{"link":"file:///tmp/shot.png"}}

@@ -107,3 +107,38 @@ func TestWatcherRejectsInvalidDirsAndCloseBeforeRun(t *testing.T) {
 		t.Errorf("Close before Run: %v", err)
 	}
 }
+
+// The watch follows the directory itself, not its path: once that directory
+// is gone, Run says so, and the caller can watch what took its place.
+func TestRunEndsWhenTheDirectoryIsGone(t *testing.T) {
+	t.Parallel()
+
+	for name, take := range map[string]func(dir string) error{
+		"removed": os.RemoveAll,
+		"renamed": func(dir string) error { return os.Rename(dir, dir+".old") },
+	} {
+		dir := filepath.Join(t.TempDir(), "notes")
+		if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		w, err := watch.New([]string{dir}, 10*time.Millisecond)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		done := make(chan error, 1)
+		go func() { done <- w.Run(ctx, nil) }()
+		<-w.Ready()
+		// Losing something inside the directory is an ordinary change.
+		if err := os.Remove(filepath.Join(dir, "sub")); err != nil {
+			t.Fatal(err)
+		}
+		if err := take(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; !errors.Is(err, watch.ErrDirGone) {
+			t.Errorf("%s: Run = %v, want ErrDirGone", name, err)
+		}
+		cancel()
+	}
+}

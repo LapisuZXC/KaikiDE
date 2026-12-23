@@ -31,7 +31,7 @@ func TestCommands(t *testing.T) {
 		kind, action string
 		apply, read  string
 	}{
-		{"volume", "up", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+", "wpctl get-volume @DEFAULT_AUDIO_SINK@"},
+		{"volume", "up", "wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+", "wpctl get-volume @DEFAULT_AUDIO_SINK@"},
 		{"volume", "down", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", "wpctl get-volume @DEFAULT_AUDIO_SINK@"},
 		{"volume", "mute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", "wpctl get-volume @DEFAULT_AUDIO_SINK@"},
 		{"brightness", "up", "brightnessctl -m s 10%+", ""},
@@ -164,7 +164,7 @@ func TestApplyBrightnessReadsTheSetOutput(t *testing.T) {
 
 func TestApplyFailures(t *testing.T) {
 	t.Parallel()
-	failSet := &fakeRunner{fail: map[string]error{"wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+": errors.New("exit 1")}}
+	failSet := &fakeRunner{fail: map[string]error{"wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+": errors.New("exit 1")}}
 	if _, err := (osd.Service{Runner: failSet}).Apply(context.Background(), "volume", "up"); !errors.Is(err, osd.ErrCommand) {
 		t.Errorf("failed set err = %v, want ErrCommand", err)
 	}
@@ -197,11 +197,11 @@ func TestStepsSetTheSizeOfAKeyPress(t *testing.T) {
 		steps        osd.Steps
 		apply        string
 	}{
-		{"volume", "up", osd.Steps{Volume: 2, Brightness: 25}, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+"},
+		{"volume", "up", osd.Steps{Volume: 2, Brightness: 25}, "wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 2%+"},
 		{"volume", "down", osd.Steps{Volume: 2}, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"},
 		{"brightness", "up", osd.Steps{Volume: 2, Brightness: 25}, "brightnessctl -m s 25%+"},
 		{"brightness", "down", osd.Steps{Volume: 2}, "brightnessctl -m s 10%-"},
-		{"volume", "up", osd.Steps{}, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"},
+		{"volume", "up", osd.Steps{}, "wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+"},
 	} {
 		apply, _, err := osd.CommandsWith(osd.Kind(tc.kind), osd.Action(tc.action), tc.steps)
 		if err != nil || strings.Join(apply, " ") != tc.apply {
@@ -213,7 +213,7 @@ func TestStepsSetTheSizeOfAKeyPress(t *testing.T) {
 	if _, err := (osd.Service{Runner: r, Steps: osd.Steps{Volume: 2}}).Apply(context.Background(), "volume", "up"); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if !slices.Contains(r.calls, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+") {
+	if !slices.Contains(r.calls, "wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 2%+") {
 		t.Errorf("calls = %v, want a 2%% step", r.calls)
 	}
 }

@@ -104,7 +104,10 @@ func volumeCommands(action Action, volumeStep string) (apply, read []string, err
 	read = []string{"wpctl", "get-volume", sink}
 	switch action {
 	case Up:
-		return []string{"wpctl", "set-volume", sink, volumeStep + "+"}, read, nil
+		// Without a limit wpctl amplifies past 100% for as long as the key is
+		// held. Only the way up has one: on the way down it would make a
+		// volume set above 100% elsewhere jump instead of step.
+		return []string{"wpctl", "set-volume", "--limit", "1.0", sink, volumeStep + "+"}, read, nil
 	case Down:
 		return []string{"wpctl", "set-volume", sink, volumeStep + "-"}, read, nil
 	case Mute:

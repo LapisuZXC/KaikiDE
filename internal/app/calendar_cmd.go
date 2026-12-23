@@ -60,12 +60,13 @@ func runCalendarVaults(ctx context.Context, svc *calendar.Service, args []string
 }
 
 func runCalendarSetVault(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	dryRun, svc, args := peelCalendarDryRun(svc, args)
 	if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki calendar [--json] set-vault <name>")
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki calendar [--json] set-vault [--dry-run] <name>")
 		return 2
 	}
 	var v calendar.Vault
-	used, err := tryDaemonCall(ctx, protocol.MethodCalendarSetVault, calendarSetVaultParams{Name: args[0]}, &v)
+	used, err := tryDaemonChange(ctx, dryRun, protocol.MethodCalendarSetVault, calendarSetVaultParams{Name: args[0]}, &v)
 	if !used {
 		v, err = svc.SetActiveVault(args[0])
 	}
@@ -73,6 +74,9 @@ func runCalendarSetVault(ctx context.Context, svc *calendar.Service, args []stri
 		return calendarError(stderr, err)
 	}
 	return writeOutput(stdout, stderr, asJSON, v, func(w io.Writer) {
+		if dryRun {
+			_, _ = fmt.Fprint(w, "would make the ")
+		}
 		_, _ = fmt.Fprintf(w, "active vault: %s (%s)\n", v.Name, v.Path)
 	})
 }
@@ -126,44 +130,47 @@ func runCalendarMonth(ctx context.Context, svc *calendar.Service, args []string,
 }
 
 func runCalendarAdd(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	dryRun, svc, args := peelCalendarDryRun(svc, args)
 	p, ok := parseCalendarAddArgs(args, stderr)
 	if !ok {
 		return 2
 	}
 	var item calendar.DayItem
-	used, err := tryDaemonCall(ctx, protocol.MethodCalendarAdd, p, &item)
+	used, err := tryDaemonChange(ctx, dryRun, protocol.MethodCalendarAdd, p, &item)
 	if !used {
 		item, err = svc.AddItem(p.Day, p.Title, p.Time)
 	}
 	if err != nil {
 		return calendarError(stderr, err)
 	}
-	return writeOutput(stdout, stderr, asJSON, item, func(w io.Writer) { formatDayItemLine(w, item) })
+	return writeOutput(stdout, stderr, asJSON, item, func(w io.Writer) { formatChangedItem(w, svc, p.Day, item, dryRun) })
 }
 
 func runCalendarToggle(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	p, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] toggle [--line=<text>] <YYYY-MM-DD> <line-idx>", stderr)
+	dryRun, svc, args := peelCalendarDryRun(svc, args)
+	p, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] toggle [--dry-run] [--line=<text>] <YYYY-MM-DD> <line-idx>", stderr)
 	if !ok {
 		return 2
 	}
 	var item calendar.DayItem
-	used, err := tryDaemonCall(ctx, protocol.MethodCalendarToggle, p, &item)
+	used, err := tryDaemonChange(ctx, dryRun, protocol.MethodCalendarToggle, p, &item)
 	if !used {
 		item, err = svc.ToggleItem(p.Day, *p.LineIdx, p.Line)
 	}
 	if err != nil {
 		return calendarError(stderr, err)
 	}
-	return writeOutput(stdout, stderr, asJSON, item, func(w io.Writer) { formatDayItemLine(w, item) })
+	return writeOutput(stdout, stderr, asJSON, item, func(w io.Writer) { formatChangedItem(w, svc, p.Day, item, dryRun) })
 }
 
 func runCalendarDelete(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	p, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] delete [--line=<text>] <YYYY-MM-DD> <line-idx>", stderr)
+	dryRun, svc, args := peelCalendarDryRun(svc, args)
+	p, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] delete [--dry-run] [--line=<text>] <YYYY-MM-DD> <line-idx>", stderr)
 	if !ok {
 		return 2
 	}
-	res := calendarDeleteResult{Deleted: true, Day: p.Day, LineIdx: *p.LineIdx}
-	used, err := tryDaemonCall(ctx, protocol.MethodCalendarDelete, p, &res)
+	res := calendarDeleteResult{Deleted: !dryRun, Day: p.Day, LineIdx: *p.LineIdx}
+	used, err := tryDaemonChange(ctx, dryRun, protocol.MethodCalendarDelete, p, &res)
 	if !used {
 		err = svc.DeleteItem(p.Day, *p.LineIdx, p.Line)
 	}
@@ -171,8 +178,35 @@ func runCalendarDelete(ctx context.Context, svc *calendar.Service, args []string
 		return calendarError(stderr, err)
 	}
 	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) {
-		_, _ = fmt.Fprintf(w, "deleted %s line %d\n", p.Day, *p.LineIdx)
+		verb := "deleted"
+		if dryRun {
+			verb = "would delete"
+		}
+		_, _ = fmt.Fprintf(w, "%s %s line %d\n", verb, p.Day, *p.LineIdx)
 	})
+}
+
+// peelCalendarDryRun takes --dry-run off the arguments and, with it, swaps svc
+// for one that writes nothing.
+func peelCalendarDryRun(svc *calendar.Service, args []string) (bool, *calendar.Service, []string) {
+	dryRun, args := peelDryRun(args)
+	if dryRun {
+		deps := calendarDeps(nil)
+		deps.DryRun = true
+		svc = calendar.New(deps)
+	}
+	return dryRun, svc, args
+}
+
+func formatChangedItem(w io.Writer, svc *calendar.Service, day string, item calendar.DayItem, dryRun bool) {
+	if dryRun {
+		if v, _, err := svc.ActiveVault(); err == nil {
+			if path, err := calendar.DailyNotePath(v, day); err == nil {
+				_, _ = fmt.Fprintf(w, "would write to %s:\n", path)
+			}
+		}
+	}
+	formatDayItemLine(w, item)
 }
 
 func parseMonthArg(args []string, stderr io.Writer) (int, int, bool) {
@@ -222,7 +256,7 @@ func parseCalendarAddArgs(args []string, stderr io.Writer) (calendarAddParams, b
 	}
 	p.Title = strings.TrimSpace(strings.Join(titleParts, " "))
 	if p.Title == "" {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki calendar [--json] add [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>")
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki calendar [--json] add [--dry-run] [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>")
 		return calendarAddParams{}, false
 	}
 	return p, true
@@ -301,11 +335,11 @@ func formatCalendarMonth(w io.Writer, res calendarMonthResult) {
 
 func printCalendarUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage: kaiki calendar [--json] <subcommand>")
-	_, _ = fmt.Fprintln(w, "  vaults | set-vault <name>")
+	_, _ = fmt.Fprintln(w, "  vaults | set-vault [--dry-run] <name>")
 	_, _ = fmt.Fprintln(w, "  settings [--dry-run] [--reminder-lead=<0-120|default>]")
 	_, _ = fmt.Fprintln(w, "  day [YYYY-MM-DD] | month [YYYY-MM]")
-	_, _ = fmt.Fprintln(w, "  add [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>")
-	_, _ = fmt.Fprintln(w, "  toggle | delete [--line=<text>] <YYYY-MM-DD> <line-idx>")
+	_, _ = fmt.Fprintln(w, "  add [--dry-run] [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>")
+	_, _ = fmt.Fprintln(w, "  toggle | delete [--dry-run] [--line=<text>] <YYYY-MM-DD> <line-idx>")
 	_, _ = fmt.Fprintln(w, "  open [--dry-run] [YYYY-MM-DD]")
 }
 

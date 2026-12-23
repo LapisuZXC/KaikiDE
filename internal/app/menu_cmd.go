@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
@@ -30,7 +31,10 @@ func (menuExecRunner) Run(ctx context.Context, stdin []byte, name string, args .
 	}
 	if name == "nmcli" {
 		// Force C locale on nmcli status keywords (enabled/yes) while keeping UTF-8 SSIDs intact.
-		cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANGUAGE=C")
+		cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANGUAGE=C",
+			// nmcli reads the Wi-Fi password from stdin through readline: a
+			// macro in the user's ~/.inputrc must not rewrite it.
+			"INPUTRC=/dev/null")
 	}
 	if name == "wl-copy" {
 		// wl-copy forks a background clipboard owner; Go pipes on stdout/stderr block cmd.Wait.
@@ -39,8 +43,39 @@ func (menuExecRunner) Run(ctx context.Context, stdin []byte, name string, args .
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf
+	if name != "nmcli" || !slices.Contains(args, "--ask") {
+		err := cmd.Run()
+		return outBuf.Bytes(), errBuf.Bytes(), err
+	}
+	asks := &askCounter{out: &outBuf, stop: func() { _ = cmd.Process.Kill() }}
+	cmd.Stdout = asks
 	err := cmd.Run()
+	if err != nil && asks.again {
+		err = menu.ErrPasswordRefused
+	}
 	return outBuf.Bytes(), errBuf.Bytes(), err
+}
+
+// nmcliAsks is what nmcli prints, in the C locale, before each question for a
+// network's secrets.
+const nmcliAsks = "Passwords or encryption keys are required"
+
+// askCounter stops an nmcli that asks a second time. Its one answer was
+// refused then, and nmcli would go on asking, although stdin has ended, until
+// its own limit of 90 s.
+type askCounter struct {
+	out   *bytes.Buffer
+	stop  func()
+	again bool
+}
+
+func (a *askCounter) Write(p []byte) (int, error) {
+	n, err := a.out.Write(p)
+	if !a.again && bytes.Count(a.out.Bytes(), []byte(nmcliAsks)) > 1 {
+		a.again = true
+		a.stop()
+	}
+	return n, err
 }
 
 func buildMenuService(ctx context.Context, pickerMode string, needPicker bool) (*menu.Service, error) {

@@ -18,7 +18,7 @@ The summary, the app name, the action labels and the reply placeholder are plain
 - **Bare URLs and absolute paths** become links, the first 100 of a body.
 - **A file link never starts a program.** The shell opens web and mail links itself and sends a `file://` link to kaikid (`v1/notify.open`), which looks at the file at that moment, through its symlinks: an executable, a `.desktop` file, a script or another launcher (`.exe`, `.jar`, `.AppImage`) opens the folder it is in instead. On a file system without permissions (a FAT or NTFS mount) every file counts as executable.
 
-`body` is still the text as the sender wrote it: it is what the history file and `kaiki notify show` keep. `body_html` is made anew when the history is read, and is absent when the body is plain text.
+`body` is still the text as the sender wrote it: it is what the history file and `kaiki notify show` keep. `body_html` is made anew when the history is read, and is absent when the body is plain text. A body is kept up to 16 KiB; with a history of many long ones the hub and `kaiki notify show` get the oldest cut to about 4 KB, marked with `…` (see [`protocol.md`](protocol.md#notification-bodies)). At most 16 buttons are kept per notification.
 
 ## Pieces
 
@@ -131,6 +131,8 @@ Notifications about the system (critical ones, kaikid's own, and those from syst
 kaikid keeps the history in `~/.local/state/kaiki/notifications.json` (`$XDG_STATE_HOME`), so the hub survives a restart or a reboot. It writes a second after a change and once more when it stops. What is kept is bounded: the last 200 notifications and at most 7 days, text only (app, summary, body, urgency, time, read), each cut to about 4 KB, so the file stays under about 1 MB. Images are not kept, and neither are the sender's buttons or the reply field: after a restart there is no sender to answer them. Transient notifications are never stored. The file is readable by you only (`0600`).
 
 `"history": false` in `~/.config/kaiki/notifications.json` keeps the history in memory only: kaikid deletes the file and stops writing it, at once, without a restart. A file kaikid cannot read is moved aside to `notifications.json.broken` and the history starts empty.
+
+Notification ids are not kept either. Each start of kaikid counts on from the seconds since 2026-01-01, so an id an app still holds from before a restart never belongs to another app's notification.
 
 ## Do Not Disturb
 

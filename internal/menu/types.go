@@ -18,6 +18,9 @@ var (
 	ErrInvalidAction        = errors.New("invalid menu action")
 	ErrInvalidCategory      = errors.New("invalid keybind category")
 	ErrInvalidEntry         = errors.New("invalid menu entry")
+	// ErrPasswordRefused is a CommandRunner's word that nmcli asked for a
+	// secret again after it got one.
+	ErrPasswordRefused = errors.New("the password was not accepted")
 )
 
 // CommandRunner abstracts external system binaries (nmcli, cliphist, wl-copy, systemctl, dmenu).

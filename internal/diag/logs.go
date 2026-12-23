@@ -76,11 +76,15 @@ func (s *Service) journalLogs(ctx context.Context, service string, lines int) (L
 		return LogsResult{}, fmt.Errorf("%w: command runner not configured", ErrUnavailable)
 	}
 	count := strconv.Itoa(lines)
-	var args []string
+	args := []string{"--user", "-n", count, "--no-pager"}
 	if service == "portal" {
-		args = []string{"--user", "-u", "xdg-desktop-portal*", "-n", count, "--no-pager"}
+		args = append(args, "-u", "xdg-desktop-portal*")
 	} else {
-		args = []string{"--user", "-n", count, "--no-pager", "-g", service}
+		// A program started by Hyprland has no unit, one started by systemd may
+		// log under another name, and systemd's own lines about a unit carry
+		// neither: "+" takes any of them.
+		args = append(args, "_COMM="+service, "+", "SYSLOG_IDENTIFIER="+service,
+			"+", "_SYSTEMD_USER_UNIT="+service+".service", "+", "USER_UNIT="+service+".service")
 	}
 
 	out, stderr, err := s.runner.Run(ctx, "journalctl", args...)

@@ -152,44 +152,14 @@ func assertNotifyHintsAndActions(t *testing.T, args []any, wantUrgency byte) {
 	}
 }
 
-func TestSwayNCDNDAndErrorHandling(t *testing.T) {
+func TestNotifyErrorHandling(t *testing.T) {
 	t.Parallel()
-
-	fc := &fakeConn{reply: []any{true}}
-	client := dbus.NewClient(fc)
-
-	dnd, err := client.GetDND(context.Background())
-	if err != nil || !dnd {
-		t.Fatalf("GetDND = (%t, %v), want true", dnd, err)
-	}
-	if err := client.SetDND(context.Background(), false); err != nil {
-		t.Fatalf("SetDND: %v", err)
-	}
-	assertDNDCalls(t, fc.calls)
-	assertDBusErrorCases(t)
-}
-
-func assertDNDCalls(t *testing.T, calls []recordedCall) {
-	t.Helper()
-	if len(calls) != 2 {
-		t.Fatalf("DND calls len = %d, want 2", len(calls))
-	}
-	if calls[0].dest != "org.erikreider.swaync.cc" || calls[0].path != "/org/erikreider/swaync/cc" || calls[0].method != "org.erikreider.swaync.cc.GetDnd" {
-		t.Errorf("GetDND call = %+v", calls[0])
-	}
-	if calls[1].method != "org.erikreider.swaync.cc.SetDnd" || len(calls[1].args) != 1 || calls[1].args[0] != false {
-		t.Errorf("SetDND call = %+v", calls[1])
-	}
-}
-
-func assertDBusErrorCases(t *testing.T) {
-	t.Helper()
 	badType := dbus.NewClient(&fakeConn{reply: []any{"not-uint32"}})
 	if _, err := badType.Notify(context.Background(), dbus.Notification{Summary: "x"}); !errors.Is(err, dbus.ErrProtocol) {
 		t.Errorf("bad reply type err = %v, want ErrProtocol", err)
 	}
 	broken := dbus.NewClient(&fakeConn{err: errBusDown})
-	if _, err := broken.GetDND(context.Background()); !errors.Is(err, errBusDown) {
+	if _, err := broken.Notify(context.Background(), dbus.Notification{Summary: "x"}); !errors.Is(err, errBusDown) {
 		t.Errorf("broken bus err = %v, want errBusDown", err)
 	}
 	var nilClient *dbus.Client

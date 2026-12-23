@@ -243,8 +243,14 @@ func (d *daemonRuntime) syncPluginBar() {
 func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 	notifyPath := notifySettingsPath()
 	dir := filepath.Dir(notifyPath)
+	made := false
 	for ctx.Err() == nil {
-		if err := os.MkdirAll(dir, 0o700); err == nil {
+		// Made once only: a directory that goes away later was moved or
+		// deleted by the user, who may be putting another in its place.
+		if !made {
+			made = os.MkdirAll(dir, 0o700) == nil
+		}
+		if made {
 			if w, err := watch.New([]string{dir}, notifySettingsDebounce); err == nil {
 				// The socket opens before the watch is in place, so an edit
 				// made in between (a client that starts with kaikid, or a

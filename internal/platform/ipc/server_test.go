@@ -235,3 +235,48 @@ func TestOversizedLineRejectedSafely(t *testing.T) {
 		t.Errorf("server unhealthy after oversized line: %v", err)
 	}
 }
+
+// A response cut short by a reader that stalled leaves half a line on the
+// wire: anything written after it would be glued to that half, so the
+// connection ends there.
+func TestServerClosesConnectionAfterTornResponse(t *testing.T) {
+	t.Parallel()
+
+	sock := filepath.Join(t.TempDir(), "kaiki.sock")
+	next := make(chan struct{}, 1)
+	startTestServer(t, sock, func(s *ipc.Server) {
+		s.Handle("v1/big", func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+			return strings.Repeat("a", 8<<20), nil // far over any socket buffer
+		})
+		s.Handle("v1/next", func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+			next <- struct{}{}
+			return "late", nil
+		})
+	})
+	var d net.Dialer
+	conn, err := d.DialContext(context.Background(), "unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"v1/big"}` + "\n" + `{"jsonrpc":"2.0","id":2,"method":"v1/next"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Blank lines are ignored, so writing them shows when the server is gone.
+	probe := time.NewTicker(20 * time.Millisecond)
+	defer probe.Stop()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case <-next:
+			t.Fatal("the server went on answering after a torn response")
+		case <-deadline:
+			t.Fatal("the connection is still open after a torn response")
+		case <-probe.C:
+			if _, err := conn.Write([]byte("\n")); err != nil {
+				return
+			}
+		}
+	}
+}

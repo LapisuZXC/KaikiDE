@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -138,5 +140,57 @@ func TestDaemonSetsABrokenHistoryFileAside(t *testing.T) {
 	var f map[string]any
 	if raw, err := os.ReadFile(filepath.Clean(path)); err == nil && json.Unmarshal(raw, &f) != nil {
 		t.Errorf("history file after start is not valid JSON: %s", raw)
+	}
+}
+
+// A request still being served when kaikid is told to stop may add a
+// notification; the last write of the history comes after it.
+func TestDaemonSavesHistoryAfterTheLastRequest(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	tmp := filepath.Dir(filepath.Dir(sockPath))
+	fakeSystemTools(t, tmp)
+	history := filepath.Join(tmp, "state", "kaiki", "notifications.json")
+
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	c, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	refresh := map[string]any{"refresh": true}
+	if err := c.Call(context.Background(), protocol.MethodNotifySystem, refresh, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// The next check finds a failed system unit, then hangs on the user
+	// units for as long as this end of the pipe is open.
+	setFailed(t, tmp, "system", `[{"unit":"nfs.mount","description":"NFS share"}]`)
+	pipe := filepath.Join(tmp, "failed-user.json")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	called := make(chan struct{})
+	go func() {
+		defer close(called)
+		_ = c.Call(context.Background(), protocol.MethodNotifySystem, refresh, nil)
+	}()
+	hold, err := os.OpenFile(filepath.Clean(pipe), os.O_WRONLY, 0) // returns once the check reads it
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelD()
+	// Room for a write that comes too early to show itself.
+	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(history); err == nil {
+			break
+		}
+	}
+	_ = hold.Close()
+	<-doneD
+	<-called
+
+	raw, err := os.ReadFile(filepath.Clean(history))
+	if err != nil || !strings.Contains(string(raw), "nfs.mount") {
+		t.Errorf("history after the stop = %s, %v; want the notification about nfs.mount", raw, err)
 	}
 }

@@ -19,7 +19,7 @@ The desktop overlay (`desktop-clock`) splits cleanly along the `kaiki.sock` seam
 
 ```bash
 kaiki overlay [--json] status
-kaiki overlay [--json] clock [--enabled=true|false] [--style=stacked|outline|editorial|cyber|analog|japanese] [--position=top-left|top-center|top-right|center|bottom-left|bottom-right] [--size=S|M|L]
+kaiki overlay [--json] clock [--dry-run] [--enabled=true|false] [--style=stacked|outline|editorial|cyber|analog|japanese] [--position=top-left|top-center|top-right|center|bottom-left|bottom-right] [--size=S|M|L]
 kaiki overlay [--json] toggle clock
 ```
 
@@ -27,7 +27,7 @@ kaiki overlay [--json] toggle clock
 
 ## Volume and brightness OSD (`internal/osd` and `shell/OsdOverlay.qml`)
 
-The media keys (`configs/defaults/hypr/keybinds/media.lua`) and the Waybar volume cell (scroll and the mute click) call `kaiki osd <volume|brightness> <up|down|mute>`. It runs `wpctl` (±5%, mute toggle on the default sink) or `brightnessctl` (±10%; both steps and the time the display stays are settings, see [`desktop.md`](desktop.md)), reads the new level (`wpctl get-volume`, `brightnessctl -m`), and passes it to the shell with `qs ipc -c kaiki call osd level <kind> <percent> <muted>`. It then asks kaikid for the step's sound (`audio-volume-change`, or `kaiki-brightness-change`, which is off by default; nothing while muted), so the tick is heard at the new level; see [`sound.md`](sound.md). `OsdOverlay.qml` then shows a pill with an icon, a level bar and the percentage for 1.5 s and fades it out; volume above 100% shows its real number over a full bar; a muted sink shows the muted icon, a grey bar and `MUTED`. The pill uses the theme's palette, font, radius and border, sits on `WlrLayer.Overlay` above fullscreen windows, takes no input, and unmaps once it has faded.
+The media keys (`configs/defaults/hypr/keybinds/media.lua`) and the Waybar volume cell (scroll and the mute click) call `kaiki osd <volume|brightness> <up|down|mute>`. It runs `wpctl` (±5%, mute toggle on the default sink) or `brightnessctl` (±10%; both steps and the time the display stays are settings, see [`desktop.md`](desktop.md)), reads the new level (`wpctl get-volume`, `brightnessctl -m`), and passes it to the shell with `qs ipc -c kaiki call osd level <kind> <percent> <muted>`. It then asks kaikid for the step's sound (`audio-volume-change`, or `kaiki-brightness-change`, which is off by default; nothing while muted), so the tick is heard at the new level; see [`sound.md`](sound.md). `OsdOverlay.qml` then shows a pill with an icon, a level bar and the percentage for 1.5 s and fades it out; the volume key stops at 100%, and a volume set above that elsewhere shows its real number over a full bar; a muted sink shows the muted icon, a grey bar and `MUTED`. The pill uses the theme's palette, font, radius and border, sits on `WlrLayer.Overlay` above fullscreen windows, takes no input, and unmaps once it has faded.
 
 Why the key applies the change instead of the shell watching for it:
 

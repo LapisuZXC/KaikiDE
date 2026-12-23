@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -235,4 +236,33 @@ func TestRunCLINotifyPacnewAndUnitArguments(t *testing.T) {
 		t.Errorf("unit -.mount: code=%d err=%q", code, stderr.String())
 	}
 	waitForLog(t, log, "systemctl status --no-pager -- -.mount")
+}
+
+// "kaikid is not running" is for a kaikid that is not running; one that
+// answers with an error has its error shown.
+func TestRunCLINotifyShowReportsWhatWentWrong(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	var stdout, stderr bytes.Buffer
+	if code := runCLI(t, &stdout, &stderr, "notify", "show", "1"); code == 0 || !strings.Contains(stderr.String(), "kaikid is not running") {
+		t.Errorf("without kaikid: code=%d err=%q", code, stderr.String())
+	}
+
+	srv := ipc.NewServer(sockPath)
+	srv.Handle(protocol.MethodNotifyState, func(context.Context, json.RawMessage) (any, *protocol.RPCError) {
+		return nil, &protocol.RPCError{Code: protocol.CodeInternalError, Message: "state is on fire"}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ctx) }()
+	defer func() {
+		cancel()
+		if err := <-served; err != nil {
+			t.Errorf("Serve: %v", err)
+		}
+	}()
+	<-srv.Ready()
+	stderr.Reset()
+	if code := runCLI(t, &stdout, &stderr, "notify", "show", "1"); code == 0 || !strings.Contains(stderr.String(), "state is on fire") || strings.Contains(stderr.String(), "not running") {
+		t.Errorf("with a failing kaikid: code=%d err=%q", code, stderr.String())
+	}
 }

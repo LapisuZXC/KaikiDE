@@ -104,6 +104,14 @@ func (s *Service) Settings() (Settings, error) {
 // Status reports the settings and whose hypridle.conf is.
 func (s *Service) Status() Status {
 	p, err := s.load()
+	st := s.statusOf(p)
+	if err != nil {
+		st.FileError = err.Error()
+	}
+	return st
+}
+
+func (s *Service) statusOf(p Patch) Status {
 	st := Status{
 		Values:     p.over(Defaults()),
 		Defaults:   Defaults(),
@@ -115,9 +123,6 @@ func (s *Service) Status() Status {
 		},
 		Hypridle: HypridleStatus{Path: s.hypridleFile(), ManagedBy: hypridle.UserManaged(s.deps.ConfigDir, s.hypridleFile())},
 		File:     s.file(),
-	}
-	if err != nil {
-		st.FileError = err.Error()
 	}
 	st.Sources = p.sources(s.file(), st.Hypridle.ManagedBy != "")
 	return st
@@ -137,6 +142,30 @@ func (p Patch) sources(file string, idleManaged bool) origin.Sources {
 		}
 	}
 	return out
+}
+
+// Preview is what Set with the same arguments would leave behind, and the
+// files it would write. It refuses what Set refuses and writes nothing.
+func (s *Service) Preview(patch Patch, reset []string) (Status, []string, error) {
+	if err := s.check(patch, reset); err != nil {
+		return Status{}, nil, err
+	}
+	cur, err := s.load()
+	if err != nil {
+		return Status{}, nil, err
+	}
+	next := merge(cur, patch, reset)
+	var writes []string
+	if !samePatch(cur, next) {
+		writes = append(writes, s.file())
+	}
+	if idle := next.over(Defaults()).Idle; idle != cur.over(Defaults()).Idle {
+		if _, err := hypridle.Render(s.deps.ConfigDir, idle.timeouts()); err != nil {
+			return Status{}, nil, err
+		}
+		writes = append(writes, s.hypridleFile())
+	}
+	return s.statusOf(next), writes, nil
 }
 
 // Set merges a patch into desktop.json and returns the fields in reset to

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,9 +19,13 @@ const defaultDebounce = 250 * time.Millisecond
 // ErrInvalidDirs reports an empty or invalid watch directory list.
 var ErrInvalidDirs = errors.New("invalid watch directories")
 
+// ErrDirGone reports that a watched directory was removed or renamed.
+var ErrDirGone = errors.New("watched directory is gone")
+
 // Watcher monitors file changes under configured directories with trailing-edge debounce.
 type Watcher struct {
 	fs        *fsnotify.Watcher
+	dirs      []string
 	debounce  time.Duration
 	ready     chan struct{}
 	readyOnce sync.Once
@@ -53,8 +58,10 @@ func New(dirs []string, debounce time.Duration) (*Watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create fsnotify watcher: %w", err)
 	}
+	watched := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
 		clean := filepath.Clean(dir)
+		watched = append(watched, clean)
 		info, statErr := os.Stat(clean)
 		if statErr != nil || !info.IsDir() {
 			_ = fsWatcher.Close()
@@ -67,6 +74,7 @@ func New(dirs []string, debounce time.Duration) (*Watcher, error) {
 	}
 	return &Watcher{
 		fs:       fsWatcher,
+		dirs:     watched,
 		debounce: debounce,
 		ready:    make(chan struct{}),
 	}, nil
@@ -86,6 +94,8 @@ func (w *Watcher) Ready() <-chan struct{} {
 }
 
 // Run executes the event loop until ctx cancels and invokes onChange sequentially.
+// It returns ErrDirGone when a watched directory is removed or renamed: the
+// kernel's watch goes with it, so whatever takes its place needs a new Watcher.
 func (w *Watcher) Run(ctx context.Context, onChange func(path string)) error {
 	defer func() { _ = w.Close() }()
 
@@ -124,6 +134,9 @@ func (w *Watcher) step(
 		if !ok {
 			return true, nil
 		}
+		if w.lostDir(ev) {
+			return true, fmt.Errorf("%w: %s", ErrDirGone, ev.Name)
+		}
 		if isRelevantOp(ev.Op) && ev.Name != "" {
 			*nextSeq++
 			scheduleDebounce(doneCh, timers, flushCh, ev.Name, *nextSeq, w.debounce)
@@ -135,6 +148,11 @@ func (w *Watcher) step(
 		return true, fmt.Errorf("fsnotify error: %w", err)
 	}
 	return false, nil
+}
+
+// lostDir reports that a watched directory itself went away.
+func (w *Watcher) lostDir(ev fsnotify.Event) bool {
+	return ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 && slices.Contains(w.dirs, filepath.Clean(ev.Name))
 }
 
 func handleFlush(timers map[string]debounceEntry, fe flushEvent, onChange func(string)) {

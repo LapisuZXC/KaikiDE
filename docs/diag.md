@@ -19,7 +19,7 @@ flowchart LR
   - `sample` decodes PNG/JPEG with the standard library and computes contrast with the WCAG 2.1 formula (sRGB linearization threshold `0.04045`);
   - `asset-check` checks resolution, aspect ratio, and color mode of PNG/JPEG/WebP via the shared `platform/imgmeta`;
   - `health` and `reload waybar` scan `/proc` via `os.OpenRoot` instead of spawning `pgrep`/`pkill`;
-  - `logs hypr` reads the tail of `hyprland.log` directly from disk.
+  - `logs hypr` reads the tail of `hyprland.log` directly from disk; the others ask `journalctl --user` for what that program or its unit wrote, oldest line first.
 - **Guaranteed workspace restore in `shot window`:** when capturing a window on an inactive workspace, the switch and the return are done with `defer` and `context.WithoutCancel(ctx)`, so the original workspace comes back even if `grim` fails or the context is canceled.
 - **Seams for testability:** `HyprClient`, `CommandRunner`, `SignalSender`, and `WaitAfterFocus` are injected through `diag.Deps`; `hypripc` is tested against a real temporary Unix socket in `t.TempDir()`.
 

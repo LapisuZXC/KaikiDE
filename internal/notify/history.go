@@ -144,7 +144,7 @@ func (s *Store) Restore(ns []Notification) {
 		if s.indexOf(n.ID) >= 0 || len(s.history) == HistoryLimit {
 			continue
 		}
-		s.history = append(s.history, n.clone())
+		s.history = append(s.history, n.clone().withShort())
 		s.nextID = max(s.nextID, n.ID)
 	}
 }

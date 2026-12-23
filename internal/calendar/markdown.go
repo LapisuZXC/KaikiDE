@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 )
@@ -114,12 +113,12 @@ func (s *Service) AddItem(day, title, timeRaw string) (DayItem, error) {
 		return DayItem{}, err
 	}
 
-	lines, eol, err := readOrInitDailyNoteLines(path, day, dt.Weekday(), s.deps.DefaultHeading)
+	note, err := readOrInitDailyNote(path, day, dt.Weekday(), s.deps.DefaultHeading)
 	if err != nil {
 		return DayItem{}, err
 	}
-	lines, insIdx := insertUnderPlanSection(lines, newLine, s.deps.DefaultHeading)
-	if err := writeFileAtomic(path, []byte(strings.Join(lines, eol)+eol)); err != nil {
+	insIdx := insertUnderPlanSection(&note, newLine, s.deps.DefaultHeading)
+	if err := s.write(path, []byte(note.String())); err != nil {
 		return DayItem{}, fmt.Errorf("write daily note: %w", err)
 	}
 	it, _ := parseCheckboxLine(insIdx, newLine)
@@ -143,23 +142,23 @@ func (s *Service) ToggleItem(day string, lineIdx int, seen string) (DayItem, err
 	if err != nil {
 		return DayItem{}, err
 	}
-	lines, eol, err := readExistingDailyLines(path)
+	note, err := readExistingDailyNote(path)
 	if err != nil {
 		return DayItem{}, err
 	}
-	if err := ensureSeenLineAt(lines, lineIdx, seen); err != nil {
+	if err := ensureSeenLineAt(note.lines, lineIdx, seen); err != nil {
 		return DayItem{}, err
 	}
-	m := checkboxRe.FindStringSubmatch(lines[lineIdx])
+	m := checkboxRe.FindStringSubmatch(note.lines[lineIdx])
 	mark := "x"
 	if strings.EqualFold(m[2], "x") {
 		mark = " "
 	}
-	lines[lineIdx] = fmt.Sprintf("%s[%s]%s%s", m[1], mark, m[3], m[4])
-	if err := writeFileAtomic(path, []byte(strings.Join(lines, eol)+eol)); err != nil {
+	note.lines[lineIdx] = fmt.Sprintf("%s[%s]%s%s", m[1], mark, m[3], m[4])
+	if err := s.write(path, []byte(note.String())); err != nil {
 		return DayItem{}, fmt.Errorf("write daily note: %w", err)
 	}
-	it, _ := parseCheckboxLine(lineIdx, lines[lineIdx])
+	it, _ := parseCheckboxLine(lineIdx, note.lines[lineIdx])
 	return it, nil
 }
 
@@ -177,64 +176,58 @@ func (s *Service) DeleteItem(day string, lineIdx int, seen string) error {
 	if err != nil {
 		return err
 	}
-	lines, eol, err := readExistingDailyLines(path)
+	note, err := readExistingDailyNote(path)
 	if err != nil {
 		return err
 	}
-	if err := ensureSeenLineAt(lines, lineIdx, seen); err != nil {
+	if err := ensureSeenLineAt(note.lines, lineIdx, seen); err != nil {
 		return err
 	}
-	lines = slices.Delete(lines, lineIdx, lineIdx+1)
-	out := ""
-	if len(lines) > 0 {
-		out = strings.Join(lines, eol) + eol
-	}
-	return writeFileAtomic(path, []byte(out))
+	note.remove(lineIdx)
+	return s.write(path, []byte(note.String()))
 }
 
-func readOrInitDailyNoteLines(path, day string, wd time.Weekday, heading string) ([]string, string, error) {
+func readOrInitDailyNote(path, day string, wd time.Weekday, heading string) (noteText, error) {
+	note, err := readExistingDailyNote(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return parseNote(fmt.Sprintf("# %s (%s)\n\n%s\n", day, weekdayShort(wd), heading)), nil
+	}
+	return note, err
+}
+
+func readExistingDailyNote(path string) (noteText, error) {
 	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return []string{fmt.Sprintf("# %s (%s)", day, weekdayShort(wd)), "", heading}, "\n", nil
-		}
-		return nil, "", fmt.Errorf("read daily note: %w", err)
+		return noteText{}, fmt.Errorf("read daily note: %w", err)
 	}
-	txt := string(raw)
-	return splitLines(txt), detectEOL(txt), nil
+	return parseNote(string(raw)), nil
 }
 
-func readExistingDailyLines(path string) ([]string, string, error) {
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return nil, "", fmt.Errorf("read daily note: %w", err)
-	}
-	txt := string(raw)
-	return splitLines(txt), detectEOL(txt), nil
-}
-
-func insertUnderPlanSection(lines []string, newLine, defaultHeading string) ([]string, int) {
-	secIdx := findPlanSection(lines, defaultHeading)
+// insertUnderPlanSection adds newLine at the end of the plan section, or in a
+// new one at the end of the note, and returns its index.
+func insertUnderPlanSection(note *noteText, newLine, defaultHeading string) int {
+	secIdx := findPlanSection(note.lines, defaultHeading)
 	if secIdx < 0 {
-		if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) != "" {
-			lines = append(lines, "")
+		if n := len(note.lines); n > 0 && strings.TrimSpace(note.lines[n-1]) != "" {
+			note.insert(n, "")
 		}
-		lines = append(lines, defaultHeading, newLine)
-		return lines, len(lines) - 1
+		note.insert(len(note.lines), defaultHeading)
+		note.insert(len(note.lines), newLine)
+		return len(note.lines) - 1
 	}
 	ins := secIdx + 1
 	var fence fenceState
-	for ins < len(lines) {
-		if !fence.consume(lines[ins]) && strings.HasPrefix(lines[ins], "## ") {
+	for ins < len(note.lines) {
+		if !fence.consume(note.lines[ins]) && strings.HasPrefix(note.lines[ins], "## ") {
 			break
 		}
 		ins++
 	}
-	for ins > secIdx+1 && strings.TrimSpace(lines[ins-1]) == "" {
+	for ins > secIdx+1 && strings.TrimSpace(note.lines[ins-1]) == "" {
 		ins--
 	}
-	lines = slices.Insert(lines, ins, newLine)
-	return lines, ins
+	note.insert(ins, newLine)
+	return ins
 }
 
 func findPlanSection(lines []string, defaultHeading string) int {

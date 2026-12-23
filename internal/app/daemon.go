@@ -164,6 +164,9 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 		}
 	}
 	bgWG.Wait()
+	// The socket and the bus name are gone by now, so this write has every
+	// change a client or a sender made.
+	d.saveNotifyHistory()
 	// Last, once nothing can start a sound any more: a player kaikid left
 	// behind would be cut off by whatever ends the session next. Each one
 	// ends within the sound service's own time limit, so this cannot hang.
@@ -241,6 +244,7 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	// bus name and plugs the server into the relay.
 	store := notify.NewStore(nil)
 	d.loadNotifyHistory(store)
+	store.StartIDs(time.Now())
 	// A file kaikid cannot follow answers a client with an error, and the
 	// client keeps the defaults.
 	d.notifySettingsSent = notify.DefaultSettings()
@@ -295,28 +299,40 @@ func (d *daemonRuntime) nextPomoInterval() time.Duration {
 }
 
 func (d *daemonRuntime) runVaultWatcher(ctx context.Context) {
+	// made is the folder already seen to: one that goes away after that was
+	// moved or deleted by the user, who may be about to put another in its
+	// place, so it is waited for and not made again.
+	made := ""
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 		dir, err := d.calSvc.ActiveDailyDir()
 		// ActiveDailyDir checks vault containment, blocks _private and symlinks via calendar.DailyFolderPath.
-		if err != nil || ensureDir(dir) != nil {
+		if err != nil || (dir != made && ensureDir(dir) != nil) {
 			if !waitForResetOrDelay(ctx, d.watchResetCh, 5*time.Second) {
 				return
 			}
 			continue
 		}
-		if !d.watchSingleDir(ctx, dir) {
+		back := dir == made
+		made = dir
+		if !d.watchSingleDir(ctx, dir, back) {
 			return
 		}
 	}
 }
 
-func (d *daemonRuntime) watchSingleDir(ctx context.Context, dir string) bool {
+// watchSingleDir follows dir until ctx ends (it then returns false), the vault
+// changes or the folder goes away. back means it was followed before: its
+// notes may all be different now, so clients are told to look again.
+func (d *daemonRuntime) watchSingleDir(ctx context.Context, dir string, back bool) bool {
 	w, err := watch.New([]string{dir}, vaultWatchDebounce)
 	if err != nil {
 		return waitForResetOrDelay(ctx, d.watchResetCh, 2*time.Second)
+	}
+	if back {
+		d.publishEvent(protocol.TopicCalendar, "file_changed", map[string]string{"path": dir})
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
 	doneCh := make(chan struct{})

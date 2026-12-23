@@ -330,5 +330,5 @@ func (s *Service) savePomodoroFile(st PomodoroState) error {
 	if err != nil {
 		return fmt.Errorf("marshal pomodoro state: %w", err)
 	}
-	return writeFileAtomic(path, append(raw, '\n'))
+	return s.write(path, append(raw, '\n'))
 }

@@ -197,8 +197,8 @@ func TestRunCLIOSDUsesTheDesktopSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	for content, want := range map[string]string{
-		`{"osd": {"volume_step": 2, "brightness_step": 25}}`: "would run: wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+\n",
-		`{"osd": {"volume_step": 2},}`:                       "would run: wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+\n",
+		`{"osd": {"volume_step": 2, "brightness_step": 25}}`: "would run: wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 2%+\n",
+		`{"osd": {"volume_step": 2},}`:                       "would run: wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+\n",
 	} {
 		if err := os.WriteFile(filepath.Join(cfg, "desktop.json"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)

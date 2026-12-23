@@ -91,10 +91,10 @@ func (s *Store) Notify(in Incoming) Arrival {
 		AppIcon:          clip(in.AppIcon, maxIconBytes),
 		Summary:          clip(in.Summary, maxSummaryBytes),
 		Body:             clip(in.Body, maxBodyBytes),
-		Image:            in.Image,
+		Image:            boundPath(in.Image),
 		Urgency:          in.Urgency,
 		ExpireMS:         in.ExpireMS,
-		Actions:          append([]Action(nil), in.Actions...),
+		Actions:          boundActions(in.Actions),
 		HasReply:         in.HasReply,
 		ReplyPlaceholder: clip(in.ReplyPlaceholder, maxSummaryBytes),
 		Resident:         in.Resident,
@@ -128,7 +128,7 @@ func (s *Store) Notify(in Incoming) Arrival {
 		arr.Evicted = s.capTransients()
 		return arr
 	}
-	s.history = slices.Insert(s.history, at, n)
+	s.history = slices.Insert(s.history, at, n.withShort())
 	if len(s.history) > HistoryLimit {
 		arr.Evicted = append(arr.Evicted, s.history[HistoryLimit:]...)
 		s.history = s.history[:HistoryLimit]

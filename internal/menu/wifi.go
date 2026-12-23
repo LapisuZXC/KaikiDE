@@ -2,6 +2,7 @@ package menu
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -38,7 +39,7 @@ func (s *Service) WiFiStatus(ctx context.Context) (WiFiState, error) {
 		return WiFiState{Enabled: false, Networks: []WiFiNetwork{}}, nil
 	}
 
-	saved, err := s.savedWiFiProfiles(ctx, runner)
+	profiles, err := wifiProfiles(ctx, runner)
 	if err != nil {
 		return WiFiState{}, err
 	}
@@ -46,7 +47,7 @@ func (s *Service) WiFiStatus(ctx context.Context) (WiFiState, error) {
 	if listErr != nil {
 		return WiFiState{}, formatCommandErr("nmcli wifi list", listErrOut, listErr)
 	}
-	networks, activeSSID := parseWiFiList(string(listOut), saved)
+	networks, activeSSID := parseWiFiList(string(listOut), profiles)
 	return WiFiState{
 		Enabled:    true,
 		ActiveSSID: activeSSID,
@@ -71,7 +72,7 @@ func (s *Service) ToggleWiFi(ctx context.Context, enable bool) error {
 	return nil
 }
 
-// ConnectSavedWiFi activates an existing NetworkManager profile without passing a password argument.
+// ConnectSavedWiFi activates the network's existing NetworkManager profile, which holds its password.
 func (s *Service) ConnectSavedWiFi(ctx context.Context, ssid string) error {
 	if strings.TrimSpace(ssid) == "" {
 		return fmt.Errorf("%w: empty wifi ssid", ErrInvalidEntry)
@@ -80,14 +81,18 @@ func (s *Service) ConnectSavedWiFi(ctx context.Context, ssid string) error {
 	if err != nil {
 		return err
 	}
-	_, stderr, runErr := runner.Run(ctx, nil, "nmcli", "connection", "up", "id", ssid)
+	uuid, err := wifiProfileFor(ctx, runner, ssid)
+	if err != nil {
+		return err
+	}
+	_, stderr, runErr := runner.Run(ctx, nil, "nmcli", "connection", "up", "uuid", uuid)
 	if runErr != nil {
 		return formatCommandErr("nmcli connection up "+ssid, stderr, runErr)
 	}
 	return nil
 }
 
-// ConnectWiFi connects to the given SSID (with password for new secured networks, or directly if open).
+// ConnectWiFi connects to a network without a saved profile (with password when it is secured, or directly if open).
 func (s *Service) ConnectWiFi(ctx context.Context, ssid, password string) error {
 	if strings.TrimSpace(ssid) == "" {
 		return fmt.Errorf("%w: empty wifi ssid", ErrInvalidEntry)
@@ -97,11 +102,23 @@ func (s *Service) ConnectWiFi(ctx context.Context, ssid, password string) error 
 		return err
 	}
 	args := []string{"device", "wifi", "connect", ssid}
+	var stdin []byte
 	if password != "" {
-		args = append(args, "password", password)
+		// Any user of the machine can read a process's arguments, so nmcli is
+		// made to ask and gets the answer on stdin.
+		args = append([]string{"--ask"}, args...)
+		stdin = []byte(password + "\n")
 	}
-	_, stderr, runErr := runner.Run(ctx, nil, "nmcli", args...)
+	_, stderr, runErr := runner.Run(ctx, stdin, "nmcli", args...)
 	if runErr != nil {
+		if errors.Is(runErr, ErrPasswordRefused) {
+			// nmcli leaves the new profile behind. The menu would take the
+			// network for a saved one and never ask for the password again.
+			if uuid, err := wifiProfileFor(ctx, runner, ssid); err == nil {
+				_, _, _ = runner.Run(ctx, nil, "nmcli", "connection", "delete", "uuid", uuid)
+			}
+			return fmt.Errorf("nmcli connect %s: %w", ssid, runErr)
+		}
 		return formatCommandErr("nmcli connect "+ssid, stderr, runErr)
 	}
 	return nil
@@ -116,7 +133,11 @@ func (s *Service) DisconnectWiFi(ctx context.Context, ssid string) error {
 	if err != nil {
 		return err
 	}
-	_, stderr, runErr := runner.Run(ctx, nil, "nmcli", "connection", "down", "id", ssid)
+	uuid, err := wifiProfileFor(ctx, runner, ssid)
+	if err != nil {
+		return err
+	}
+	_, stderr, runErr := runner.Run(ctx, nil, "nmcli", "connection", "down", "uuid", uuid)
 	if runErr != nil {
 		return formatCommandErr("nmcli disconnect "+ssid, stderr, runErr)
 	}
@@ -198,10 +219,51 @@ func (s *Service) applyWiFiSelection(ctx context.Context, picker Picker, net WiF
 	return "Connected to " + net.SSID, nil
 }
 
-func (s *Service) savedWiFiProfiles(ctx context.Context, runner CommandRunner) (map[string]struct{}, error) {
-	out, stderr, err := runner.Run(ctx, nil, "nmcli", "-t", "-f", "NAME,TYPE", "connection", "show")
+// wifiProfile is a saved NetworkManager connection. Its name says nothing sure
+// about its network ("Home 1", or whatever the user renamed it to), so it is
+// known by its SSID and addressed by its UUID.
+type wifiProfile struct {
+	uuid, ssid string
+	active     bool
+	lastUsed   int64
+}
+
+// wifiProfiles lists the saved Wi-Fi connections, for each network the one to
+// use first: the active one, else the last used.
+func wifiProfiles(ctx context.Context, runner CommandRunner) ([]wifiProfile, error) {
+	out, stderr, err := runner.Run(ctx, nil, "nmcli", "-t", "-f", "UUID,TYPE,TIMESTAMP,ACTIVE", "connection", "show")
 	if err != nil {
 		return nil, formatCommandErr("nmcli connections", stderr, err)
 	}
-	return parseSavedWiFiProfiles(string(out)), nil
+	profiles := parseWiFiProfiles(string(out))
+	if len(profiles) == 0 {
+		return nil, nil
+	}
+	// The list has no SSID column; only the details of a connection do.
+	args := []string{"-t", "-f", "connection.uuid,802-11-wireless.ssid", "connection", "show"}
+	for _, p := range profiles {
+		args = append(args, "uuid", p.uuid)
+	}
+	out, stderr, err = runner.Run(ctx, nil, "nmcli", args...)
+	if err != nil {
+		return nil, formatCommandErr("nmcli connection details", stderr, err)
+	}
+	ssids := parseProfileSSIDs(string(out))
+	for i := range profiles {
+		profiles[i].ssid = ssids[profiles[i].uuid]
+	}
+	return profiles, nil
+}
+
+func wifiProfileFor(ctx context.Context, runner CommandRunner, ssid string) (string, error) {
+	profiles, err := wifiProfiles(ctx, runner)
+	if err != nil {
+		return "", err
+	}
+	for _, p := range profiles {
+		if p.ssid == strings.TrimSpace(ssid) {
+			return p.uuid, nil
+		}
+	}
+	return "", fmt.Errorf("%w: no saved connection for %q", ErrInvalidEntry, ssid)
 }

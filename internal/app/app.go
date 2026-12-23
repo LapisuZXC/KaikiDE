@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"syscall"
 
@@ -135,6 +136,20 @@ func peelJSONFlag(args []string) (bool, []string) {
 		return true, args[1:]
 	}
 	return false, args
+}
+
+// peelDryRun takes --dry-run out of a command's flags, wherever it stands
+// among them; after "--" it is text.
+func peelDryRun(args []string) (bool, []string) {
+	flags := args
+	if i := slices.Index(args, "--"); i >= 0 {
+		flags = args[:i]
+	}
+	i := slices.Index(flags, "--dry-run")
+	if i < 0 {
+		return false, args
+	}
+	return true, slices.Concat(args[:i], args[i+1:])
 }
 
 func parsePositiveInt(raw string) (int, bool) {

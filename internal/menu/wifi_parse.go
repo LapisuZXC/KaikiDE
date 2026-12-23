@@ -40,22 +40,48 @@ func SplitNMCLIEscaped(line string) []string {
 	return fields
 }
 
-func parseSavedWiFiProfiles(raw string) map[string]struct{} {
-	saved := make(map[string]struct{})
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if line == "" {
+// parseWiFiProfiles reads UUID,TYPE,TIMESTAMP,ACTIVE lines and keeps the Wi-Fi
+// ones, the active and then the most recently used first.
+func parseWiFiProfiles(raw string) []wifiProfile {
+	var profiles []wifiProfile
+	for line := range strings.Lines(raw) {
+		fields := SplitNMCLIEscaped(strings.TrimRight(line, "\r\n"))
+		if len(fields) < 4 || fields[1] != "802-11-wireless" || fields[0] == "" {
 			continue
 		}
-		fields := SplitNMCLIEscaped(line)
-		if len(fields) >= 2 && fields[1] == "802-11-wireless" && fields[0] != "" {
-			saved[fields[0]] = struct{}{}
-		}
+		used, _ := strconv.ParseInt(fields[2], 10, 64) // 0 is "never", as for nmcli
+		profiles = append(profiles, wifiProfile{uuid: fields[0], active: fields[3] == "yes", lastUsed: used})
 	}
-	return saved
+	slices.SortStableFunc(profiles, func(a, b wifiProfile) int {
+		if a.active != b.active {
+			if a.active {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(b.lastUsed, a.lastUsed)
+	})
+	return profiles
 }
 
-func parseWiFiList(raw string, saved map[string]struct{}) ([]WiFiNetwork, string) {
+// parseProfileSSIDs maps UUIDs to SSIDs from connection details: one
+// "property:value" a line, where nmcli escapes nothing.
+func parseProfileSSIDs(raw string) map[string]string {
+	ssids := make(map[string]string)
+	uuid := ""
+	for line := range strings.Lines(raw) {
+		key, value, _ := strings.Cut(strings.TrimRight(line, "\r\n"), ":")
+		switch key {
+		case "connection.uuid":
+			uuid = value
+		case "802-11-wireless.ssid":
+			ssids[uuid] = strings.TrimSpace(value)
+		}
+	}
+	return ssids
+}
+
+func parseWiFiList(raw string, profiles []wifiProfile) ([]WiFiNetwork, string) {
 	bySSID := make(map[string]WiFiNetwork)
 	activeSSID := ""
 
@@ -72,7 +98,7 @@ func parseWiFiList(raw string, saved map[string]struct{}) ([]WiFiNetwork, string
 		if ssid == "" {
 			continue
 		}
-		net := buildWiFiNetwork(fields, ssid, saved)
+		net := buildWiFiNetwork(fields, ssid, profiles)
 		if net.Active {
 			activeSSID = net.SSID
 		}
@@ -89,19 +115,18 @@ func parseWiFiList(raw string, saved map[string]struct{}) ([]WiFiNetwork, string
 	return networks, activeSSID
 }
 
-func buildWiFiNetwork(fields []string, ssid string, saved map[string]struct{}) WiFiNetwork {
+func buildWiFiNetwork(fields []string, ssid string, profiles []wifiProfile) WiFiNetwork {
 	active := strings.EqualFold(strings.TrimSpace(fields[0]), "yes")
 	signal, _ := strconv.Atoi(strings.TrimSpace(fields[2]))
 	security := strings.TrimSpace(fields[3])
 	secured := security != "" && security != "--"
-	_, isSaved := saved[ssid]
 	return WiFiNetwork{
 		SSID:     ssid,
 		Active:   active,
 		Signal:   signal,
 		Security: security,
 		Secured:  secured,
-		Saved:    isSaved,
+		Saved:    slices.ContainsFunc(profiles, func(p wifiProfile) bool { return p.ssid == ssid }),
 	}
 }
 

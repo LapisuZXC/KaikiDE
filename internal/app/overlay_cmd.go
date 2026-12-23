@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -65,6 +66,7 @@ func runOverlayStatus(ctx context.Context, mgr *overlay.Manager, args []string, 
 }
 
 func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	dryRun, args := peelDryRun(args)
 	fs := flag.NewFlagSet("clock", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	enabled := fs.String("enabled", "", "true|false")
@@ -74,7 +76,7 @@ func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki overlay [--json] clock [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]", stderr) {
+	if !requireNoArgs(fs.Args(), "Usage: kaiki overlay [--json] clock [--dry-run] [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]", stderr) {
 		return 2
 	}
 	on, ok := optionalBoolFlag(*enabled, "kaiki overlay clock", "enabled", stderr)
@@ -87,6 +89,9 @@ func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string
 		Position: overlay.ClockPosition(*position),
 		Size:     overlay.ClockSize(*size),
 	}}
+	if dryRun {
+		return previewOverlayConfig(ctx, mgr, patch, asJSON, stdout, stderr)
+	}
 	return saveAndPrintOverlayConfig(ctx, mgr, patch, asJSON, stdout, stderr)
 }
 
@@ -139,6 +144,21 @@ func saveAndPrintOverlayConfig(ctx context.Context, mgr *overlay.Manager, patch 
 		return overlayError(stderr, err)
 	}
 	return writeOutput(stdout, stderr, asJSON, saved, func(w io.Writer) { formatOverlayConfig(w, saved) })
+}
+
+func previewOverlayConfig(ctx context.Context, mgr *overlay.Manager, patch overlay.Patch, asJSON bool, stdout, stderr io.Writer) int {
+	if err := patch.Validate(); err != nil {
+		return overlayError(stderr, err)
+	}
+	cfg, err := fetchOverlayConfig(ctx, mgr)
+	if err != nil {
+		return overlayError(stderr, err)
+	}
+	cfg.Clock = cfg.Clock.WithPreset(patch.Clock)
+	return writeOutput(stdout, stderr, asJSON, cfg, func(w io.Writer) {
+		_, _ = fmt.Fprintf(w, "would write to %s:\n", filepath.Join(kaikiConfigRoot(), "kaiki", "overlay.json"))
+		formatOverlayConfig(w, cfg)
+	})
 }
 
 func formatOverlayConfig(w io.Writer, cfg overlay.Config) {
