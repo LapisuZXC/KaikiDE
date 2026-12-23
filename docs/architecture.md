@@ -13,7 +13,7 @@ flowchart TD
 
     CLI["kaiki (CGO-free)\nCLI · ui dispatcher · TUI (fast mode)"]
     Daemon["kaikid (CGO-free, resident)\nPomodoro · notifications D-Bus · fsnotify\noverlay state & theme engine"]
-    UI["Quickshell QML shell/ (pretty mode)\npanels · desktop-clock · activate-linux · OSD"]
+    UI["Quickshell QML shell/ (pretty mode)\npanels · desktop-clock · OSD"]
     Waybar["Waybar (stream, no fork/exec)"]
     Hypr["Hyprland 0.57 (Lua) + hyprimate"]
 
@@ -59,7 +59,7 @@ The volume and brightness keys call `kaiki osd`, which applies the change and ha
 
 ## Configuration and data layers
 
-1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults for `base` and `extras`, the paranormal theme line (`kage`, `yomi`, `shiro`), config templates, and bundled wallpapers and logos with a source manifest, and the generated `kaiki-shrine` sound theme (`configs/sounds/`).
+1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults, the paranormal theme line (`kage`, `yomi`, `shiro`), config templates, and bundled wallpapers and logos with a source manifest, and the generated `kaiki-shrine` sound theme (`configs/sounds/`).
 2. **Settings (`~/.config/kaiki/`, `$XDG_CONFIG_HOME`):** what a user edits, one JSON file per feature: `theme.json` (`default_theme`), `anim.json`, `fonts.json`, `overlay.json`, `notifications.json`, `sounds.json`, `targets.json`, `templates/*.tmpl`, `themes/*.json`, `pkg_user.lst`, plus `hypr/user.lua`, `waybar/config.jsonc` and `hypridle.conf` in their apps' directories. `kaiki pack` exports and applies exactly these files (replace/override for single files, additive for themes, wallpapers, emblems, logos and the package list).
 3. **State (`~/.local/state/kaiki/`, `$XDG_STATE_HOME`):** what the desktop remembers between runs and a user does not edit: `state.json` (the active theme and the wallpaper chosen per theme), `pomodoro.json`, `calendar.json` (the active vault), and `written.json` (the theme write guard's ledger). The active theme is state, not a setting: a theme switch never rewrites a settings file, and on a new machine `default_theme` picks the first theme. Packs never carry state.
 4. **User data (`~/.local/share/kaiki/`):** the personal wallpaper collection (`wallpapers/<theme>/`, including files added by drag-and-drop), emblems and logos, theme asset manifests, deploy snapshots (`deploy/backups/`), the locally built `hyprimate.so`, and its `abi.json`.

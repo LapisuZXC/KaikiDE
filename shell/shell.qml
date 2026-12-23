@@ -36,10 +36,6 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
-    ActivateLinuxOverlay {
-        kaiki: root.kaikiClient
-    }
-
     OsdOverlay {
         kaiki: root.kaikiClient
     }

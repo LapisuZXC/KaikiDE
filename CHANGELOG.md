@@ -56,6 +56,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ### Themes
 - Fix: rofi's error dialog (for example "Failed to execute" from an app whose program is gone) is readable again. Its text used rofi's built-in dark teal instead of the theme's colors; `theme.rasi` now maps rofi's own palette names to the theme, so the next theme switch fixes it on an existing install too.
 
+### Removed
+- The "Activate Linux" watermark is no longer part of KaikiDE: the overlay, its switch and language chooser in the configuration hub, `kaiki overlay activate` and `kaiki overlay toggle activate` are gone (the two commands exit 2 and point here). An `activate_linux` block in an existing `overlay.json` is ignored and dropped the next time the file is written. For the same watermark, install the upstream [`activate-linux`](https://github.com/MrGlockenspiel/activate-linux) from the AUR and start it from your own Hyprland file or config pack.
+- The `extras` deploy profile does nothing. `--profile=base,extras` is still accepted in this release and reports one `skipped` line; `~/.config/kaiki/extras.json`, which nothing read, is no longer written and can be deleted. The name will be rejected in the next release.
+- `kaiki theme switch` no longer migrates files left by the unreleased prototype: `theme-switch` blocks in `swaync/style.css`, `rofi/config.rasi` and `rofi/dmenu.rasi`, the `arch-rice` snippet in Obsidian's `appearance.json`, and `nvim/lua/plugins/z_arch_rice.lua`. Entry files that exist are now never rewritten.
+
 ## 0.2.0
 
 ### Waybar

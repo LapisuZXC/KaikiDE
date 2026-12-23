@@ -28,7 +28,7 @@ Usage: ./scripts/install.sh [options] [pkg_user.lst]
 Options:
   --yes               Non-interactive confirmation (passes --noconfirm to pacman/makepkg)
   --dry-run           Print planned commands and pass --dry-run to kaiki deploy apply
-  --profile=LIST      Deploy profile(s): base or base,extras (default: base)
+  --profile=LIST      Deploy profile(s): base (default; extras is deprecated and does nothing)
   --skip-pkg          Skip building/installing packaging/PKGBUILD via makepkg
   --skip-aur          Skip installing AUR packages from pkg_user.lst
   --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Yomi's wallpaper)

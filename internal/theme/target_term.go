@@ -124,21 +124,7 @@ func syncNeovimLazyPlugin(env targetEnv, data templateData) error {
 			return err
 		}
 	}
-	removeLegacyNeovimPlugin(filepath.Join(pluginsDir, "z_arch_rice.lua"))
 	return nil
-}
-
-func removeLegacyNeovimPlugin(legacyPath string) {
-	if target, err := os.Readlink(legacyPath); err == nil {
-		if strings.HasSuffix(target, "z_arch_rice.lua") {
-			_ = os.Remove(legacyPath)
-		}
-		return
-	}
-	if raw, err := os.ReadFile(filepath.Clean(legacyPath)); err == nil &&
-		strings.Contains(string(raw), "-- Arch Rice live-synced theme integration") {
-		_ = os.Remove(legacyPath)
-	}
 }
 
 type shellTarget struct{}

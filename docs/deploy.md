@@ -1,6 +1,6 @@
 # Declarative deployment and Arch packaging (`internal/deploy`, `packaging/`)
 
-`internal/deploy` owns non-destructive profile application (`base`, `extras`), snapshot backups and rollback, and non-destructive Bash/`oh-my-bash` + Starship wiring on Arch Linux. Package-level dependencies and systemd user units are managed cleanly through `packaging/PKGBUILD` and bootstrapped with `./scripts/install.sh`.
+`internal/deploy` owns non-destructive profile application (`base`), snapshot backups and rollback, and non-destructive Bash/`oh-my-bash` + Starship wiring on Arch Linux. Package-level dependencies and systemd user units are managed cleanly through `packaging/PKGBUILD` and bootstrapped with `./scripts/install.sh`.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
 
 ## Structure and key invariants
 
-1. **Profiles (`base`, `extras` only per [ADR-0005](adr/0005-config-ownership-generated.md)):** `base` covers the desktop core, shell setup, theme/animation generation, and systemd user unit enablement; `extras` implies `base` and adds optional add-ons (`~/.config/kaiki/extras.json`). Unknown or personal hobby profiles are rejected with `ErrUnknownProfile`.
+1. **Profiles (`base`; see [ADR-0005](adr/0005-config-ownership-generated.md)):** `base` covers the desktop core, shell setup, theme/animation generation, and systemd user unit enablement. `extras` is deprecated: its one file, `~/.config/kaiki/extras.json`, flagged the removed watermark and was never read. The name is still accepted in 0.5, does nothing but add a `skipped` line to the report, and will be rejected after that. Unknown or personal hobby profiles are rejected with `ErrUnknownProfile`.
 2. **HyDE starter defaults (`configs/defaults/`):** `kaiki deploy apply` embeds starter configs for `hypr/hyprland.lua` (sourcing `hypr-kaiki.lua` and optional `user.lua`), `waybar/config.jsonc`, `waybar/style.css`, `kitty/kitty.conf`, and `tmux/tmux.conf` via `configs.Defaults`. Each file is installed **only when absent** — pre-existing user configs are skipped untouched, and newly created defaults are snapshotted so `rollback` removes them cleanly. Keybinds ship as one Lua module per group in `hypr/keybinds/` (`apps`, `kaiki`, `system`, `windows`, `workspaces`, `screenshots`, `media`), loaded by the default `hyprland.lua` from an ordered list that a broken module cannot abort (it raises a Hyprland notification instead). The modules are installed only together with that `hyprland.lua`: a user's own `hyprland.lua` would never load them, so they are skipped with it.
 3. **Modular DE packs (`pack.json` + `kaiki pack export/apply`):** supports both unpacked directories and `.tar.gz`/`.tgz` archives with tar-slip/symlink/size validation and pre-apply snapshot rollback (`kaiki deploy rollback`). A pack carries settings only: state (`~/.local/state/kaiki`, such as the active theme) and the cache stay on the machine. The reserved machine-local file `local.json` (KaikiDE does not read it yet) is **never exported** and **never overwritten** when a manifest is present or when invoked via `kaiki pack apply`:
    - **`themes` (default `additive`; `fonts.json` and `theme.json` `replace`):** `themes/*.json`, `themes/fonts.json`, `themes/theme.json` (`default_theme`), `themes/wallpapers/<theme>/`, `themes/emblems/`, `themes/logos/`, `themes/fonts/` (triggers `fc-cache -f`), and referenced `themes/cursors/<name>/`.
@@ -78,10 +78,10 @@ user = "greeter"
 ## Commands
 
 ```sh
-./scripts/install.sh [--yes] [--dry-run] [--profile=base,extras] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--skip-theme-repos] [--theme-repo=URL] [pkg_user.lst]
+./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--skip-theme-repos] [--theme-repo=URL] [pkg_user.lst]
 ./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
 kaiki deploy [--json] status
-kaiki deploy [--json] apply [--profile=base,extras] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
+kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki deploy [--json] pack [--dry-run] [--only=themes,wm,apps,packages] <path>
 kaiki pack [--json] export [--only=themes,wm,apps,packages] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
 kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages] [--pack=NAME] <dir|archive.tar.gz|git-url>

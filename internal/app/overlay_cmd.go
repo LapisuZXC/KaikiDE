@@ -44,7 +44,7 @@ func runOverlay(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	case "clock":
 		return runOverlayClockSet(ctx, mgr, args[1:], asJSON, stdout, stderr)
 	case "activate":
-		return runOverlayActivateSet(ctx, mgr, args[1:], asJSON, stdout, stderr)
+		return overlayWatermarkRemoved(stderr)
 	case "toggle":
 		return runOverlayToggle(ctx, mgr, args[1:], asJSON, stdout, stderr)
 	default:
@@ -90,28 +90,20 @@ func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string
 	return saveAndPrintOverlayConfig(ctx, mgr, patch, asJSON, stdout, stderr)
 }
 
-func runOverlayActivateSet(ctx context.Context, mgr *overlay.Manager, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("activate", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	enabled := fs.String("enabled", "", "true|false")
-	lang := fs.String("lang", "", "ru|en")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki overlay [--json] activate [--enabled=true|false] [--lang=ru|en]", stderr) {
-		return 2
-	}
-	on, ok := optionalBoolFlag(*enabled, "kaiki overlay activate", "enabled", stderr)
-	if !ok {
-		return 2
-	}
-	patch := overlay.Patch{ActivateLinux: overlay.ActivatePatch{Enabled: on, Lang: overlay.WatermarkLang(*lang)}}
-	return saveAndPrintOverlayConfig(ctx, mgr, patch, asJSON, stdout, stderr)
+// overlayWatermarkRemoved answers the commands of the removed watermark. They
+// keep failing by name for a release, so a keybind or script that still calls
+// one says what happened instead of "unknown subcommand".
+func overlayWatermarkRemoved(stderr io.Writer) int {
+	_, _ = fmt.Fprintln(stderr, "kaiki overlay: the Activate Linux watermark was removed in 0.5, see CHANGELOG")
+	return 2
 }
 
 func runOverlayToggle(ctx context.Context, mgr *overlay.Manager, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if len(args) != 1 || (args[0] != "clock" && args[0] != "activate" && args[0] != "activate-linux") {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki overlay [--json] toggle <clock|activate>")
+	if len(args) == 1 && (args[0] == "activate" || args[0] == "activate-linux") {
+		return overlayWatermarkRemoved(stderr)
+	}
+	if len(args) != 1 || args[0] != "clock" {
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki overlay [--json] toggle clock")
 		return 2
 	}
 	var cfg overlay.Config
@@ -150,14 +142,12 @@ func saveAndPrintOverlayConfig(ctx context.Context, mgr *overlay.Manager, patch 
 }
 
 func formatOverlayConfig(w io.Writer, cfg overlay.Config) {
-	_, _ = fmt.Fprintf(w, "clock:          enabled=%t style=%s position=%s size=%s\n",
+	_, _ = fmt.Fprintf(w, "clock: enabled=%t style=%s position=%s size=%s\n",
 		cfg.Clock.Enabled, cfg.Clock.Style, cfg.Clock.Position, cfg.Clock.Size)
-	_, _ = fmt.Fprintf(w, "activate-linux: enabled=%t lang=%s\n",
-		cfg.ActivateLinux.Enabled, cfg.ActivateLinux.Lang)
 }
 
 func printOverlayUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki overlay [--json] <status|clock|activate|toggle <clock|activate>>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki overlay [--json] <status|clock|toggle clock>")
 }
 
 func overlayError(stderr io.Writer, err error) int {
