@@ -33,6 +33,9 @@ The menus are the apps' own (DBusMenu, read through Quickshell's
 `QsMenuOpener`), drawn in the theme; a submenu opens in place with a row to go
 back. `Esc` closes an open menu, then the hub; a click outside closes it too. In the plain layout the filter has the keys: `Enter` picks the first match, `Tab` switches tabs.
 
+An app whose icon the icon theme does not have gets a generic icon, or the first
+letter of its name (`AppIcon.qml`).
+
 ## Where the data comes from
 
 - **The tray** is read by the shell itself through

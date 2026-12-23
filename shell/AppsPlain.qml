@@ -116,7 +116,7 @@ ColumnLayout {
                     id: trayRow
                     required property var modelData
                     visible: plain.matches(plain.itemName(modelData), modelData.id)
-                    icon: modelData.icon
+                    icon: plain.hub.trayIcon(modelData)
                     title: plain.itemName(modelData)
                     detail: modelData.status === Status.NeedsAttention ? "asks for attention" : "running"
                     badge: modelData.status === Status.NeedsAttention
@@ -225,7 +225,7 @@ ColumnLayout {
             RowLayout {
                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                 spacing: 12
-                Image { source: r.icon; sourceSize: Qt.size(28, 28); Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
+                AppIcon { kaiki: plain.kaiki; source: r.icon; label: r.title; size: 28 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1

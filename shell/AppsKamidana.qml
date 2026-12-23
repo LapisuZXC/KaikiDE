@@ -228,11 +228,12 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 30
             spacing: 4
-            Image {
+            AppIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
-                source: ema.item.icon
-                sourceSize: Qt.size(30, 30)
-                width: 30; height: 30
+                kaiki: shelf.kaiki
+                source: shelf.hub.trayIcon(ema.item)
+                label: shelf.hub.itemName(ema.item)
+                size: 30
             }
             Text {
                 width: ema.width - 6
@@ -305,11 +306,12 @@ Item {
             spacing: 4
             Repeater {
                 model: gate.ws.windows
-                Image {
+                AppIcon {
                     required property var modelData
+                    kaiki: shelf.kaiki
                     source: shelf.hub.windowIcon(modelData.class)
-                    sourceSize: Qt.size(24, 24)
-                    width: 24; height: 24
+                    label: modelData.class
+                    size: 24
                     opacity: winArea.containsMouse ? 1 : 0.85
                     MouseArea {
                         id: winArea
