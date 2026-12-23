@@ -153,3 +153,33 @@ func TestRunCLIPackListShowsModules(t *testing.T) {
 		t.Errorf("list = (%d, %q, %q)", code, out, stderr)
 	}
 }
+
+// kaiki deploy pack writes without a plan or a question, so a version 2
+// pack, which brings app config and a Hyprland file, is refused there and
+// sent to kaiki pack apply; a version 1 pack still applies.
+func TestRunCLIDeployPackRefusesVersion2(t *testing.T) {
+	pack := filepath.Join(jpPackRepo(t), "packs", "jp")
+	home := isolateThemeHome(t)
+
+	for _, args := range [][]string{{"deploy", "pack", pack}, {"deploy", "pack", "--dry-run", pack}} {
+		var stdout, stderr bytes.Buffer
+		code := app.RunCLI(context.Background(), args, &stdout, &stderr)
+		if code != 2 || !strings.Contains(stderr.String(), "kaiki pack apply") {
+			t.Errorf("%v = (%d, %q), want exit 2 pointing to kaiki pack apply", args, code, stderr.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config")); !os.IsNotExist(err) {
+		t.Errorf("deploy pack wrote a version 2 pack (err=%v)", err)
+	}
+
+	old := filepath.Join(t.TempDir(), "old")
+	mustWriteAppFile(t, filepath.Join(old, "pack.json"), `{"version": 1, "name": "old"}`)
+	mustWriteAppFile(t, filepath.Join(old, "wm", "hypr", "user.lua"), "-- v1\n")
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"deploy", "pack", old}, &stdout, &stderr); code != 0 {
+		t.Fatalf("version 1 pack: code=%d stderr=%q", code, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "hypr", "user.lua")); err != nil {
+		t.Errorf("version 1 pack was not applied: %v", err)
+	}
+}

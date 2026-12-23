@@ -34,6 +34,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
   - A `config` module carries an app's config: `config/<dir>/**` goes to `~/.config/<dir>/**`. A directory that already holds files of your own is skipped whole and named in the plan; `kaiki pack apply --replace-config=<dir>` lets the pack in and keeps each replaced file as `<file>.kaiki-backup`. Directories that start code, hold credentials or belong to KaikiDE (`systemd`, `autostart`, `git`, `hypr`, shells, browsers and more) are refused, and nothing is written through a symlink.
   - AUR packages go in `packages/pkg_aur.lst` and are printed as their own line (`AUR (with your helper): paru -S --needed …`), so the `sudo pacman -S --needed …` line holds only names pacman can install.
   - `kaiki pack list` shows what each pack carries, for example `[wm, packages, config: fcitx5]`.
+  - The legacy `kaiki deploy pack` refuses a version 2 pack: it writes without asking, and a version 2 pack is applied only after you saw its plan (`kaiki pack apply`).
 - `kaiki deploy rollback` also removes the directories a deploy or a pack created, once they are empty again.
 
 ### Shell

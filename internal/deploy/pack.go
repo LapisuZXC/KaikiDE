@@ -84,10 +84,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
-	manifest, hasManifest, err := loadPackManifest(rootReal)
-	if err == nil && !hasManifest {
-		err = requirePackChoice(rootReal)
-	}
+	manifest, hasManifest, err := loadApplyManifest(rootReal, opts.LegacyOnly)
 	if err != nil {
 		return PackReport{}, nil, err
 	}
@@ -117,6 +114,20 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	}
 	ops, err = s.planPackV2(rootReal, isPackV2(manifest, hasManifest), activeModules, opts.ReplaceConfig, ops, &rep)
 	return rep, ops, err
+}
+
+// loadApplyManifest reads pack.json for an apply and refuses what the caller
+// must not apply: a shared repository taken as one pack, and, for the legacy
+// command, a version 2 pack.
+func loadApplyManifest(rootReal string, legacyOnly bool) (PackManifest, bool, error) {
+	manifest, hasManifest, err := loadPackManifest(rootReal)
+	if err == nil && !hasManifest {
+		err = requirePackChoice(rootReal)
+	}
+	if err == nil && legacyOnly && isPackV2(manifest, hasManifest) {
+		err = fmt.Errorf("%w: this is a version 2 pack, and kaiki deploy pack applies without asking: use kaiki pack apply, which shows the plan first", ErrInvalidPack)
+	}
+	return manifest, hasManifest, err
 }
 
 // planPackV2 adds what format version 2 carries on top of version 1: a

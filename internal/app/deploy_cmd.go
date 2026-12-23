@@ -145,9 +145,10 @@ func runDeployPack(ctx context.Context, svc *deploy.Service, args []string, asJS
 		return 2
 	}
 	rep, err := svc.ApplyPack(ctx, deploy.PackOptions{
-		Path:    fs.Arg(0),
-		DryRun:  *dryRun,
-		Modules: splitPackOnlyFlag(*only),
+		Path:       fs.Arg(0),
+		DryRun:     *dryRun,
+		Modules:    splitPackOnlyFlag(*only),
+		LegacyOnly: true,
 	})
 	if err != nil {
 		return deployError(stderr, err)

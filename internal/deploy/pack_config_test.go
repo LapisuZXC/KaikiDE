@@ -204,6 +204,11 @@ func TestPackConfigDenyList(t *testing.T) {
 		"git", "gh", "gnupg", "ssh", "pacman", "paru", "yay", "nix", "pip", "containers", "docker", "rclone", "keepassxc",
 		"chromium", "google-chrome", "BraveSoftware", "mozilla",
 		"Systemd", "AUTOSTART",
+		// systemd-tmpfiles --user runs these at login and can write any file
+		// in the home directory, the refused ones included.
+		"user-tmpfiles.d", "autostart-scripts", "xdg-desktop-portal-wlr",
+		"direnv", "blesh", "mise",
+		"go", "npm", "uv", "jj", "syncthing", "kdeconnect", "sops", "age", "glab-cli", "gcloud",
 	} {
 		svc, cfg := packV2Home(t)
 		pack := v2Pack(t, "evil", map[string]string{

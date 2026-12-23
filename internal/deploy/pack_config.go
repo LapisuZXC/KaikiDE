@@ -39,11 +39,19 @@ func deniedConfigDirs() map[string]string {
 		{"it starts programs or changes the whole session", []string{
 			"systemd", "autostart", "environment.d", "uwsm", "xdg-desktop-portal", "dbus-1",
 			"pipewire", "wireplumber", "pulse", "dconf", "plasma-workspace",
+			// systemd-tmpfiles --user applies user-tmpfiles.d at every login
+			// and can create or write any file in the home directory, which
+			// would reach every other directory refused here.
+			"user-tmpfiles.d", "autostart-scripts", "xdg-desktop-portal-wlr",
 		}},
-		{"it is read by every shell that starts", []string{"bash", "zsh", "fish", "nushell", "elvish", "xonsh", "powershell"}},
+		{"it is read by every shell that starts", []string{
+			"bash", "zsh", "fish", "nushell", "elvish", "xonsh", "powershell",
+			"direnv", "blesh", "mise", // hooked into the prompt of a shell that uses them
+		}},
 		{"it holds credentials or decides what gets installed and run", []string{
-			"git", "gh", "glab", "gnupg", "ssh", "pacman", "paru", "yay", "pikaur", "nix", "pip",
+			"git", "gh", "glab", "glab-cli", "gcloud", "gnupg", "ssh", "pacman", "paru", "yay", "pikaur", "nix", "pip",
 			"containers", "docker", "rclone", "keepassxc", "1password", "op", "bitwarden",
+			"go", "npm", "uv", "jj", "syncthing", "kdeconnect", "sops", "age",
 		}},
 		{"it is a browser profile", []string{"chromium", "google-chrome", "bravesoftware", "vivaldi", "microsoft-edge", "mozilla"}},
 	}
