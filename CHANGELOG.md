@@ -4,6 +4,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Shell
+- The configuration hub is now Settings: `kaiki ui settings [section]` opens it, on a named section (`wallpapers`, `animations`, `clock`, `fonts`) or on the one last used. The sections are a column on the left instead of a tab row, in a slightly larger window (900×540), which leaves room for the sections to come. `kaiki ui wallpaper` still works, so existing keybinds and Waybar configs need no change; the default `SUPER + SHIFT + W` bind and the bar's right click now run `kaiki ui settings`. See `docs/settings-hub.md`.
+- `kaiki ui --mode=fast settings`, and `kaiki ui settings` without the Quickshell shell, print the commands that change the same settings instead of opening the TUI's theme tab; from a keybind the reason arrives as a desktop notification.
+- The shell's IPC has `toggleSection`: `qs ipc call kaiki toggleSection settings <section>` opens the hub on a section, switches to it, or closes the hub when it already shows. `toggle` and `open` are unchanged, and the hub's old panel name still works: `toggle wallpaper` and `open wallpaper` open the hub on Wallpapers.
+
 ### Fixes
 - The calendar no longer writes into an Obsidian vault unasked. Notes go to its own `Local` folder until you pick a vault in the panel's "Vault:" row (now `Local` plus one "Obsidian: <name>" entry per vault) or with `kaiki calendar set-vault`; the choice is the new setting `~/.config/kaiki/calendar.json` (`{"source": "local" | "obsidian"}`). A vault you picked by name before stays selected. If you relied on the vault open in Obsidian being used on its own, pick it once.
 - `SUPER + SHIFT + C` opens the calendar panel, as its description says; it used to open today's note in Obsidian. A config written before this release keeps its bind: change `kaiki calendar open` to `kaiki ui calendar` in `~/.config/hypr/keybinds/kaiki.lua`.
@@ -53,10 +58,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - A plain look for the hub: `kaiki notify layout stacks` swaps the talisman board for a narrow drawer with one pile of cards per app that fans out on click, and the popups for plain cards. The card's shape follows the theme: rounded in Kage, chamfered in Yomi, a ledger strip in Shiro. `kaiki notify layout talismans` switches back. The choice is saved in `~/.config/kaiki/notifications.json` and applies at once.
 
 ### Config
+- `SUPER + Space` switches to the next input language (`kaiki lang next`): xkb layouts and, with fcitx5, its input methods, in the order of the bar's language menu. A config written before this release gets the bind by adding the line from `configs/defaults/hypr/keybinds/system.lua` to `~/.config/hypr/keybinds/system.lua`.
 - The 0.1 copies that 0.2 kept after moving your files (`state.json`, `pomodoro.json`, `calendar.json` and `overlay.json` in `~/.cache/kaiki/`, `written.json` in `~/.local/share/kaiki/`) are removed on the first `kaiki` or `kaikid` run, once the new file is in place. Your `targets.yaml` and `local.yaml` in `~/.config/kaiki/` are left alone. A downgrade to 0.1 no longer finds its state.
 - Packs exported by 0.1 no longer apply: `kaiki pack apply` refuses a pack with `pack.yaml`, `local.yaml` or `targets.yaml` and names the file to convert to JSON.
 
 ### Themes
+- Theming Obsidian, Telegram Desktop and Chromium is now opt-in: `kaiki theme switch` no longer writes a snippet and `appearance.json` into every Obsidian vault, or theme files for Telegram and Chromium that you must still load by hand. It reports them as `skipped (off in targets.json)`. To switch them back on, put `{"builtin": {"obsidian": true, "telegram": true, "chromium": true}}` into `~/.config/kaiki/targets.json` (an example is in `docs/examples/targets.json`). Files written earlier stay as they are. The same key switches any other built-in target off, for example `"waybar": false`.
 - Fix: rofi's error dialog (for example "Failed to execute" from an app whose program is gone) is readable again. Its text used rofi's built-in dark teal instead of the theme's colors; `theme.rasi` now maps rofi's own palette names to the theme, so the next theme switch fixes it on an existing install too.
 
 ## 0.2.0

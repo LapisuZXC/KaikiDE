@@ -37,7 +37,7 @@ Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <pan
 - **`pretty`** — Quickshell Qt6 QML panels triggered via `qs ipc call kaiki toggle <panel>`;
 - **`fast`** — the keyboard TUI (`kaiki tui`) in a terminal.
 
-Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode and falls back to `kaiki tui` when Quickshell is unavailable. Both frontends sit on the same domain logic behind `kaiki.sock`.
+Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode and falls back to `kaiki tui` when Quickshell is unavailable. The settings hub (`kaiki ui settings [section]`) has no TUI: there the fallback names the commands that change the same settings ([`settings-hub.md`](settings-hub.md)). Both frontends sit on the same domain logic behind `kaiki.sock`.
 
 kaikid is the notification daemon ([ADR-0010](adr/0010-kaikid-notification-daemon.md)): it owns `org.freedesktop.Notifications` through `internal/platform/dbus`, keeps the state in `internal/notify`, and pushes it to the shell over `kaiki.sock`; the shell only draws it. `internal/syshealth` finds failed systemd units and `.pacnew` files for the hub's System tab. See [`notifications.md`](notifications.md).
 

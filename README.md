@@ -4,9 +4,9 @@ A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired
 
 ![Yomi, the dusk violet theme with its default wallpaper: fastfetch with the theme's logo, kaiki help, and Neovim](docs/media/yomi.webp)
 
-| Kage · configuration hub and notifications | Shiro · theme selector |
+| Kage · settings hub and notifications | Shiro · theme selector |
 |---|---|
-| ![Kage, the dark monochrome theme: the configuration hub next to the notification center](docs/media/kage-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
+| ![Kage, the dark monochrome theme: the settings hub next to the notification center](docs/media/kage-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
 
 <sub>Bundled art and its licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Yomi's wallpaper comes from [`kaiki-theme-base`](https://github.com/LapisuZXC/kaiki-theme-base).</sub>
 
