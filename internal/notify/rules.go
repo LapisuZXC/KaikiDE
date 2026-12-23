@@ -22,9 +22,15 @@ type Rule struct {
 	// Popup false keeps them off the screen but on the bell.
 	Popup bool
 	// Sound is a sound theme name (message-new-instant) or an absolute path,
-	// played for each new notification; empty is silence.
+	// played for each new notification in place of the urgency's; empty
+	// keeps the urgency's, and SoundSilent plays none.
 	Sound string
 }
+
+// SoundSilent is the rule sound that plays nothing, for apps that ring on
+// their own (Telegram, Discord): without it each notification rings twice.
+// A critical notification still makes the urgency's sound.
+const SoundSilent = "silent"
 
 // DefaultRule is an app without a rule.
 func DefaultRule() Rule { return Rule{Popup: true} }

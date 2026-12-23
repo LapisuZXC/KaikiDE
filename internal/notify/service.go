@@ -103,8 +103,9 @@ func (s *Service) Notify(in Incoming) uint32 {
 	return arr.Notification.ID
 }
 
-// ring makes the notification's one sound: the app rule's if it has one,
-// else the event the sender named, else the urgency's.
+// ring makes the notification's one sound: the app rule's if it has one
+// (none for a silent rule, bar a critical one), else the event the sender
+// named, else the urgency's.
 func (s *Service) ring(arr Arrival, event string) {
 	if s.player == nil {
 		return
@@ -116,6 +117,9 @@ func (s *Service) ring(arr Arrival, event string) {
 	}
 	s.lastSound[app] = now
 	switch {
+	case arr.Sound == SoundSilent && arr.Notification.Urgency == UrgencyCritical:
+		s.player.PlayEvent(soundCritical)
+	case arr.Sound == SoundSilent:
 	case arr.Sound != "":
 		s.player.Play(arr.Sound)
 	case event != "":

@@ -45,7 +45,7 @@ Why these defaults: an event is on when it has no other reliable signal or is ra
 4. **The file:** the first that exists of the machine-local override, the override in `sounds.json` and the theme's file. None: `no-file`, logged once.
 5. **Rate limits:** one event sounds at most once per 80 ms (`rate-limited`; a held volume key repeats faster), and at most 4 players run at once (`busy`). A request over a limit is dropped, not queued: a late sound is worse than a missing one.
 
-A notification makes **one** sound. The sender's `suppress-sound` hint silences it; otherwise the app's rule sound plays (see [`notifications.md`](notifications.md)); otherwise the event of its urgency. A muted app, an update to a notification already shown (a download's progress) and a second notification from the same app within 500 ms make none. KaikiDE's own notifications that have their own event sound (theme switch, pomodoro, screenshot) send `suppress-sound`, so they are not doubled.
+A notification makes **one** sound. The sender's `suppress-sound` hint silences it; otherwise the app's rule sound plays (`silent` for an app that rings on its own) (see [`notifications.md`](notifications.md)); otherwise the event of its urgency. A muted app, an update to a notification already shown (a download's progress) and a second notification from the same app within 500 ms make none. KaikiDE's own notifications that have their own event sound (theme switch, pomodoro, screenshot) send `suppress-sound`, so they are not doubled.
 
 Playback is `pw-play --volume=<0..1> --media-role=Notification -- <file>`, else `paplay --volume=<0..65536> --property=media.role=event -- <file>`. A player that does not end is stopped after 15 s.
 
