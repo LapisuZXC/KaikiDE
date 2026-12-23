@@ -231,6 +231,12 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 	for ctx.Err() == nil {
 		if err := os.MkdirAll(dir, 0o700); err == nil {
 			if w, err := watch.New([]string{dir}, notifySettingsDebounce); err == nil {
+				// The socket opens before the watch is in place, so an edit
+				// made in between (a client that starts with kaikid, or a
+				// retry after the directory vanished) would wait for the next
+				// one: read the files once now that changes are followed.
+				d.reloadNotifyRules()
+				d.reloadSoundSettings()
 				_ = w.Run(ctx, func(changed string) {
 					switch filepath.Clean(changed) {
 					case notifyPath:
