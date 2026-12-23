@@ -3,6 +3,7 @@ package menu_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -245,7 +246,7 @@ func TestWiFiStatusDedupSortAndEscapes(t *testing.T) {
 		"no:Cafe\\:5G:78:WPA2",
 		"yes:OfficeNet:60:WPA2",
 		"no:OfficeNet:88:WPA2",
-	}, "\n")+"\n", "Cafe\\:5G:802-11-wireless\neth0:802-3-ethernet\n")
+	}, "\n")+"\n", savedWiFi{uuid: "u-cafe", ssid: "Cafe:5G"})
 
 	state, err := menu.NewService(menu.Deps{Runner: runner}).WiFiStatus(context.Background())
 	if err != nil {
@@ -262,31 +263,32 @@ func TestWiFiStatusDedupSortAndEscapes(t *testing.T) {
 func TestWiFiMenuConnectWithPassword(t *testing.T) {
 	t.Parallel()
 
-	runner := newFakeWiFiRunner("yes:ActiveNet:70:WPA2\nno:NewSecure:85:WPA2\n", "SavedNet:802-11-wireless\n")
+	runner := newFakeWiFiRunner("yes:ActiveNet:70:WPA2\nno:NewSecure:85:WPA2\n", savedWiFi{uuid: "u-saved", ssid: "SavedNet"})
 	picker := &fakePicker{pickID: "ssid:NewSecure", secret: "s3cr3t"}
 	msg, err := menu.NewService(menu.Deps{Runner: runner, Picker: picker}).RunWiFiMenu(context.Background())
 	if err != nil || msg != "Connected to NewSecure" {
 		t.Fatalf("RunWiFiMenu = (%q, %v), want Connected to NewSecure", msg, err)
 	}
-	wantArgs := []string{"device", "wifi", "connect", "NewSecure", "password", "s3cr3t"}
-	if last := runner.calls[len(runner.calls)-1]; !slices.Equal(last.args, wantArgs) {
-		t.Errorf("connect args = %v, want %v", last.args, wantArgs)
+	// Arguments are readable by every user of the machine; stdin is not.
+	wantArgs := []string{"--ask", "device", "wifi", "connect", "NewSecure"}
+	if last := runner.calls[len(runner.calls)-1]; !slices.Equal(last.args, wantArgs) || string(last.stdin) != "s3cr3t\n" {
+		t.Errorf("connect = %v with stdin %q, want %v with the password on stdin", last.args, last.stdin, wantArgs)
 	}
 }
 
 func TestWiFiMenuDisconnectToggleAndUnavailable(t *testing.T) {
 	t.Parallel()
 
-	runner := newFakeWiFiRunner("yes:ActiveNet:70:WPA2\n", "")
+	runner := newFakeWiFiRunner("yes:ActiveNet:70:WPA2\n", savedWiFi{uuid: "u-active", ssid: "ActiveNet", active: true})
 	msg, err := menu.NewService(menu.Deps{Runner: runner, Picker: &fakePicker{pickID: "ssid:ActiveNet"}}).RunWiFiMenu(context.Background())
 	if err != nil || msg != "Disconnected from ActiveNet" {
 		t.Fatalf("disconnect = (%q, %v)", msg, err)
 	}
-	if last := runner.calls[len(runner.calls)-1]; !slices.Equal(last.args, []string{"connection", "down", "id", "ActiveNet"}) {
+	if last := runner.calls[len(runner.calls)-1]; !slices.Equal(last.args, []string{"connection", "down", "uuid", "u-active"}) {
 		t.Errorf("disconnect args = %v", last.args)
 	}
 
-	runnerToggle := newFakeWiFiRunner("yes:ActiveNet:70:WPA2\n", "")
+	runnerToggle := newFakeWiFiRunner("yes:ActiveNet:70:WPA2\n")
 	msg, err = menu.NewService(menu.Deps{Runner: runnerToggle, Picker: &fakePicker{pickID: "wifi:toggle"}}).RunWiFiMenu(context.Background())
 	if err != nil || msg != "Wi-Fi disabled" {
 		t.Fatalf("toggle = (%q, %v)", msg, err)
@@ -321,7 +323,7 @@ func TestWiFiDisabledToggleOn(t *testing.T) {
 func TestWiFiSavedAndOpenConnect(t *testing.T) {
 	t.Parallel()
 
-	savedRunner := newFakeWiFiRunner("no:SavedNet:80:WPA2\nno:OpenNet:60:--\n", "SavedNet:802-11-wireless\n")
+	savedRunner := newFakeWiFiRunner("no:SavedNet:80:WPA2\nno:OpenNet:60:--\n", savedWiFi{uuid: "u-saved", ssid: "SavedNet"})
 	savedPicker := &fakePicker{pickID: "ssid:SavedNet"}
 	if _, err := menu.NewService(menu.Deps{Runner: savedRunner, Picker: savedPicker}).RunWiFiMenu(context.Background()); err != nil {
 		t.Fatalf("saved connect: %v", err)
@@ -329,8 +331,8 @@ func TestWiFiSavedAndOpenConnect(t *testing.T) {
 	if savedPicker.secretCalled {
 		t.Error("saved network must not prompt for password")
 	}
-	if last := savedRunner.calls[len(savedRunner.calls)-1]; !slices.Equal(last.args, []string{"connection", "up", "id", "SavedNet"}) {
-		t.Errorf("saved connect args = %v, want connection up id SavedNet", last.args)
+	if last := savedRunner.calls[len(savedRunner.calls)-1]; !slices.Equal(last.args, []string{"connection", "up", "uuid", "u-saved"}) {
+		t.Errorf("saved connect args = %v, want connection up uuid u-saved", last.args)
 	}
 
 	openPicker := &fakePicker{pickID: "ssid:OpenNet"}
@@ -345,15 +347,36 @@ func TestWiFiSavedAndOpenConnect(t *testing.T) {
 	}
 }
 
-func newFakeWiFiRunner(listOut, savedOut string) *fakeRunner {
+// savedWiFi is a NetworkManager profile of the fake nmcli.
+type savedWiFi struct {
+	uuid, ssid string
+	lastUsed   int
+	active     bool
+}
+
+func newFakeWiFiRunner(listOut string, saved ...savedWiFi) *fakeRunner {
+	profiles, details := "u-eth:802-3-ethernet:9999999999:yes\n", ""
+	for _, p := range saved {
+		active := "no"
+		if p.active {
+			active = "yes"
+		}
+		profiles += fmt.Sprintf("%s:802-11-wireless:%d:%s\n", p.uuid, p.lastUsed, active)
+		// One property a line, where nmcli escapes nothing.
+		details += "connection.uuid:" + p.uuid + "\n802-11-wireless.ssid:" + p.ssid + "\n"
+	}
 	return &fakeRunner{
 		bins: map[string]bool{"nmcli": true},
 		handler: func(_ string, args []string, _ []byte) ([]byte, []byte, error) {
-			switch strings.Join(args, " ") {
+			line := strings.Join(args, " ")
+			if strings.HasPrefix(line, "-t -f connection.uuid,802-11-wireless.ssid connection show uuid u-") && !slices.Contains(args, "u-eth") {
+				return []byte(details), nil, nil
+			}
+			switch line {
 			case "-t -f WIFI g":
 				return []byte("enabled\n"), nil, nil
-			case "-t -f NAME,TYPE connection show":
-				return []byte(savedOut), nil, nil
+			case "-t -f UUID,TYPE,TIMESTAMP,ACTIVE connection show":
+				return []byte(profiles), nil, nil
 			case "-t -f ACTIVE,SSID,SIGNAL,SECURITY device wifi list":
 				return []byte(listOut), nil, nil
 			default:
@@ -380,5 +403,53 @@ func assertWiFiNetwork(t *testing.T, got menu.WiFiNetwork, ssid string, active b
 	t.Helper()
 	if got.SSID != ssid || got.Active != active || got.Signal != signal || got.Saved != saved || got.Secured != secured {
 		t.Errorf("network = %+v, want ssid=%q active=%t signal=%d saved=%t secured=%t", got, ssid, active, signal, saved, secured)
+	}
+}
+
+// NetworkManager names a profile after its network only by default: "Home 1"
+// after the network was added again, anything at all once renamed. With two
+// profiles for a network, the active one is meant, else the last one used.
+func TestWiFiFindsProfilesByNetworkNotByName(t *testing.T) {
+	t.Parallel()
+	saved := []savedWiFi{
+		{uuid: "u-old", ssid: "Home:5\\G", lastUsed: 100},
+		{uuid: "u-new", ssid: "Home:5\\G", lastUsed: 2000},
+		{uuid: "u-busy", ssid: "Office", lastUsed: 5, active: true},
+		{uuid: "u-idle", ssid: "Office", lastUsed: 900},
+	}
+	runner := newFakeWiFiRunner("yes:Office:70:WPA2\nno:Home\\:5\\\\G:60:WPA2\n", saved...)
+	svc := menu.NewService(menu.Deps{Runner: runner})
+	state, err := svc.WiFiStatus(context.Background())
+	if err != nil || len(state.Networks) != 2 || !state.Networks[0].Saved || !state.Networks[1].Saved {
+		t.Fatalf("status = %+v, %v; want both networks saved", state, err)
+	}
+	if err := svc.ConnectSavedWiFi(context.Background(), "Home:5\\G"); err != nil {
+		t.Fatal(err)
+	}
+	if last := runner.calls[len(runner.calls)-1]; !slices.Equal(last.args, []string{"connection", "up", "uuid", "u-new"}) {
+		t.Errorf("connect args = %v, want the profile used last", last.args)
+	}
+	if err := svc.DisconnectWiFi(context.Background(), "Office"); err != nil {
+		t.Fatal(err)
+	}
+	if last := runner.calls[len(runner.calls)-1]; !slices.Equal(last.args, []string{"connection", "down", "uuid", "u-busy"}) {
+		t.Errorf("disconnect args = %v, want the active profile", last.args)
+	}
+	if err := svc.ConnectSavedWiFi(context.Background(), "Cafe"); !errors.Is(err, menu.ErrInvalidEntry) {
+		t.Errorf("connect without a profile = %v, want ErrInvalidEntry", err)
+	}
+}
+
+// nmcli leaves without a word when it asks for the password again; the
+// error must say what that means, and never what the password was.
+func TestWiFiWrongPasswordIsNamed(t *testing.T) {
+	t.Parallel()
+	runner := &fakeRunner{
+		bins:    map[string]bool{"nmcli": true},
+		handler: func(string, []string, []byte) ([]byte, []byte, error) { return nil, nil, errors.New("exit status 1") },
+	}
+	err := menu.NewService(menu.Deps{Runner: runner}).ConnectWiFi(context.Background(), "Cafe", "s3cr3t")
+	if err == nil || !strings.Contains(err.Error(), "password") || strings.Contains(err.Error(), "s3cr3t") {
+		t.Errorf("err = %v, want one that blames the password without printing it", err)
 	}
 }

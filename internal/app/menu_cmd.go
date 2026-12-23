@@ -30,7 +30,10 @@ func (menuExecRunner) Run(ctx context.Context, stdin []byte, name string, args .
 	}
 	if name == "nmcli" {
 		// Force C locale on nmcli status keywords (enabled/yes) while keeping UTF-8 SSIDs intact.
-		cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANGUAGE=C")
+		cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "LANGUAGE=C",
+			// nmcli reads the Wi-Fi password from stdin through readline: a
+			// macro in the user's ~/.inputrc must not rewrite it.
+			"INPUTRC=/dev/null")
 	}
 	if name == "wl-copy" {
 		// wl-copy forks a background clipboard owner; Go pipes on stdout/stderr block cmd.Wait.

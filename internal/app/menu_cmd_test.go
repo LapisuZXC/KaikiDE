@@ -122,7 +122,7 @@ if [ "$LC_ALL" != "C.UTF-8" ] || [ "$LANGUAGE" != "C" ]; then
 fi
 case "$*" in
   "-t -f WIFI g") echo "enabled" ;;
-  "-t -f NAME,TYPE connection show") echo "" ;;
+  "-t -f UUID,TYPE,TIMESTAMP,ACTIVE connection show") echo "" ;;
   "-t -f ACTIVE,SSID,SIGNAL,SECURITY device wifi list") echo "yes:Кафе\\:5G:90:WPA2" ;;
 esac
 `)
