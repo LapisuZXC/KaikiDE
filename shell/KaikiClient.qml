@@ -73,6 +73,14 @@ Scope {
     property var notifyState: null
     // The System tab's report: failed units and .pacnew files.
     property var notifySystem: ({ failed: [], pacnew: [], unanswered: [] })
+    // What v1/notify.settings answers (notifications.json): the popups follow
+    // it and the settings hub edits it. These are kaikid's defaults, in
+    // force until it answers.
+    property var notifySettings: ({
+        layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 },
+        layouts: ["talismans", "stacks"],
+        ranges: { popup_ms: { min: 1000, max: 60000 }, popup_max: { min: 1, max: 6 } }
+    })
 
     property int _nextId: 1
     property var _pending: ({})
@@ -199,6 +207,11 @@ Scope {
         call("v1/notify.system", null, function(res) {
             if (res) notifySystem = res;
         });
+        // A notifications.json kaikid cannot follow answers with an error:
+        // the settings in force stay.
+        call("v1/notify.settings", null, function(res) {
+            if (res) notifySettings = res;
+        });
     }
 
     function refreshVaults() {
@@ -244,6 +257,8 @@ Scope {
                 notifyState = ev.data;
             } else if (ev.topic === "notify" && ev.type === "system" && ev.data) {
                 notifySystem = ev.data;
+            } else if (ev.topic === "notify" && ev.type === "settings" && ev.data) {
+                notifySettings = ev.data;
             } else if (ev.topic === "calendar" && ev.type === "vault_changed") {
                 refreshVaults();
             }

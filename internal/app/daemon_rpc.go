@@ -29,6 +29,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerLangHandlers()
 	d.registerNotifyHandlers()
 	d.registerNotifyRuleHandlers()
+	d.registerNotifySettingsHandlers()
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
 	d.registerDesktopHandlers()

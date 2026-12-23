@@ -1,6 +1,6 @@
 # Settings hub (`shell/SettingsHub.qml`, `shell/Setting*.qml`, `shell/*Tab.qml`, `shell/Font*Row.qml`)
 
-`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, and the desktop's look. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md) and [`desktop.md`](desktop.md).
+`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, notifications, and the desktop's look. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md), [`notifications.md`](notifications.md#settings) and [`desktop.md`](desktop.md).
 
 The Desktop section holds the look of the active theme: corner radius, border width, glow, card layout, cursor theme and cursor size, saved per theme in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)). A changed row shows the theme's own value beside it. Steps are sent a moment after the last one, as one patch, because each change reloads Hyprland.
 
@@ -10,7 +10,7 @@ Below it are the settings that belong to no theme, saved in `desktop.json` ([`de
 
 ```sh
 kaiki ui settings              # toggle the hub; it opens on the section last used
-kaiki ui settings animations   # open on a section: wallpapers, animations, clock, fonts, desktop
+kaiki ui settings animations   # open on a section: wallpapers, animations, clock, fonts, notifications, desktop
 kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers`
 ```
 
@@ -24,7 +24,7 @@ kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers
 
 - **`SettingsHub.qml`:** the column of sections, the status line and nothing about any one section. Its sections are the children of one item; each names itself with a string `sectionId`, and the column, the digit keys and `Tab` are derived from that list. Adding a section is one new file, one entry here and its name in `uiSettingsSections()` (`internal/app/ui_settings_cmd.go`), which a test compares, in order, with the sections this file lists. The section that shows is `settingsSection` of `shell.qml`, not the hub's own state: the hub is unloaded when it closes. In the status line the last action's result comes first: a long message, an error above all, is shown whole and the key hint is cut short instead.
 - **`SettingsSection.qml`:** what every section is built on. It owns the keyboard navigation (below) and gives a section its `hint` for the status line, `capturesKeys` for a text field, `handleKey()` for the tab's own keys and the `statusMessage` signal.
-- **`WallpapersTab.qml`, `AnimationsTab.qml`, `ClockTab.qml`, `FontsTab.qml`, `DesktopTab.qml`:** one section each, with its RPC calls. The Desktop section's rows live in **`DesktopLook.qml`** (the per-theme look, `v1/theme.ui_status` and `v1/theme.ui_set`).
+- **`WallpapersTab.qml`, `AnimationsTab.qml`, `ClockTab.qml`, `FontsTab.qml`, `NotificationsTab.qml`, `DesktopTab.qml`:** one section each, with its RPC calls. Notifications reads its values, their ranges and the defaults from `v1/notify.settings` each time it shows, so an edit of the file by hand is there on reopening; a number is changed with a `−` and a `+` button. Its link to the per-app rules closes the hub and opens the notification hub on Rules, whose header has a gear that leads back. The Desktop section's rows live in **`DesktopLook.qml`** (the per-theme look, `v1/theme.ui_status` and `v1/theme.ui_set`) and **`DesktopSystem.qml`** (idle times and the volume and brightness keys, `v1/desktop.status` and `v1/desktop.set`).
 - **`SettingButton.qml`:** the one button: a section, a choice, an action. **`SettingChoice.qml`** is a setting with a fixed set of values, a row of buttons whose values are string ids. **`SettingToggle.qml`** is an on/off setting. **`SettingHeading.qml`** is a setting's title with a note. **`SettingList.qml`** is a list that is one focus stop and moves its own current row. **`SettingFocusRing.qml`** is the focus mark the buttons and list rows share. **`SettingStepper.qml`** is a setting that moves a step at a time through a range or a list (`−  8 px  +`): each end is a button and a focus stop. **`SettingRow.qml`** is one setting on one line: its name, its control and a note; a section asks the row the focus is in to reset.
 - **`FontFamilyRow.qml`, `FontFileRow.qml`:** the rows of the Fonts section's two lists.
 
@@ -39,7 +39,7 @@ Every control works without a mouse.
 | `1`–`9`, `Tab`, `Shift + Tab` | switch sections: a digit jumps to the section with that number in the column |
 | arrows or `h` `j` `k` `l` | move the focus ring; in Wallpapers, move the selection in the grid |
 | `Enter`, `Space` | press the focused button, apply the focused font or the selected wallpaper |
-| `R` | Theme Default, in Animations, Clock & Overlay and Fonts; in Desktop, the default of the row the focus is in (the Theme Default button resets them all) |
+| `R` | Theme Default, in Animations, Clock & Overlay and Fonts; the defaults, in Notifications; in Desktop, the default of the row the focus is in (the Theme Default button resets them all) |
 | `I` | import, in Wallpapers and Fonts |
 | `[`, `]` | previous and next wallpaper |
 | `/` | type in the font search; `Enter` or `Esc` leaves the field for the list, `↑` and `↓` move the focus off it |
