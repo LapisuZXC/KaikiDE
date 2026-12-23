@@ -188,6 +188,13 @@ func assertLiveSideEffects(t *testing.T, hypr *fakeHypr, kitty *fakeKitty, sig *
 			t.Errorf("expected runner call to %q, got %v", bin, runner.calls)
 		}
 	}
+	// kaikid plays the theme-switch sound itself: the notification must not
+	// add the ordinary notification sound on top.
+	for _, c := range runner.calls {
+		if c[0] == "notify-send" && slices.Contains(c, "kaiki-theme") && !slices.Contains(c, "boolean:suppress-sound:true") {
+			t.Errorf("theme notification without the suppress-sound hint: %v", c)
+		}
+	}
 }
 
 func seedInstalledAppDirs(t *testing.T, home, vaultDir string) {

@@ -28,10 +28,23 @@ type Publisher interface {
 	Popup(n Notification)
 }
 
-// Player plays a rule's sound: a theme name or an absolute path.
+// Player makes a notification's one sound.
 type Player interface {
+	// Play plays an app rule's sound or its preview: a theme name or an
+	// absolute path.
 	Play(sound string)
+	// PlayEvent plays a desktop event's sound, if the user has that event
+	// on.
+	PlayEvent(event string)
 }
+
+// The event sounds a notification makes by urgency: names from the
+// freedesktop sound naming specification.
+const (
+	soundLow      = "message"
+	soundNormal   = "message-new-instant"
+	soundCritical = "dialog-warning"
+)
 
 // ServiceDeps are the service's ports; any may be left out.
 type ServiceDeps struct {
@@ -84,14 +97,43 @@ func (s *Service) Notify(in Incoming) uint32 {
 		s.pub.Popup(arr.Notification)
 	}
 	// A replacement (a download's progress) does not ring again.
-	if arr.Sound != "" && !arr.Replaced {
-		app := arr.Notification.App
-		if now := time.Now(); now.Sub(s.lastSound[app]) >= soundGap {
-			s.lastSound[app] = now
-			s.PlaySound(arr.Sound)
-		}
+	if arr.Ring && !arr.Replaced && !in.SuppressSound {
+		s.ring(arr, in.SoundEvent)
 	}
 	return arr.Notification.ID
+}
+
+// ring makes the notification's one sound: the app rule's if it has one,
+// else the event the sender named, else the urgency's.
+func (s *Service) ring(arr Arrival, event string) {
+	if s.player == nil {
+		return
+	}
+	app := arr.Notification.App
+	now := time.Now()
+	if now.Sub(s.lastSound[app]) < soundGap {
+		return
+	}
+	s.lastSound[app] = now
+	switch {
+	case arr.Sound != "":
+		s.player.Play(arr.Sound)
+	case event != "":
+		s.player.PlayEvent(event)
+	default:
+		s.player.PlayEvent(urgencySound(arr.Notification.Urgency))
+	}
+}
+
+func urgencySound(u Urgency) string {
+	switch u {
+	case UrgencyLow:
+		return soundLow
+	case UrgencyCritical:
+		return soundCritical
+	default:
+		return soundNormal
+	}
 }
 
 // CloseBySender handles CloseNotification and reports whether the
@@ -240,6 +282,9 @@ func (s *Service) PlaySound(sound string) {
 		s.player.Play(sound)
 	}
 }
+
+// DND reports whether Do Not Disturb is on.
+func (s *Service) DND() bool { return s.store.DND() }
 
 // State returns a snapshot.
 func (s *Service) State() State { return s.store.State() }

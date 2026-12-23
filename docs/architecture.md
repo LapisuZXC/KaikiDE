@@ -6,7 +6,7 @@ KaikiDE consists of **two CGO-free Go binaries** (`kaiki`, `kaikid`) plus a thin
 flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
-        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · apps"]
+        Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · apps · sound"]
         Platform["internal/platform\nhypripc · kittyipc · imgmeta\ndbus · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
@@ -43,6 +43,8 @@ kaikid is the notification daemon ([ADR-0010](adr/0010-kaikid-notification-daemo
 
 `internal/apps` lists the open windows by workspace for the apps hub and focuses or closes only windows it lists; the hub reads the tray itself through Quickshell. See [`apps.md`](apps.md).
 
+`internal/sound` decides which desktop events make a sound and finds the file in the freedesktop sound theme; kaikid plays it for notifications, the volume keys, a theme switch, the pomodoro and `kaiki sound play`. The bundled theme is rendered offline by `tools/soundgen`. See [`sound.md`](sound.md).
+
 The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD with `qs ipc call osd level`; see [`overlay.md`](overlay.md#volume-and-brightness-osd).
 
 ## Principles (`codebase-design` vocabulary)
@@ -57,11 +59,11 @@ The volume and brightness keys call `kaiki osd`, which applies the change and ha
 
 ## Configuration and data layers
 
-1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults for `base` and `extras`, the paranormal theme line (`kage`, `yomi`, `shiro`), config templates, and bundled wallpapers and logos with a source manifest.
-2. **Settings (`~/.config/kaiki/`, `$XDG_CONFIG_HOME`):** what a user edits, one JSON file per feature: `theme.json` (`default_theme`), `anim.json`, `fonts.json`, `overlay.json`, `notifications.json`, `targets.json`, `templates/*.tmpl`, `themes/*.json`, `pkg_user.lst`, plus `hypr/user.lua`, `waybar/config.jsonc` and `hypridle.conf` in their apps' directories. `kaiki pack` exports and applies exactly these files (replace/override for single files, additive for themes, wallpapers, emblems, logos and the package list).
+1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults for `base` and `extras`, the paranormal theme line (`kage`, `yomi`, `shiro`), config templates, and bundled wallpapers and logos with a source manifest, and the generated `kaiki-shrine` sound theme (`configs/sounds/`).
+2. **Settings (`~/.config/kaiki/`, `$XDG_CONFIG_HOME`):** what a user edits, one JSON file per feature: `theme.json` (`default_theme`), `anim.json`, `fonts.json`, `overlay.json`, `notifications.json`, `sounds.json`, `targets.json`, `templates/*.tmpl`, `themes/*.json`, `pkg_user.lst`, plus `hypr/user.lua`, `waybar/config.jsonc` and `hypridle.conf` in their apps' directories. `kaiki pack` exports and applies exactly these files (replace/override for single files, additive for themes, wallpapers, emblems, logos and the package list).
 3. **State (`~/.local/state/kaiki/`, `$XDG_STATE_HOME`):** what the desktop remembers between runs and a user does not edit: `state.json` (the active theme and the wallpaper chosen per theme), `pomodoro.json`, `calendar.json` (the active vault), and `written.json` (the theme write guard's ledger). The active theme is state, not a setting: a theme switch never rewrites a settings file, and on a new machine `default_theme` picks the first theme. Packs never carry state.
 4. **User data (`~/.local/share/kaiki/`):** the personal wallpaper collection (`wallpapers/<theme>/`, including files added by drag-and-drop), emblems and logos, theme asset manifests, deploy snapshots (`deploy/backups/`), the locally built `hyprimate.so`, and its `abi.json`.
 5. **Cache (`~/.cache/kaiki/`, `$XDG_CACHE_HOME`) and runtime (`$XDG_RUNTIME_DIR/kaiki.sock`):** only what KaikiDE rebuilds on demand: generated `animations.lua`, the PNG thumbnail cache (PNG rather than JPEG to avoid a `glycin` bug), the Chromium and Telegram theme files, and `showcase/` output. Deleting the cache loses nothing.
-6. **Reserved machine-local file (`~/.config/kaiki/local.json`):** packs never export or overwrite it, so it is safe for settings that belong to one machine. KaikiDE does not read it yet; monitors and other machine-specific Hyprland settings go in `hypr/user.lua`.
+6. **Reserved machine-local file (`~/.config/kaiki/local.json`):** packs never export or overwrite it, so it is safe for settings that belong to one machine. KaikiDE reads one thing from it, a personal sound file per event (`sounds.events.<id>.file`, see [`sound.md`](sound.md)), and keeps every other key when it writes there; monitors and other machine-specific Hyprland settings go in `hypr/user.lua`.
 
 `internal/layout` resolves these directories from the XDG variables and, on the first `kaiki` or `kaikid` start after an upgrade from 0.1, copies files from the old places (state and `overlay.json` in the cache, the ledger in the data dir, `targets.yaml` and `local.yaml` converted to JSON). It copies only where the new file is missing and never overwrites; once the new file is in place it removes the old copy from the cache or data dir (since 0.3, so the copies 0.2 kept go too), while `targets.yaml` and `local.yaml` stay where the user wrote them. A `--dry-run` command skips all of it. See [ADR-0009](adr/0009-xdg-config-state-cache.md).

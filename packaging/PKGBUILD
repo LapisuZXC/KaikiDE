@@ -53,8 +53,8 @@ optdepends=(
   'mpv: media player and uosc theme target'
   'fuzzel: alternative Wayland launcher backend for kaiki menus'
   'pavucontrol: audio mixer on right click of the Waybar volume cell'
-  'sound-theme-freedesktop: notification sounds by name (bell, message-new-instant, complete)'
-  'pipewire: plays notification sounds (pw-play; paplay also works)'
+  'sound-theme-freedesktop: sounds the bundled theme lacks (bell, complete), for per-app notification rules'
+  'pipewire: plays event and notification sounds (pw-play; paplay also works)'
   'mission-center: system monitor on click of the Waybar CPU, memory and temperature cells'
   'htop: process viewer on right click of the Waybar CPU, memory and temperature cells'
 )
@@ -98,6 +98,11 @@ package() {
     theme="$(basename "${dir}")"
     install -dm755 "${pkgdir}/usr/share/kaiki/wallpapers/${theme}"
     install -Dm644 "${dir}"* "${pkgdir}/usr/share/kaiki/wallpapers/${theme}/"
+  done
+  for dir in configs/sounds/*/; do
+    theme="$(basename "${dir}")"
+    install -Dm644 "${dir}index.theme" "${pkgdir}/usr/share/sounds/${theme}/index.theme"
+    install -Dm644 "${dir}"stereo/* -t "${pkgdir}/usr/share/sounds/${theme}/stereo/"
   done
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 THIRD_PARTY_NOTICES.md "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_NOTICES.md"

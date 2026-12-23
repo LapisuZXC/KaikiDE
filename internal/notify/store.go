@@ -186,7 +186,7 @@ func (s *Store) arrival(n *Notification) Arrival {
 	}
 	arr := Arrival{Popup: rule.Popup && !s.hubOpen && (!s.dnd || critical)}
 	if !s.dnd || critical {
-		arr.Sound = rule.Sound
+		arr.Ring, arr.Sound = true, rule.Sound
 	}
 	return arr
 }
@@ -302,6 +302,13 @@ func (s *Store) lookup(id uint32) (Notification, bool) {
 	}
 	t, ok := s.transients[id]
 	return t, ok
+}
+
+// DND reports whether Do Not Disturb is on.
+func (s *Store) DND() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dnd
 }
 
 // SetDND turns Do Not Disturb on or off and reports whether it changed.

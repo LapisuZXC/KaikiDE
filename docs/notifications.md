@@ -62,7 +62,9 @@ Each app can have a rule, set on the hub's **Rules** tab (`律` among the talism
 
 - **Mute:** the app's notifications go to the hub already read, marked `󰂛`, with no popup, no sound and no count on the bell, and they are never stored on disk.
 - **Popups off:** they count on the bell and play their sound, but stay off the screen.
-- **Sound:** played for each new notification, at most once per 500 ms for one app, not for a sender's updates to one (a download's progress), and not during Do Not Disturb. A name from the freedesktop sound theme (`message-new-instant`, `bell`, `complete`; looked up in `$XDG_DATA_HOME` and `$XDG_DATA_DIRS` under `sounds/freedesktop/stereo/`) or an absolute path; kaikid plays it with `pw-play`, else `paplay`. On the Rules tab a click on the sound chip steps through a short list and plays the new one; `▶` plays it again.
+- **Sound:** played for each new notification in place of the sound of its urgency, at most once per 500 ms for one app, not for a sender's updates to one (a download's progress), and not during Do Not Disturb. A name from the sound theme (`message-new-instant`, `bell`, `complete`; looked up in the active theme, the themes it inherits and `freedesktop`) or an absolute path; kaikid plays it with `pw-play`, else `paplay`, at the volume of `kaiki sound volume`, and not at all after `kaiki sound off`. On the Rules tab a click on the sound chip steps through a short list and plays the new one; `▶` plays it again.
+
+An app without a rule sound gets the sound of the notification's urgency, and a sender's `suppress-sound` hint silences either; the events, their switches and the theme are in [`sound.md`](sound.md).
 
 Critical notifications break through every rule, as they break through Do Not Disturb; only the sound still applies. Rules match the app key: the desktop entry when the sender gives one, else the app name, in lowercase.
 

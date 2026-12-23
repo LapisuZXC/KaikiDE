@@ -3,11 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,9 +21,6 @@ const (
 	// notifyWatchRetry is how soon a failed watch on the config dir is tried again.
 	notifyWatchRetry = 5 * time.Second
 	notifyRulesUsage = "Usage: kaiki notify [--dry-run] rule <app> <mute|unmute|popup on|off|sound <name|/path|none>|reset>"
-	// notifySoundTimeout stops a sound that will not end (a long file, a
-	// stuck player).
-	notifySoundTimeout = 15 * time.Second
 )
 
 // notifyRuleChange is one edit to an app's rule; nil fields stay as they are.
@@ -227,19 +222,29 @@ func (d *daemonRuntime) reloadNotifyRules() {
 	d.notifySvc.SetRules(rules)
 }
 
-// runNotifySettingsWatcher follows notifications.json, so a rule written by
-// hand or by `kaiki notify rule` applies at once.
-func (d *daemonRuntime) runNotifySettingsWatcher(ctx context.Context) {
-	path := notifySettingsPath()
-	dir := filepath.Dir(path)
+// runSettingsWatcher follows the settings files kaikid reads from the config
+// directory, so an edit by hand or by the command line applies at once:
+// notifications.json (rules, history) and the sound settings.
+func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
+	notifyPath := notifySettingsPath()
+	dir := filepath.Dir(notifyPath)
 	for ctx.Err() == nil {
 		if err := os.MkdirAll(dir, 0o700); err == nil {
 			if w, err := watch.New([]string{dir}, notifySettingsDebounce); err == nil {
+				// The socket opens before the watch is in place, so an edit
+				// made in between (a client that starts with kaikid, or a
+				// retry after the directory vanished) would wait for the next
+				// one: read the files once now that changes are followed.
+				d.reloadNotifyRules()
+				d.reloadSoundSettings()
 				_ = w.Run(ctx, func(changed string) {
-					if filepath.Clean(changed) == path {
+					switch filepath.Clean(changed) {
+					case notifyPath:
 						d.reloadNotifyRules()
 						// "history": false deletes the file at once.
 						d.requestNotifySave()
+					case soundConfigPath(), soundLocalPath():
+						d.reloadSoundSettings()
 					}
 				})
 				_ = w.Close()
@@ -250,66 +255,4 @@ func (d *daemonRuntime) runNotifySettingsWatcher(ctx context.Context) {
 		case <-time.After(notifyWatchRetry):
 		}
 	}
-}
-
-// soundPlayer plays rule sounds with PipeWire's pw-play, or paplay.
-type soundPlayer struct {
-	stderr io.Writer
-}
-
-var errNoSoundPlayer = errors.New("neither pw-play nor paplay is installed")
-
-func (p soundPlayer) Play(sound string) {
-	file := resolveSound(sound)
-	if file == "" {
-		_, _ = fmt.Fprintf(p.stderr, "kaikid: notification sound %q not found\n", sound)
-		return
-	}
-	player := ""
-	for _, name := range []string{"pw-play", "paplay"} {
-		if path, err := exec.LookPath(name); err == nil {
-			player = path
-			break
-		}
-	}
-	if player == "" {
-		_, _ = fmt.Fprintf(p.stderr, "kaikid: notification sound: %v\n", errNoSoundPlayer)
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), notifySoundTimeout)
-		defer cancel()
-		_ = exec.CommandContext(ctx, player, file).Run() //nolint:gosec // fixed player; file is a resolved sound path
-	}()
-}
-
-// resolveSound finds a sound: an absolute path as it is, or a name in the
-// freedesktop sound theme under the XDG data dirs.
-func resolveSound(sound string) string {
-	if filepath.IsAbs(sound) {
-		if _, err := os.Stat(sound); err == nil {
-			return sound
-		}
-		return ""
-	}
-	if !notify.ValidSound(sound) || sound == "" {
-		return ""
-	}
-	// Data is $XDG_DATA_HOME/kaiki; sounds live beside it.
-	dirs := []string{filepath.Dir(kaikiDirs().Data)}
-	dataDirs := os.Getenv("XDG_DATA_DIRS")
-	if dataDirs == "" {
-		dataDirs = "/usr/local/share:/usr/share"
-	}
-	dirs = append(dirs, filepath.SplitList(dataDirs)...)
-	for _, dir := range dirs {
-		for _, ext := range []string{".oga", ".ogg", ".wav"} {
-			f := filepath.Join(dir, "sounds", "freedesktop", "stereo", sound+ext)
-			// G703: the name matched ValidSound's pattern, so it holds no separator.
-			if _, err := os.Stat(f); err == nil { //nolint:gosec // see above
-				return f
-			}
-		}
-	}
-	return ""
 }

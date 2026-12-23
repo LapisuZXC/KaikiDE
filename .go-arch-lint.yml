@@ -92,6 +92,10 @@ components:
   power:
     in: power
 
+  # Event sounds: per-event switches, freedesktop sound theme lookup, Do Not Disturb and rate limits behind the Player seam: leaf package.
+  sound:
+    in: sound
+
   # Volume and brightness keys: apply the change and read the level the shell's OSD shows: leaf package.
   osd:
     in: osd
@@ -148,6 +152,7 @@ deps:
       - syshealth
       - power
       - osd
+      - sound
       - menu
       - apps
       - lang

@@ -197,7 +197,7 @@ func TestNotifySoundPreviewPlaysTheThemeFile(t *testing.T) {
 	if err := c.Call(context.Background(), protocol.MethodNotifySound, map[string]any{"sound": "bell"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "pw-play " + filepath.Join(stereo, "bell.oga")
+	want := "pw-play --volume=0.60 --media-role=Notification -- " + filepath.Join(stereo, "bell.oga")
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		raw, _ := os.ReadFile(filepath.Clean(log))

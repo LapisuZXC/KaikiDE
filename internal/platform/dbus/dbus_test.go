@@ -91,6 +91,23 @@ func TestNotifyUrgencyMappingAndClamping(t *testing.T) {
 	}
 }
 
+// A caller that plays its own sound asks the daemon for none; otherwise the
+// hint is not sent at all.
+func TestNotifySuppressSoundHint(t *testing.T) {
+	t.Parallel()
+	for _, suppress := range []bool{true, false} {
+		fc := &fakeConn{reply: []any{uint32(1)}}
+		if _, err := dbus.NewClient(fc).Notify(context.Background(), dbus.Notification{Summary: "s", SuppressSound: suppress}); err != nil {
+			t.Fatal(err)
+		}
+		hints, _ := fc.calls[0].args[6].(map[string]godbus.Variant)
+		v, sent := hints["suppress-sound"]
+		if sent != suppress || (sent && v.Value() != true) {
+			t.Errorf("SuppressSound %t: hints = %#v", suppress, hints)
+		}
+	}
+}
+
 func assertNotifyCall(t *testing.T, c recordedCall, wantUrgency byte) {
 	t.Helper()
 	if c.dest != "org.freedesktop.Notifications" || c.path != "/org/freedesktop/Notifications" || c.method != "org.freedesktop.Notifications.Notify" {

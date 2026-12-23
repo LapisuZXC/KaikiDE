@@ -27,7 +27,7 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 QSB ?= /usr/lib/qt6/bin/qsb
 
-.PHONY: shaders script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
+.PHONY: shaders sounds install-sounds script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -41,8 +41,8 @@ build:
 	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o bin/kaiki ./cmd/kaiki
 	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o bin/kaikid ./cmd/kaikid
 
-## install: build and install kaiki, kaikid, and built-in wallpapers
-install: build install-wallpapers
+## install: build and install kaiki, kaikid, built-in wallpapers and the sound theme
+install: build install-wallpapers install-sounds
 	install -Dm755 bin/kaiki $(BINDIR)/kaiki
 	install -Dm755 bin/kaikid $(BINDIR)/kaikid
 
@@ -58,6 +58,7 @@ install-pkg: build
 		install -dm755 $(DESTDIR)/usr/share/kaiki/wallpapers/$$theme; \
 		install -Dm644 "$$dir"* $(DESTDIR)/usr/share/kaiki/wallpapers/$$theme/; \
 	done
+	$(call install_sounds,$(DESTDIR)/usr/share)
 	install -Dm644 packaging/systemd/kaikid.service $(DESTDIR)/usr/lib/systemd/user/kaikid.service
 	install -Dm644 packaging/systemd/kaiki-shell.service $(DESTDIR)/usr/lib/systemd/user/kaiki-shell.service
 
@@ -71,6 +72,25 @@ install-shell:
 shaders:
 	for f in shell/shaders/*.frag; do $(QSB) --qt6 -o "$$f.qsb" "$$f" || exit 1; done
 	cd shell/shaders && sha256sum *.frag > sources.sha256
+
+## sounds: render the bundled sound theme into configs/sounds with tools/soundgen (pure Go)
+sounds:
+	CGO_ENABLED=0 $(GO) run ./tools/soundgen -out configs/sounds
+
+# Install the bundled sound themes under $(1)/sounds/<theme>. They are
+# KaikiDE's own files, so an update replaces them; sources.sha256 is a
+# repository check and stays behind.
+define install_sounds
+	for dir in configs/sounds/*/; do \
+		theme=$$(basename "$$dir"); \
+		install -Dm644 "$$dir"index.theme "$(1)/sounds/$$theme/index.theme"; \
+		install -Dm644 "$$dir"stereo/* -t "$(1)/sounds/$$theme/stereo/"; \
+	done
+endef
+
+## install-sounds: install the bundled sound theme into ~/.local/share/sounds
+install-sounds:
+	$(call install_sounds,$(HOME)/.local/share)
 
 ## install-wallpapers: install built-in OSS wallpapers into empty user theme dirs
 install-wallpapers:

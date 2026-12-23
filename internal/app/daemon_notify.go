@@ -62,11 +62,15 @@ type notifyBusHandler struct {
 }
 
 func (h notifyBusHandler) Notify(req dbus.NotifyRequest) uint32 {
+	return h.svc.Notify(incomingFromRequest(req))
+}
+
+func incomingFromRequest(req dbus.NotifyRequest) notify.Incoming {
 	actions := make([]notify.Action, 0, len(req.Actions))
 	for _, a := range req.Actions {
 		actions = append(actions, notify.Action{ID: a.ID, Label: a.Label})
 	}
-	return h.svc.Notify(notify.Incoming{
+	return notify.Incoming{
 		ReplacesID:       req.ReplacesID,
 		AppName:          req.AppName,
 		DesktopEntry:     req.DesktopEntry,
@@ -81,7 +85,8 @@ func (h notifyBusHandler) Notify(req dbus.NotifyRequest) uint32 {
 		Resident:         req.Resident,
 		HasReply:         req.HasReply,
 		ReplyPlaceholder: req.ReplyPlaceholder,
-	})
+		SuppressSound:    req.SuppressSound,
+	}
 }
 
 func (h notifyBusHandler) CloseNotification(id uint32) bool {

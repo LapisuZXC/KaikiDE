@@ -59,6 +59,9 @@ type Notification struct {
 	Icon            string
 	ReplacesID      uint32
 	ExpireTimeoutMS int32
+	// SuppressSound asks the notification daemon for no sound: the caller
+	// plays its own.
+	SuppressSound bool
 }
 
 // Conn is a narrow session D-Bus transport seam for testing without a live dbus-daemon.
@@ -113,6 +116,9 @@ func (c *Client) Notify(ctx context.Context, n Notification) (uint32, error) {
 	}
 	hints := map[string]godbus.Variant{
 		"urgency": godbus.MakeVariant(byte(urg)),
+	}
+	if n.SuppressSound {
+		hints["suppress-sound"] = godbus.MakeVariant(true)
 	}
 
 	body, err := c.conn.CallWithContext(
