@@ -10,6 +10,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -27,6 +28,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifyHandlers()
 	d.registerNotifyRuleHandlers()
 	d.registerNotifySystemHandlers()
+	d.registerSoundHandlers()
 	d.registerAppsHandlers()
 }
 
@@ -85,6 +87,7 @@ func (d *daemonRuntime) rpcThemeSwitch(ctx context.Context, raw json.RawMessage)
 	}
 	if !p.DryRun {
 		d.notifyThemeSwitched(ctx, rep.ThemeID)
+		d.soundSvc.Play(sound.EventThemeSwitch)
 	}
 	return rep, nil
 }
@@ -331,6 +334,7 @@ func (d *daemonRuntime) handlePomodoroTick(ctx context.Context) {
 		return
 	}
 	if tr != nil {
+		d.soundSvc.Play(sound.EventPomodoro)
 		d.notifyTransition(ctx, *tr)
 		d.publishEvent(protocol.TopicPomodoro, "transition", pomodoroWaybarPayload(st))
 		return
@@ -352,6 +356,8 @@ func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.Pomodo
 		Body:    tr.Body,
 		Icon:    "alarm-symbolic",
 		Urgency: dbus.UrgencyNormal,
+		// The interval's end has its own sound, played above.
+		SuppressSound: true,
 	})
 }
 

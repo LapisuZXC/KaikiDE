@@ -40,6 +40,7 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "anim.json"), `{"engine":"hyprimate"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "overlay.json"), `{"clock":{"enabled":true}}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "notifications.json"), `{"layout":"stacks"}`+"\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "sounds.json"), `{"volume":40}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "theme.json"), `{"default_theme":"yomi"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "hypr", "hypridle.conf"), "general {}\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "templates", "kitty.conf.tmpl"), "# {{ .ID }}\n")
@@ -114,6 +115,9 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	}
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "local.json")); got != origLocal {
 		t.Errorf("destination local.json modified: %q", got)
+	}
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "sounds.json")); got != `{"volume":40}`+"\n" {
+		t.Errorf("sounds.json not applied to the config dir: %q", got)
 	}
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
 		t.Errorf("overlay.json not applied to the config dir: %q", got)

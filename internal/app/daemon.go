@@ -21,6 +21,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/watch"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/syshealth"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
@@ -45,6 +46,7 @@ type daemonRuntime struct {
 	langSvc       *lang.Service
 	overlayMgr    *overlay.Manager
 	notifySvc     *notify.Service
+	soundSvc      *sound.Service
 	notifyBus     notifyBusRelay
 	notifySaveCh  chan struct{}
 	system        systemWatch
@@ -150,7 +152,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runScheduler,
 		d.runNotifyServer,
 		d.runNotifyHistory,
-		d.runNotifySettingsWatcher,
+		d.runSettingsWatcher,
 		d.runVaultWatcher,
 		d.runSystemWatch,
 	} {
@@ -212,10 +214,12 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	// bus name and plugs the server into the relay.
 	store := notify.NewStore(nil)
 	d.loadNotifyHistory(store)
+	d.soundSvc = d.newSoundService()
+	d.reloadSoundSettings()
 	d.notifySvc = notify.NewService(store, notify.ServiceDeps{
 		Bus:       &d.notifyBus,
 		Publisher: notifyPublisher{d: d},
-		Player:    soundPlayer{stderr: stderr},
+		Player:    notifySoundPlayer{svc: d.soundSvc},
 		ImageDir:  notifyImageDir(),
 	})
 	d.reloadNotifyRules()

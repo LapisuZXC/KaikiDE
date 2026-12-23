@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the release helper scripts (version.sh, check-changelog.sh): each
 # case builds a throwaway git repo, so nothing here touches this checkout. At
-# the end, a read-only check that the shell shaders were rebuilt.
+# the end, read-only checks that the shell shaders were rebuilt and that the
+# bundled sound theme matches its manifest.
 set -euo pipefail
 
 SCRIPTS="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -139,6 +140,19 @@ expect "shell shaders were rebuilt after a change (make shaders)" ok \
 expect "every shader source is in sources.sha256" \
     "$(cd "$SCRIPTS/../shell/shaders" && ls ./*.frag | sed 's|^\./||' | sort | tr '\n' ' ')" \
     "$(awk '{print $2}' "$SCRIPTS/../shell/shaders/sources.sha256" | sort | tr '\n' ' ')"
+
+# The bundled sound theme is rendered by `make sounds`, which records every
+# file's hash. A file edited by hand, a stale one or one the manifest does
+# not list fails here; that the files are what the generator renders now is
+# a Go test (tools/soundgen/shrine).
+for theme in "$SCRIPTS"/../configs/sounds/*/; do
+    name="$(basename "$theme")"
+    expect "sound theme $name matches its manifest (make sounds)" ok \
+        "$(cd "$theme" && sha256sum --check --quiet --strict sources.sha256 >/dev/null 2>&1 && echo ok || echo stale)"
+    expect "every file of sound theme $name is in sources.sha256" \
+        "$(cd "$theme" && find . -type f ! -name sources.sha256 | sed 's|^\./||' | sort | tr '\n' ' ')" \
+        "$(awk '{print $2}' "$theme/sources.sha256" | sort | tr '\n' ' ')"
+done
 
 if [[ "$fails" -gt 0 ]]; then
     echo "scripts: $fails failure(s)"

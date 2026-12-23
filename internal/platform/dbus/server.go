@@ -53,6 +53,9 @@ type NotifyRequest struct {
 	Resident         bool
 	HasReply         bool
 	ReplyPlaceholder string
+	// SuppressSound is the suppress-sound hint: the sender plays its own
+	// sound, or wants none.
+	SuppressSound bool
 }
 
 // NotifyHandler receives what senders ask for; kaikid's notification service
@@ -93,6 +96,7 @@ func DecodeNotify(appName string, replacesID uint32, appIcon, summary, body stri
 	req.Transient = hintBool(hints, "transient")
 	req.Resident = hintBool(hints, "resident")
 	req.ReplyPlaceholder = hintString(hints, "x-kde-reply-placeholder-text")
+	req.SuppressSound = hintBool(hints, "suppress-sound")
 	return req
 }
 

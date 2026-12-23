@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/osd"
+	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
 const osdUsage = "Usage: kaiki osd [--dry-run] <volume|brightness> <up|down|mute>"
@@ -65,6 +66,9 @@ func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, stdout, std
 	if err := showOSD(ctx, level); err != nil && !errors.Is(err, errNoQuickshell) {
 		_, _ = fmt.Fprintf(stderr, "kaiki osd: the shell did not show the level: %v\n", err)
 	}
+	if event := osdSoundEvent(level); event != "" {
+		playSoundEvent(ctx, event)
+	}
 	return 0
 }
 
@@ -79,4 +83,17 @@ func showOSD(ctx context.Context, level osd.Level) error {
 		return fmt.Errorf("qs ipc: %w (%s)", err, strings.TrimSpace(errOut))
 	}
 	return nil
+}
+
+// osdSoundEvent is the sound a level change makes. A muted sink makes none:
+// the tick is how the new volume is judged, and there is nothing to hear.
+func osdSoundEvent(level osd.Level) string {
+	switch {
+	case level.Kind == osd.Brightness:
+		return sound.EventBrightness
+	case level.Muted:
+		return ""
+	default:
+		return sound.EventVolume
+	}
 }

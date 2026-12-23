@@ -19,6 +19,9 @@ for required in \
     /etc/xdg/quickshell/kaiki/shell.qml \
     /etc/xdg/quickshell/kaiki/shaders/glitch.frag.qsb \
     /etc/xdg/quickshell/kaiki/shaders/burn.frag.qsb \
+    /usr/share/sounds/kaiki-shrine/index.theme \
+    /usr/share/sounds/kaiki-shrine/stereo/message-new-instant.wav \
+    /usr/share/sounds/kaiki-shrine/stereo/screen-capture.wav \
     /usr/lib/systemd/user/kaikid.service \
     /usr/lib/systemd/user/kaiki-shell.service; do
     if [[ ! -e "$required" ]]; then

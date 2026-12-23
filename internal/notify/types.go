@@ -75,6 +75,12 @@ type Incoming struct {
 	Resident         bool
 	HasReply         bool
 	ReplyPlaceholder string
+	// SuppressSound is the sender's suppress-sound hint: it makes its own
+	// sound, or wants none.
+	SuppressSound bool
+	// SoundEvent names the desktop event whose sound this notification
+	// makes instead of its urgency's; kaikid's own notifications set it.
+	SoundEvent string
 }
 
 // Notification is one notification as the shell draws it.
@@ -121,7 +127,10 @@ type Arrival struct {
 	// Popup is false during Do Not Disturb (except critical) and while the hub
 	// is open, which already shows everything.
 	Popup bool
-	// Sound is the app's sound to play, if any.
+	// Ring is true when the notification may make a sound: the app is not
+	// muted, and Do Not Disturb is off or the notification is critical.
+	Ring bool
+	// Sound is the app rule's sound, which replaces the event sound.
 	Sound string
 	// Expired is a transient notification that will not pop up: it was not
 	// kept, and its sender is told at once.

@@ -72,6 +72,11 @@ const (
 	MethodNotifySystem   = "v1/notify.system"
 	MethodNotifyTerminal = "v1/notify.terminal"
 
+	// Event sounds: the switches, the theme lookup and a play request.
+	MethodSoundStatus = "v1/sound.status"
+	MethodSoundSet    = "v1/sound.set"
+	MethodSoundPlay   = "v1/sound.play"
+
 	// The apps hub: open windows by workspace (the tray is drawn by the shell).
 	MethodAppsWindows = "v1/apps.windows"
 	MethodAppsFocus   = "v1/apps.focus"

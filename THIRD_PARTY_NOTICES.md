@@ -36,6 +36,10 @@ The `kage` and `shiro` fastfetch logos are derived from sketches by David Revoy 
 | `configs/logos/kage.png` | Carrot (emotion study) | https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-08-10_Carrot-emotion-study_by-David-Revoy.jpg |
 | `configs/logos/shiro.png` | Shichimi (quick sketch) | https://www.peppercarrot.com/0_sources/0ther/sketchbook/hi-res/2017-01-14_shichimi-quick-sketch_by-David-Revoy.jpg |
 
+## Sound theme — generated, MIT
+
+`configs/sounds/kaiki-shrine/` (the Shrine sound theme: `index.theme` and `stereo/*.wav`) is rendered by KaikiDE's own `tools/soundgen` from oscillators and filtered noise (`make sounds`). It contains no recorded or third-party audio and is covered by the project's MIT license.
+
 ## Original art
 
 `configs/logos/yomi.png`, the Yomi fastfetch logo (a jiangshi with spirit flames), is an original drawing by lapisu made for KaikiDE and is covered by the project's MIT license. KaikiDE paints it in the active theme's accent color, like the other logos.

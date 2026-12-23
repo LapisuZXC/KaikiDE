@@ -87,6 +87,7 @@ func cliCommands(in Input) []cliCommand {
 		{"caffeine", "Keep the screen awake: no idle lock or blanking", runCaffeine},
 		{"osd", "Change volume or brightness and show the level", runOSD},
 		{"notify", "Notification hub and Do Not Disturb", runNotify},
+		{"sound", "Sounds for desktop events: switches, theme, volume", runSound},
 		{"assets", "List and import bundled art with its license", runAssets},
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
 		{"pack", "Export or apply a config pack: a directory, archive or git URL", pack},

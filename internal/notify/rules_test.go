@@ -11,10 +11,24 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 )
 
-// fakePlayer records the sounds the service plays.
+// fakePlayer records the sounds the service plays: rule sounds, and the
+// event sounds of notifications without one.
 type fakePlayer struct {
 	mu     sync.Mutex
 	sounds []string
+	events []string
+}
+
+func (p *fakePlayer) PlayEvent(event string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, event)
+}
+
+func (p *fakePlayer) gotEvents() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.events...)
 }
 
 func (p *fakePlayer) Play(sound string) {

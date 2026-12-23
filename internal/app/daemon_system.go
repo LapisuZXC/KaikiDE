@@ -16,6 +16,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/syshealth"
 )
 
@@ -124,22 +125,23 @@ func (w *systemWatch) pacmanRan() bool {
 }
 
 func (d *daemonRuntime) announceProblems(units []syshealth.Unit, pacnew []syshealth.Pacnew) {
-	system := func(icon, summary, body string) {
-		d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: icon, Summary: summary, Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1})
+	// event is the sound the notification makes; empty means its urgency's.
+	system := func(icon, summary, body, event string) {
+		d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: icon, Summary: summary, Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1, SoundEvent: event})
 	}
 	if len(units) > unitFold {
 		names := make([]string, 0, len(units))
 		for _, u := range units {
 			names = append(names, u.Name)
 		}
-		system("dialog-warning", strconv.Itoa(len(units))+" units failed", strings.Join(names, "\n"))
+		system("dialog-warning", strconv.Itoa(len(units))+" units failed", strings.Join(names, "\n"), sound.EventError)
 	} else {
 		for _, u := range units {
 			body := u.Description
 			if u.Scope == syshealth.ScopeUser {
 				body += " (user unit)"
 			}
-			system("dialog-warning", u.Name+" failed", body)
+			system("dialog-warning", u.Name+" failed", body, sound.EventError)
 		}
 	}
 	if len(pacnew) > 0 {
@@ -151,7 +153,7 @@ func (d *daemonRuntime) announceProblems(units []syshealth.Unit, pacnew []syshea
 		if len(pacnew) > 1 {
 			summary = strconv.Itoa(len(pacnew)) + " new .pacnew files"
 		}
-		system("system-software-update", summary, strings.Join(paths, "\n"))
+		system("system-software-update", summary, strings.Join(paths, "\n"), "")
 	}
 }
 

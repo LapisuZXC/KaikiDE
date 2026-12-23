@@ -211,7 +211,9 @@ func (s *Service) sendThemeNotification(ctx context.Context, t ResolvedTheme, en
 	}
 	title := fmt.Sprintf("%s %s", t.IconGlyph, t.Label)
 	body := fmt.Sprintf("Palette %s (%s) · Icons: %s · Cursor: %s", t.Short, mode, env.iconTheme, env.cursor)
-	_, _, _ = s.deps.Runner.Run(ctx, "notify-send", "-a", "kaiki-theme", title, body)
+	// kaikid plays the theme-switch sound; the hint keeps the notification
+	// from adding the ordinary one on top.
+	_, _, _ = s.deps.Runner.Run(ctx, "notify-send", "-a", "kaiki-theme", "-h", "boolean:suppress-sound:true", title, body)
 }
 
 func allTargets() []target {

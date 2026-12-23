@@ -44,6 +44,18 @@ func TestDecodeNotifyReadsHintsAndActions(t *testing.T) {
 	}
 }
 
+// A sender that makes its own sound (a screenshot tool) asks for silence.
+func TestDecodeNotifyReadsSuppressSound(t *testing.T) {
+	t.Parallel()
+	hints := map[string]godbus.Variant{"suppress-sound": godbus.MakeVariant(true)}
+	if !dbus.DecodeNotify("grim", 0, "", "s", "", nil, hints, -1).SuppressSound {
+		t.Error("suppress-sound: true was not read")
+	}
+	if dbus.DecodeNotify("grim", 0, "", "s", "", nil, nil, -1).SuppressSound {
+		t.Error("SuppressSound must default to false")
+	}
+}
+
 func TestDecodeNotifyDefaults(t *testing.T) {
 	t.Parallel()
 	req := dbus.DecodeNotify("", 0, "", "s", "", []string{"lonely"}, nil, -1)

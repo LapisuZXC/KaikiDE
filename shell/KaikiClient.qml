@@ -258,6 +258,9 @@ Scope {
                 }, function() {
                     client.refreshAll();
                 });
+                // The login sound. kaikid plays it once per login session,
+                // so a restarted shell or a reconnect stays quiet.
+                client.call("v1/sound.play", { event: "desktop-login", once: true });
             } else {
                 client._pending = ({});
             }
