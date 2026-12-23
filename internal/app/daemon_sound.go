@@ -47,13 +47,13 @@ func (d *daemonRuntime) newSoundService() *sound.Service {
 	})
 }
 
-// reloadSoundSettings hands the files' settings to the service. A broken
-// file is reported and counts as absent, so one typo does not mute the
-// other file's settings.
+// reloadSoundSettings hands the files' settings to the service. What is
+// broken is reported and keeps its default, so one typo does not undo the
+// other settings.
 func (d *daemonRuntime) reloadSoundSettings() {
 	settings, err := loadSoundSettings()
 	if err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "kaikid: sound settings: %v; using the defaults for that file\n", err)
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: sound settings: %v; using the defaults for what is broken\n", err)
 	}
 	d.soundSvc.SetSettings(settings)
 }

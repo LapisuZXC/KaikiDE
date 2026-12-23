@@ -17,6 +17,10 @@ import (
 // set, because at play time it would only fall through in silence.
 var errSoundFileMissing = errors.New("no such sound file")
 
+// errSoundSettingsBroken is a settings file that must be repaired by hand
+// before a command may write to it.
+var errSoundSettingsBroken = errors.New("not changed, repair the file first")
+
 // errSoundThemeMissing is a theme no data directory has.
 var errSoundThemeMissing = errors.New("sound theme is not installed")
 
@@ -54,26 +58,31 @@ func readIfExists(path string) ([]byte, error) {
 }
 
 // loadSoundSettings reads sounds.json and the sound part of local.json. A
-// broken file is an error, and the other file's settings are still
-// returned beside the defaults for the broken one.
+// broken file or value is an error, and everything valid is still returned
+// beside the defaults for what is broken.
 func loadSoundSettings() (sound.Settings, error) {
-	settings := sound.DefaultSettings()
-	var errs []error
-	if raw, err := readIfExists(soundConfigPath()); err != nil {
-		errs = append(errs, err)
-	} else if cfg, err := sound.ParseConfig(raw); err != nil {
-		errs = append(errs, err)
-	} else {
-		settings.Config = cfg
+	settings, errConfig, errLocal := loadSoundFiles()
+	return settings, errors.Join(errConfig, errLocal)
+}
+
+// loadSoundFiles is loadSoundSettings with each file's error on its own,
+// for an edit: only the file it writes has to be sound.
+func loadSoundFiles() (settings sound.Settings, errConfig, errLocal error) {
+	raw, errConfig := readIfExists(soundConfigPath())
+	settings.Config, errConfig = parseUnlessFailed(raw, errConfig, sound.ParseConfig)
+	raw, errLocal = readIfExists(soundLocalPath())
+	settings.Local, errLocal = parseUnlessFailed(raw, errLocal, sound.ParseLocal)
+	return settings, errConfig, errLocal
+}
+
+// parseUnlessFailed parses what was read; a file that could not be read
+// parses as an absent one, and keeps its read error.
+func parseUnlessFailed[T any](raw []byte, readErr error, parse func([]byte) (T, error)) (T, error) {
+	if readErr != nil {
+		v, _ := parse(nil)
+		return v, readErr
 	}
-	if raw, err := readIfExists(soundLocalPath()); err != nil {
-		errs = append(errs, err)
-	} else if local, err := sound.ParseLocal(raw); err != nil {
-		errs = append(errs, err)
-	} else {
-		settings.Local = local
-	}
-	return settings, errors.Join(errs...)
+	return parse(raw)
 }
 
 // editSoundSettings applies one change to sounds.json, or to local.json for
@@ -83,10 +92,17 @@ func editSoundSettings(ch sound.Change, dryRun bool) (sound.Settings, string, er
 	if err := checkSoundChange(ch); err != nil {
 		return sound.Settings{}, "", err
 	}
-	settings, err := loadSoundSettings()
-	if err != nil {
-		// Never write over a file that could not be read.
-		return sound.Settings{}, "", err
+	settings, errConfig, errLocal := loadSoundFiles()
+	// Only the file this edit writes has to be sound: a broken local.json
+	// must not keep `kaiki sound off` from writing sounds.json.
+	broken := errConfig
+	if ch.Local {
+		broken = errLocal
+	}
+	if broken != nil {
+		// Never write over a file that could not be read. The fault is the
+		// file's, so the error must not pass for a bad value of the caller's.
+		return sound.Settings{}, "", fmt.Errorf("%w: %s", errSoundSettingsBroken, broken.Error())
 	}
 	if ch.Local {
 		return editSoundLocal(settings, ch, dryRun)

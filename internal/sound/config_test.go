@@ -87,14 +87,32 @@ func TestParseConfigRejectsBadValues(t *testing.T) {
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
 			}
-			// A broken file must not leave half of itself in force.
+			// The bad value is not in force.
 			if !reflect.DeepEqual(got, sound.DefaultConfig()) {
 				t.Errorf("config = %+v, want the defaults", got)
 			}
 		})
 	}
-	if _, err := sound.ParseConfig([]byte(`{`)); err == nil {
-		t.Error("broken JSON must be an error")
+	if got, err := sound.ParseConfig([]byte(`{`)); err == nil || !reflect.DeepEqual(got, sound.DefaultConfig()) {
+		t.Errorf("broken JSON = %+v, %v; want the defaults and an error", got, err)
+	}
+}
+
+// One bad value must not undo the rest of the file: a user who switched
+// sounds off does not get them back because of a typo in a path.
+func TestParseConfigKeepsTheValidValuesBesideABadOne(t *testing.T) {
+	got, err := sound.ParseConfig([]byte(`{"enabled": false, "volume": 300, "theme": "ocean", "events": {
+		"message": {"enabled": true, "file": "rel.wav"},
+		"device-added": {"file": "/usb.oga"}}}`))
+	if !errors.Is(err, sound.ErrBadVolume) || !errors.Is(err, sound.ErrBadFile) {
+		t.Errorf("err = %v, want both bad values named", err)
+	}
+	want := sound.Config{Theme: "ocean", Volume: 60, Enabled: false, Events: map[string]sound.EventConfig{
+		"message":      {Enabled: ptr(true)},
+		"device-added": {File: "/usb.oga"},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("config = %+v\nwant %+v", got, want)
 	}
 }
 
@@ -187,8 +205,13 @@ func TestParseLocal(t *testing.T) {
 	if local, err := sound.ParseLocal(nil); err != nil || len(local) != 0 {
 		t.Errorf("no file = %v, %v", local, err)
 	}
-	if _, err := sound.ParseLocal([]byte(`{"sounds": {"events": {"device-added": {"file": "usb.txt"}}}}`)); !errors.Is(err, sound.ErrBadFile) {
+	// A bad entry is reported and skipped; the others stay.
+	local, err = sound.ParseLocal([]byte(`{"sounds": {"events": {"device-added": {"file": "usb.txt"}, "message": {"file": "/m.wav"}}}}`))
+	if !errors.Is(err, sound.ErrBadFile) {
 		t.Errorf("err = %v, want ErrBadFile", err)
+	}
+	if want := (sound.Local{"message": "/m.wav"}); !reflect.DeepEqual(local, want) {
+		t.Errorf("local = %v, want %v", local, want)
 	}
 }
 

@@ -58,6 +58,10 @@ type configWire struct {
 // ParseConfig reads sounds.json. Absent keys keep their defaults, and empty
 // input is the default config. Events this version does not know are kept,
 // so a file written by a newer KaikiDE survives an edit by this one.
+//
+// A bad value is reported and keeps its default, while the rest of the file
+// stays in force: a typo in one path must not switch back on the sounds the
+// user switched off. Only a file that is not JSON is the defaults as a whole.
 func ParseConfig(raw []byte) (Config, error) {
 	cfg := DefaultConfig()
 	if len(strings.TrimSpace(string(raw))) == 0 {
@@ -67,36 +71,51 @@ func ParseConfig(raw []byte) (Config, error) {
 	if err := json.Unmarshal(raw, &w); err != nil {
 		return cfg, fmt.Errorf("sounds.json: %w", err)
 	}
+	var errs []error
 	if w.Theme != nil {
-		cfg.Theme = *w.Theme
+		if validTheme(*w.Theme) {
+			cfg.Theme = *w.Theme
+		} else {
+			errs = append(errs, fmt.Errorf("sounds.json: %w: %q", ErrBadTheme, *w.Theme))
+		}
 	}
 	if w.Volume != nil {
-		cfg.Volume = *w.Volume
+		if validVolume(*w.Volume) {
+			cfg.Volume = *w.Volume
+		} else {
+			errs = append(errs, fmt.Errorf("sounds.json: %w: %d", ErrBadVolume, *w.Volume))
+		}
 	}
 	if w.Enabled != nil {
 		cfg.Enabled = *w.Enabled
 	}
-	cfg.Events = w.Events
-	if err := cfg.check(); err != nil {
-		return DefaultConfig(), fmt.Errorf("sounds.json: %w", err)
-	}
-	return cfg, nil
+	var fileErrs []error
+	cfg.Events, fileErrs = dropBadFiles(w.Events)
+	return cfg, errors.Join(append(errs, fileErrs...)...)
 }
 
-func (c Config) check() error {
-	if !validTheme(c.Theme) {
-		return fmt.Errorf("%w: %q", ErrBadTheme, c.Theme)
-	}
-	if c.Volume < 0 || c.Volume > 100 {
-		return fmt.Errorf("%w: %d", ErrBadVolume, c.Volume)
-	}
-	for id, e := range c.Events {
-		if e.File != "" && !ValidFile(e.File) {
-			return fmt.Errorf("%w: %s: %q", ErrBadFile, id, e.File)
+// dropBadFiles removes the override paths that are not valid, keeping each
+// event's switch, and reports them. Nothing left is nil, as in the defaults.
+func dropBadFiles(events map[string]EventConfig) (map[string]EventConfig, []error) {
+	var errs []error
+	for id, e := range events {
+		if e.File == "" || ValidFile(e.File) {
+			continue
+		}
+		errs = append(errs, fmt.Errorf("sounds.json: %w: %s: %q", ErrBadFile, id, e.File))
+		if e.File = ""; e == (EventConfig{}) {
+			delete(events, id)
+		} else {
+			events[id] = e
 		}
 	}
-	return nil
+	if len(events) == 0 {
+		return nil, errs
+	}
+	return events, errs
 }
+
+func validVolume(v int) bool { return v >= 0 && v <= 100 }
 
 // themeName is a directory name: a theme is looked up as
 // <data dir>/sounds/<name>, so it must not walk out of there.
@@ -140,7 +159,7 @@ func (ch Change) Check() error {
 		return err
 	}
 	switch {
-	case ch.Volume != nil && (*ch.Volume < 0 || *ch.Volume > 100):
+	case ch.Volume != nil && !validVolume(*ch.Volume):
 		return fmt.Errorf("%w: %d", ErrBadVolume, *ch.Volume)
 	case ch.Theme != nil && !validTheme(*ch.Theme):
 		return fmt.Errorf("%w: %q", ErrBadTheme, *ch.Theme)
@@ -220,7 +239,8 @@ type localWire struct {
 	Events map[string]EventConfig `json:"events,omitempty"`
 }
 
-// ParseLocal reads sounds.events.<id>.file from local.json.
+// ParseLocal reads sounds.events.<id>.file from local.json. A bad path is
+// reported and skipped; the other events keep theirs.
 func ParseLocal(raw []byte) (Local, error) {
 	local := Local{}
 	if len(strings.TrimSpace(string(raw))) == 0 {
@@ -232,16 +252,17 @@ func ParseLocal(raw []byte) (Local, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return local, fmt.Errorf("local.json: %w", err)
 	}
+	var errs []error
 	for id, e := range doc.Sounds.Events {
-		if e.File == "" {
-			continue
+		switch {
+		case e.File == "":
+		case ValidFile(e.File):
+			local[id] = e.File
+		default:
+			errs = append(errs, fmt.Errorf("local.json: %w: %s: %q", ErrBadFile, id, e.File))
 		}
-		if !ValidFile(e.File) {
-			return Local{}, fmt.Errorf("local.json: %w: %s: %q", ErrBadFile, id, e.File)
-		}
-		local[id] = e.File
 	}
-	return local, nil
+	return local, errors.Join(errs...)
 }
 
 // EditLocal returns local.json with one event's file set, or removed when

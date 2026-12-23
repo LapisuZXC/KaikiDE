@@ -110,7 +110,7 @@ for _ in $(seq 1 60); do
     grep -qF "$shutter" "$PLAY_LOG" 2>/dev/null && break
     sleep 0.05
 done
-if ! grep -qF -- "pw-play --volume=0.60 --media-role=Notification $shutter" "$PLAY_LOG"; then
+if ! grep -qF -- "pw-play --volume=0.60 --media-role=Notification -- $shutter" "$PLAY_LOG"; then
     echo "smoke: the player was not run for the screenshot sound:" >&2
     cat "$PLAY_LOG" >&2 || true
     exit 1

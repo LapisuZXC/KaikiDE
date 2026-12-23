@@ -28,7 +28,9 @@ var (
 
 // Finder looks sounds up in freedesktop sound themes (Sound Theme
 // Specification 0.2). DataDirs are the XDG data directories in order of
-// preference; each may hold sounds/<theme>/.
+// preference; each may hold sounds/<theme>/. A relative one is skipped, as
+// the base directory specification says: an empty entry of XDG_DATA_DIRS
+// would otherwise search the working directory.
 //
 // Two parts of the specification are left out: per-locale directories, and
 // choosing between output profiles (a theme's directories are searched in
@@ -94,6 +96,9 @@ func (f Finder) chain(theme string) []string {
 func (f Finder) themeDirs(theme string) []string {
 	var dirs []string
 	for _, base := range f.DataDirs {
+		if !filepath.IsAbs(base) {
+			continue
+		}
 		dir := filepath.Join(base, "sounds", theme)
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			dirs = append(dirs, dir)

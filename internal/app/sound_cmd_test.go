@@ -257,6 +257,52 @@ func TestRunCLISoundKeepsABrokenFile(t *testing.T) {
 	}
 }
 
+// A file with one bad value keeps its other settings in force, and is not
+// written over: the fault is the file's, not the command's (status 1).
+func TestRunCLISoundKeepsAFileWithABadValue(t *testing.T) {
+	env := setupSoundEnv(t)
+	if err := os.MkdirAll(filepath.Dir(env.configPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const file = `{"enabled": false, "events": {"message": {"file": "rel.wav"}}}`
+	writeTestFile(t, env.configPath(), file)
+	var stdout, stderr bytes.Buffer
+	if code := runCLI(t, &stdout, &stderr, "sound", "status"); code != 0 || !strings.Contains(stdout.String(), "sounds off ") || !strings.Contains(stderr.String(), "rel.wav") {
+		t.Errorf("status: code=%d out=%q err=%q", code, stdout.String(), stderr.String())
+	}
+	if code := runCLI(t, &stdout, &stderr, "sound", "volume", "10"); code != 1 {
+		t.Errorf("set over a file with a bad value: code=%d, want 1", code)
+	}
+	if got := readAppTestFile(t, env.configPath()); got != file {
+		t.Errorf("the file was replaced: %s", got)
+	}
+}
+
+// Only the file a command writes must be sound: a broken local.json, which
+// holds other machine settings too, must not keep `kaiki sound off` from
+// writing sounds.json.
+func TestRunCLISoundABrokenFileBlocksOnlyItsOwnEdits(t *testing.T) {
+	env := setupSoundEnv(t)
+	if err := os.MkdirAll(filepath.Dir(env.localPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, env.localPath(), `{"sounds": `)
+	var stdout, stderr bytes.Buffer
+	if code := runCLI(t, &stdout, &stderr, "sound", "off"); code != 0 {
+		t.Fatalf("off beside a broken local.json: code=%d err=%q", code, stderr.String())
+	}
+	if got := readAppTestFile(t, env.configPath()); !strings.Contains(got, `"enabled": false`) {
+		t.Errorf("sounds.json = %s", got)
+	}
+	file := filepath.Join(env.stereo, "device-added.wav")
+	if code := runCLI(t, &stdout, &stderr, "sound", "event", "device-added", "file", file, "--local"); code != 1 {
+		t.Errorf("--local over a broken local.json: code=%d, want 1", code)
+	}
+	if got := readAppTestFile(t, env.localPath()); got != `{"sounds": ` {
+		t.Errorf("the broken file was replaced: %s", got)
+	}
+}
+
 func startSoundDaemon(t *testing.T, env soundEnv) *ipc.Client {
 	t.Helper()
 	cancelD, doneD := startTestDaemon(t, env.sock)
@@ -290,7 +336,7 @@ func TestDaemonSoundPlay(t *testing.T) {
 	if got := playOutcome(t, c, map[string]any{"event": "screen-capture"}); got != "played" {
 		t.Fatalf("outcome = %q, want played", got)
 	}
-	env.waitForPlay(t, "pw-play --volume=0.60 --media-role=Notification "+filepath.Join(env.stereo, "screen-capture.wav"))
+	env.waitForPlay(t, "pw-play --volume=0.60 --media-role=Notification -- "+filepath.Join(env.stereo, "screen-capture.wav"))
 
 	// The command line goes through the same call.
 	var stdout, stderr bytes.Buffer

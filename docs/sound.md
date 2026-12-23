@@ -47,13 +47,13 @@ Why these defaults: an event is on when it has no other reliable signal or is ra
 
 A notification makes **one** sound. The sender's `suppress-sound` hint silences it; otherwise the app's rule sound plays (see [`notifications.md`](notifications.md)); otherwise the event of its urgency. A muted app, an update to a notification already shown (a download's progress) and a second notification from the same app within 500 ms make none. KaikiDE's own notifications that have their own event sound (theme switch, pomodoro, screenshot) send `suppress-sound`, so they are not doubled.
 
-Playback is `pw-play --volume=<0..1> --media-role=Notification <file>`, else `paplay --volume=<0..65536> --property=media.role=event <file>`. A player that does not end is stopped after 15 s.
+Playback is `pw-play --volume=<0..1> --media-role=Notification -- <file>`, else `paplay --volume=<0..65536> --property=media.role=event -- <file>`. A player that does not end is stopped after 15 s.
 
 ## The theme lookup
 
 `internal/sound.Finder` follows the [Sound Theme Specification](https://specifications.freedesktop.org/sound-theme/latest/):
 
-- Themes are directories `sounds/<theme>/` under `$XDG_DATA_HOME`, then each of `$XDG_DATA_DIRS`.
+- Themes are directories `sounds/<theme>/` under `$XDG_DATA_HOME`, then each of `$XDG_DATA_DIRS`; a relative entry is skipped.
 - A name is tried in the theme, then in the themes its `index.theme` lists under `Inherits` (depth first), then in `freedesktop`.
 - A name that is found nowhere is cut at its last `-` and tried again: `message-new-instant`, `message-new`, `message`.
 - In each directory `<name>.disabled` is checked first and ends the lookup: the sound is off. Then `.oga`, `.ogg`, `.wav`.
@@ -87,7 +87,7 @@ Following the specification means any theme from a package works with `kaiki sou
 { "sounds": { "events": { "device-added": { "file": "~/sounds/my-usb.oga" } } } }
 ```
 
-kaikid watches both files and follows them at once. A broken file is reported in kaikid's log, counts as absent, and is never written over.
+kaikid watches both files and follows them at once. A bad value (a volume out of range, a relative path) is reported in kaikid's log and by `kaiki sound status`, and keeps its default while the rest of the file stays in force, so a typo does not switch sounds back on. A file that is not JSON counts as absent. Neither is written over: `kaiki sound` refuses to change a file until it is repaired.
 
 The spec-native way also works, with no KaikiDE involved: a theme `~/.local/share/sounds/mine/` whose `index.theme` has `Inherits=kaiki-shrine` and one `stereo/device-added.oga`, selected with `kaiki sound theme mine`.
 

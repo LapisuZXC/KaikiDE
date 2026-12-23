@@ -153,6 +153,24 @@ func TestResolverFilePrefersOverrides(t *testing.T) {
 	}
 }
 
+// The base directory specification says a relative data directory is not
+// valid: an empty entry of XDG_DATA_DIRS must not turn into a lookup under
+// the working directory, nor a file name that a player reads as an option.
+func TestFinderIgnoresRelativeDataDirs(t *testing.T) {
+	root := tree(t, map[string]string{
+		"sounds/kaiki-shrine/stereo/message.wav":       "",
+		"-data/sounds/kaiki-shrine/stereo/message.wav": "",
+	})
+	t.Chdir(root)
+	f := sound.Finder{DataDirs: []string{"", ".", "-data"}}
+	if path, err := f.Find("kaiki-shrine", "message"); !errors.Is(err, sound.ErrNotFound) {
+		t.Errorf("Find = %q, %v; want ErrNotFound", path, err)
+	}
+	if f.HasTheme("kaiki-shrine") {
+		t.Error("HasTheme found a theme under a relative data directory")
+	}
+}
+
 func TestResolverNamed(t *testing.T) {
 	root := tree(t, map[string]string{
 		"data/sounds/kaiki-shrine/stereo/message.wav": "",

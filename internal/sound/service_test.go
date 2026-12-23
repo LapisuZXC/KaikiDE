@@ -295,10 +295,10 @@ func TestPlayerCommand(t *testing.T) {
 		volume int
 		want   []string
 	}{
-		{"pw-play first", has("pw-play", "paplay"), 60, []string{"/usr/bin/pw-play", "--volume=0.60", "--media-role=Notification", "/s.wav"}},
-		{"paplay as the fallback", has("paplay"), 50, []string{"/usr/bin/paplay", "--volume=32768", "--property=media.role=event", "/s.wav"}},
-		{"full volume", has("pw-play"), 100, []string{"/usr/bin/pw-play", "--volume=1.00", "--media-role=Notification", "/s.wav"}},
-		{"volume is clamped", has("paplay"), 250, []string{"/usr/bin/paplay", "--volume=65536", "--property=media.role=event", "/s.wav"}},
+		{"pw-play first", has("pw-play", "paplay"), 60, []string{"/usr/bin/pw-play", "--volume=0.60", "--media-role=Notification", "--", "/s.wav"}},
+		{"paplay as the fallback", has("paplay"), 50, []string{"/usr/bin/paplay", "--volume=32768", "--property=media.role=event", "--", "/s.wav"}},
+		{"full volume", has("pw-play"), 100, []string{"/usr/bin/pw-play", "--volume=1.00", "--media-role=Notification", "--", "/s.wav"}},
+		{"volume is clamped", has("paplay"), 250, []string{"/usr/bin/paplay", "--volume=65536", "--property=media.role=event", "--", "/s.wav"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

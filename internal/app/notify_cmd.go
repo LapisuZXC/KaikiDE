@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/google/renameio/v2"
-
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
@@ -209,8 +207,5 @@ func writeNotifySettings(path string, settings map[string]json.RawMessage) error
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return renameio.WriteFile(path, append(out, '\n'), 0o600)
+	return writeConfigFile(path, append(out, '\n'))
 }
