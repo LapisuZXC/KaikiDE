@@ -65,6 +65,15 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Wallpapers with `#`, `?` or `%` in their name have a thumbnail.
 - In the theme selector, `Esc` takes back the "Del?" question instead of closing the panel, and a double click on ✕ no longer deletes a theme.
 - The desktop clock wakes once a minute in the styles without seconds, and only the notification layout in use is kept in memory.
+- `kaiki theme wallpaper` (scrolling on the bar, `SUPER + SHIFT + Up/Down`) goes through kaikid: it no longer collides with a theme switch, and open panels follow the change.
+- Fast wallpaper changes no longer leave `.kaiki-backup` copies of files KaikiDE generated itself.
+- A damaged `state.json` is kept as `state.json.kaiki-backup` instead of being overwritten with every theme's wallpaper choice lost.
+- Deleting a theme keeps a font it brought while another theme still uses it.
+- When a font or look change is saved but an app's config cannot be updated, for example because of a mistake in `targets.json`, the message says the change is saved.
+- `kaiki theme import` takes archives made by `git archive` and the source downloads of GitHub and GitLab.
+- `update.sh --rebuild` and a second build of an edited checkout install the new package; pacman skipped it as the same version.
+- A click on the CPU, memory or temperature cell of the bar opens htop when Mission Center is not installed; it did nothing before. `htop` is now installed with KaikiDE. An existing Waybar config is left as it is.
+- The starter `kitty.conf` opens its control socket in your runtime directory instead of `/tmp`. An existing `kitty.conf` keeps working, and KaikiDE only talks to sockets you own.
 - Changing the wallpaper leaves `hyprlock.conf`, rofi's theme and the login screen alone when their targets are off in `targets.json`.
 - The screen turns off when idle again: `hypridle.conf` called `hyprctl dispatch dpms` in the syntax from before Hyprland's Lua config, which fails. `kaiki deploy apply` updates a generated file.
 - A `#` in a wallpaper's path no longer cuts it short on the lock screen.
@@ -97,6 +106,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Config packs carry `sounds.json`; a personal sound set with `kaiki sound event <id> file <path> --local` stays in `local.json`, which packs never export.
 
 ### Packs
+- The plan of `kaiki pack apply` names every built-in theme target the pack switches on or off for you, and says what `obsidian`, `telegram` and `chromium` write to; `obsidian` edits every vault.
 - `kaiki pack apply` records a pack's AUR packages too: `packages/pkg_aur.lst` is merged into `~/.config/kaiki/pkg_aur.lst`, next to `pkg_user.lst`, and `kaiki pack export` carries it (as a version 2 pack). It was only printed before.
 - `scripts/install.sh` with no list given installs what `~/.config/kaiki/pkg_user.lst` and `pkg_aur.lst` name; `--only-packages` does that and nothing else, and the report of `kaiki pack apply` names it. A package of these lists that fails to install no longer stops the install, and `scripts/update.sh` does not install them (`--skip-user-packages`). `kaiki` itself still never installs a package.
 - Fix: `scripts/install.sh` sent a package group in the list (`fcitx5-im`) to the AUR helper, or skipped it under `--skip-aur`; it goes to `pacman` now. A line that is not a package name is skipped.
@@ -150,6 +160,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Fix: rofi's error dialog (for example "Failed to execute" from an app whose program is gone) is readable again. Its text used rofi's built-in dark teal instead of the theme's colors; `theme.rasi` now maps rofi's own palette names to the theme, so the next theme switch fixes it on an existing install too.
 
 ### Removed
+- The theme fields `wallpaper_dir` and `emblem`, which never did anything, are gone from the docs and from exports. Themes that have them still load.
 - **Breaking:** `kaiki deploy pack` is removed, without a deprecation release, because it wrote a pack into your config without showing a plan or asking. It now exits 2 and changes nothing; use `kaiki pack apply <path>`, which takes the same packs (a directory without `pack.json` too) and the same `--dry-run` and `--only`, shows the plan and asks first. In a script, add `--yes`. With it goes the one way a pack could write `local.json` (from a pack without a manifest): that file is machine-local and no pack carries it.
 - The "Activate Linux" watermark is no longer part of KaikiDE: the overlay, its switch and language chooser in the configuration hub, `kaiki overlay activate` and `kaiki overlay toggle activate` are gone (the two commands exit 2 and point here). An `activate_linux` block in an existing `overlay.json` is ignored and dropped the next time the file is written. For the same watermark, install the upstream [`activate-linux`](https://github.com/MrGlockenspiel/activate-linux) from the AUR and start it from your own Hyprland file or config pack.
 - The `extras` deploy profile does nothing. `--profile=base,extras` is still accepted in this release and reports one `skipped` line; `~/.config/kaiki/extras.json`, which nothing read, is no longer written and can be deleted. The name will be rejected in the next release.
