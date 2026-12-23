@@ -25,6 +25,13 @@ FocusScope {
         list.positionViewAtIndex(list.currentIndex, ListView.Contain);
     }
 
+    // Scrolls the row to the top of the list, for a row that has just
+    // grown what follows it.
+    function showRowAtTop(index) {
+        showRow(index);
+        list.positionViewAtIndex(list.currentIndex, ListView.Beginning);
+    }
+
     Rectangle {
         anchors.fill: parent
         radius: Math.max(4, Math.min(box.kaiki.uiRadius, 10))
@@ -39,6 +46,9 @@ FocusScope {
             anchors.margins: 4
             focus: true
             spacing: 3
+            // A first row may carry a title above it, and after the rows
+            // change the view can rest a few pixels into it.
+            onCurrentIndexChanged: if (currentIndex === 0) positionViewAtBeginning()
 
             Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_J && currentIndex < count - 1) {

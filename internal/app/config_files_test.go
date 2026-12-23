@@ -18,7 +18,9 @@ type listedFile struct {
 	ID             string `json:"id"`
 	Group          string `json:"group"`
 	Path           string `json:"path"`
+	Label          string `json:"label"`
 	Purpose        string `json:"purpose"`
+	EditInstead    string `json:"edit_instead"`
 	Section        string `json:"section"`
 	State          string `json:"state"`
 	Error          string `json:"error"`
@@ -126,6 +128,14 @@ func TestConfigFilesStates(t *testing.T) {
 	if by["hypr/hypridle.conf"].Instead == "" || by["hypr/theme.lua"].Instead == "" || by["hypr/user.lua"].Instead != "" {
 		t.Errorf("instead: hypridle %q theme.lua %q user.lua %q", by["hypr/hypridle.conf"].Instead, by["hypr/theme.lua"].Instead, by["hypr/user.lua"].Instead)
 	}
+	// The hub's rows: a label for every file, and the short name of what to
+	// edit only for a file KaikiDE rewrites.
+	if by["anim.json"].Label != "Animations" || by["themes/mine.json"].Label != "Theme: mine" {
+		t.Errorf("labels: anim %q mine %q", by["anim.json"].Label, by["themes/mine.json"].Label)
+	}
+	if by["hypr/hypridle.conf"].EditInstead != "desktop.json" || by["hypr/user.lua"].EditInstead != "" {
+		t.Errorf("edit instead: hypridle %q user.lua %q", by["hypr/hypridle.conf"].EditInstead, by["hypr/user.lua"].EditInstead)
+	}
 	if e := by["notifications.json"].Error; !strings.Contains(e, "popup") {
 		t.Errorf("notifications.json error = %q, want it to name the bad popup", e)
 	}
@@ -135,8 +145,8 @@ func TestConfigFilesStates(t *testing.T) {
 	if e := by["desktop.json"].Error; !strings.Contains(e, "idle.lock 5") || by["desktop.json"].Section != "desktop" {
 		t.Errorf("desktop.json = %+v, want the idle time out of range and the desktop section", by["desktop.json"])
 	}
-	if by["anim.json"].Section != "animations" || by["notifications.json"].Section != "notifications" || by["sounds.json"].Section != "" {
-		t.Errorf("sections: anim %q notifications %q sounds %q", by["anim.json"].Section, by["notifications.json"].Section, by["sounds.json"].Section)
+	if by["anim.json"].Section != "animations" || by["notifications.json"].Section != "notifications" || by["sounds.json"].Section != "sounds" || by["local.json"].Section != "" {
+		t.Errorf("sections: anim %q notifications %q sounds %q local %q", by["anim.json"].Section, by["notifications.json"].Section, by["sounds.json"].Section, by["local.json"].Section)
 	}
 	if len(res.Groups) != 8 || res.Groups[0].ID != "settings" || res.Groups[0].Title != "KaikiDE settings" {
 		t.Errorf("groups = %+v", res.Groups)
@@ -153,7 +163,7 @@ func TestConfigFilesStates(t *testing.T) {
 
 	// A hypridle.conf without the first line is the user's.
 	writeListedFile(t, filepath.Join(cfg, "hypr", "hypridle.conf"), "general {}\n")
-	if f := configFilesJSON(t).byID()["hypr/hypridle.conf"]; f.State != "yours" || f.Instead != "" {
+	if f := configFilesJSON(t).byID()["hypr/hypridle.conf"]; f.State != "yours" || f.Instead != "" || f.EditInstead != "" {
 		t.Errorf("hypridle.conf without the marker = %+v, want yours", f)
 	}
 }

@@ -110,6 +110,62 @@ func TestFilesFindsThemesKeybindsAndGeneratedFilesOnDisk(t *testing.T) {
 	}
 }
 
+// The settings hub leads each row with the label, so it must say what the file
+// controls without the file's name, and a generated file must name, in a few
+// words, what to edit in its place.
+func TestFilesCarryLabelsAndWhatToEditInstead(t *testing.T) {
+	t.Parallel()
+	d := testDirs(t)
+	writeFile(t, filepath.Join(d.Config, "themes", "mine.json"), "{}")
+	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "keybinds", "apps.lua"), "")
+	writeFile(t, filepath.Join(d.Config, "generated", "hypr-kaiki.lua"), "")
+	writeFile(t, filepath.Join(d.Config, "generated", "waybar-plugins.jsonc"), "")
+
+	files := d.Files([]string{"waybar.css.tmpl"})
+	for _, f := range files {
+		if f.Label == "" || len(f.Label) > 32 {
+			t.Errorf("%s: label %q, want a short one", f.ID, f.Label)
+		}
+		if len(f.EditInstead) > 32 {
+			t.Errorf("%s: edit instead %q, want a short name of what to edit", f.ID, f.EditInstead)
+		}
+	}
+	by := filesByID(files)
+	want := map[string]string{
+		"theme.json":                "Theme for a new machine",
+		"anim.json":                 "Animations",
+		"fonts.json":                "Fonts per theme",
+		"themes/mine.json":          "Theme: mine",
+		"templates/waybar.css.tmpl": "Template: waybar.css",
+		"hypr/keybinds/apps.lua":    "Keybinds: apps",
+		"generated/hypr-kaiki.lua":  "Generated: hypr-kaiki",
+		"cache/animations.lua":      "Animations for Hyprland",
+		"hypr/hypridle.conf":        "Idle and lock",
+	}
+	for id, label := range want {
+		if by[id].Label != label {
+			t.Errorf("%s: label %q, want %q", id, by[id].Label, label)
+		}
+	}
+	instead := map[string]string{
+		"cache/animations.lua":               "anim.json",
+		"hypr/hypridle.conf":                 "desktop.json",
+		"hypr/theme.lua":                     "the theme",
+		"generated/hypr-kaiki.lua":           "hypr/user.lua",
+		"generated/waybar-plugins.jsonc":     "",
+		"environment.d/50-kaiki-editor.conf": "your own environment.d file",
+		"hypr/user.lua":                      "",
+	}
+	for id, want := range instead {
+		if got := by[id].EditInstead; got != want {
+			t.Errorf("%s: edit instead %q, want %q", id, got, want)
+		}
+	}
+	if by["sounds.json"].Section != "sounds" || by["calendar.json"].Section != "calendar" {
+		t.Errorf("sections: sounds %q calendar %q", by["sounds.json"].Section, by["calendar.json"].Section)
+	}
+}
+
 func TestFilesWithoutDirsIsEmpty(t *testing.T) {
 	t.Parallel()
 	if files := (layout.Dirs{}).Files([]string{"x.tmpl"}); len(files) != 0 {
