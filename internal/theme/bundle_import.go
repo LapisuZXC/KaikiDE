@@ -198,7 +198,9 @@ func extractTarGzSafe(srcPath, dstRoot string) error {
 }
 
 func processTarEntry(tr *tar.Reader, hdr *tar.Header, dstRoot string, totalSoFar int64) (int64, error) {
-	if hdr.Typeflag == tar.TypeDir {
+	// git archive, and so a source download of GitHub or GitLab, starts with a
+	// global header naming the commit; it is no file.
+	if hdr.Typeflag == tar.TypeDir || hdr.Typeflag == tar.TypeXGlobalHeader {
 		return 0, nil
 	}
 	if hdr.Typeflag != tar.TypeReg {

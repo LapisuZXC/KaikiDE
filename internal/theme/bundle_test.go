@@ -518,3 +518,36 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 		t.Errorf("Load(yomi) failed after delete: %v", err)
 	}
 }
+
+// git archive and the source downloads of GitHub and GitLab start with a pax
+// global header that names the commit.
+func TestImportTakesAGitArchive(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	body := `{"id":"from-git","colors":{"bg0":"#0a0d16","accent1":"#4ff0e5"}}`
+	for _, hdr := range []*tar.Header{
+		{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": "0123abc"}},
+		{Typeflag: tar.TypeDir, Name: "mytheme-main/", Mode: 0o755},
+		{Typeflag: tar.TypeReg, Name: "mytheme-main/theme.json", Mode: 0o644, Size: int64(len(body))},
+	} {
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tw.Write([]byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(tw.Close(), gw.Close()); err != nil {
+		t.Fatal(err)
+	}
+	arc := filepath.Join(t.TempDir(), "mytheme.tar.gz")
+	writeRawFile(t, arc, buf.Bytes())
+
+	svc := theme.New(theme.Deps{HomeDir: t.TempDir()})
+	rep, err := svc.Import(context.Background(), arc, theme.ImportOptions{})
+	if err != nil || rep.ThemeID != "from-git" {
+		t.Errorf("Import = (%+v, %v), want from-git", rep, err)
+	}
+}
