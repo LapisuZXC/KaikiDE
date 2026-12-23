@@ -195,6 +195,9 @@ deps:
   sound:
     mayDependOn:
       - origin
+  notify:
+    mayDependOn:
+      - origin
   menu:
     mayDependOn:
       - platformHyprIPC

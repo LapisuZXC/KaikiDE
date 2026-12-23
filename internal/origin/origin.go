@@ -47,12 +47,6 @@ type Source struct {
 	ShadowsBuiltin bool `json:"shadows_builtin,omitempty"`
 }
 
-// Overridden reports whether the value is the user's own choice, the kind
-// the hub marks and Theme Default removes.
-func (s Source) Overridden() bool {
-	return s.Layer == User || s.Layer == UserTheme || s.Layer == Local
-}
-
 // Sources maps a field, by its JSON name, to where its value comes from.
 // Nested fields join their names with a dot: "clock.style".
 type Sources map[string]Source
@@ -118,10 +112,11 @@ type Layers struct {
 
 // Sources names the layer of every effective field.
 //
-// A theme switch writes the theme's values into the file's global keys, so a
-// key being present says nothing about who chose it. The value does: a
-// global key counts as the user's only when it differs from what the theme
-// and the defaults would give.
+// A theme switch writes the theme's values into the file's global keys, and
+// a change in the hub saves the whole group under themes.<id>, so a key
+// being present says nothing about who chose it. The value does: a field is
+// the user's only when it differs from what the theme and the defaults
+// would give.
 func (l Layers) Sources() Sources {
 	out := make(Sources, len(l.Effective))
 	for key, val := range l.Effective {
@@ -131,23 +126,25 @@ func (l Layers) Sources() Sources {
 }
 
 func (l Layers) source(key string, val json.RawMessage) Source {
-	if _, ok := l.UserTheme[key]; ok && !l.NoFile {
-		return Source{Layer: UserTheme, File: l.File, Theme: l.ThemeID}
+	// What the field would be with no settings file. A field the theme sets
+	// never falls back to the default, so a default value there is a choice.
+	base, themed := l.Theme[key]
+	if !themed {
+		base = l.Default[key]
 	}
-	themeVal, themed := l.Theme[key]
-	if themed && bytes.Equal(themeVal, val) {
+	switch {
+	case bytes.Equal(val, base) && themed:
 		if src, ok := l.ThemeSrc[key]; ok {
 			return src
 		}
 		return Source{Layer: Theme, Theme: l.ThemeID}
-	}
-	if l.NoFile {
+	case bytes.Equal(val, base), l.NoFile:
 		return Source{Layer: Default}
 	}
-	// A key the theme sets was written by the last theme switch, so any
-	// other value there is the user's, even one equal to the default.
-	if def, ok := l.Default[key]; !themed && ok && bytes.Equal(def, val) {
-		return Source{Layer: Default}
+	// The saved override names the value in force unless the global key was
+	// edited by hand since.
+	if saved, ok := l.UserTheme[key]; ok && bytes.Equal(saved, val) {
+		return Source{Layer: UserTheme, File: l.File, Theme: l.ThemeID}
 	}
 	return Source{Layer: User, File: l.File}
 }

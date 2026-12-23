@@ -52,6 +52,14 @@ func TestConfigExplainFollowsAnOverride(t *testing.T) {
 	if got := after["anim.window_style"]; got.Value != "burn" || got.Layer != origin.UserTheme || got.Theme != "kage" || got.File != animFile {
 		t.Errorf("after the override: %+v", got)
 	}
+	// The override is saved as a whole look, but only the changed field is
+	// the user's.
+	if got := after["anim.speed"]; got.Value != "smooth" || got.Layer != origin.Theme {
+		t.Errorf("anim.speed after overriding the style: %+v, want the theme's", got)
+	}
+	if got := after["anim.engine"]; got.Layer != origin.Default {
+		t.Errorf("anim.engine after overriding the style: %+v, want the default", got)
+	}
 	if len(after) != 8 {
 		t.Errorf("anim explains %d fields, want 8: %+v", len(after), after)
 	}
@@ -61,6 +69,7 @@ func TestConfigExplainListsEveryDomain(t *testing.T) {
 	tmp := setupIsolatedEnv(t)
 	mustRunCLIOK(t, "theme", "switch", "kage", "--no-notify")
 	mustRunCLIOK(t, "sound", "volume", "35")
+	mustRunCLIOK(t, "notify", "settings", "--popup-max=2")
 
 	rows := explainJSON(t)
 	want := map[string]struct {
@@ -76,6 +85,9 @@ func TestConfigExplainListsEveryDomain(t *testing.T) {
 		"sound.theme":                         {"kaiki-shrine", origin.Default},
 		"sound.events.device-added.enabled":   {true, origin.Default},
 		"sound.events.desktop-logout.enabled": {false, origin.Default},
+		"notify.layout":                       {"talismans", origin.Default},
+		"notify.popup.max":                    {float64(2), origin.User},
+		"notify.popup.low_ms":                 {float64(4000), origin.Default},
 	}
 	for field, w := range want {
 		if got := rows[field]; got.Value != w.value || got.Layer != w.layer {

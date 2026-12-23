@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
@@ -62,6 +63,13 @@ type daemonRuntime struct {
 	animMu        sync.Mutex
 	pomoWakeCh    chan struct{}
 	watchResetCh  chan struct{}
+
+	// notifySettingsSent is what a client that read notifications.json's
+	// settings at start, or followed the events since, holds.
+	notifySettingsMu   sync.Mutex
+	notifySettingsSent notify.Settings
+	// notifyDNDLast is the Do Not Disturb value last written to the state dir.
+	notifyDNDLast atomic.Bool
 }
 
 // RunDaemon runs the 24/7 kaikid daemon (IPC server, adaptive Pomodoro ticker, reminders, and fsnotify watcher).
@@ -222,6 +230,17 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	// bus name and plugs the server into the relay.
 	store := notify.NewStore(nil)
 	d.loadNotifyHistory(store)
+	// A file kaikid cannot follow answers a client with an error, and the
+	// client keeps the defaults.
+	d.notifySettingsSent = notify.DefaultSettings()
+	if keys, err := readNotifySettings(notifySettingsPath()); err == nil {
+		if st, err := notify.ParseSettings(keys); err == nil {
+			d.notifySettingsSent = st
+		}
+	}
+	dnd := d.loadNotifyDND()
+	d.notifyDNDLast.Store(dnd)
+	store.SetDND(dnd)
 	d.soundSvc = d.newSoundService()
 	d.reloadSoundSettings()
 	d.notifySvc = notify.NewService(store, notify.ServiceDeps{

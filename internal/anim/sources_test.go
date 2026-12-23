@@ -47,7 +47,8 @@ func TestSourcesFollowTheLayerThatSetEachField(t *testing.T) {
 		t.Errorf("sources after the theme switch = %+v, want the theme for style and speed", got)
 	}
 
-	// A change in the hub is saved for the theme, as a whole preset.
+	// A change in the hub is saved for the theme as a whole preset, but only
+	// the field that differs from the theme is the user's.
 	if _, err := svc.UpdateConfigForTheme("kage", anim.ThemePreset{Speed: anim.SpeedFast}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -56,8 +57,11 @@ func TestSourcesFollowTheLayerThatSetEachField(t *testing.T) {
 		t.Fatalf("Sources: %v", err)
 	}
 	mine := origin.Source{Layer: origin.UserTheme, Theme: "kage", File: filepath.Join(home, ".config", "kaiki", "anim.json")}
-	if got["speed"] != mine || got["window_style"] != mine {
-		t.Errorf("sources after an override = %+v, want %+v", got, mine)
+	if got["speed"] != mine {
+		t.Errorf("speed after an override = %+v, want %+v", got["speed"], mine)
+	}
+	if got["window_style"] != themeSrc["window_style"] || got["intensity"] != def || got["engine"] != def {
+		t.Errorf("untouched fields after an override = %+v, want the theme and the defaults", got)
 	}
 
 	// Theme Default removes the override.
