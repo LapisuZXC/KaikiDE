@@ -59,6 +59,11 @@ func editNotifyRule(ch notifyRuleChange, dryRun bool) (notify.Rules, error) {
 		}
 	}
 	path := notifySettingsPath()
+	unlock, err := lockNotifySettings(path, !dryRun)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	settings, err := readNotifySettings(path)
 	if err != nil {
 		return nil, err
@@ -236,11 +241,13 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 				// retry after the directory vanished) would wait for the next
 				// one: read the files once now that changes are followed.
 				d.reloadNotifyRules()
+				d.publishNotifySettings()
 				d.reloadSoundSettings()
 				_ = w.Run(ctx, func(changed string) {
 					switch filepath.Clean(changed) {
 					case notifyPath:
 						d.reloadNotifyRules()
+						d.publishNotifySettings()
 						// "history": false deletes the file at once.
 						d.requestNotifySave()
 					case soundConfigPath(), soundLocalPath():

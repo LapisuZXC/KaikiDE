@@ -30,15 +30,18 @@ type configOpenResult struct {
 }
 
 // editorFields splits $VISUAL, else $EDITOR, into the program and its
-// arguments ("code --wait"). The value is never given to a shell. One that
-// starts with a dash is no program, and before kitty it would be read as
-// kitty's own option.
+// arguments ("code --wait"). The value is never given to a shell, so quotes
+// in it mean nothing. A value is skipped when its program starts with a dash
+// (it is no program, and before kitty it would be read as kitty's own
+// option) or is not installed (kitty would open a window that closes at
+// once, and the hub would say the file was opened).
 func editorFields(getenv func(string) string) []string {
 	for _, key := range []string{"VISUAL", "EDITOR"} {
-		if fields := strings.Fields(getenv(key)); len(fields) > 0 {
-			if strings.HasPrefix(fields[0], "-") {
-				return nil
-			}
+		fields := strings.Fields(getenv(key))
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "-") {
+			continue
+		}
+		if _, err := exec.LookPath(fields[0]); err == nil {
 			return fields
 		}
 	}

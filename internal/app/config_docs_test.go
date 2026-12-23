@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -19,20 +20,22 @@ import (
 // from then on a new key cannot land without its line in the docs.
 func documentedConfigs() map[string][]any {
 	return map[string][]any{
-		"anim.json":        {anim.Config{}},
-		"overlay.json":     {overlay.Config{}},
-		"fonts.json":       {theme.FontConfig{}},
-		"sounds.json":      {sound.Config{}},
-		"theme.json":       {theme.Settings{}},
-		"targets.json":     {theme.DeclarativeTargetSpec{}},
-		"themes/<id>.json": {theme.RawTheme{}, theme.Palette{}},
+		"anim.json":    {anim.Config{}},
+		"overlay.json": {overlay.Config{}},
+		"fonts.json":   {theme.FontConfig{}},
+		"sounds.json":  {sound.Config{}},
+		// The per-app rules are read key by key and checked by review.
+		"notifications.json": {notify.Settings{}},
+		"theme.json":         {theme.Settings{}},
+		"targets.json":       {theme.DeclarativeTargetSpec{}},
+		"themes/<id>.json":   {theme.RawTheme{}, theme.Palette{}},
 	}
 }
 
 // handDocumented are the settings files read key by key, without a struct to
 // walk: their section must exist, and its keys are checked by review.
 func handDocumented() []string {
-	return []string{"local.json", "notifications.json", "calendar.json", "pkg_user.lst"}
+	return []string{"local.json", "calendar.json", "pkg_user.lst"}
 }
 
 func TestEveryConfigKeyIsInTheReference(t *testing.T) {

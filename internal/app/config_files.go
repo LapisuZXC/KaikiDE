@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
 	"github.com/LapisuZXC/KaikiDE/internal/layout"
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -80,6 +81,14 @@ func configFileChecks() map[string]func() error {
 		"sounds.json": func() error {
 			_, errConfig, _ := loadSoundFiles()
 			return errConfig
+		},
+		"notifications.json": func() error {
+			keys, err := readNotifySettings(notifySettingsPath())
+			if err != nil {
+				return err
+			}
+			_, err = notify.ParseSettings(keys)
+			return err
 		},
 		"local.json": func() error {
 			_, _, errLocal := loadSoundFiles()

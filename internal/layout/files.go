@@ -126,7 +126,7 @@ func settingsFiles() []File {
 		{ID: "anim.json", Purpose: "Window animations: engine, style, intensity, speed", Section: "animations"},
 		{ID: "fonts.json", Purpose: "Font choices per theme", Section: "fonts"},
 		{ID: "overlay.json", Purpose: "The desktop clock: shown or hidden, style, position, size", Section: "clock"},
-		{ID: "notifications.json", Purpose: "Notification layout, history and per-app rules"},
+		{ID: "notifications.json", Purpose: "Notification layout, history, popups and per-app rules", Section: "notifications"},
 		{ID: "sounds.json", Purpose: "Event sounds: master switch, sound theme, volume, per-event switches"},
 		{ID: "calendar.json", Purpose: "Where calendar notes live: the local folder or an Obsidian vault"},
 		{ID: "local.json", Purpose: "Settings of this machine only; config packs never carry it"},

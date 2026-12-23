@@ -50,7 +50,8 @@ func TestManagerSourcesFollowTheLayerThatSetEachField(t *testing.T) {
 		t.Errorf("sources with the clock hidden = %+v, want %+v", got, want)
 	}
 
-	// A look chosen in the hub is saved for the theme.
+	// A look chosen in the hub is saved for the theme whole, but only the
+	// field that differs from the theme's look is the user's.
 	if _, err := mgr.Update("kage", overlay.Patch{Clock: overlay.ClockPreset{Size: overlay.SizeL}}); err != nil {
 		t.Fatalf("Update(size): %v", err)
 	}
@@ -58,8 +59,7 @@ func TestManagerSourcesFollowTheLayerThatSetEachField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sources: %v", err)
 	}
-	mine := origin.Source{Layer: origin.UserTheme, Theme: "kage", File: file}
-	want["clock.style"], want["clock.position"], want["clock.size"] = mine, mine, mine
+	want["clock.size"] = origin.Source{Layer: origin.UserTheme, Theme: "kage", File: file}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("sources with a saved look = %+v, want %+v", got, want)
 	}

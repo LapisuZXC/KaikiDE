@@ -73,6 +73,7 @@ func TestConfigFilesStates(t *testing.T) {
 	writeListedFile(t, filepath.Join(kaiki, "fonts.json"), `{"themes": {"kage": {"ui": "Inter",}`)
 	writeListedFile(t, filepath.Join(kaiki, "anim.json"), `{"engine":"warp","window_style":"cloth","intensity":"full","speed":"normal"}`)
 	writeListedFile(t, filepath.Join(kaiki, "sounds.json"), `{"volume": 40}`)
+	writeListedFile(t, filepath.Join(kaiki, "notifications.json"), `{"popup": 5}`)
 	writeListedFile(t, filepath.Join(kaiki, "themes", "kage.json"), `{"colors":{"bg0":"#101010","accent1":"#ff5555"}}`)
 	writeListedFile(t, filepath.Join(kaiki, "themes", "mine.json"), `{"extends":"kage"}`)
 	writeListedFile(t, filepath.Join(kaiki, "templates", "hyprlock.conf.tmpl"), "# mine\n")
@@ -88,6 +89,7 @@ func TestConfigFilesStates(t *testing.T) {
 		"fonts.json":                   "broken",
 		"anim.json":                    "broken",
 		"sounds.json":                  "yours",
+		"notifications.json":           "broken",
 		"overlay.json":                 "missing",
 		"themes/kage.json":             "yours",
 		"themes/mine.json":             "yours",
@@ -118,8 +120,11 @@ func TestConfigFilesStates(t *testing.T) {
 	if by["hypr/hypridle.conf"].Instead == "" || by["hypr/theme.lua"].Instead == "" || by["hypr/user.lua"].Instead != "" {
 		t.Errorf("instead: hypridle %q theme.lua %q user.lua %q", by["hypr/hypridle.conf"].Instead, by["hypr/theme.lua"].Instead, by["hypr/user.lua"].Instead)
 	}
-	if by["anim.json"].Section != "animations" || by["sounds.json"].Section != "" {
-		t.Errorf("sections: anim %q sounds %q", by["anim.json"].Section, by["sounds.json"].Section)
+	if e := by["notifications.json"].Error; !strings.Contains(e, "popup") {
+		t.Errorf("notifications.json error = %q, want it to name the bad popup", e)
+	}
+	if by["anim.json"].Section != "animations" || by["notifications.json"].Section != "notifications" || by["sounds.json"].Section != "" {
+		t.Errorf("sections: anim %q notifications %q sounds %q", by["anim.json"].Section, by["notifications.json"].Section, by["sounds.json"].Section)
 	}
 	if len(res.Groups) != 7 || res.Groups[0].ID != "settings" || res.Groups[0].Title != "KaikiDE settings" {
 		t.Errorf("groups = %+v", res.Groups)
@@ -199,7 +204,7 @@ func TestConfigEditOpensOnlyListedFiles(t *testing.T) {
 	tmp := setupIsolatedEnv(t)
 	userLua := filepath.Join(tmp, "config", "hypr", "user.lua")
 	writeListedFile(t, userLua, "-- mine\n")
-	log := fakeLaunchers(t, "kitty", "xdg-open")
+	log := fakeLaunchers(t, "kitty", "xdg-open", "myedit")
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "myedit --wait")
 
@@ -251,6 +256,26 @@ func TestConfigEditFallsBackToXdgOpen(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	if code := runCLI(t, &stdout, &stderr, "config", "edit", "hypr/user.lua"); code != 0 {
+		t.Fatalf("edit: code=%d err=%q", code, stderr.String())
+	}
+	if got := waitForLaunch(t, log); strings.Join(got, "|") != "xdg-open|"+userLua {
+		t.Errorf("launched %v, want xdg-open with the path", got)
+	}
+}
+
+// An editor that is not installed would open a kitty window that closes at
+// once, or fail in the terminal: it is no editor, in either place.
+func TestConfigEditSkipsAnEditorThatIsNotInstalled(t *testing.T) {
+	tmp := setupIsolatedEnv(t)
+	userLua := filepath.Join(tmp, "config", "hypr", "user.lua")
+	writeListedFile(t, userLua, "-- mine\n")
+	log := fakeLaunchers(t, "kitty", "xdg-open")
+	t.Setenv("VISUAL", "gone-editor --wait")
+	t.Setenv("EDITOR", "")
+
+	var stdout, stderr bytes.Buffer
+	in := app.Input{Reader: strings.NewReader(""), Terminal: true}
+	if code := app.RunCLIWithInput(context.Background(), []string{"config", "edit", "hypr/user.lua"}, in, &stdout, &stderr); code != 0 {
 		t.Fatalf("edit: code=%d err=%q", code, stderr.String())
 	}
 	if got := waitForLaunch(t, log); strings.Join(got, "|") != "xdg-open|"+userLua {
@@ -338,7 +363,7 @@ func TestDaemonConfigFilesAndOpen(t *testing.T) {
 	tmp := filepath.Dir(filepath.Dir(sockPath))
 	userLua := filepath.Join(tmp, "config", "hypr", "user.lua")
 	writeListedFile(t, userLua, "-- mine\n")
-	log := fakeLaunchers(t, "kitty", "xdg-open")
+	log := fakeLaunchers(t, "kitty", "xdg-open", "myedit")
 	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", "myedit")
 	cancel, done := startTestDaemon(t, sockPath)

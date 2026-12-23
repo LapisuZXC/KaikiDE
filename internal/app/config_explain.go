@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
@@ -52,6 +53,9 @@ func explainDomains() []explainDomain {
 			// as in kaikid; `kaiki sound status` is where the error shows.
 			settings, _ := loadSoundSettings()
 			return soundResolver().Describe(settings), nil
+		}},
+		{name: "notify", method: protocol.MethodNotifySettings, local: func(ctx context.Context) (any, error) {
+			return applyNotifySettings(ctx, notify.SettingsPatch{}, false)
 		}},
 	}
 }
