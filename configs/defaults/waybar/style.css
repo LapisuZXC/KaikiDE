@@ -38,7 +38,8 @@ tooltip label {
 #custom-battery,
 #custom-theme,
 #custom-notification,
-#custom-apps {
+#custom-apps,
+#kaiki-plugins {
   background: alpha(@bg0, 0.92);
   color: @fg0;
   border: 1px solid alpha(@accent1, 0.42);
@@ -122,6 +123,26 @@ window#waybar.empty #window {
   border-color: @warn;
 }
 #custom-pomodoro.idle {
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Plugin buttons: one island for all of them (docs/plugins.md). Waybar marks
+   the group "empty" while no plugin has a button, and it then takes no room. */
+#kaiki-plugins {
+  padding: 2px 6px;
+}
+#kaiki-plugins label {
+  padding: 0 5px;
+  color: @fg0;
+}
+#kaiki-plugins label:hover {
+  color: @accent1;
+}
+#kaiki-plugins.empty {
   padding: 0;
   margin: 0;
   border: none;

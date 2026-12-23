@@ -175,30 +175,46 @@ func (w *configWalk) add(rel, relInDir string) error {
 }
 
 // packContents says what a pack of a shared repository carries, for kaiki
-// pack list: the enabled modules it has a folder for, and the ~/.config
-// directories of its config module. A config/ the pack could never apply
-// (a refused directory) is an error here too, so the list shows it.
-func packContents(rootReal string, manifest PackManifest) ([]string, []string, error) {
-	var modules []string
+// pack list: the enabled modules it has a folder for, the ~/.config
+// directories of its config module and its plugins. A config/ or a plugin
+// the pack could never apply is an error here too, so the list shows it.
+func packContents(rootReal string, manifest PackManifest) (PackInfo, error) {
+	var info PackInfo
 	for _, mod := range canonicalPackModules() {
 		_, enabled := resolveManifestModule(manifest, true, mod)
 		_, has, err := safePackDir(rootReal, filepath.Join(rootReal, mod))
 		if err != nil {
-			return nil, nil, err
+			return PackInfo{}, err
 		}
 		if enabled && has {
-			modules = append(modules, mod)
+			info.Modules = append(info.Modules, mod)
 		}
 	}
-	if _, enabled := resolveManifestModule(manifest, true, PackModuleConfig); !enabled || manifest.Version < 2 {
-		return modules, nil, nil
+	if manifest.Version < 2 {
+		return info, nil
 	}
-	configDirs, err := packConfigDirs(rootReal)
-	if err != nil {
-		return nil, nil, err
+	return packV2Contents(rootReal, manifest, info)
+}
+
+// packV2Contents adds the config directories and the plugins a version 2
+// pack carries.
+func packV2Contents(rootReal string, manifest PackManifest, info PackInfo) (PackInfo, error) {
+	var err error
+	if _, enabled := resolveManifestModule(manifest, true, PackModuleConfig); enabled {
+		if info.ConfigDirs, err = packConfigDirs(rootReal); err != nil {
+			return PackInfo{}, err
+		}
+		if len(info.ConfigDirs) > 0 {
+			info.Modules = append(info.Modules, PackModuleConfig)
+		}
 	}
-	if len(configDirs) > 0 {
-		modules = append(modules, PackModuleConfig)
+	if _, enabled := resolveManifestModule(manifest, true, PackModulePlugins); enabled {
+		if info.Plugins, err = packPluginNames(rootReal); err != nil {
+			return PackInfo{}, err
+		}
+		if len(info.Plugins) > 0 {
+			info.Modules = append(info.Modules, PackModulePlugins)
+		}
 	}
-	return modules, configDirs, nil
+	return info, nil
 }

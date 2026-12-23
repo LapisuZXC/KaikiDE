@@ -77,6 +77,11 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 	if err := s.executePackOps(ops, dryRun, rep); err != nil {
 		return err
 	}
+	if hasPluginOps(ops) {
+		if err := s.syncPluginBar(dryRun, rep); err != nil {
+			return err
+		}
+	}
 	if !dryRun && hasFontPackOps(ops) {
 		s.refreshFontCache(ctx)
 	}
@@ -154,13 +159,27 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 		}
 		rep.AURPackages = aur
 	}
+	dirOps, err := s.planV2Dirs(rootReal, active, replace, rep)
+	if err != nil {
+		return nil, err
+	}
+	ops = append(ops, dirOps...)
+	sortPackOps(ops)
+	return ops, nil
+}
+
+// planV2Dirs plans the two modules that install whole folders: app config
+// directories and plugins.
+func (s *Service) planV2Dirs(rootReal string, active map[string]string, replace []string, rep *PackReport) ([]packOp, error) {
 	configOps, err := s.planConfigModule(rootReal, active, replace, rep)
 	if err != nil {
 		return nil, err
 	}
-	ops = append(ops, configOps...)
-	sortPackOps(ops)
-	return ops, nil
+	pluginOps, err := s.planPluginsModule(rootReal, active, rep)
+	if err != nil {
+		return nil, err
+	}
+	return append(configOps, pluginOps...), nil
 }
 
 func (s *Service) planConfigModule(rootReal string, active map[string]string, replace []string, rep *PackReport) ([]packOp, error) {
@@ -179,6 +198,11 @@ func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackRepor
 	targets := make([]string, len(ops))
 	for i, op := range ops {
 		targets[i] = op.dst
+	}
+	// The bar file is rewritten after the plugin manifests, so rollback
+	// has to put it back with them.
+	if hasPluginOps(ops) {
+		targets = append(targets, s.pluginStore().BarFile)
 	}
 	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{"pack:" + label}, targets)
 	if err != nil {

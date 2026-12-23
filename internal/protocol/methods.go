@@ -93,6 +93,9 @@ const (
 	MethodAppsFocus   = "v1/apps.focus"
 	MethodAppsClose   = "v1/apps.close"
 	MethodAppsSwitch  = "v1/apps.workspace"
+
+	// Pack plugins: every plugin folder with its state and bar buttons.
+	MethodPluginsList = "v1/plugins.list"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.

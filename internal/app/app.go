@@ -95,6 +95,7 @@ func cliCommands(in Input) []cliCommand {
 		{"assets", "List and import bundled art with its license", runAssets},
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
 		{"pack", "Export or apply a config pack: a directory, archive or git URL", pack},
+		{"plugin", "Bar buttons installed by config packs: list, enable, disable", runPlugin},
 		{"config", "Where each setting comes from, and the files you can edit", config},
 		{"diag", "Session health, config validation and logs", runDiag},
 		{"version", "Print the version", nil},

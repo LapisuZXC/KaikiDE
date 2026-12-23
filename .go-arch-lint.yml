@@ -132,6 +132,11 @@ components:
   tui:
     in: tui
 
+  # Pack plugins: plugin.json validation, the disabled set and the Waybar file of the bar buttons: leaf package.
+  # deploy reads it too, so the plan of kaiki pack apply and the click that runs a command share one validator.
+  plugin:
+    in: plugin
+
   # Where an effective setting comes from: the layer names and the Source the status RPCs carry: leaf package.
   origin:
     in: origin
@@ -178,6 +183,7 @@ deps:
       - tui
       - deploy
       - layout
+      - plugin
       - origin
   diag:
     mayDependOn:
@@ -237,5 +243,6 @@ deps:
     mayDependOn:
       - configsFiles
       - layout
+      - plugin
       - platformWriteGuard
       - platformHypridle
