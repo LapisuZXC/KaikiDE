@@ -9,6 +9,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - The TTY1 autostart block in `~/.bash_profile` does nothing inside a session started by a display manager. `kaiki deploy apply --with-autostart` updates an existing block.
 
 ### Install
+- `kaiki deploy rollback --all` undoes every install, update and pack, back to before the first one: starter configs, the blocks in `~/.bashrc` and `~/.bash_profile`, and the oh-my-bash that deploy cloned. Files you changed since are kept and listed. It shows the plan and asks first (`--dry-run`, `--yes`). The uninstall steps use it; before, they left most of this behind after an update.
+- `kaiki deploy rollback` lists each file it restores, removes or skips, also with `--dry-run`.
 - `install.sh --yes` no longer edits `~/.bashrc` and `~/.bash_profile`. An unattended install that wants bash set up or Hyprland started on TTY1 login now needs `--with-shell` and `--with-autostart`; the installer names the flags it left out. An existing setup is not touched.
 - The README, ADR-0008 and `docs/deploy.md` say what `kaiki deploy rollback` really does: it restores the files deploy wrote, whole, and does not undo everything.
 
@@ -42,6 +44,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Security:** a wallpaper's file name can no longer add settings to `hyprlock.conf`. A line break in the name of a file inside a theme or wallpaper pack let `kaiki theme import` put a command on the lock screen. Names with control characters are now refused, and files that already have them are skipped.
 - A first install from a TTY or over ssh no longer starts kaikid before there is a desktop. It stayed without Hyprland for the whole first session: an empty window list in the apps hub, and themes that did not apply live. A session started without UWSM restarts a kaikid left over from an earlier one.
 - A config file that is a symbolic link, for example into a dotfiles repository, stays a link: KaikiDE writes the file it points to. Before, settings, theme switches and `kaiki deploy apply` replaced the link with a copy. Files a pack puts under `~/.config` still never go through a link.
+- `kaiki deploy rollback` no longer deletes or overwrites a `hypridle.conf` you made yours after the install.
+- `--with-autostart` on an account without `~/.bash_profile` no longer makes bash stop reading `~/.bash_login` or `~/.profile`: the new file goes on to them, and the plan says it is created. Run `kaiki deploy apply --with-autostart` again to repair a file made by an older version.
+- When a line of a KaikiDE block in `~/.bashrc` or `~/.bash_profile` is missing, deploy stops and names the file and line. Before, a second run could delete your own lines.
+- `update.sh` finishes an update whose build or install failed or was declined, instead of saying "up to date". `--check` exits 10 then.
 - Changing the wallpaper leaves `hyprlock.conf`, rofi's theme and the login screen alone when their targets are off in `targets.json`.
 - The screen turns off when idle again: `hypridle.conf` called `hyprctl dispatch dpms` in the syntax from before Hyprland's Lua config, which fails. `kaiki deploy apply` updates a generated file.
 - A `#` in a wallpaper's path no longer cuts it short on the lock screen.
