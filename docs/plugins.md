@@ -36,20 +36,21 @@ flowchart LR
 | Field | Required | Rules |
 | --- | --- | --- |
 | `api` | yes | `1`. Another number is listed as `cannot be loaded: needs api N` and skipped. |
-| `name` | yes | Shown to people; up to 64 bytes, one line. |
-| `description` | no | Up to 200 bytes, one line. |
+| `name` | yes | Shown to people; up to 64 bytes, one line, no padding. |
+| `description` | no | Up to 200 bytes, one line, no padding. |
 | `bar` | no | Up to 8 buttons. |
 | `bar[].id` | yes | Lowercase letters, digits and `-`, up to 32, unique in the plugin. |
 | `bar[].icon` | yes | 1 to 8 characters without spaces; Nerd Font glyphs are fine. |
-| `bar[].tooltip` | no | Up to 120 bytes, one line; the plugin's `name` when empty. |
+| `bar[].tooltip` | no | Up to 120 bytes, one line, no padding; the plugin's `name` when empty. |
 | `bar[].run` | yes | The program and its arguments as a list of 1 to 16 strings, each up to 256 bytes. The program is a bare name (looked up in `PATH`) or a clean absolute path. |
 
 The folder name follows the rule `--pack` uses: `^[a-z0-9][a-z0-9-]*$`.
 
 The checks are strict because the text reaches three places: the plan you agree to, a Waybar format string, and the program that runs.
 
-- **Nothing invisible.** Control characters, and format characters such as a right-to-left override or a zero-width space, are refused in every field: they could make the plan show something other than what it says.
-- **Nothing Waybar reads.** `{`, `}`, `<`, `>` and `&` are refused in `icon` and `tooltip`: Waybar formats those strings and renders them as Pango markup.
+- **Nothing invisible.** Control characters, format characters such as a right-to-left override or a zero-width space, and characters that draw nothing (Hangul fillers, the combining grapheme joiner, the blank Braille pattern) are refused in every field: they could make the plan show something other than what it says.
+- **No padding.** `name`, `description` and `tooltip` may not start or end with a space or hold two in a row: a run of spaces could push the rest onto a terminal row of its own, where it would read as one more line of the plan.
+- **Nothing Waybar reads.** `{`, `}`, `<`, `>` and `&` are refused in `icon` and `tooltip`: Waybar formats those strings and renders them as Pango markup. A `name` may hold them (`R&D`); where it stands in for a missing tooltip it is written escaped.
 - **Nothing unknown.** A key this KaikiDE does not know makes the plugin invalid, so a plugin never loads as part of what its author wrote.
 - **`run` is a list, never a string.** No shell reads it, so `;`, `$HOME`, `~` and spaces inside one item are that item's text. A plugin that wants a pipe says so in plain sight: `["sh", "-c", "grim - | wl-copy"]`.
 
@@ -83,7 +84,9 @@ kaiki writes `~/.config/kaiki/generated/waybar-plugins.jsonc`: the group `group/
 "on-click": "kaiki plugin run jp-ocr ocr"
 ```
 
-Waybar runs `on-click` through a shell, so that line is built from the two validated names only. Nothing else a plugin wrote reaches it; `kaiki plugin run` reads the manifest again, checks it and that the plugin is enabled, and starts `run` as an argument list. The program is a child of the bar, like any other click, and its exit code is `kaiki plugin run`'s.
+Waybar runs `on-click` through a shell, so that line is built from the two validated names only. Nothing else a plugin wrote reaches it; `kaiki plugin run` reads the manifest again, checks it and that the plugin is enabled, and starts `run` as an argument list. 
+
+**The program is started and let go.** `kaiki plugin run` gives it a session of its own, starts it in your home directory with the bar's environment, and returns `0` as soon as it runs, without waiting for it (`1` when it cannot be started). Waybar sends `SIGTERM` to everything a click started when it reloads its config or exits, and kaiki reloads the bar after every plugin change; without a session of its own, a window or a recorder that a button opened would close then. The program's output goes where the bar's does.
 
 The starter `waybar/config.jsonc` includes the file and places the group:
 
@@ -107,7 +110,7 @@ kaiki plugin run <name> <button>      # what a bar button calls
 ```
 
 - **`list`** shows every folder with its state (`enabled`, `disabled`, `invalid`), each button with its command, and a note when the bar does not include the buttons. It reads the disk and needs neither kaikid nor the shell.
-- **`disable`** takes the plugin's buttons off the bar and makes `kaiki plugin run` refuse it; `enable` brings it back. The set of disabled plugins is `~/.config/kaiki/plugins.json` (`{"disabled": ["jp-ocr"]}`). A `plugins.json` that does not parse is reported and left alone, and until it is fixed no plugin command runs: treating it as empty would switch disabled plugins on.
+- **`disable`** takes the plugin's buttons off the bar and makes `kaiki plugin run` refuse it; `enable` brings it back. The set of disabled plugins is `~/.config/kaiki/plugins.json` (`{"disabled": ["jp-ocr"]}`). A `plugins.json` that is not exactly that object (it does not parse, is `null`, or has another key, say a misspelt `disable`) is reported and left alone, and until it is fixed no plugin command runs: treating it as empty would switch disabled plugins on.
 - After editing a `plugin.json` by hand, run `kaiki plugin enable <name>` to rewrite the bar file. A changed `run` needs nothing: it is read at each click.
 - To remove a plugin, delete its folder, or roll back the pack that brought it.
 

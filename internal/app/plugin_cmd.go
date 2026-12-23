@@ -168,8 +168,8 @@ func runPluginSwitch(on bool, args []string, stdout, stderr io.Writer) int {
 // runPluginRun is what a bar button's click calls. The Waybar file holds
 // only "kaiki plugin run <plugin> <button>"; the program comes from the
 // manifest, read and validated again now, and is started as an argument
-// list. It runs in this process, a child of the bar like any other click,
-// so it does not die with a kaikid restart.
+// list. kaiki starts it itself, not kaikid: a child of kaikid would die with
+// every kaikid restart.
 func runPluginRun(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) != 2 {
 		_, _ = fmt.Fprintln(stderr, "Usage: kaiki plugin run <name> <button>")
@@ -179,20 +179,39 @@ func runPluginRun(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if err != nil {
 		return pluginError(stderr, err)
 	}
-	//nolint:gosec // G204: this is the feature. The argument list is the one the user agreed to in the plan of kaiki pack apply, validated by plugin.Parse, and no shell reads it.
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err = cmd.Run()
-	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return 0
-	case errors.As(err, &exit) && exit.ExitCode() > 0:
-		return exit.ExitCode()
-	default:
+	if err := startDetached(ctx, argv, stdout, stderr); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki plugin: %s: %v\n", plugin.CommandLine(argv), err)
 		return 1
 	}
+	return 0
+}
+
+// startDetached starts a button's program and lets go of it. Waybar sends
+// SIGTERM to the process group of every click it started when it reloads its
+// config or exits, and kaiki reloads the bar itself after each plugin
+// change; a window or a recorder a button opened must not close with that.
+// So the program gets a session of its own, is not tied to this process's
+// context (the same SIGTERM cancels it) and is not waited for. It starts in
+// the home directory: the bar's own directory depends on how it was started.
+func startDetached(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
+	//nolint:gosec // G204: this is the feature. The argument list is the one the user agreed to in the plan of kaiki pack apply, validated by plugin.Parse, and no shell reads it.
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if home, err := os.UserHomeDir(); err == nil {
+		cmd.Dir = home
+	}
+	// Only a real file can be handed over: a pipe copied by this process
+	// would break when it exits, ahead of the program.
+	if f, ok := stdout.(*os.File); ok {
+		cmd.Stdout = f
+	}
+	if f, ok := stderr.(*os.File); ok {
+		cmd.Stderr = f
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 func pluginError(stderr io.Writer, err error) int {

@@ -277,6 +277,45 @@ func TestSyncBarWritesOneModulePerEnabledButton(t *testing.T) {
 	}
 }
 
+// A button without a tooltip shows the plugin's name, which may hold what
+// Waybar reads in "tooltip-format": braces are its format fields and the
+// rest is Pango markup. Unescaped, "R&D {tools}" would cost the button its
+// label, because Waybar drops the whole format on an error.
+func TestSyncBarEscapesThePluginNameUsedAsATooltip(t *testing.T) {
+	t.Parallel()
+	store, kaiki := newStore(t, map[string]string{
+		"rd": `{"api": 1, "name": "R&D {tools} <b>", "bar": [{"id": "x", "icon": "X", "run": ["x"]}]}`,
+	})
+	if _, err := store.SyncBar(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(kaiki, "generated", "waybar-plugins.jsonc")) //nolint:gosec // test-owned temp path
+	if want := `"tooltip-format": "R&amp;D {{tools}} &lt;b&gt;"`; !strings.Contains(string(got), want) {
+		t.Errorf("bar file:\n%s\nwant a line with %s", got, want)
+	}
+}
+
+// plugins.json is read strictly: a file that is valid JSON but not the
+// object KaikiDE writes (a typo in the key, null) must not read as "nothing
+// is disabled".
+func TestSettingsFileThatIsNotTheDisabledSetIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`null`, `[]`, `{"disable": ["jp-ocr"]}`, `{"disabled": ["jp-ocr"]} {}`, `{"disabled": "jp-ocr"}`, ``} {
+		store, kaiki := newStore(t, map[string]string{"jp-ocr": ocrManifest})
+		writeFile(t, filepath.Join(kaiki, "plugins.json"), body)
+		if _, err := store.Command("jp-ocr", "ocr"); err == nil {
+			t.Errorf("plugins.json %q: a command ran", body)
+		}
+	}
+	for _, body := range []string{`{}`, `{"disabled": []}`, `{"disabled": null}`, "{\"disabled\": [\"other\"]}\n"} {
+		store, kaiki := newStore(t, map[string]string{"jp-ocr": ocrManifest})
+		writeFile(t, filepath.Join(kaiki, "plugins.json"), body)
+		if _, err := store.Command("jp-ocr", "ocr"); err != nil {
+			t.Errorf("plugins.json %q: %v", body, err)
+		}
+	}
+}
+
 // The file must exist even with no plugins, so Waybar's include finds it.
 func TestSyncBarWithoutPluginsWritesAnEmptyGroup(t *testing.T) {
 	t.Parallel()

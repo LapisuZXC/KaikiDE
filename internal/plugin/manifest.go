@@ -118,10 +118,10 @@ func validateManifest(m Manifest) error {
 	if m.Name == "" {
 		return fmt.Errorf("%w: \"name\" is required", ErrInvalid)
 	}
-	if err := checkText("name", m.Name, maxTitleLen, ""); err != nil {
+	if err := checkLabel("name", m.Name, maxTitleLen, ""); err != nil {
 		return err
 	}
-	if err := checkText("description", m.Description, maxDescLen, ""); err != nil {
+	if err := checkLabel("description", m.Description, maxDescLen, ""); err != nil {
 		return err
 	}
 	if len(m.Bar) > maxButtons {
@@ -148,7 +148,7 @@ func validateButton(b Button) error {
 	if err := checkIcon(where+"icon", b.Icon); err != nil {
 		return err
 	}
-	if err := checkText(where+"tooltip", b.Tooltip, maxTooltipLen, waybarSpecial); err != nil {
+	if err := checkLabel(where+"tooltip", b.Tooltip, maxTooltipLen, waybarSpecial); err != nil {
 		return err
 	}
 	return checkRun(where+"run", b.Run)
@@ -162,13 +162,36 @@ func checkText(key, value string, limit int, refused string) error {
 	if len(value) > limit {
 		return fmt.Errorf("%w: %s is longer than %d bytes", ErrInvalid, key, limit)
 	}
-	if !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool { return !unicode.IsPrint(r) }) {
+	if !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool { return !isShown(r) }) {
 		return fmt.Errorf("%w: %s has a control, invisible or unprintable character", ErrInvalid, key)
 	}
 	if strings.ContainsAny(value, refused) {
 		return fmt.Errorf("%w: %s may not contain any of %s (Waybar reads them)", ErrInvalid, key, refused)
 	}
 	return nil
+}
+
+// checkLabel accepts text that is printed bare in the plan: a name, a
+// description, a tooltip. On top of checkText it refuses padding, because a
+// run of spaces can push the rest of the text onto a terminal row of its
+// own, where it reads as one more line of the plan.
+func checkLabel(key, value string, limit int, refused string) error {
+	if err := checkText(key, value, limit, refused); err != nil {
+		return err
+	}
+	if strings.TrimSpace(value) != value || strings.Contains(value, "  ") {
+		return fmt.Errorf("%w: %s may not start or end with a space or hold two spaces in a row", ErrInvalid, key)
+	}
+	return nil
+}
+
+// isShown reports a character that draws something, or the plain space.
+// unicode.IsPrint alone lets through code points that are letters, marks or
+// symbols by category and still draw nothing: the Hangul fillers, the
+// combining grapheme joiner, the blank Braille pattern.
+func isShown(r rune) bool {
+	const brailleBlank = '\u2800'
+	return unicode.IsPrint(r) && r != brailleBlank && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 }
 
 // checkIcon accepts a few glyphs. Private-use code points pass because Nerd
@@ -179,7 +202,7 @@ func checkIcon(key, icon string) error {
 		return fmt.Errorf("%w: %s must be 1 to %d characters", ErrInvalid, key, maxIconRunes)
 	}
 	for _, r := range icon {
-		if r == ' ' || (!unicode.IsPrint(r) && !unicode.Is(unicode.Co, r)) {
+		if r == ' ' || (!isShown(r) && !unicode.Is(unicode.Co, r)) {
 			return fmt.Errorf("%w: %s has a space or a control, invisible or unprintable character", ErrInvalid, key)
 		}
 	}

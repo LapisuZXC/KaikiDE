@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/app"
@@ -192,15 +193,17 @@ func TestRunCLIPluginListEnableDisable(t *testing.T) {
 }
 
 // A click runs the program of the manifest as an argument list: no shell
-// splits or expands what the plugin wrote, and the program's exit code and
-// output come back.
+// splits or expands what the plugin wrote.
 func TestRunCLIPluginRunStartsTheProgramWithoutAShell(t *testing.T) {
 	home := isolateThemeHome(t)
 	out := t.TempDir()
 	odd := filepath.Join(out, "a b; touch pwned $HOME")
+	done := filepath.Join(t.TempDir(), "done")
+	if err := syscall.Mkfifo(done, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	manifest, err := json.Marshal(map[string]any{"api": 1, "name": "T", "bar": []map[string]any{
-		{"id": "touch", "icon": "t", "run": []string{"touch", odd}},
-		{"id": "fail", "icon": "f", "run": []string{"sh", "-c", "echo out; echo err >&2; exit 7"}},
+		{"id": "touch", "icon": "t", "run": []string{"sh", "-c", `touch "$1"; echo done >"$2"`, "sh", odd, done}},
 		{"id": "gone", "icon": "g", "run": []string{"kaiki-no-such-program"}},
 	}})
 	if err != nil {
@@ -216,13 +219,13 @@ func TestRunCLIPluginRunStartsTheProgramWithoutAShell(t *testing.T) {
 	if code, _, stderr := runPluginCLI(t, "run", "t", "touch"); code != 0 {
 		t.Fatalf("run: code=%d stderr=%q", code, stderr)
 	}
+	// The program is not waited for; it says on the fifo that it is done.
+	if _, err := os.ReadFile(done); err != nil { //nolint:gosec // test-owned fifo
+		t.Fatal(err)
+	}
 	entries, _ := os.ReadDir(out)
 	if len(entries) != 1 || entries[0].Name() != "a b; touch pwned $HOME" {
 		t.Errorf("the argument was split or expanded: %v", entries)
-	}
-
-	if code, stdout, stderr := runPluginCLI(t, "run", "t", "fail"); code != 7 || stdout != "out\n" || !strings.Contains(stderr, "err\n") {
-		t.Errorf("failing program = (%d, %q, %q)", code, stdout, stderr)
 	}
 	for _, tc := range []struct {
 		args []string
@@ -245,6 +248,69 @@ func TestRunCLIPluginRunStartsTheProgramWithoutAShell(t *testing.T) {
 	if entries, _ := os.ReadDir(out); len(entries) != 1 {
 		t.Errorf("a refused run started a program: %v", entries)
 	}
+}
+
+// Waybar signals the process group of every click it started when it reloads
+// its config or exits, and kaiki itself reloads the bar after a plugin
+// change. A program a button started (a window, a recorder) must outlive
+// that, so it gets a session of its own and kaiki does not wait for it. It
+// starts in the home directory, not wherever the bar happened to be started.
+func TestRunCLIPluginRunDetachesTheProgram(t *testing.T) {
+	home := isolateThemeHome(t)
+	dir := t.TempDir()
+	started, release := filepath.Join(dir, "started"), filepath.Join(dir, "release")
+	for _, fifo := range []string{started, release} {
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Reports its pid, its session and its directory, then stays alive until
+	// the test lets it go.
+	script := `read -r pid _ _ _ _ sid _ </proc/$$/stat; echo "$pid $sid $(pwd)" >"$1"; read -r _ <"$2"`
+	manifest, err := json.Marshal(map[string]any{"api": 1, "name": "T", "bar": []map[string]any{
+		{"id": "stay", "icon": "s", "run": []string{"sh", "-c", script, "sh", started, release}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installPlugin(t, home, "t", string(manifest))
+
+	type result struct {
+		code   int
+		stderr string
+	}
+	done := make(chan result, 1)
+	go func() {
+		code, _, stderr := runPluginCLI(t, "run", "t", "stay")
+		done <- result{code, stderr}
+	}()
+	report, err := os.ReadFile(started) //nolint:gosec // test-owned fifo; the read waits for the program
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(string(report))
+	detached := len(fields) == 3 && fields[0] == fields[1]
+	if !detached {
+		t.Errorf("program reported %q, want its own session (pid == session id)", report)
+	} else if fields[2] != home {
+		t.Errorf("program started in %q, want the home directory %q", fields[2], home)
+	}
+	letGo := func() {
+		if err := os.WriteFile(release, []byte("go\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	if !detached {
+		// The old behaviour waits for the program: free it first.
+		letGo()
+		<-done
+		return
+	}
+	// The program is still blocked on the second fifo; run must be back.
+	if got := <-done; got.code != 0 {
+		t.Errorf("run = (%d, %q), want 0 while the program is still running", got.code, got.stderr)
+	}
+	letGo()
 }
 
 // kaikid writes the bar file when it starts, so the include in the bar config

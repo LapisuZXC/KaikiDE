@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -33,6 +34,8 @@ var (
 	ErrNotFound = errors.New("no such plugin")
 	// ErrDisabled reports a plugin switched off with kaiki plugin disable.
 	ErrDisabled = errors.New("plugin is disabled")
+
+	errSettingsShape = errors.New(`want one object, {"disabled": [names]}`)
 )
 
 // Plugin is one folder of the plugins directory. An invalid one is listed
@@ -83,9 +86,16 @@ func (s Store) readDisabled() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", s.Settings, err)
 	}
-	var file settingsFile
-	if err := json.Unmarshal(raw, &file); err != nil {
+	// Strict, like the manifest: "null" or a misspelt key is valid JSON
+	// that would otherwise read as "nothing is disabled".
+	var file *settingsFile
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&file); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", s.Settings, err)
+	}
+	if _, err := dec.Token(); file == nil || !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("parse %s: %w", s.Settings, errSettingsShape)
 	}
 	return file.Disabled, nil
 }
@@ -269,7 +279,7 @@ func RenderBar(plugins []Plugin) []byte {
 			key := "custom/" + p.Name + "_" + b.ID
 			tooltip := b.Tooltip
 			if tooltip == "" {
-				tooltip = p.Title
+				tooltip = waybarLiteral(p.Title)
 			}
 			group.Modules = append(group.Modules, key)
 			modules = append(modules, jsonMember(key, barModule{
@@ -281,6 +291,14 @@ func RenderBar(plugins []Plugin) []byte {
 	}
 	members := append([]string{jsonMember(BarGroup, group)}, modules...)
 	return []byte(barHeader + "{\n" + strings.Join(members, ",\n") + "\n}\n")
+}
+
+// waybarLiteral makes a plugin's name literal in "tooltip-format". A tooltip
+// of its own never needs it: validation refuses these characters there. A
+// name may hold them ("R&D"), and Waybar would read braces as format fields
+// and the rest as Pango markup; on a format error it drops the label too.
+func waybarLiteral(text string) string {
+	return strings.NewReplacer("{", "{{", "}", "}}", "&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
 }
 
 // jsonMember renders one member of the top-level object. The members are
