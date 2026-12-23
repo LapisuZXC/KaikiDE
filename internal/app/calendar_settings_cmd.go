@@ -127,4 +127,7 @@ func formatCalendarSettings(w io.Writer, st calendar.SettingsStatus) {
 		lead = strconv.Itoa(st.ReminderLeadMin) + " min before an event"
 	}
 	_, _ = fmt.Fprintf(w, "source: %s\nreminder lead: %s\n", st.Source, lead)
+	if st.Problem != "" {
+		_, _ = fmt.Fprintf(w, "problem: %s\n", st.Problem)
+	}
 }

@@ -87,9 +87,6 @@ func (s *Service) loadSettings() (settings map[string]json.RawMessage, found boo
 	if _, err := sourceOf(settings); err != nil {
 		return nil, false, err
 	}
-	if _, err := reminderLeadOf(settings); err != nil {
-		return nil, false, err
-	}
 	return settings, true, nil
 }
 
@@ -100,12 +97,18 @@ func (s *Service) saveSource(src string) error {
 // saveSetting writes one key of the settings file and keeps every other key,
 // also the ones this version does not know; a nil value removes the key. A
 // value that is already there writes nothing, and a file that does not parse
-// is an error, never something to write over.
+// is an error, never something to write over. Every writer of the file is in
+// this process when kaikid runs (the commands go through it), so a mutex is
+// enough.
 func (s *Service) saveSetting(key string, value json.RawMessage) error {
 	path := s.settingsPath()
 	if path == "" {
 		return nil
 	}
+	// A read that settles the source writes here without the lock the
+	// commands hold, so the read-change-write has one of its own.
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	settings, _, err := s.loadSettings()
 	if err != nil {
 		return err

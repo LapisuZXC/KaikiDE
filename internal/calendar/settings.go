@@ -33,6 +33,9 @@ type SettingsStatus struct {
 	Source          string           `json:"source"`
 	ReminderLeadMin int              `json:"reminder_lead_min"`
 	Ranges          map[string]Range `json:"ranges"`
+	// Problem is a value in the file that cannot be followed; the status
+	// shows the default that stands in for it.
+	Problem string `json:"problem,omitempty"`
 }
 
 // SettingsPatch changes the settings this file owns besides the source, which
@@ -65,25 +68,41 @@ func (p SettingsPatch) Check() error {
 
 func validReminderLead(v int) bool { return v >= minReminderLeadMin && v <= maxReminderLeadMin }
 
-func reminderLeadOf(settings map[string]json.RawMessage) (int, error) {
+// reminderLeadOf is the lead the settings ask for. A value that cannot be
+// followed is a typo in one setting, not a reason to stop reading notes: the
+// default applies and problem says what is wrong, as with a bad value in
+// sounds.json.
+func reminderLeadOf(settings map[string]json.RawMessage, path string) (lead int, problem string) {
 	raw, ok := settings[settingReminderLead]
 	if !ok {
-		return defaultReminderLeadMin, nil
+		return defaultReminderLeadMin, ""
 	}
-	var lead int
 	if err := json.Unmarshal(raw, &lead); err != nil || !validReminderLead(lead) {
-		return 0, fmt.Errorf("%w: calendar.json: %s is %s (want %d..%d)", ErrInvalidState, settingReminderLead, raw, minReminderLeadMin, maxReminderLeadMin)
+		return defaultReminderLeadMin, fmt.Sprintf("%s: %s is %s (want %d..%d); using %d", path, settingReminderLead, raw, minReminderLeadMin, maxReminderLeadMin, defaultReminderLeadMin)
 	}
-	return lead, nil
+	return lead, ""
 }
 
-// reminderLead is how many minutes before an event its early reminder is due.
-func (s *Service) reminderLead() (int, error) {
+// reminderLead is how many minutes before an event its early reminder is due,
+// and what is wrong with the setting when the default stands in for it.
+func (s *Service) reminderLead() (lead int, problem string, err error) {
 	settings, _, err := s.loadSettings()
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return reminderLeadOf(settings)
+	lead, problem = reminderLeadOf(settings, s.settingsPath())
+	return lead, problem, nil
+}
+
+// SettingsProblem is what is wrong with the settings file, for a log: the
+// error that stops the calendar, or the value a default stands in for. It is
+// empty when the file is sound.
+func (s *Service) SettingsProblem() string {
+	_, problem, err := s.reminderLead()
+	if err != nil {
+		return err.Error()
+	}
+	return problem
 }
 
 // Settings reads the settings file; like every read here it follows a hand
@@ -97,13 +116,14 @@ func (s *Service) Settings() (SettingsStatus, error) {
 	if err != nil {
 		return SettingsStatus{}, err
 	}
-	lead, err := s.reminderLead()
+	lead, problem, err := s.reminderLead()
 	if err != nil {
 		return SettingsStatus{}, err
 	}
 	return SettingsStatus{
 		Source:          src,
 		ReminderLeadMin: lead,
+		Problem:         problem,
 		Ranges: map[string]Range{
 			settingReminderLead: {Min: minReminderLeadMin, Max: maxReminderLeadMin, Default: defaultReminderLeadMin},
 			"focus_min":         {Min: minPresetMin, Max: maxPresetMin, Default: defaultFocusMin},
@@ -135,6 +155,11 @@ func (s *Service) PatchSettings(p SettingsPatch) (SettingsStatus, error) {
 		if err := s.saveSource(SourceObsidian); err != nil {
 			return SettingsStatus{}, err
 		}
+	}
+	// The value in the file is not the one in effect, and it is the user's
+	// to repair: a write here would replace it unseen.
+	if before.Problem != "" {
+		return SettingsStatus{}, fmt.Errorf("%w: not changed, repair the file first: %s", ErrInvalidState, before.Problem)
 	}
 	cur := before.ReminderLeadMin
 	switch {

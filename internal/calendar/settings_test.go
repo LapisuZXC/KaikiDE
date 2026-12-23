@@ -109,26 +109,87 @@ func TestPatchSettingsRefusesBadValues(t *testing.T) {
 	}
 }
 
-func TestBrokenReminderLeadIsReportedAndLeftAlone(t *testing.T) {
+// A bad reminder lead is a typo in one setting: it is reported, the default
+// applies, and the notes and the other settings go on working. The file is
+// the user's to repair, so no write replaces the value.
+func TestBadReminderLeadIsReportedAndTheDefaultApplies(t *testing.T) {
 	t.Parallel()
 
 	for name, content := range map[string]string{
 		"not a number": `{"reminder_lead_min": "soon"}`,
 		"out of range": `{"reminder_lead_min": 500}`,
-		"not json":     `{"reminder_lead_min": `,
 	} {
 		home := t.TempDir()
 		seedFile(t, settingsPath(home), content)
 		svc := calendar.New(calendar.Deps{HomeDir: home})
-		if _, err := svc.Settings(); !errors.Is(err, calendar.ErrInvalidState) {
-			t.Errorf("%s: Settings err = %v, want ErrInvalidState", name, err)
+		st, err := svc.Settings()
+		if err != nil || st.ReminderLeadMin != 10 || !strings.Contains(st.Problem, "reminder_lead_min") || !strings.Contains(st.Problem, "calendar.json") {
+			t.Errorf("%s: Settings = (%+v, %v), want the 10 minute default and a problem naming the key and the file", name, st, err)
 		}
-		if _, err := svc.PatchSettings(calendar.SettingsPatch{ReminderLeadMin: intPtr(5)}); !errors.Is(err, calendar.ErrInvalidState) {
-			t.Errorf("%s: PatchSettings err = %v, want ErrInvalidState", name, err)
+		for what, patch := range map[string]calendar.SettingsPatch{
+			"set":   {ReminderLeadMin: intPtr(5)},
+			"reset": {Reset: []string{"reminder_lead_min"}},
+		} {
+			if _, err := svc.PatchSettings(patch); !errors.Is(err, calendar.ErrInvalidState) {
+				t.Errorf("%s: PatchSettings %s err = %v, want ErrInvalidState", name, what, err)
+			}
 		}
 		if got := mustReadFile(t, settingsPath(home)); got != content {
-			t.Errorf("%s: the broken file was rewritten: %q", name, got)
+			t.Errorf("%s: the file was rewritten: %q", name, got)
 		}
+	}
+}
+
+func TestSettingsWithoutAProblemReportNone(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	seedFile(t, settingsPath(home), `{"reminder_lead_min": 15}`)
+	st, err := calendar.New(calendar.Deps{HomeDir: home}).Settings()
+	if err != nil || st.ReminderLeadMin != 15 || st.Problem != "" {
+		t.Errorf("Settings = (%+v, %v), want a 15 minute lead and no problem", st, err)
+	}
+}
+
+// Only the key a write changes has to be sound: a bad reminder lead does not
+// keep the vault from being picked, and the pick leaves the bad value alone.
+func TestBadReminderLeadDoesNotBlockPickingAVault(t *testing.T) {
+	t.Parallel()
+
+	home := seedTwoObsidianVaults(t)
+	seedFile(t, settingsPath(home), `{"reminder_lead_min": 500}`)
+	svc := calendar.New(calendar.Deps{HomeDir: home})
+	if _, err := svc.SetActiveVault("alpha-vault"); err != nil {
+		t.Fatalf("SetActiveVault: %v", err)
+	}
+	got := mustReadFile(t, settingsPath(home))
+	for _, want := range []string{`"reminder_lead_min": 500`, `"source": "obsidian"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("calendar.json lacks %s:\n%s", want, got)
+		}
+	}
+}
+
+// A file that is not JSON says nothing about where the notes live, so nothing
+// is read or written until it is repaired.
+func TestUnreadableSettingsFileIsAnErrorAndLeftAlone(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	content := `{"reminder_lead_min": `
+	seedFile(t, settingsPath(home), content)
+	svc := calendar.New(calendar.Deps{HomeDir: home})
+	if _, err := svc.Settings(); !errors.Is(err, calendar.ErrInvalidState) {
+		t.Errorf("Settings err = %v, want ErrInvalidState", err)
+	}
+	if _, err := svc.PatchSettings(calendar.SettingsPatch{ReminderLeadMin: intPtr(5)}); !errors.Is(err, calendar.ErrInvalidState) {
+		t.Errorf("PatchSettings err = %v, want ErrInvalidState", err)
+	}
+	if _, err := svc.CheckReminders(context.Background()); !errors.Is(err, calendar.ErrInvalidState) {
+		t.Errorf("CheckReminders err = %v, want ErrInvalidState", err)
+	}
+	if got := mustReadFile(t, settingsPath(home)); got != content {
+		t.Errorf("the broken file was rewritten: %q", got)
 	}
 }
 
@@ -191,17 +252,63 @@ func TestReminderLeadOfOneMinuteFiresOnceBeforeTheStart(t *testing.T) {
 	assertNoReminders(t, svc, notifier, 2)
 }
 
-func TestReminderCheckFailsOnABrokenSettingsFile(t *testing.T) {
+// What kaikid writes to its log: nothing for a sound file, the stand-in for a
+// bad value, the error for a file that stops the calendar.
+func TestSettingsProblemNamesWhatIsWrongWithTheFile(t *testing.T) {
+	t.Parallel()
+
+	for content, want := range map[string]string{
+		`{"reminder_lead_min": 15}`:  "",
+		`{"reminder_lead_min": 500}`: "reminder_lead_min is 500 (want 0..120); using 10",
+		`{"source": "dropbox"}`:      "source is",
+		`[]`:                         "must contain a JSON object",
+	} {
+		home := t.TempDir()
+		seedFile(t, settingsPath(home), content)
+		got := calendar.New(calendar.Deps{HomeDir: home}).SettingsProblem()
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("SettingsProblem for %s = %q, want it to contain %q", content, got, want)
+		}
+	}
+}
+
+// A typo in the lead must not cost the user their reminders.
+func TestBadReminderLeadStillRemindsAtTheDefault(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	svc := calendar.New(calendar.Deps{HomeDir: home, Now: func() time.Time { return time.Date(2026, 12, 11, 13, 50, 0, 0, time.UTC) }})
+	svc := calendar.New(calendar.Deps{HomeDir: home, Notifier: &fakeNotifier{}, Now: func() time.Time { return time.Date(2026, 12, 11, 13, 50, 0, 0, time.UTC) }})
 	if _, err := svc.AddItem("2026-12-11", "ML sync", "14:00"); err != nil {
 		t.Fatalf("AddItem: %v", err)
 	}
 	seedFile(t, settingsPath(home), `{"reminder_lead_min": 500}`)
-	if _, err := svc.CheckReminders(context.Background()); !errors.Is(err, calendar.ErrInvalidState) {
-		t.Errorf("CheckReminders err = %v, want ErrInvalidState", err)
+	assertReminderFired(t, svc, "pre", "normal")
+}
+
+// A read that settles the source of an earlier vault pick writes the file
+// too; it must not undo a setting written at the same moment.
+func TestSettingsWritesFromAReadAndAPatchDoNotLoseEachOther(t *testing.T) {
+	t.Parallel()
+
+	for range 50 {
+		home := seedTwoObsidianVaults(t)
+		seedFile(t, statePath(home), `{"active_vault": "alpha-vault"}`)
+		svc := calendar.New(calendar.Deps{HomeDir: home})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _, _ = svc.ActiveVault()
+		}()
+		if _, err := svc.PatchSettings(calendar.SettingsPatch{ReminderLeadMin: intPtr(30)}); err != nil {
+			t.Fatalf("PatchSettings: %v", err)
+		}
+		<-done
+		got := mustReadFile(t, settingsPath(home))
+		for _, want := range []string{`"reminder_lead_min": 30`, `"source": "obsidian"`} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("calendar.json lacks %s:\n%s", want, got)
+			}
+		}
 	}
 }
 

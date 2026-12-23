@@ -17,7 +17,7 @@ func (s *Service) CheckReminders(ctx context.Context) ([]ReminderEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	lead, err := s.reminderLead()
+	lead, _, err := s.reminderLead()
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,9 @@ SettingsSection {
     // failed read: the rows then say why instead of showing made-up values.
     property var settings: null
     property string loadError: ""
+    // A reminder lead in the file that kaikid cannot follow: the default is
+    // in effect and the row is off until the file is repaired.
+    readonly property string leadProblem: (settings && settings.problem) || ""
     readonly property var ranges: (settings && settings.ranges) || ({})
     readonly property var pomodoro: kaiki.pomodoro || ({})
     // The source says Obsidian but the notes are in Local: the vault that
@@ -38,6 +41,8 @@ SettingsSection {
     function patch(params, what) {
         tab.statusMessage("Saving " + what + "...", false);
         kaiki.call("v1/calendar.settings", params, function(res, err) {
+            // The hub closed while a number's last step was on its way.
+            if (!tab) return;
             if (err) {
                 tab.statusMessage("Calendar settings: " + err.message, true);
                 tab.load();
@@ -52,6 +57,8 @@ SettingsSection {
         params.keep_timer = true;
         tab.statusMessage("Saving " + what + "...", false);
         kaiki.call("v1/pomodoro.preset", params, function(res, err) {
+            // The hub closed while a number's last step was on its way.
+            if (!tab) return;
             if (err) {
                 tab.statusMessage("Pomodoro: " + err.message, true);
                 kaiki.refreshPomodoro();
@@ -102,11 +109,13 @@ SettingsSection {
 
             Text {
                 Layout.fillWidth: true
-                visible: !tab.kaiki.connected || tab.loadError !== ""
+                visible: !tab.kaiki.connected || tab.loadError !== "" || tab.leadProblem !== ""
                 wrapMode: Text.Wrap
                 text: !tab.kaiki.connected
                     ? "kaikid is not running: nothing can be read or changed here."
-                    : tab.loadError + ". Nothing is written until calendar.json is repaired."
+                    : tab.loadError !== ""
+                        ? tab.loadError + ". Nothing is written until calendar.json is repaired."
+                        : tab.leadProblem + ". The reminder lead is not written until the file is repaired."
                 color: tab.kaiki.err
                 font.family: tab.kaiki.fontUI
                 font.pixelSize: 11
@@ -149,7 +158,7 @@ SettingsSection {
             SettingHeading { kaiki: tab.kaiki; title: "Reminders"; note: "every event also reminds when it starts" }
             SettingStepper {
                 kaiki: tab.kaiki
-                enabled: !!tab.settings
+                enabled: !!tab.settings && tab.leadProblem === ""
                 opacity: enabled ? 1 : 0.55
                 title: "Remind before an event"
                 value: tab.settings ? tab.settings.reminder_lead_min : 0

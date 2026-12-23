@@ -73,7 +73,7 @@ func TestDaemonCalendarSettingsReadsAndPatches(t *testing.T) {
 
 func TestDaemonCalendarSettingsNeverOverwritesABrokenFile(t *testing.T) {
 	client, cfgDir := settingsDaemon(t)
-	broken := `{"reminder_lead_min": 500, "note": "mine"}`
+	broken := `{"reminder_lead_min": 5, "note": `
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +89,34 @@ func TestDaemonCalendarSettingsNeverOverwritesABrokenFile(t *testing.T) {
 	}
 	if got := readCalendarSettingsFile(t, cfgDir); got != broken {
 		t.Errorf("the broken calendar.json was rewritten:\n%s", got)
+	}
+}
+
+// A bad reminder lead is read as the default with the problem beside it, as a
+// bad value in sounds.json is; a write to it is refused until it is repaired.
+func TestDaemonCalendarSettingsReportsABadReminderLead(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	bad := `{"reminder_lead_min": 500, "note": "mine"}`
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "calendar.json"), []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var st calendar.SettingsStatus
+	if err := client.Call(context.Background(), protocol.MethodCalendarSettings, nil, &st); err != nil {
+		t.Fatalf("calendar.settings: %v", err)
+	}
+	if st.ReminderLeadMin != 10 || !strings.Contains(st.Problem, "reminder_lead_min") {
+		t.Errorf("settings = %+v, want the 10 minute default and the problem", st)
+	}
+	err := client.Call(context.Background(), protocol.MethodCalendarSettings, map[string]any{"reminder_lead_min": 5}, nil)
+	var rpcErr *protocol.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != protocol.CodeValidationFailed {
+		t.Errorf("calendar.settings set err = %v, want validation_failed", err)
+	}
+	if got := readCalendarSettingsFile(t, cfgDir); got != bad {
+		t.Errorf("calendar.json was rewritten:\n%s", got)
 	}
 }
 
@@ -166,6 +194,20 @@ func TestRunCLICalendarSettingsCoversTheHubsFields(t *testing.T) {
 
 	if out := run(0, "pomodoro", "preset", "--keep-timer", "40", "8"); !strings.Contains(out, "preset 40/8") {
 		t.Errorf("pomodoro preset --keep-timer output:\n%s", out)
+	}
+
+	// A typo in the file is said beside the default that stands in for it,
+	// and the command does not write over it.
+	bad := `{"reminder_lead_min": 500}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "calendar.json"), []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := run(0, "calendar", "settings"); !strings.Contains(out, "reminder lead: 10 min") || !strings.Contains(out, "problem: ") || !strings.Contains(out, "reminder_lead_min is 500") {
+		t.Errorf("calendar settings output for a bad lead:\n%s", out)
+	}
+	run(1, "calendar", "settings", "--reminder-lead=20")
+	if got := readCalendarSettingsFile(t, cfgDir); got != bad {
+		t.Errorf("calendar.json was rewritten:\n%s", got)
 	}
 }
 

@@ -28,14 +28,16 @@ sequenceDiagram
 
 ## Settings writes are patches
 
-`v1/anim.set`, `v1/overlay.set` and `v1/theme.fonts_set` take a patch: the request names only the fields it changes, and `kaikid` merges them into the file on disk under its own lock. A client never sends back a config it read earlier, so two changes made in a row both land, whichever view of the rest each client had.
+`v1/anim.set`, `v1/overlay.set`, `v1/theme.fonts_set` and `v1/notify.settings` take a patch: the request names only the fields it changes, and `kaikid` merges them into the file on disk under its own lock. A client never sends back a config it read earlier, so two changes made in a row both land, whichever view of the rest each client had.
 
 ```json
 {"jsonrpc":"2.0","id":8,"method":"v1/anim.set","params":{"blur_enabled":false,"no_apply":true}}
 {"jsonrpc":"2.0","id":9,"method":"v1/overlay.set","params":{"clock":{"size":"L"}}}
+{"jsonrpc":"2.0","id":10,"method":"v1/notify.settings","params":{"popup":{"max":2}}}
 ```
 
 - **A missing or empty field means "leave it".** `v1/anim.set` takes `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `native_wobble`, `border_shimmer`, `blur_enabled`; `v1/overlay.set` takes `clock` (`enabled`, `style`, `position`, `size`); an `activate_linux` block, the watermark removed in 0.5, is accepted and ignored. A request that carries every field still works, so a client written for the earlier full-replace contract keeps working.
+- **`v1/notify.settings` reads and writes.** Without params it answers the settings of `notifications.json` in force, with `defaults`, `layouts` and `ranges`; a patch takes `layout`, `history`, `popup` (`low_ms`, `normal_ms`, `max`) and `reset: true`, which first drops those three keys back to the defaults and keeps the per-app rules. A bad value and a file it cannot follow both answer `validation_failed`. A change is published as `notify` / `settings` with the same payload as the answer, once per change, whoever wrote the file.
 - **`themes` is not a parameter.** The per-theme map in `anim.json` and `overlay.json` is kept by the daemon; a `themes` key in a request is ignored.
 - **`reset_theme: true`** drops the active theme's override and returns to the theme's defaults; the setting fields of the same request are ignored.
 - **`no_apply: true`** (`v1/anim.set`) saves `anim.json` without regenerating `animations.lua` or reloading Hyprland. The `anim` / `updated` event is published either way.
@@ -44,6 +46,6 @@ sequenceDiagram
 - **A bad value in the request** is refused before anything is read: `v1/overlay.set` answers `invalid_params` (`-32602`), `v1/anim.set` answers `validation_failed` (`-32002`). The codes differ for historical reasons; treat either as "the request was not applied".
 - **The event follows the file, not the apply step.** If `v1/anim.set` saved `anim.json` and applying it then failed, the call returns the error and `anim` / `updated` is still published with the saved config.
 
-`v1/calendar.settings` and `v1/pomodoro.preset` follow the same rules for the fields they take ([`calendar.md`](calendar.md#settings)).
+`v1/calendar.settings` and `v1/pomodoro.preset` follow the same rules for the fields they take, with one addition: a bad `reminder_lead_min` in `calendar.json` does not fail the read, which answers the default with a `problem` beside it ([`calendar.md`](calendar.md#settings)).
 
-The two requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
+The requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.

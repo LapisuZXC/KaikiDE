@@ -29,6 +29,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerLangHandlers()
 	d.registerNotifyHandlers()
 	d.registerNotifyRuleHandlers()
+	d.registerNotifySettingsHandlers()
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
 	d.registerAppsHandlers()
@@ -378,9 +379,25 @@ func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.Pomodo
 }
 
 func (d *daemonRuntime) handleReminders(ctx context.Context) {
+	d.logCalendarSettingsProblem()
 	fired, err := d.calSvc.CheckReminders(ctx)
 	if err != nil || len(fired) == 0 {
 		return
 	}
 	d.publishEvent(protocol.TopicCalendar, "reminder", fired)
+}
+
+// logCalendarSettingsProblem says once what is wrong with calendar.json: a
+// bad reminder lead runs on its default, a file that does not parse stops the
+// reminders, and neither should happen in silence. Only the reminder ticker
+// calls it.
+func (d *daemonRuntime) logCalendarSettingsProblem() {
+	problem := d.calSvc.SettingsProblem()
+	if problem == d.calSettingsProblem {
+		return
+	}
+	d.calSettingsProblem = problem
+	if problem != "" {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: calendar settings: %s\n", problem)
+	}
 }

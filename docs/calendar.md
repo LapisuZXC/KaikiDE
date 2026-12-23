@@ -56,9 +56,14 @@ kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>
 
 `kaiki pomodoro preset` starts the timer over at the new focus length, as the panel's `25/5` and `50/10` buttons do. With `--keep-timer` an interval that is running or paused goes on, and the new lengths start with the next one; this is what the settings hub sends.
 
-Only the key that changes is written: the other keys of the file, also ones this version does not know, stay as they are, and a value that is already in effect writes nothing. A `calendar.json` that does not parse, or holds a value out of range, is an error that names the file. It is never written over, and until it is repaired the calendar reads no notes and sends no reminders.
+Only the key that changes is written: the other keys of the file, also ones this version does not know, stay as they are, and a value that is already in effect writes nothing. What a wrong file does depends on what is wrong, and no case writes over it:
 
-**RPC.** `v1/calendar.settings` without parameters returns `{source, reminder_lead_min, ranges}`, where `ranges` gives `{min, max, default}` for `reminder_lead_min`, `focus_min` and `break_min`. With `{"reminder_lead_min": n}` or `{"reset": ["reminder_lead_min"]}` it writes that and returns the same object; kaikid then publishes `calendar` / `settings_changed` with it. `v1/pomodoro.preset` takes `{focus_min?, break_min?, keep_timer?}`: a length that is not named stays. The `reminder` event's `stage` is `pre` for the early reminder (it was `pre10`) and `now` for the one at the start.
+- **A `reminder_lead_min` that is not a whole number from 0 to 120** is a typo in one setting, treated as a bad value in `sounds.json` is: the 10-minute default applies, notes and reminders go on, and the problem is said in kaikid's log, by `kaiki calendar settings` and above the hub's rows. A write to the lead (`--reminder-lead`, the hub) is refused until the value is repaired by hand; picking a vault still works and leaves the value alone.
+- **A file that does not parse, or a `source` other than `local` or `obsidian`,** says nothing about where the notes live, and guessing could mean a vault nobody chose. It is an error that names the file: until it is repaired the calendar reads no notes and sends no reminders, and kaikid's log says so once.
+
+`calendar.json` has two writers, the pick of a vault and the reminder lead, and both go through kaikid when it runs, so one lock inside kaikid keeps them from losing each other's key; `kaiki calendar` writes the file itself only when no kaikid answers.
+
+**RPC.** `v1/calendar.settings` without parameters returns `{source, reminder_lead_min, ranges, problem?}`, where `ranges` gives `{min, max, default}` for `reminder_lead_min`, `focus_min` and `break_min`, and `problem` is set while the default stands in for a bad `reminder_lead_min`. With `{"reminder_lead_min": n}` or `{"reset": ["reminder_lead_min"]}` it writes that and returns the same object; kaikid then publishes `calendar` / `settings_changed` with it. `v1/pomodoro.preset` takes `{focus_min?, break_min?, keep_timer?}`: a length that is not named stays. The `reminder` event's `stage` is `pre` for the early reminder (it was `pre10`) and `now` for the one at the start.
 
 ## Opening a day's note
 
