@@ -44,6 +44,10 @@ func TestOneSoundPerNotification(t *testing.T) {
 		{"the notification's own event replaces the urgency's", nil, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, nil, []string{"dialog-error"}},
 		{"a rule's sound beats the notification's own event", notify.Rules{"app": {Popup: true, Sound: "bell"}}, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, []string{"bell"}, nil},
 		{"a muted app is silent", notify.Rules{"app": {Mute: true, Popup: true}}, func(*notify.Incoming) {}, nil, nil},
+		// An app that plays its own sound (Telegram) must not ring twice.
+		{"a silent rule keeps the popup quiet", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, func(*notify.Incoming) {}, nil, nil},
+		{"a silent rule beats the notification's own event", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, nil, nil},
+		{"a silent rule still lets a critical one ring", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, func(in *notify.Incoming) { in.Urgency = notify.UrgencyCritical }, nil, []string{"dialog-warning"}},
 		{"popups off still ring", notify.Rules{"app": {Popup: false}}, func(*notify.Incoming) {}, nil, []string{"message-new-instant"}},
 	}
 	for _, tt := range tests {

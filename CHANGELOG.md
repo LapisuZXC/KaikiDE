@@ -5,6 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 ### Shell
+- Notifications: the per-app rule sound `silent` (`kaiki notify rule telegram sound silent`, or the Rules tab) plays nothing, so an app that rings on its own, such as Telegram, no longer rings twice.
 - The configuration hub is now Settings: `kaiki ui settings [section]` opens it, on a named section (`wallpapers`, `animations`, `clock`, `fonts`) or on the one last used. The sections are a column on the left instead of a tab row, in a slightly larger window (900×540), which leaves room for the sections to come. `kaiki ui wallpaper` still works, so existing keybinds and Waybar configs need no change; the default `SUPER + SHIFT + W` bind and the bar's right click now run `kaiki ui settings`. See `docs/settings-hub.md`.
 - `kaiki ui --mode=fast settings`, and `kaiki ui settings` without the Quickshell shell, print the commands that change the same settings instead of opening the TUI's theme tab; from a keybind the reason arrives as a desktop notification.
 - The shell's IPC has `toggleSection`: `qs ipc call kaiki toggleSection settings <section>` opens the hub on a section, switches to it, or closes the hub when it already shows. `toggle` and `open` are unchanged, and the hub's old panel name still works: `toggle wallpaper` and `open wallpaper` open the hub on Wallpapers.

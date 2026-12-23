@@ -20,7 +20,7 @@ const (
 	notifySettingsDebounce = 250 * time.Millisecond
 	// notifyWatchRetry is how soon a failed watch on the config dir is tried again.
 	notifyWatchRetry = 5 * time.Second
-	notifyRulesUsage = "Usage: kaiki notify [--dry-run] rule <app> <mute|unmute|popup on|off|sound <name|/path|none>|reset>"
+	notifyRulesUsage = "Usage: kaiki notify [--dry-run] rule <app> <mute|unmute|popup on|off|sound <name|/path|silent|none>|reset>"
 )
 
 // notifyRuleChange is one edit to an app's rule; nil fields stay as they are.
