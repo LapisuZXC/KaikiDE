@@ -153,6 +153,30 @@ ColumnLayout {
         }
     }
 
+    // The second click deletes only when it is a decision of its own: the rest
+    // of a double (or triple) click falls into this pause and is ignored.
+    Timer {
+        id: deletePause
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+
+    function askDelete(targetId) {
+        if (panel.confirmDeleteId !== targetId) {
+            panel.confirmDeleteId = targetId;
+            panel.statusIsError = false;
+            panel.statusMsg = "Click Del? again to delete " + targetId + " (Esc cancels)";
+        } else if (!deletePause.running) {
+            panel.deleteTheme(targetId);
+            return;
+        }
+        deletePause.restart();
+    }
+
+    // The window closes on an Escape shortcut, which wins over a key handler:
+    // the open question claims the key first.
+    Keys.onShortcutOverride: function(event) {
+        event.accepted = event.key === Qt.Key_Escape && panel.confirmDeleteId !== "";
+    }
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
             moveSelection(-1);
@@ -180,6 +204,7 @@ ColumnLayout {
         } else if (event.key === Qt.Key_Escape) {
             if (panel.confirmDeleteId !== "") {
                 panel.confirmDeleteId = "";
+                panel.statusMsg = "";
             } else if (shellRoot) {
                 shellRoot.activePanel = "";
             }
@@ -425,15 +450,7 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (panel.confirmDeleteId === modelData.id) {
-                                panel.deleteTheme(modelData.id);
-                            } else {
-                                panel.confirmDeleteId = modelData.id;
-                                panel.statusIsError = false;
-                                panel.statusMsg = "Click Del? again to delete " + modelData.id + " (Esc cancels)";
-                            }
-                        }
+                        onClicked: panel.askDelete(modelData.id)
                     }
                 }
             }
