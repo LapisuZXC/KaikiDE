@@ -77,21 +77,21 @@
     ]
   },
 
-  // Click: Mission Center (optional `mission-center` package); right click: htop
-  // (optional `htop`) in kitty. Without them the clicks do nothing.
+  // Click: Mission Center when the optional `mission-center` package is installed,
+  // else htop in kitty; right click: always htop.
   "cpu": {
     "interval": 3,
     "format": " {usage}%",
-    "tooltip-format": "CPU: {usage}%\nClick: Mission Center · Right click: htop",
-    "on-click": "missioncenter",
+    "tooltip-format": "CPU: {usage}%\nClick: system monitor · Right click: htop",
+    "on-click": "command -v missioncenter >/dev/null && exec missioncenter; exec kitty -e htop",
     "on-click-right": "kitty -e htop"
   },
 
   "memory": {
     "interval": 5,
     "format": " {percentage}%",
-    "tooltip-format": "RAM: {used:0.1f}G / {total:0.1f}G ({percentage}%)\nSwap: {swapUsed:0.1f}G / {swapTotal:0.1f}G\nClick: Mission Center · Right click: htop",
-    "on-click": "missioncenter",
+    "tooltip-format": "RAM: {used:0.1f}G / {total:0.1f}G ({percentage}%)\nSwap: {swapUsed:0.1f}G / {swapTotal:0.1f}G\nClick: system monitor · Right click: htop",
+    "on-click": "command -v missioncenter >/dev/null && exec missioncenter; exec kitty -e htop",
     "on-click-right": "kitty -e htop"
   },
 
@@ -99,8 +99,8 @@
     "interval": 5,
     "critical-threshold": 82,
     "format": " {temperatureC}°",
-    "tooltip-format": "Temperature: {temperatureC}°C\nClick: Mission Center · Right click: htop",
-    "on-click": "missioncenter",
+    "tooltip-format": "Temperature: {temperatureC}°C\nClick: system monitor · Right click: htop",
+    "on-click": "command -v missioncenter >/dev/null && exec missioncenter; exec kitty -e htop",
     "on-click-right": "kitty -e htop"
   },
 

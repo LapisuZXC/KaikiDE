@@ -231,6 +231,23 @@ else
     echo "skip install.sh package lists: not an Arch machine"
 fi
 
+# --- starter Waybar config ---
+# A click on the CPU, memory or temperature cell opens something on every
+# install: Mission Center is optional, htop is a dependency.
+clicks="$(sed -n 's/^ *"on-click": "\(.*missioncenter.*\)",$/\1/p' "$SCRIPTS/../configs/defaults/waybar/config.jsonc")"
+expect "three cells open the system monitor" 3 "$(wc -l <<<"$clicks")"
+expect "with the same command" 1 "$(sort -u <<<"$clicks" | wc -l)"
+click="$(head -n 1 <<<"$clicks")"
+wb="$tmp/waybar-stubs"
+mkdir -p "$wb"
+printf '#!/bin/sh\necho "kitty $*"\n' >"$wb/kitty"
+chmod +x "$wb/kitty"
+expect "without Mission Center a click opens htop" "kitty -e htop" "$(PATH="$wb" /bin/sh -c "$click" 2>/dev/null || true)"
+printf '#!/bin/sh\necho "mission center"\nexit 1\n' >"$wb/missioncenter"
+chmod +x "$wb/missioncenter"
+expect "with Mission Center a click opens only that" "mission center" "$(PATH="$wb" /bin/sh -c "$click" 2>/dev/null || true)"
+expect "htop is a hard dependency" 1 "$(sed -n '/^depends=(/,/^)/p' "$SCRIPTS/../packaging/PKGBUILD" | grep -cx "  'htop'" || true)"
+
 # --- smoke.sh ---
 # The gate runs inside a developer's session: kaikid must not reach its bus,
 # where it would ask for org.freedesktop.Notifications.
