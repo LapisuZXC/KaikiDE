@@ -97,24 +97,29 @@ ColumnLayout {
         wpGrid.positionViewAtIndex(selectedIdx, GridView.Contain);
     }
 
+    // Sends only the changed field. kaikid merges it into the file on disk, so
+    // a second click made before the first one's event arrives cannot undo it.
     function sendAnimUpdate(patch) {
-        if (!kaiki || !kaiki.animConfig) return;
-        var next = Object.assign({}, kaiki.animConfig, patch);
+        if (!kaiki) return;
         var themeTag = kaiki.themeShort || kaiki.themeId || "theme";
         panel.setStatus("Applying animations for " + themeTag + "...", false);
-        kaiki.call("v1/anim.set", next, function(res, err) {
+        kaiki.call("v1/anim.set", patch, function(res, err) {
             if (err) {
                 panel.setStatus("Anim error: " + err.message, true);
                 return;
             }
+            var cfg = (res && res.config) ? res.config : (kaiki.animConfig || {});
+            // The reply is the merged config; showing it now keeps the buttons
+            // true while the anim event and its status round trip are in flight.
+            if (res && res.config) kaiki.animConfig = res.config;
             var applyRes = (res && res.apply) ? res.apply : null;
             var reloaded = !!(applyRes && applyRes.reloaded);
             var eff = (applyRes && applyRes.resolution && applyRes.resolution.effective_engine)
                 ? applyRes.resolution.effective_engine
-                : (kaiki.animEffective || next.engine || "auto");
+                : (kaiki.animEffective || cfg.engine || "auto");
             var stateText = reloaded ? ("Applied for " + themeTag + " (Hyprland reloaded)") : ("Saved for " + themeTag);
             panel.setStatus(
-                stateText + " · " + eff + " · " + next.window_style + " · blur " + (next.blur_enabled ? "ON" : "OFF"),
+                stateText + " · " + eff + " · " + cfg.window_style + " · blur " + (cfg.blur_enabled ? "ON" : "OFF"),
                 false
             );
         });
@@ -135,21 +140,23 @@ ColumnLayout {
         });
     }
 
+    // Sends only the changed block and field; kaikid merges it. The clock's
+    // look is saved per theme, the watermark and both on/off switches are not.
     function sendOverlayUpdate(clockPatch, activatePatch) {
-        if (!kaiki || !kaiki.overlayConfig) return;
-        var cur = kaiki.overlayConfig;
+        if (!kaiki) return;
         var themeTag = kaiki.themeShort || kaiki.themeId || "theme";
-        var next = {
-            clock: Object.assign({}, cur.clock || {}, clockPatch || {}),
-            activate_linux: Object.assign({}, cur.activate_linux || {}, activatePatch || {})
-        };
-        panel.setStatus("Updating overlay for " + themeTag + "...", false);
-        kaiki.call("v1/overlay.set", next, function(res, err) {
+        var patch = {};
+        if (clockPatch) patch.clock = clockPatch;
+        if (activatePatch) patch.activate_linux = activatePatch;
+        var perTheme = !!(clockPatch && clockPatch.enabled === undefined);
+        panel.setStatus("Updating overlay...", false);
+        kaiki.call("v1/overlay.set", patch, function(res, err) {
             if (err) {
                 panel.setStatus("Overlay error: " + err.message, true);
-            } else {
-                panel.setStatus("Overlay saved for " + themeTag, false);
+                return;
             }
+            if (res && res.clock) kaiki.overlayConfig = res;
+            panel.setStatus(perTheme ? ("Clock saved for " + themeTag) : "Overlay saved", false);
         });
     }
 
@@ -769,7 +776,7 @@ ColumnLayout {
             }
 
             Text {
-                text: "Saved per theme (" + (kaiki ? kaiki.themeShort : "") + ") — switching themes restores each theme's clock preset."
+                text: "Clock style, position and size are saved per theme (" + (kaiki ? kaiki.themeShort : "") + "). On/off and the watermark are global."
                 color: kaiki ? kaiki.muted : "#666670"
                 font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                 font.pixelSize: 10
