@@ -156,3 +156,22 @@ func TestValidName(t *testing.T) {
 		}
 	}
 }
+
+// kaiki pack apply prints a pack's notes in the same plan, so it asks the
+// same question of them.
+func TestLabelProblem(t *testing.T) {
+	t.Parallel()
+	for _, ok := range []string{"", "Run `kaiki theme switch <theme>` once.", "日本語 — ok", "{}<>&"} {
+		if got := plugin.LabelProblem(ok); got != "" {
+			t.Errorf("LabelProblem(%q) = %q, want none", ok, got)
+		}
+	}
+	for name, bad := range map[string]string{
+		"escape": "a\x1b[2J", "newline": "a\nb", "bidi override": "a\u202eb", "zero width": "a\u200bb",
+		"blank braille": "a\u2800b", "invalid UTF-8": "a\xffb", "leading space": " a", "trailing space": "a ", "double space": "a  b",
+	} {
+		if plugin.LabelProblem(bad) == "" {
+			t.Errorf("%s: LabelProblem(%q) found nothing", name, bad)
+		}
+	}
+}

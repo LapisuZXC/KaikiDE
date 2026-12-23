@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
+
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 )
 
 // Limits keep a pack's self-description to what fits one line of the plan.
@@ -15,6 +18,10 @@ const (
 	maxPackDescLen    = 200
 	maxPackVersionLen = 32
 	maxPackURLLen     = 200
+	// Notes are counted in characters, so a note in Japanese gets the room
+	// one in English does.
+	maxPackNotes     = 5
+	maxPackNoteRunes = 200
 )
 
 // validatePackMetadata checks the fields a pack uses to describe itself. A
@@ -42,6 +49,29 @@ func validatePackMetadata(m PackManifest) error {
 	if m.Homepage != "" && !strings.HasPrefix(m.Homepage, "https://") && !strings.HasPrefix(m.Homepage, "http://") {
 		return fmt.Errorf("%w: pack.json homepage must be an http(s) URL", ErrInvalidPack)
 	}
+	return validatePackNotes(m.Notes)
+}
+
+// validatePackNotes holds a pack's notes to the rule for plugin.json labels,
+// which is stricter than the one for the fields above: a note is a whole
+// line of the plan, so on top of control characters it may not carry
+// invisible or bidirectional ones, nor padding that would make part of it
+// look like a line kaiki printed.
+func validatePackNotes(notes []string) error {
+	if len(notes) > maxPackNotes {
+		return fmt.Errorf("%w: pack.json has more than %d notes", ErrInvalidPack, maxPackNotes)
+	}
+	for i, note := range notes {
+		key := fmt.Sprintf("pack.json notes[%d]", i)
+		switch problem := plugin.LabelProblem(note); {
+		case note == "":
+			return fmt.Errorf("%w: %s is empty", ErrInvalidPack, key)
+		case problem != "":
+			return fmt.Errorf("%w: %s %s", ErrInvalidPack, key, problem)
+		case utf8.RuneCountInString(note) > maxPackNoteRunes:
+			return fmt.Errorf("%w: %s is longer than %d characters", ErrInvalidPack, key, maxPackNoteRunes)
+		}
+	}
 	return nil
 }
 
@@ -52,6 +82,7 @@ func describePack(rep *PackReport, m PackManifest) {
 	rep.Description = strings.TrimSpace(m.Description)
 	rep.PackVersion = strings.TrimSpace(m.PackVersion)
 	rep.Homepage = strings.TrimSpace(m.Homepage)
+	rep.PackNotes = m.Notes
 }
 
 // packPackages reads the package list the pack brings, with comments and

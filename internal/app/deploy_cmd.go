@@ -222,6 +222,12 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
 	}
 	formatPackPackages(w, rep.Packages, rep.AURPackages)
+	// Last, so they are what the user reads just before the question and
+	// what is left on screen after the apply; the prefix marks them as the
+	// pack author's words, not kaiki's.
+	for _, note := range rep.PackNotes {
+		_, _ = fmt.Fprintf(w, "Note from the pack: %s\n", note)
+	}
 }
 
 // formatPackConfigSkipped names each config directory the pack stayed out

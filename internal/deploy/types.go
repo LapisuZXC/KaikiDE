@@ -134,6 +134,9 @@ type PackReport struct {
 	Plugins []PluginPlan `json:"plugins,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
 	Notes []string `json:"notes,omitempty"`
+	// PackNotes are the "notes" of pack.json: the pack author's words, kept
+	// apart from Notes so they are never printed as kaiki's own.
+	PackNotes []string `json:"pack_notes,omitempty"`
 	// Backups are the copies of user files kept as <file>.kaiki-backup before
 	// the pack replaced them; in a dry run, the copies it would keep.
 	Backups    []string       `json:"backups,omitempty"`
@@ -184,12 +187,15 @@ type PackModuleSpec struct {
 
 // PackManifest describes a portable modular DE pack in pack.json.
 type PackManifest struct {
-	Version     int                       `json:"version"`
-	Name        string                    `json:"name"`
-	Description string                    `json:"description,omitempty"`
-	PackVersion string                    `json:"pack_version,omitempty"`
-	Homepage    string                    `json:"homepage,omitempty"`
-	Modules     map[string]PackModuleSpec `json:"modules,omitempty"`
+	Version     int    `json:"version"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	PackVersion string `json:"pack_version,omitempty"`
+	Homepage    string `json:"homepage,omitempty"`
+	// Notes are short lines for the user (a step to run once after the
+	// apply), printed in the plan and after the apply.
+	Notes   []string                  `json:"notes,omitempty"`
+	Modules map[string]PackModuleSpec `json:"modules,omitempty"`
 }
 
 // ActionResult records the outcome of a single deploy or rollback step.
