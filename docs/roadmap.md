@@ -24,7 +24,8 @@ KaikiDE should work as a framework for a rice: everything a user sees can be tra
 - **Done:** a Hyprland version check in `kaiki diag health` and a weekly CI job that builds `hyprimate` against the current Arch Hyprland ([`diag.md`](diag.md)).
 - **Transparency.** Show where each effective value comes from; document every knob.
 - **Sound feedback.** A configurable sound theme for desktop events, each event on or off on its own.
-- **One settings hub.** A `kaiki ui settings` surface with Theme as the first tab, plus a clear rule for which surfaces stay in rofi (power, Wi-Fi).
+- **Settings writes that lose nothing.** Before the hub grows: `v1/anim.set` and `v1/overlay.set` take partial patches like `v1/theme.fonts_set`, a broken `fonts.json` is an error instead of an empty file, and kaikid rereads `overlay.json` before it writes. Every control in the configuration hub works from the keyboard.
+- **One settings hub.** `kaiki ui settings [section]` grows out of today's configuration hub (`SUPER + SHIFT + W`) and covers what KaikiDE lets a user configure: wallpapers, animations, clock and overlays, fonts, notifications, desktop (geometry, cursor, idle timeouts, OSD), calendar, and the files that stay hand-edited, with their paths. The theme menu stays a surface of its own on `SUPER + SHIFT + T`; the hub links to it, and repeats it only if that does not crowd the hub. Plus a clear rule for which surfaces stay in rofi (power, Wi-Fi).
 - **Core vs personal config.** Optional Obsidian integration for the calendar (fix the calendar bind that opens Obsidian). Move `activate-linux` and the prototype migration shims out of the core. Turn personal app targets into examples. Drop the legacy `kaiki deploy pack` in favour of `kaiki pack`.
 - **Extension points.** Plugins that add hub tabs or bar buttons, shaped by what the add-on packs turn out to need.
 
