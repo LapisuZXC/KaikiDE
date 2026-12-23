@@ -116,3 +116,5 @@ kaiki theme [--json] import <archive|dir|git-url> [--force] [--as=<new-id>] [--d
 kaiki theme [--json] delete <theme-id> [--dry-run] [--no-backup] [--keep-wallpapers]
 kaiki diag [--json] validate
 ```
+
+- **`wallpaper`**, like `switch`, goes through `kaikid` when it runs: the change waits for a running switch and the panels hear of it. Without the daemon the command does the work itself.
