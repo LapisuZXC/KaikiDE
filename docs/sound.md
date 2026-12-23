@@ -111,7 +111,9 @@ Following the specification means any theme from a package works with `kaiki sou
 { "sounds": { "events": { "device-added": { "file": "~/sounds/my-usb.oga" } } } }
 ```
 
-kaikid watches both files and follows them at once. A bad value (a volume out of range, a relative path) is reported in kaikid's log and by `kaiki sound status`, and keeps its default while the rest of the file stays in force, so a typo does not switch sounds back on. A file that is not JSON counts as absent. Neither is written over: `kaiki sound` refuses to change a file until it is repaired.
+The settings hub's Sounds section (`kaiki ui settings sounds`, see [`settings-hub.md`](settings-hub.md)) writes `sounds.json` too: the master switch, the volume, the theme and each event's switch. It shows an event's override file, marked "machine-local" when it comes from `local.json`, and does not change it: `local.json` is never written by the hub. `P` on an event plays its sound, also when the event or all sounds are switched off.
+
+kaikid watches both files and follows them at once. A bad value (a volume out of range, a relative path) is reported in kaikid's log and by `kaiki sound status`, and keeps its default while the rest of the file stays in force, so a typo does not switch sounds back on. A file that is not JSON counts as absent. Neither is written over: `kaiki sound` and the settings hub refuse to change a file until it is repaired. A change to the value already in effect writes nothing, so setting a default does not create the file and a file you formatted is not reformatted.
 
 The spec-native way also works, with no KaikiDE involved: a theme `~/.local/share/sounds/mine/` whose `index.theme` has `Inherits=kaiki-shrine` and one `stereo/device-added.oga`, selected with `kaiki sound theme mine`.
 
@@ -126,9 +128,10 @@ kaiki sound [--dry-run] event <id> on|off
 kaiki sound [--dry-run] event <id> file <path|none>      # in sounds.json
 kaiki sound [--dry-run] event <id> file <path|none> --local   # in local.json
 kaiki sound [--dry-run] play <event>                     # ask kaikid for the sound now
+kaiki sound play --preview <event>                       # hear it whatever the switches say
 ```
 
-The settings commands edit the files and need no kaikid. `play` goes to kaikid, which applies the same rules as for the real event; this is what a keybind calls. The screenshot binds do:
+The settings commands edit the files and need no kaikid. `play` goes to kaikid, which applies the same rules as for the real event; this is what a keybind calls. `play --preview` skips the master switch, the event's switch and Do Not Disturb, to hear an event before switching it on; the volume, a theme's `.disabled` marker and the rate limits still apply. The screenshot binds do:
 
 ```sh
 grim ... && { kaiki sound play screen-capture; wl-copy ...; notify-send -h boolean:suppress-sound:true ...; }
@@ -136,11 +139,13 @@ grim ... && { kaiki sound play screen-capture; wl-copy ...; notify-send -h boole
 
 ## RPC (`kaiki.sock`)
 
-- **`v1/sound.status`** returns `{enabled, theme, volume, events: [{id, label, default, breaks_dnd, enabled, file, source, disabled_by_theme}]}`; `source` is `local`, `config`, `theme` or empty.
-- **`v1/sound.set`** takes one change, `{enabled?, volume?, theme?, event?, event_enabled?, event_file?, local?}`, writes the file and returns the new status. A bad value is `invalid params`.
-- **`v1/sound.play`** takes `{event, once?}` and returns `{outcome}`: `played`, `off`, `disabled`, `dnd`, `rate-limited`, `busy`, `no-file` or `already-played`. With `once`, the event sounds at most once per login session: kaikid leaves a mark in `$XDG_RUNTIME_DIR/kaiki/`, which goes with the session, so a restarted shell or kaikid stays quiet. The shell sends `desktop-login` this way.
-
-The settings hub will get a Sounds section on top of these calls.
+- **`v1/sound.status`** returns `{enabled, theme, volume, events, themes, defaults, problem?}`.
+  - `events` is `[{id, label, default, breaks_dnd, enabled, file, source, disabled_by_theme, local_file?, config_file?}]`. `file` is what would play and `source` where it comes from: `local`, `config`, `theme` or empty. `local_file` and `config_file` are the overrides as `local.json` and `sounds.json` name them, also when that file is missing and another source plays.
+  - `themes` lists the installed sound themes, the values `theme` may take; `defaults` is `{enabled, theme, volume}` without a `sounds.json`.
+  - `problem` is what was wrong with the files when kaikid last read them; the valid part of them is what the rest of the status shows.
+- **`v1/sound.set`** takes one change, `{enabled?, volume?, theme?, event?, event_enabled?, event_file?, local?}`, writes the file and returns the new status. A bad value is `invalid_params`; a file that must be repaired first is `validation_failed`, and is left as it is.
+- **`v1/sound.play`** takes `{event, once?, preview?}` and returns `{outcome}`: `played`, `off`, `disabled`, `dnd`, `rate-limited`, `busy`, `no-file` or `already-played`. With `once`, the event sounds at most once per login session: kaikid leaves a mark in `$XDG_RUNTIME_DIR/kaiki/`, which goes with the session, so a restarted shell or kaikid stays quiet. The shell sends `desktop-login` this way. With `preview`, the switches and Do Not Disturb do not apply (`off` and `dnd` cannot be the outcome, and `disabled` means the theme's marker), and `once` is ignored: a preview neither asks about the login mark nor takes it. A preview takes an event id like any other play, never a file path.
+- **The `sound` topic** carries `updated` with the status whenever it changes: after `v1/sound.set`, and after an edit of either file by `kaiki sound` or by hand. An open Sounds section follows it.
 
 ## The bundled theme and `tools/soundgen`
 

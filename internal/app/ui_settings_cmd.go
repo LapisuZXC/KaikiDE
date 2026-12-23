@@ -45,6 +45,14 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki notify rules",
 			"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",
 		}},
+		{"sounds", []string{
+			"kaiki sound status",
+			"kaiki sound on|off",
+			"kaiki sound volume <0-100>",
+			"kaiki sound theme <name>",
+			"kaiki sound event <id> on|off",
+			"kaiki sound play --preview <event>",
+		}},
 		{"calendar", []string{
 			"kaiki calendar vaults",
 			"kaiki calendar set-vault <name>",

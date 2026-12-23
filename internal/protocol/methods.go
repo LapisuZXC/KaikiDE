@@ -105,12 +105,13 @@ const (
 	TopicAnim     Topic = "anim"
 	TopicOverlay  Topic = "overlay"
 	TopicNotify   Topic = "notify"
+	TopicSound    Topic = "sound"
 )
 
 // ValidTopic reports whether a topic is part of the v1 protocol.
 func ValidTopic(t Topic) bool {
 	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify:
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound:
 		return true
 	default:
 		return false

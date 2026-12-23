@@ -278,7 +278,7 @@ Scope {
         onConnectionStateChanged: {
             if (sock.connected) {
                 client.call("v1/subscribe", {
-                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify"]
+                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound"]
                 }, function() {
                     client.refreshAll();
                 });

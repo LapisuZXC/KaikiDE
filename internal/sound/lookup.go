@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -45,6 +47,32 @@ func soundExts() []string { return []string{".oga", ".ogg", ".wav"} }
 // HasTheme reports whether any data directory holds the theme.
 func (f Finder) HasTheme(theme string) bool {
 	return len(f.themeDirs(theme)) > 0
+}
+
+// Themes lists the installed themes by name, sorted: every directory under
+// a data directory's sounds/ that has an index.theme or the stereo/
+// directory a theme without one is searched in.
+func (f Finder) Themes() []string {
+	seen := map[string]bool{}
+	for _, base := range f.DataDirs {
+		if !filepath.IsAbs(base) {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(base, "sounds"))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			dir := filepath.Join(base, "sounds", e.Name())
+			if validTheme(e.Name()) && (isFile(filepath.Join(dir, "index.theme")) || isDir(filepath.Join(dir, defaultProfile))) {
+				seen[e.Name()] = true
+			}
+		}
+	}
+	// Never nil: the list goes into the status as a JSON array.
+	themes := slices.AppendSeq(make([]string, 0, len(seen)), maps.Keys(seen))
+	slices.Sort(themes)
+	return themes
 }
 
 // Find returns the file for a sound name in a theme. A name that is not
@@ -125,6 +153,11 @@ func (f Finder) inTheme(theme, name string) (string, error) {
 		}
 	}
 	return "", ErrNotFound
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func isFile(path string) bool {

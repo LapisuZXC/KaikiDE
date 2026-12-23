@@ -50,6 +50,7 @@ type daemonRuntime struct {
 	overlayMgr         *overlay.Manager
 	notifySvc          *notify.Service
 	soundSvc           *sound.Service
+	soundNews          soundNews
 	hardware           Hardware
 	deviceGate         *sound.DeviceGate
 	notifyBus          notifyBusRelay
