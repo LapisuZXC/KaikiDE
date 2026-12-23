@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
@@ -226,5 +227,45 @@ func TestDescribe(t *testing.T) {
 	}
 	if e := byID["power-plug"]; !e.DisabledByTheme || e.File != "" {
 		t.Errorf("power-plug = %+v", e)
+	}
+}
+
+func TestDescribeNamesTheLayerOfEachSetting(t *testing.T) {
+	root := tree(t, map[string]string{
+		"data/sounds/kaiki-shrine/stereo/device-added.wav": "",
+		"mine/plug.wav":  "",
+		"mine/login.wav": "",
+	})
+	r := sound.Resolver{Finder: sound.Finder{DataDirs: []string{filepath.Join(root, "data")}}}
+	s := sound.DefaultSettings()
+	s.ConfigFile, s.LocalFile = "/c/sounds.json", "/c/local.json"
+	s.Config.Volume = 35
+	s.Config.Events = map[string]sound.EventConfig{
+		"device-added": {Enabled: ptr(false)},
+		"power-plug":   {File: filepath.Join(root, "mine/plug.wav")},
+	}
+	s.Local = sound.Local{"desktop-login": filepath.Join(root, "mine/login.wav")}
+
+	got := r.Describe(s).Sources
+	def := origin.Source{Layer: origin.Default}
+	user := origin.Source{Layer: origin.User, File: "/c/sounds.json"}
+	want := map[string]origin.Source{
+		"enabled":                     def,
+		"theme":                       def,
+		"volume":                      user,
+		"events.device-added.enabled": user,
+		"events.device-added.file":    def,
+		"events.power-plug.enabled":   def,
+		"events.power-plug.file":      user,
+		"events.desktop-login.file":   {Layer: origin.Local, File: "/c/local.json"},
+	}
+	for key, src := range want {
+		if got[key] != src {
+			t.Errorf("sources[%q] = %+v, want %+v", key, got[key], src)
+		}
+	}
+	// Three settings and two fields for each of the 20 events.
+	if len(got) != 43 {
+		t.Errorf("sources list %d fields, want 43", len(got))
 	}
 }

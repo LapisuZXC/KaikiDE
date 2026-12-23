@@ -124,6 +124,10 @@ components:
   tui:
     in: tui
 
+  # Where an effective setting comes from: the layer names and the Source the status RPCs carry: leaf package.
+  origin:
+    in: origin
+
   # XDG directories (config, state, cache, data) and the one-time copy from the 0.1 layout: leaf package.
   layout:
     in: layout
@@ -164,6 +168,7 @@ deps:
       - tui
       - deploy
       - layout
+      - origin
   diag:
     mayDependOn:
       - platformHyprIPC
@@ -179,9 +184,20 @@ deps:
       - platformHyprIPC
       - platformKittyIPC
       - platformWriteGuard
+      - origin
   anim:
     mayDependOn:
       - platformHyprIPC
+      - origin
+  overlay:
+    mayDependOn:
+      - origin
+  sound:
+    mayDependOn:
+      - origin
+  notify:
+    mayDependOn:
+      - origin
   menu:
     mayDependOn:
       - platformHyprIPC

@@ -51,6 +51,7 @@ With `hyprimate` active, the generator guarantees five rules (without them the p
 
 - **Per-theme presets (`themes.<id>`):** each theme may bundle an `anim` default (`kage` -> `smoke`, `yomi` -> `swarm`, `shiro` -> `paper`), and `kaiki anim set` / `v1/anim.set` stores edits per theme in `~/.config/kaiki/anim.json` (`themes.<id>`), automatically synced on `kaiki theme switch` and resettable via `{ reset_theme: true }`.
 - **Edits are patches:** `v1/anim.set` takes only the fields to change and `kaikid` merges them into `anim.json` (see [`protocol.md`](protocol.md#settings-writes-are-patches)). `kaiki anim set` sends its flags the same way, so the daemon is the one writer while it runs and the settings hub hears of the change, with `--no-apply` too; without a daemon the CLI merges into the file itself. A change that sets a value already in effect writes nothing, and an `anim.json` that does not parse is reported and left untouched.
+- **Keys and layers:** every key of `anim.json` with its values and default is in [`config.md`](config.md#animjson); `kaiki config explain anim` says which layer (default, theme, your override) each value in force comes from.
 
 ## Commands
 
