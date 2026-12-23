@@ -90,9 +90,11 @@ end)
 
 func writeDecorationBlock(b *strings.Builder, blurOn, wobbleOn bool) {
 	// Keep wobble.enabled=false outside the plugin gate because hyprimate refuses to load if native wobble is enabled.
+	// No rounding and no border size here: they belong to the theme and ui.json
+	// (theme.lua), and this file loads after it. rounding_power stays: it is the
+	// curve of the corner, a constant of the look, not a size anyone sets.
 	fmt.Fprintf(b, `hl.config({
 	decoration = {
-		rounding = 12,
 		rounding_power = 2.4,
 		active_opacity = 1.0,
 		inactive_opacity = 0.96,
