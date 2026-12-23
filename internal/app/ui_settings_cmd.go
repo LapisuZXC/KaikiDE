@@ -53,6 +53,17 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki sound event <id> on|off",
 			"kaiki sound play --preview <event>",
 		}},
+		{"calendar", []string{
+			"kaiki calendar vaults",
+			"kaiki calendar set-vault <name>",
+			"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
+			"kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>",
+		}},
+		{"files", []string{
+			"kaiki config files",
+			"kaiki config edit <id>",
+			"kaiki config explain [domain[.field]]",
+		}},
 	}
 }
 

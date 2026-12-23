@@ -33,6 +33,19 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
 	d.registerAppsHandlers()
+	d.srv.Handle(protocol.MethodPluginsList, rpcPluginsList)
+	d.registerConfigHandlers()
+}
+
+// rpcPluginsList reads the plugin folders as they are now. The shell and the
+// bar use this list and never scan the directory themselves, so nothing is
+// loaded from a plugin that did not pass validation.
+func rpcPluginsList(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	listing, err := listPlugins()
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return listing, nil
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
@@ -167,7 +180,7 @@ func applyThemeClockDefaults(mgr *overlay.Manager, resolved theme.ResolvedTheme)
 
 func (d *daemonRuntime) registerAnimHandlers() {
 	d.srv.Handle(protocol.MethodAnimStatus, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		st, err := d.animSvc.Status(ctx)
+		st, err := animStatusWithSources(ctx, d.animSvc, d.themeSvc)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
@@ -217,6 +230,7 @@ func (d *daemonRuntime) registerCalendarHandlers() {
 		d.publishEvent(protocol.TopicCalendar, "vault_changed", v)
 		return v, nil
 	})
+	d.srv.Handle(protocol.MethodCalendarSettings, d.rpcCalendarSettings)
 	d.srv.Handle(protocol.MethodCalendarDay, d.rpcCalendarDay)
 	d.srv.Handle(protocol.MethodCalendarMonth, d.rpcCalendarMonth)
 	d.srv.Handle(protocol.MethodCalendarAdd, d.rpcCalendarAdd)
@@ -329,7 +343,7 @@ func (d *daemonRuntime) registerPomodoroHandlers() {
 			return nil, rpcErr
 		}
 		return d.mutatePomodoro("preset", func() (calendar.PomodoroState, error) {
-			return d.calSvc.PomodoroSetPreset(p.FocusMin, p.BreakMin)
+			return d.calSvc.PomodoroPatchPreset(calendar.PresetPatch{FocusMin: p.FocusMin, BreakMin: p.BreakMin, KeepTimer: p.KeepTimer})
 		})
 	})
 }
@@ -378,9 +392,25 @@ func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.Pomodo
 }
 
 func (d *daemonRuntime) handleReminders(ctx context.Context) {
+	d.logCalendarSettingsProblem()
 	fired, err := d.calSvc.CheckReminders(ctx)
 	if err != nil || len(fired) == 0 {
 		return
 	}
 	d.publishEvent(protocol.TopicCalendar, "reminder", fired)
+}
+
+// logCalendarSettingsProblem says once what is wrong with calendar.json: a
+// bad reminder lead runs on its default, a file that does not parse stops the
+// reminders, and neither should happen in silence. Only the reminder ticker
+// calls it.
+func (d *daemonRuntime) logCalendarSettingsProblem() {
+	problem := d.calSvc.SettingsProblem()
+	if problem == d.calSettingsProblem {
+		return
+	}
+	d.calSettingsProblem = problem
+	if problem != "" {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: calendar settings: %s\n", problem)
+	}
 }

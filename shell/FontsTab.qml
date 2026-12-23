@@ -9,7 +9,7 @@ SettingsSection {
 
     sectionId: "fonts"
     title: "Fonts"
-    hint: "←↑↓→ · Enter · / search · I import · R default · Del"
+    hint: sourceHint !== "" ? sourceHint : "←↑↓→ · Enter · / search · I import · R default · Del"
     capturesKeys: filterInput.activeFocus
     entryItem: roleRow
 
@@ -55,6 +55,7 @@ SettingsSection {
         root.themeID = res.theme_id || "";
         root.hasOverride = !!res.has_override;
         if (res.active) root.activeFonts = res.active;
+        root.sources = res.sources || ({});
         root.allFamilies = res.families || [];
         root.importedFiles = res.imported || [];
         root.rebuildFilter(true);
@@ -259,6 +260,8 @@ SettingsSection {
                 caption: "Size:"
                 options: [9, 10, 11, 12, 13, 14]
                 value: String(root.activeFonts.size)
+                sourceKey: "size"
+                overridden: root.overridden("size")
                 chipWidth: 28
                 chipHeight: 22
                 chipRadius: 5
@@ -286,6 +289,8 @@ SettingsSection {
                     required property var modelData
                     property bool active: root.selectedRole === modelData.key
                     property string curFamily: root.roleFamily(modelData.key)
+                    sourceKey: modelData.key
+                    overridden: root.overridden(modelData.key)
 
                     kaiki: root.kaiki
                     Layout.fillWidth: true

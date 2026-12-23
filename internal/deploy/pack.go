@@ -44,7 +44,7 @@ func (s *Service) userShareDir() string {
 	return filepath.Join(s.deps.HomeDir, ".local", "share")
 }
 
-// ApplyPack idempotently installs a modular pack.json bundle or legacy user config pack with snapshot rollback.
+// ApplyPack idempotently installs a modular pack.json bundle, or a pack directory without a manifest, with snapshot rollback.
 func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, error) {
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return PackReport{}, ErrInvalidHome
@@ -77,6 +77,11 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 	if err := s.executePackOps(ops, dryRun, rep); err != nil {
 		return err
 	}
+	if hasPluginOps(ops) {
+		if err := s.syncPluginBar(dryRun, rep); err != nil {
+			return err
+		}
+	}
 	if !dryRun && hasFontPackOps(ops) {
 		s.refreshFontCache(ctx)
 	}
@@ -84,7 +89,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
-	manifest, hasManifest, err := loadApplyManifest(rootReal, opts.LegacyOnly)
+	manifest, hasManifest, err := loadApplyManifest(rootReal)
 	if err != nil {
 		return PackReport{}, nil, err
 	}
@@ -92,7 +97,7 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if err != nil {
 		return PackReport{}, nil, err
 	}
-	ops, err := s.collectPackOps(rootReal, opts.ExcludeLocal || hasManifest, activeModules)
+	ops, err := s.collectPackOps(rootReal, activeModules)
 	if err != nil {
 		return PackReport{}, nil, err
 	}
@@ -116,16 +121,12 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	return rep, ops, err
 }
 
-// loadApplyManifest reads pack.json for an apply and refuses what the caller
-// must not apply: a shared repository taken as one pack, and, for the legacy
-// command, a version 2 pack.
-func loadApplyManifest(rootReal string, legacyOnly bool) (PackManifest, bool, error) {
+// loadApplyManifest reads pack.json for an apply and refuses a shared
+// repository taken as one pack.
+func loadApplyManifest(rootReal string) (PackManifest, bool, error) {
 	manifest, hasManifest, err := loadPackManifest(rootReal)
 	if err == nil && !hasManifest {
 		err = requirePackChoice(rootReal)
-	}
-	if err == nil && legacyOnly && isPackV2(manifest, hasManifest) {
-		err = fmt.Errorf("%w: this is a version 2 pack, and kaiki deploy pack applies without asking: use kaiki pack apply, which shows the plan first", ErrInvalidPack)
 	}
 	return manifest, hasManifest, err
 }
@@ -158,13 +159,27 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 		}
 		rep.AURPackages = aur
 	}
+	dirOps, err := s.planV2Dirs(rootReal, active, replace, rep)
+	if err != nil {
+		return nil, err
+	}
+	ops = append(ops, dirOps...)
+	sortPackOps(ops)
+	return ops, nil
+}
+
+// planV2Dirs plans the two modules that install whole folders: app config
+// directories and plugins.
+func (s *Service) planV2Dirs(rootReal string, active map[string]string, replace []string, rep *PackReport) ([]packOp, error) {
 	configOps, err := s.planConfigModule(rootReal, active, replace, rep)
 	if err != nil {
 		return nil, err
 	}
-	ops = append(ops, configOps...)
-	sortPackOps(ops)
-	return ops, nil
+	pluginOps, err := s.planPluginsModule(rootReal, active, rep)
+	if err != nil {
+		return nil, err
+	}
+	return append(configOps, pluginOps...), nil
 }
 
 func (s *Service) planConfigModule(rootReal string, active map[string]string, replace []string, rep *PackReport) ([]packOp, error) {
@@ -183,6 +198,11 @@ func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackRepor
 	targets := make([]string, len(ops))
 	for i, op := range ops {
 		targets[i] = op.dst
+	}
+	// The bar file is rewritten after the plugin manifests, so rollback
+	// has to put it back with them.
+	if hasPluginOps(ops) {
+		targets = append(targets, s.pluginStore().BarFile)
 	}
 	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{"pack:" + label}, targets)
 	if err != nil {
@@ -231,8 +251,8 @@ func resolvePackRoot(path string) (string, error) {
 	return realPath, nil
 }
 
-func (s *Service) collectPackOps(rootReal string, excludeLocal bool, active map[string]string) ([]packOp, error) {
-	ops, err := s.collectSingleFilePackOps(rootReal, excludeLocal, active)
+func (s *Service) collectPackOps(rootReal string, active map[string]string) ([]packOp, error) {
+	ops, err := s.collectSingleFilePackOps(rootReal, active)
 	if err != nil {
 		return nil, err
 	}
@@ -281,17 +301,9 @@ type singleFilePackSpec struct {
 	mergeLines bool
 }
 
-func (s *Service) collectSingleFilePackOps(rootReal string, excludeLocal bool, active map[string]string) ([]packOp, error) {
-	specs := s.packSingleFileSpecs()
-	if !excludeLocal {
-		local := filepath.Join(s.deps.ConfigDir, "kaiki", "local.json")
-		specs = append(specs,
-			singleFilePackSpec{name: "local-config", module: PackModuleWM, strategy: packStrategyReplace, relSrcs: []string{"local.json"}, dst: local},
-		)
-	}
-
+func (s *Service) collectSingleFilePackOps(rootReal string, active map[string]string) ([]packOp, error) {
 	var ops []packOp
-	for _, spec := range specs {
+	for _, spec := range s.packSingleFileSpecs() {
 		override, ok := active[spec.module]
 		if !ok {
 			continue
@@ -317,7 +329,8 @@ func (s *Service) collectSingleFilePackOps(rootReal string, excludeLocal bool, a
 }
 
 // packSingleFileSpecs lists every single file a pack carries. A spec earlier in
-// the list wins when two land on one destination.
+// the list wins when two land on one destination. local.json is not among
+// them: it is machine-local, so no pack exports or applies it.
 func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
 	kaiki := filepath.Join(s.deps.ConfigDir, "kaiki")
 	return []singleFilePackSpec{

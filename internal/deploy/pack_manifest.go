@@ -20,10 +20,21 @@ func canonicalPackModules() []string {
 	return []string{PackModuleThemes, PackModuleWM, PackModuleApps, PackModulePackages}
 }
 
-// applyPackModules adds what only kaiki pack apply knows: export cannot tell
-// which of the user's ~/.config directories belong in a pack.
+// applyPackModules adds what only a version 2 pack carries. Export writes
+// plugins but not config: it cannot tell which of the user's ~/.config
+// directories belong in a pack.
 func applyPackModules() []string {
-	return append(canonicalPackModules(), PackModuleConfig)
+	return append(canonicalPackModules(), PackModuleConfig, PackModulePlugins)
+}
+
+// exportPackModules are the modules kaiki pack export can write.
+func exportPackModules() []string {
+	return append(canonicalPackModules(), PackModulePlugins)
+}
+
+// isV2Module reports a module only a version 2 pack carries.
+func isV2Module(mod string) bool {
+	return mod == PackModuleConfig || mod == PackModulePlugins
 }
 
 func defaultModuleStrategy(mod string) string {
@@ -37,9 +48,10 @@ func defaultModuleStrategy(mod string) string {
 	}
 }
 
-// ParsePackModules normalizes comma-separated module names in canonical order.
+// ParsePackModules normalizes comma-separated module names, of those kaiki
+// pack export writes, in canonical order.
 func ParsePackModules(raw []string) ([]string, error) {
-	return parsePackModules(raw, canonicalPackModules())
+	return parsePackModules(raw, exportPackModules())
 }
 
 func parsePackModules(raw, known []string) ([]string, error) {
@@ -164,7 +176,7 @@ func resolveActiveModules(manifest PackManifest, hasManifest bool, requested []s
 	active := make(map[string]string, len(ordered))
 	enabledList := make([]string, 0, len(ordered))
 	for _, mod := range ordered {
-		if mod == PackModuleConfig && !isPackV2(manifest, hasManifest) {
+		if isV2Module(mod) && !isPackV2(manifest, hasManifest) {
 			continue
 		}
 		override, enabled := resolveManifestModule(manifest, hasManifest, mod)

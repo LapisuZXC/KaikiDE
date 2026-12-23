@@ -37,10 +37,9 @@ func TestPackPlanShowsMetadataSourceAndPackages(t *testing.T) {
 	mustWriteFile(t, filepath.Join(root, "wm", "hypr", "user.lua"), "-- nvim binds\n")
 
 	rep, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{
-		Path:         root,
-		Source:       "https://example.com/kaiki-nvim.git",
-		DryRun:       true,
-		ExcludeLocal: true,
+		Path:   root,
+		Source: "https://example.com/kaiki-nvim.git",
+		DryRun: true,
 	})
 	if err != nil {
 		t.Fatalf("ApplyPack: %v", err)
@@ -66,7 +65,7 @@ func TestPackPlanListsNoPackagesWhenModuleSkipped(t *testing.T) {
 	mustWriteFile(t, filepath.Join(root, "themes", "jp.json"), `{"id":"jp"}`+"\n")
 
 	rep, err := newPackTestService(t).ApplyPack(context.Background(), deploy.PackOptions{
-		Path: root, DryRun: true, Modules: []string{"themes"}, ExcludeLocal: true,
+		Path: root, DryRun: true, Modules: []string{"themes"},
 	})
 	if err != nil {
 		t.Fatalf("ApplyPack: %v", err)

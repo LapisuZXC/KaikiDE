@@ -216,7 +216,7 @@ func TestRemindersBoundariesDayRolloverDoneAndCanceledCtx(t *testing.T) {
 		t.Fatalf("AddItem standup: %v", err)
 	}
 
-	// diff=11 (13:49) -> outside pre10 window [8..10].
+	// diff=11 (13:49) -> outside the early window [8..10].
 	assertNoReminders(t, svc, notifier, 0)
 
 	// diff=8 (13:52) with canceled ctx -> error returned and reminder NOT marked sent.
@@ -226,7 +226,7 @@ func TestRemindersBoundariesDayRolloverDoneAndCanceledCtx(t *testing.T) {
 	if _, err := svc.CheckReminders(cctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled CheckReminders err = %v, want context.Canceled", err)
 	}
-	assertReminderFired(t, svc, "pre10", "normal")
+	assertReminderFired(t, svc, "pre", "normal")
 
 	// diff=7 (13:53) and diff=-2 (14:02) -> outside windows; diff=-1 (14:01) -> in now window [-1..0].
 	now = time.Date(2026, 12, 11, 13, 53, 0, 0, time.UTC)

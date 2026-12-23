@@ -11,12 +11,12 @@
    - **Adaptive scheduler:** the Pomodoro ticker switches between `1s` (timer `running`) and `15s` (`idle`/`paused`), waking immediately on a `v1/pomodoro.*` RPC; a separate ticker calls `calendar.CheckReminders` every `20s`.
    - **Notification server:** takes `org.freedesktop.Notifications` on its own connection and is the desktop's notification daemon (ADR-0010). While another daemon holds the name it retries every 5 s; if the bus connection goes, it takes the name again.
    - **History writer:** writes the notification history a second after a change.
-   - **Settings watcher:** follows `~/.config/kaiki/notifications.json`, so a rule or `"history": false` applies at once, and `sounds.json` and `local.json` for the sound settings ([`sound.md`](sound.md)).
+   - **Settings watcher:** follows `~/.config/kaiki/notifications.json`, so a rule or `"history": false` applies at once, and `sounds.json` and `local.json` for the sound settings ([`sound.md`](sound.md)), and `plugins.json`, after which it rewrites the bar file of the plugin buttons ([`plugins.md`](plugins.md)). kaikid also writes that file once when it starts.
    - **System watch:** asks systemd for failed units every minute and walks `/etc` for `.pacnew` files once `/var/log/pacman.log` has changed, dropping listed files that are gone (`internal/syshealth`); a unit is announced at most once an hour, more than three at once as one notification; publishes `system` on the `notify` topic.
    - **Device watch (`platform/uevent`):** reads the kernel's uevent netlink socket and sounds USB devices plugged in and pulled ([`sound.md`](sound.md#devices-and-power)).
    - **Power watch (`platform/dbus`, system bus):** follows UPower for the charger and battery sounds and logind's `PrepareForSleep` for the quiet period around a sleep. Both watches are best-effort: without the socket, the system bus or UPower, kaikid logs one line and goes on.
    - **Vault watcher (`platform/watch`):** watches the active vault's Daily Notes directory with a `250ms` debounce and publishes `TopicCalendar` (`file_changed`) on external saves from Obsidian; `v1/calendar.set_vault` restarts the watch on the new directory.
-5. On `SIGINT`/`SIGTERM`, cancels background loops (the history is written one last time, the bus name released, the uevent socket and the system bus connection closed), waits for handlers via `srv.Shutdown(ctx)` (5s timeout), and removes `kaiki.sock`.
+5. On `SIGINT`/`SIGTERM`, cancels background loops (the history is written one last time, the bus name released, the uevent socket and the system bus connection closed), waits for handlers via `srv.Shutdown(ctx)` (5s timeout), and removes `kaiki.sock`. It then waits for the sounds it started to end (each is stopped after 15 s at the latest, [`sound.md`](sound.md)), so no player outlives kaikid.
 
 ## CLI and the zero-fork Waybar stream
 

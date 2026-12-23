@@ -7,7 +7,8 @@ SettingsSection {
 
     sectionId: "clock"
     title: "Clock & Overlay"
-    hint: "←↑↓→/hjkl · Enter · R theme default"
+    hint: sourceHint !== "" ? sourceHint : "←↑↓→/hjkl · Enter · R theme default"
+    sources: kaiki.overlaySources
 
     readonly property var clock: (kaiki.overlayConfig && kaiki.overlayConfig.clock) || ({})
 
@@ -64,6 +65,8 @@ SettingsSection {
                     kaiki: tab.kaiki
                     title: "Desktop Clock"
                     checked: !!tab.clock.enabled
+                    sourceKey: "clock.enabled"
+                    overridden: tab.overridden("clock.enabled")
                     onToggled: function(checked) { tab.send({ enabled: checked }); }
                 }
                 SettingButton {
@@ -82,19 +85,21 @@ SettingsSection {
                 font.pixelSize: 10
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Clock Style" }
+            SettingHeading { kaiki: tab.kaiki; title: "Clock Style"; overridden: tab.overridden("clock.style") }
             SettingChoice {
                 kaiki: tab.kaiki
                 options: ["stacked", "outline", "editorial", "cyber", "analog", "japanese"]
                 value: tab.clock.style || ""
+                sourceKey: "clock.style"
                 onPicked: function(id) { tab.send({ style: id }); }
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Clock Position" }
+            SettingHeading { kaiki: tab.kaiki; title: "Clock Position"; overridden: tab.overridden("clock.position") }
             SettingChoice {
                 kaiki: tab.kaiki
                 options: ["top-left", "top-center", "top-right", "center", "bottom-left", "bottom-right"]
                 value: tab.clock.position || ""
+                sourceKey: "clock.position"
                 onPicked: function(id) { tab.send({ position: id }); }
             }
 
@@ -103,6 +108,8 @@ SettingsSection {
                 caption: "Size:"
                 options: ["S", "M", "L"]
                 value: tab.clock.size || ""
+                sourceKey: "clock.size"
+                overridden: tab.overridden("clock.size")
                 chipWidth: 36
                 chipHeight: 28
                 chipRadius: 6

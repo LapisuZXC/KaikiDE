@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -327,6 +328,50 @@ func playOutcome(t *testing.T, c *ipc.Client, params map[string]any) string {
 		t.Fatalf("v1/sound.play %v: %v", params, err)
 	}
 	return res.Outcome
+}
+
+// kaikid waits for the players it started before it returns. A player that
+// is still running would outlive the daemon: at logout the sound would be
+// cut by whatever cleans up next, and in a test it writes its log into a
+// directory that is already being removed.
+func TestDaemonWaitsForItsPlayersBeforeItReturns(t *testing.T) {
+	env := setupSoundEnv(t)
+	gate := filepath.Join(env.tmp, "gate")
+	if err := syscall.Mkfifo(gate, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// This player does not end until the test writes to the fifo.
+	script := "#!/bin/sh\nread -r _ <'" + gate + "'\necho \"pw-play $*\" >> '" + env.playLog + "'\n"
+	if err := os.WriteFile(filepath.Join(env.tmp, "bin", "pw-play"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable.
+		t.Fatal(err)
+	}
+	cancelD, doneD := startTestDaemon(t, env.sock)
+	c, err := ipc.Dial(context.Background(), env.sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome := playOutcome(t, c, map[string]any{"event": "screen-capture"})
+	_ = c.Close()
+
+	cancelD()
+	returnedEarly := false
+	select {
+	case <-doneD:
+		returnedEarly = true
+	case <-time.After(300 * time.Millisecond):
+		// Still waiting for the player, as it should.
+	}
+	// Opening the fifo waits for the player to read it, then lets it go.
+	if err := os.WriteFile(gate, []byte("go\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if returnedEarly {
+		t.Fatal("kaikid returned while its player was still running")
+	}
+	<-doneD
+	if plays := env.plays(t); outcome != "played" || len(plays) == 0 || plays[0] != "pw-play" {
+		t.Errorf("outcome = %q, play log after kaikid returned = %q; want the player's line", outcome, plays)
+	}
 }
 
 func TestDaemonSoundPlay(t *testing.T) {

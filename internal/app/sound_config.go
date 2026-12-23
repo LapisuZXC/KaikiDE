@@ -73,6 +73,7 @@ func loadSoundFiles() (settings sound.Settings, errConfig, errLocal error) {
 	settings.Config, errConfig = parseUnlessFailed(raw, errConfig, sound.ParseConfig)
 	raw, errLocal = readIfExists(soundLocalPath())
 	settings.Local, errLocal = parseUnlessFailed(raw, errLocal, sound.ParseLocal)
+	settings.ConfigFile, settings.LocalFile = soundConfigPath(), soundLocalPath()
 	return settings, errConfig, errLocal
 }
 

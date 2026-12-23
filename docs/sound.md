@@ -48,7 +48,7 @@ Why these defaults: an event is on when it has no other reliable signal or is ra
 
 A notification makes **one** sound. The sender's `suppress-sound` hint silences it; otherwise the app's rule sound plays (`silent` for an app that rings on its own) (see [`notifications.md`](notifications.md)); otherwise the event of its urgency. A muted app, an update to a notification already shown (a download's progress) and a second notification from the same app within 500 ms make none. KaikiDE's own notifications that have their own event sound (theme switch, pomodoro, screenshot) send `suppress-sound`, so they are not doubled.
 
-Playback is `pw-play --volume=<0..1> --media-role=Notification -- <file>`, else `paplay --volume=<0..65536> --property=media.role=event -- <file>`. A player that does not end is stopped after 15 s.
+Playback is `pw-play --volume=<0..1> --media-role=Notification -- <file>`, else `paplay --volume=<0..65536> --property=media.role=event -- <file>`. A player that does not end is stopped after 15 s. kaikid waits for its players before it exits, so a sound that has started is heard to its end.
 
 ## Devices and power
 
@@ -88,7 +88,7 @@ Following the specification means any theme from a package works with `kaiki sou
 
 ## Settings
 
-`~/.config/kaiki/sounds.json` holds what a config pack may carry (`kaiki pack` exports and applies it as `wm/sounds.json`). Absent keys keep their defaults, and `events` holds only what you changed:
+`~/.config/kaiki/sounds.json` holds what a config pack may carry (`kaiki pack` exports and applies it as `wm/sounds.json`). Its keys are listed in [`config.md`](config.md#soundsjson), and `kaiki config explain sound` says for each setting and event whether the value is the default, yours, or from `local.json`. Absent keys keep their defaults, and `events` holds only what you changed:
 
 ```json
 {

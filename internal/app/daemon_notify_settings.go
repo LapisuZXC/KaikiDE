@@ -32,7 +32,7 @@ func (d *daemonRuntime) registerNotifySettingsHandlers() {
 			// "history": false deletes the file at once.
 			d.requestNotifySave()
 		}
-		return notify.StatusOf(st), nil
+		return notifySettingsStatus(st), nil
 	})
 }
 
@@ -64,7 +64,7 @@ func (d *daemonRuntime) announceNotifySettings(st notify.Settings) {
 		return
 	}
 	d.notifySettingsSent = st
-	d.publishEvent(protocol.TopicNotify, "settings", notify.StatusOf(st))
+	d.publishEvent(protocol.TopicNotify, "settings", notifySettingsStatus(st))
 }
 
 // notifyDNDPath holds Do Not Disturb between kaikid's runs. It is state, not

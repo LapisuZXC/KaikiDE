@@ -138,7 +138,7 @@ func TestRemindersDedupRetryAndUrgencyWindows(t *testing.T) {
 		t.Fatalf("AddItem: %v", err)
 	}
 
-	assertReminderFired(t, svc, "pre10", "normal")
+	assertReminderFired(t, svc, "pre", "normal")
 	assertNoReminders(t, svc, notifier, 1)
 
 	now = time.Date(2026, 12, 11, 14, 0, 0, 0, time.UTC)

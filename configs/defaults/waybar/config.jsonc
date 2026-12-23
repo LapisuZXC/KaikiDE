@@ -9,6 +9,11 @@
   "margin-right": 10,
   "spacing": 6,
 
+  // The bar buttons of installed plugins (docs/plugins.md). kaiki writes this
+  // file, with an empty group when there are none; "group/kaiki-plugins"
+  // below places the buttons.
+  "include": ["~/.config/kaiki/generated/waybar-plugins.jsonc"],
+
   "modules-left": [
     "custom/launcher",
     "hyprland/workspaces"
@@ -18,6 +23,7 @@
     "custom/pomodoro"
   ],
   "modules-right": [
+    "group/kaiki-plugins",
     "group/hardware",
     "pulseaudio",
     "custom/lang",

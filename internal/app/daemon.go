@@ -37,33 +37,35 @@ const (
 )
 
 type daemonRuntime struct {
-	srv           *ipc.Server
-	themeSvc      *theme.Service
-	assetsSvc     *assets.Service
-	animSvc       *anim.Service
-	calSvc        *calendar.Service
-	menuSvc       *menu.Service
-	appsSvc       *apps.Service // nil without Hyprland
-	langSvc       *lang.Service
-	overlayMgr    *overlay.Manager
-	notifySvc     *notify.Service
-	soundSvc      *sound.Service
-	soundNews     soundNews
-	hardware      Hardware
-	deviceGate    *sound.DeviceGate
-	notifyBus     notifyBusRelay
-	notifySaveCh  chan struct{}
-	system        systemWatch
-	notifyBarMu   sync.Mutex
-	notifyLastBar notify.BarStatus
-	dbusClient    *dbus.Client
-	stderr        io.Writer
-	startedAt     time.Time
-	themeMu       sync.Mutex
-	assetsMu      sync.Mutex
-	animMu        sync.Mutex
-	pomoWakeCh    chan struct{}
-	watchResetCh  chan struct{}
+	srv       *ipc.Server
+	themeSvc  *theme.Service
+	assetsSvc *assets.Service
+	animSvc   *anim.Service
+	calSvc    *calendar.Service
+	// calSettingsProblem is the calendar.json problem last logged.
+	calSettingsProblem string
+	menuSvc            *menu.Service
+	appsSvc            *apps.Service // nil without Hyprland
+	langSvc            *lang.Service
+	overlayMgr         *overlay.Manager
+	notifySvc          *notify.Service
+	soundSvc           *sound.Service
+	soundNews          soundNews
+	hardware           Hardware
+	deviceGate         *sound.DeviceGate
+	notifyBus          notifyBusRelay
+	notifySaveCh       chan struct{}
+	system             systemWatch
+	notifyBarMu        sync.Mutex
+	notifyLastBar      notify.BarStatus
+	dbusClient         *dbus.Client
+	stderr             io.Writer
+	startedAt          time.Time
+	themeMu            sync.Mutex
+	assetsMu           sync.Mutex
+	animMu             sync.Mutex
+	pomoWakeCh         chan struct{}
+	watchResetCh       chan struct{}
 
 	// notifySettingsSent is what a client that read notifications.json's
 	// settings at start, or followed the events since, holds.
@@ -123,6 +125,9 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
 	d.registerHandlers()
+	// Before the socket opens: a client that asks for the plugins then finds
+	// the bar file already in line with them.
+	d.syncPluginBar()
 
 	serveErrCh := make(chan error, 1)
 	go func() {
@@ -158,6 +163,10 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 		}
 	}
 	bgWG.Wait()
+	// Last, once nothing can start a sound any more: a player kaikid left
+	// behind would be cut off by whatever ends the session next. Each one
+	// ends within the sound service's own time limit, so this cannot hang.
+	d.soundSvc.Wait()
 	return exitCode
 }
 

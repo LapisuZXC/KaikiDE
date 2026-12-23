@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 // Where an event's sound file comes from.
@@ -20,6 +22,10 @@ const (
 type Settings struct {
 	Config Config
 	Local  Local
+	// ConfigFile and LocalFile are the files the two were read from. They
+	// only label where a value comes from (Status.Sources).
+	ConfigFile string
+	LocalFile  string
 }
 
 // DefaultSettings is the settings without any file.
@@ -147,6 +153,9 @@ type Status struct {
 	// Problem is what is wrong with the settings files, set by whoever read
 	// them; the valid part of the files is what the status shows.
 	Problem string `json:"problem,omitempty"`
+	// Sources names the layer each setting comes from: "enabled", "theme",
+	// "volume", and "events.<id>.enabled" and "events.<id>.file" per event.
+	Sources origin.Sources `json:"sources,omitempty"`
 }
 
 // Describe resolves every event against the settings.
@@ -157,8 +166,11 @@ func (r Resolver) Describe(s Settings) Status {
 		Themes:   r.Finder.Themes(),
 		Defaults: Defaults{Enabled: def.Enabled, Theme: def.Theme, Volume: def.Volume},
 	}
+	st.Sources = s.globalSources()
 	for _, e := range Events() {
 		path, source, err := r.File(s, e.ID)
+		st.Sources["events."+e.ID+".enabled"] = s.eventEnabledSource(e)
+		st.Sources["events."+e.ID+".file"] = s.fileSource(source)
 		st.Events = append(st.Events, EventStatus{
 			Event: e, Enabled: s.EventEnabled(e), File: path, Source: source,
 			DisabledByTheme: errors.Is(err, ErrDisabled),
@@ -166,4 +178,44 @@ func (r Resolver) Describe(s Settings) Status {
 		})
 	}
 	return st
+}
+
+// globalSources names the layer of the master switch, the theme and the
+// volume. sounds.json is written whole, so a key being there says nothing;
+// a value counts as the user's when it differs from the default.
+func (s Settings) globalSources() origin.Sources {
+	return origin.Layers{
+		Effective: origin.Fields(globals(s.Config)),
+		Default:   origin.Fields(globals(DefaultConfig())),
+		File:      s.ConfigFile,
+	}.Sources()
+}
+
+// globals is the config without its events, which have sources of their own.
+func globals(c Config) Config {
+	c.Events = nil
+	return c
+}
+
+// eventEnabledSource mirrors EventEnabled: the user's switch, else the
+// event's default.
+func (s Settings) eventEnabledSource(e Event) origin.Source {
+	if c, ok := s.Config.Events[e.ID]; ok && c.Enabled != nil {
+		return origin.Source{Layer: origin.User, File: s.ConfigFile}
+	}
+	return origin.Source{Layer: origin.Default}
+}
+
+// fileSource turns the level Resolver.File found the sound at into a layer.
+// The sound theme's own file is the default: it follows the `theme` setting,
+// whose layer is reported on its own.
+func (s Settings) fileSource(source string) origin.Source {
+	switch source {
+	case SourceLocal:
+		return origin.Source{Layer: origin.Local, File: s.LocalFile}
+	case SourceConfig:
+		return origin.Source{Layer: origin.User, File: s.ConfigFile}
+	default:
+		return origin.Source{Layer: origin.Default}
+	}
 }

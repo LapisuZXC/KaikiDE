@@ -53,7 +53,10 @@ func runDeploy(ctx context.Context, args []string, in Input, stdout, stderr io.W
 	case "apply":
 		return runDeployApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
 	case "pack":
-		return runDeployPack(ctx, svc, args[1:], asJSON, stdout, stderr)
+		// Removed in 0.5 and not forwarded: it applied a pack without the plan
+		// and the question, and a silent alias would keep scripts doing that.
+		_, _ = fmt.Fprintln(stderr, "`kaiki deploy pack` was removed; use `kaiki pack apply <path>`")
+		return 2
 	case "rollback":
 		return runDeployRollback(ctx, svc, args[1:], asJSON, stdout, stderr)
 	default:
@@ -132,30 +135,6 @@ func confirmDeployPlan(ctx context.Context, svc *deploy.Service, opts deploy.App
 	return 0, true
 }
 
-func runDeployPack(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
-	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if fs.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki deploy [--json] pack [--dry-run] [--only=themes,wm,apps,packages] <path>")
-		return 2
-	}
-	rep, err := svc.ApplyPack(ctx, deploy.PackOptions{
-		Path:       fs.Arg(0),
-		DryRun:     *dryRun,
-		Modules:    splitPackOnlyFlag(*only),
-		LegacyOnly: true,
-	})
-	if err != nil {
-		return deployError(stderr, err)
-	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
-}
-
 func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -167,11 +146,14 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 	if !requireNoArgs(fs.Args(), "Usage: kaiki deploy [--json] rollback [--snapshot=id] [--dry-run]", stderr) {
 		return 2
 	}
-	rep, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun})
-	if err != nil {
-		return deployError(stderr, err)
-	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
+	// A rollback can take plugins, and with them bar buttons, away.
+	return reloadBarIfChanged(func() int {
+		rep, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun})
+		if err != nil {
+			return deployError(stderr, err)
+		}
+		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
+	})
 }
 
 func deployError(stderr io.Writer, err error) int {
@@ -235,6 +217,7 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	}
 	formatPackConfigSkipped(w, rep)
 	formatPackBackups(w, rep)
+	formatPackPlugins(w, rep)
 	for _, note := range rep.Notes {
 		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
 	}
@@ -319,5 +302,5 @@ func formatDeployRollback(w io.Writer, rep deploy.RollbackReport) {
 }
 
 func printDeployUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki deploy [--json] <status|apply|pack|rollback>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki deploy [--json] <status|apply|rollback>")
 }

@@ -18,10 +18,12 @@ type PackInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`
-	// Modules are the modules the pack has files for, and ConfigDirs the
-	// ~/.config directories its config module writes.
+	// Modules are the modules the pack has files for, ConfigDirs the
+	// ~/.config directories its config module writes and Plugins the
+	// plugins it installs.
 	Modules    []string `json:"modules,omitempty"`
 	ConfigDirs []string `json:"config_dirs,omitempty"`
+	Plugins    []string `json:"plugins,omitempty"`
 	// Error says why the pack cannot be applied; the rest is then empty.
 	Error string `json:"error,omitempty"`
 }
@@ -167,10 +169,13 @@ func readRepoPack(packsDir, name string, mode os.FileMode) (repoPack, bool) {
 	}
 	p.info.Description = strings.TrimSpace(manifest.Description)
 	p.info.PackVersion = strings.TrimSpace(manifest.PackVersion)
-	if p.info.Modules, p.info.ConfigDirs, err = packContents(p.root, manifest); err != nil {
+	contents, err := packContents(p.root, manifest)
+	if err != nil {
 		p.info = PackInfo{Name: name}
 		p.err = fmt.Errorf("%s/%s: %w", repoPacksDir, name, err)
+		return p, true
 	}
+	p.info.Modules, p.info.ConfigDirs, p.info.Plugins = contents.Modules, contents.ConfigDirs, contents.Plugins
 	return p, true
 }
 
@@ -198,8 +203,7 @@ func repoPackRoot(rootReal, name string) (string, error) {
 
 // requirePackChoice refuses a shared repository applied as a whole. Without
 // it such a source would pass as an empty legacy pack and "apply" nothing,
-// which reads as success. The hint names the full command because the legacy
-// kaiki deploy pack reaches here too and has no --pack.
+// which reads as success.
 func requirePackChoice(rootReal string) error {
 	repo, err := scanRepoPacks(rootReal)
 	if err != nil || len(repo.packs) == 0 {

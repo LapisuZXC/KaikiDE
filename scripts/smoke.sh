@@ -55,6 +55,7 @@ cp -r "$REPO_ROOT/configs/sounds/kaiki-shrine" "$XDG_DATA_HOME/sounds/"
 "$KAIKI" deploy status >/dev/null
 "$KAIKI" deploy apply --dry-run --yes >/dev/null
 "$KAIKI" sound --dry-run volume 40 >/dev/null
+"$KAIKI" plugin list >/dev/null
 
 shutter="$XDG_DATA_HOME/sounds/kaiki-shrine/stereo/screen-capture.wav"
 if ! "$KAIKI" sound status | grep -qF "$shutter"; then

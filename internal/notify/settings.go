@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 // ErrBadSettings is a value in notifications.json, or in a patch to it, that
@@ -65,6 +67,32 @@ type SettingsStatus struct {
 	Defaults Settings       `json:"defaults"`
 	Layouts  []string       `json:"layouts"`
 	Ranges   SettingsRanges `json:"ranges"`
+	// Sources names the layer each setting comes from. The caller fills it
+	// from Settings.Sources, which needs the file's path.
+	Sources origin.Sources `json:"sources,omitempty"`
+}
+
+// Sources names the layer of each setting: "layout", "history" and
+// "popup.<field>". The settings have no theme layer, and a patch writes only
+// the keys it names, but a value held to its range or spelled out equal to
+// the default is the default in force either way, so the value decides: a
+// setting is the user's when it differs from the default. file is
+// notifications.json.
+func (s Settings) Sources(file string) origin.Sources {
+	def := DefaultSettings()
+	src := func(differs bool) origin.Source {
+		if differs {
+			return origin.Source{Layer: origin.User, File: file}
+		}
+		return origin.Source{Layer: origin.Default}
+	}
+	return origin.Sources{
+		"layout":          src(s.Layout != def.Layout),
+		"history":         src(s.History != def.History),
+		"popup.low_ms":    src(s.Popup.LowMS != def.Popup.LowMS),
+		"popup.normal_ms": src(s.Popup.NormalMS != def.Popup.NormalMS),
+		"popup.max":       src(s.Popup.Max != def.Popup.Max),
+	}
 }
 
 // StatusOf wraps the settings in force for a client.

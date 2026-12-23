@@ -56,8 +56,14 @@ func runPomodoroSimple(
 }
 
 func runPomodoroPreset(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	// --keep-timer changes the lengths under a running timer, as the settings
+	// hub does; without it a preset starts the timer over.
+	keepTimer := len(args) > 0 && args[0] == "--keep-timer"
+	if keepTimer {
+		args = args[1:]
+	}
 	if len(args) != 2 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki pomodoro [--json] preset <focus-min> <break-min>")
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki pomodoro [--json] preset [--keep-timer] <focus-min> <break-min>")
 		return 2
 	}
 	focusMin, okF := parsePositiveInt(args[0])
@@ -68,11 +74,10 @@ func runPomodoroPreset(ctx context.Context, svc *calendar.Service, args []string
 	}
 	var st calendar.PomodoroState
 	used, err := tryDaemonCall(ctx, protocol.MethodPomodoroPreset, pomodoroPresetParams{
-		FocusMin: focusMin,
-		BreakMin: breakMin,
+		FocusMin: &focusMin, BreakMin: &breakMin, KeepTimer: keepTimer,
 	}, &st)
 	if !used {
-		st, err = svc.PomodoroSetPreset(focusMin, breakMin)
+		st, err = svc.PomodoroPatchPreset(calendar.PresetPatch{FocusMin: &focusMin, BreakMin: &breakMin, KeepTimer: keepTimer})
 	}
 	if err != nil {
 		return pomodoroError(stderr, err)
@@ -91,7 +96,7 @@ func formatPomodoroStatus(w io.Writer, st calendar.PomodoroState) {
 }
 
 func printPomodoroUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki pomodoro [--json] <status|toggle|reset|skip|preset <focus-min> <break-min>>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki pomodoro [--json] <status|toggle|reset|skip|preset [--keep-timer] <focus-min> <break-min>>")
 }
 
 func pomodoroError(stderr io.Writer, err error) int {
