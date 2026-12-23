@@ -34,17 +34,7 @@ func addonPackRepo(t *testing.T) string {
 	mustWriteAppFile(t, filepath.Join(repo, "packages", "pkg_user.lst"), "neovim\nripgrep # search\n")
 	mustWriteAppFile(t, filepath.Join(repo, "wm", "hypr", "user.lua"), "-- pack binds\n")
 	mustWriteAppFile(t, filepath.Join(repo, "README.md"), "pack\n")
-	for _, args := range [][]string{
-		{"init", "-q"},
-		{"add", "-A"},
-		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init"},
-	} {
-		//nolint:gosec // G204: fixed git binary and test-owned arguments.
-		cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", repo}, args...)...)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
+	gitCommitAll(t, repo)
 	return "file://" + repo
 }
 

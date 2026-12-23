@@ -87,7 +87,10 @@ type PackOptions struct {
 	Path string
 	// Source, when set, is shown in the report instead of Path: the git URL
 	// that Path is a fresh clone of.
-	Source       string
+	Source string
+	// Pack, when set, selects packs/<Pack>/ of a shared repository at Path
+	// instead of a pack at its root.
+	Pack         string
 	DryRun       bool
 	Modules      []string
 	ExcludeLocal bool
@@ -97,6 +100,9 @@ type PackOptions struct {
 type PackReport struct {
 	PackPath string `json:"pack_path"`
 	PackName string `json:"pack_name,omitempty"`
+	// Pack is the folder of packs/ that was selected with --pack; PackPath is
+	// then the shared repository it came from.
+	Pack string `json:"pack,omitempty"`
 	// Description, PackVersion and Homepage come from pack.json.
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`

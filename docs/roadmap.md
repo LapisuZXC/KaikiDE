@@ -30,7 +30,7 @@ KaikiDE should work as a framework for a rice: everything a user sees can be tra
 
 ## Add-on packs, in parallel
 
-Each lives in its own repository in the `kaiki pack` format, has its own versions, and installs with `kaiki pack apply <git-url>`.
+They live together in one shared repository, [`kaiki-theme-extra`](https://github.com/LapisuZXC/kaiki-theme-extra), next to the fan themes: each pack is a folder `packs/<name>/` in the `kaiki pack` format with its own `pack.json` and `pack_version`, and installs with `kaiki pack apply --pack=<name> <git-url>` (`kaiki pack list <git-url>` shows what is there).
 
 - **Japanese pack** (the language menu it needs shipped in `v0.2`): `fcitx5` with `fcitx5-mozc` and a starter config, `noto-fonts-cjk`, screen OCR with `tesseract` (`jpn`, `jpn_vert`), `mcomix` for manga and `foliate` for light novels. Later: `manga-ocr` and a pop-up dictionary.
 - **`kaiki-nvim`:** the maintainer's LazyVim config, cleaned of anything personal, with the KaikiDE colors. Improvements and AI agent integrations (Claude Code, agy, Codex) are still to be worked out.

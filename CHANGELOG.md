@@ -8,6 +8,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - A swiped notification leaves at once: it flies off and fades instead of burning behind a fading copy of itself, so the ones below close up right away.
 - rofi no longer paints every second row cream with unreadable text: its built-in row colours now follow the theme.
 
+### Packs
+- Add-on packs can share one repository: `kaiki pack apply --pack=<name> <git-url>` applies the pack in `packs/<name>/`, and `kaiki pack list <git-url>` shows the packs with their descriptions. Applying such a repository without `--pack`, or with an unknown name, lists the available packs. A repository that is a single pack works as before. See `docs/deploy.md`.
+
 ### Shell
 - The apps hub replaces the Waybar tray: the bar's `󰀻` button or `SUPER + Tab` opens what runs in the background, with each app's own menu, and the open windows by workspace, to focus, close or switch to. With talismans it is a kamidana shrine shelf (plaques on a rope, torii gates), with stacks a plain filterable list. See `docs/apps.md`.
 - Shell surfaces move: a panel that replaces another fades and rises in, hover and selection colours ease; windows and layers appearing are left to Hyprland's animations so nothing moves twice. Durations follow the theme's animation intensity and speed (SUPER + SHIFT + W); `minimal` turns it all off.
