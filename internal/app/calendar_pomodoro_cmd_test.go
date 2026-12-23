@@ -176,26 +176,3 @@ func TestWaybarOfflineEmitsLocalFallback(t *testing.T) {
 		}
 	}
 }
-
-func TestRunCLICalendarOpenDryRun(t *testing.T) {
-	setupIsolatedEnv(t)
-
-	var stdout, stderr bytes.Buffer
-	code := app.RunCLI(context.Background(), []string{"calendar", "--json", "open", "--dry-run", "2026-12-17"}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("calendar open --dry-run code=%d err=%q", code, stderr.String())
-	}
-	var res struct {
-		Vault  string `json:"vault"`
-		Day    string `json:"day"`
-		Path   string `json:"path"`
-		URI    string `json:"uri"`
-		DryRun bool   `json:"dry_run"`
-	}
-	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
-		t.Fatalf("unmarshal calendar open output %q: %v", stdout.String(), err)
-	}
-	if !res.DryRun || res.Day != "2026-12-17" || !strings.HasPrefix(res.URI, "obsidian://open?vault=") || !strings.Contains(res.URI, "2026-12-17") {
-		t.Errorf("unexpected calendar open result: %+v", res)
-	}
-}

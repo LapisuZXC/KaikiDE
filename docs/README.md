@@ -30,7 +30,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`theme.md`](theme.md) — theme engine, WCAG (`platform/wcag`), and parallel app targets
 - [`anim.md`](anim.md) — `hyprimate` animation engine, ABI stamp/fallback, and reproducible user-space build
 - [`protocol.md`](protocol.md) — the `kaiki.sock` contract (`internal/protocol`) and Unix socket transport (`platform/ipc`)
-- [`calendar.md`](calendar.md) — Obsidian Daily Notes, time blocks, Pomodoro, `platform/dbus`, and `platform/watch`
+- [`calendar.md`](calendar.md) — daily notes (local, or an Obsidian vault by choice), time blocks, Pomodoro, `platform/dbus`, and `platform/watch`
 - [`daemon.md`](daemon.md) — the `kaikid` daemon, adaptive scheduler, and streaming `kaiki waybar`
 - [`power.md`](power.md) — the Waybar battery cup and caffeine mode (`kaiki caffeine`)
 - [`apps.md`](apps.md) — the apps hub in place of the tray: background apps with their menus and open windows by workspace (`kaiki ui apps`)
