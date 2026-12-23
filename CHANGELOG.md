@@ -5,6 +5,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 ### Fixes
+- Two quick clicks in the configuration hub's Animations or Clock tab no longer lose the first one: the hub sends only the setting you changed, and `v1/anim.set` and `v1/overlay.set` merge it into the file instead of replacing the whole config (a request with every field still works).
+- A `fonts.json` with a typo is reported as an error and left alone; before, the next font change replaced it with one theme's entry and the overrides of every other theme were lost. `anim.json` and `overlay.json` are treated the same way.
+- kaikid rereads `overlay.json` before each write, so an edit made by hand is no longer undone by the next theme switch or `kaiki overlay toggle`.
+- Switching the Activate Linux watermark no longer saves the current clock as the theme's own, and a clock hidden with `kaiki overlay toggle clock` stays hidden when the theme changes. Whether the clock shows is now one setting for all themes; its style, position and size stay per theme.
+- `kaiki anim set` writes through kaikid when it runs, like `kaiki overlay` and `kaiki theme fonts`: the open hub shows the change, also with `--no-apply`.
 - Two applies in the same millisecond (a pack right after a deploy, say) no longer share one rollback snapshot, where the second overwrote the first one's backup.
 - A swiped notification leaves at once: it flies off and fades instead of burning behind a fading copy of itself, so the ones below close up right away.
 - rofi no longer paints every second row cream with unreadable text: its built-in row colours now follow the theme.

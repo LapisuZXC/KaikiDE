@@ -201,9 +201,15 @@ func (d *daemonRuntime) rpcAssetsImport(_ context.Context, raw json.RawMessage) 
 	return res, nil
 }
 
+// animSetParams is a patch: only the fields a client names change, and the
+// merge happens here under animMu. A client that sent the whole config back
+// would undo whatever changed since it last read it. The embedded preset has
+// no "themes" field on purpose: the per-theme map is the daemon's to keep.
 type animSetParams struct {
-	anim.Config
+	anim.ThemePreset
 	ResetTheme bool `json:"reset_theme,omitempty"`
+	// NoApply saves anim.json without regenerating animations.lua or reloading Hyprland.
+	NoApply bool `json:"no_apply,omitempty"`
 }
 
 func (d *daemonRuntime) rpcAnimSet(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
@@ -219,18 +225,20 @@ func (d *daemonRuntime) rpcAnimSet(ctx context.Context, raw json.RawMessage) (an
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	rep, err := d.animSvc.Apply(ctx, anim.ApplyOptions{})
-	if err != nil {
-		return nil, mapDomainRPCError(err)
+	res := animSetResult{Config: cfg}
+	if !p.NoApply {
+		if res.Apply, err = d.animSvc.Apply(ctx, anim.ApplyOptions{}); err != nil {
+			return nil, mapDomainRPCError(err)
+		}
 	}
-	res := animSetResult{Config: cfg, Apply: rep}
+	// Published for no_apply too: the event is how the hub learns that anim.json changed.
 	d.publishEvent(protocol.TopicAnim, "updated", res)
 	return res, nil
 }
 
 func (d *daemonRuntime) updateAnimConfig(curThemeID string, p animSetParams) (anim.Config, error) {
 	if !p.ResetTheme {
-		return p.Config, d.animSvc.SaveConfigForTheme(curThemeID, p.Config)
+		return d.animSvc.UpdateConfigForTheme(curThemeID, p.ThemePreset)
 	}
 	var preset anim.ThemePreset
 	if curThemeID != "" {

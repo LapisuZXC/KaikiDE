@@ -207,6 +207,20 @@ func boolPtr(v bool) *bool {
 	return &v
 }
 
+// equal compares two presets by value; == would compare the bool pointers.
+func (p ThemePreset) equal(o ThemePreset) bool {
+	return p.Engine == o.Engine && p.WindowStyle == o.WindowStyle && p.Intensity == o.Intensity && p.Speed == o.Speed &&
+		equalBool(p.DragEnabled, o.DragEnabled) && equalBool(p.NativeWobble, o.NativeWobble) &&
+		equalBool(p.BorderShimmer, o.BorderShimmer) && equalBool(p.BlurEnabled, o.BlurEnabled)
+}
+
+func equalBool(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 // HyprClient is the narrow port to Hyprland IPC for ABI checks and plugin management.
 type HyprClient interface {
 	Version(ctx context.Context) (hypripc.VersionInfo, error)
@@ -365,22 +379,37 @@ func (s *Service) SaveConfig(cfg Config) error {
 	return writeFileAtomic(path, append(raw, '\n'), 0o600)
 }
 
-// SaveConfigForTheme saves cfg and records its active fields under cfg.Themes[themeID], preserving overrides for other themes.
-func (s *Service) SaveConfigForTheme(themeID string, cfg Config) error {
-	if cfg.Themes == nil {
-		if cur, err := s.LoadConfig(); err == nil && cur.Themes != nil {
-			cfg.Themes = maps.Clone(cur.Themes)
-		}
+// UpdateConfigForTheme merges patch into anim.json and records the result as
+// themeID's preset, leaving the presets of other themes alone.
+//
+// The merge starts from the file on disk, so a caller names only what it
+// changes and cannot write back a stale copy of the rest. A file that does not
+// parse is an error and stays as the user left it. A patch that changes
+// nothing writes nothing: choosing the value already in effect must not turn a
+// theme's defaults into a saved override.
+func (s *Service) UpdateConfigForTheme(themeID string, patch ThemePreset) (Config, error) {
+	if err := patch.Validate(); err != nil {
+		return Config{}, err
 	}
+	cur, err := s.LoadConfig()
+	if err != nil {
+		return Config{}, err
+	}
+	next := cur.WithPreset(patch)
+	if next.ToPreset().equal(cur.ToPreset()) {
+		return cur, nil
+	}
+	next.Themes = maps.Clone(cur.Themes)
 	if themeID != "" {
-		if cfg.Themes == nil {
-			cfg.Themes = make(map[string]ThemePreset)
-		} else {
-			cfg.Themes = maps.Clone(cfg.Themes)
+		if next.Themes == nil {
+			next.Themes = make(map[string]ThemePreset)
 		}
-		cfg.Themes[themeID] = cfg.ToPreset()
+		next.Themes[themeID] = next.ToPreset()
 	}
-	return s.SaveConfig(cfg)
+	if err := s.SaveConfig(next); err != nil {
+		return Config{}, err
+	}
+	return next, nil
 }
 
 // ResetThemeOverride removes any custom override for themeID and applies DefaultConfig overlaid with themeDefault.

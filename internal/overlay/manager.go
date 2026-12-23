@@ -44,24 +44,16 @@ func (m *Manager) configPath() string {
 func (m *Manager) Config() (Config, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if p := m.configPath(); p != "" {
-		if _, err := os.Stat(filepath.Clean(p)); err != nil && errors.Is(err, os.ErrNotExist) && m.cfgLoaded {
-			return m.cachedCfg, nil
-		}
-	} else if m.cfgLoaded {
-		return m.cachedCfg, nil
-	}
-	cfg, err := loadConfigFile(m.configPath())
-	if err != nil {
-		return Config{}, err
-	}
-	m.cachedCfg = cfg
-	m.cfgLoaded = true
-	return cfg, nil
+	return m.configLocked()
 }
 
+// configLocked reads overlay.json on every call. The file is a setting the
+// user edits by hand, so a copy read earlier may be stale, and writing from it
+// would undo the edit. The in-memory copy stands in only while there is no
+// file: it then holds the theme's clock defaults (ApplyThemeClockDefaults),
+// or the whole config when the Manager has no path at all.
 func (m *Manager) configLocked() (Config, error) {
-	if m.cfgLoaded {
+	if m.cfgLoaded && !m.fileExists() {
 		return m.cachedCfg, nil
 	}
 	cfg, err := loadConfigFile(m.configPath())
@@ -73,10 +65,16 @@ func (m *Manager) configLocked() (Config, error) {
 	return cfg, nil
 }
 
-// SetConfig validates and atomically persists a new overlay configuration.
-func (m *Manager) SetConfig(cfg Config) (Config, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+func (m *Manager) fileExists() bool {
+	p := m.configPath()
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Clean(p))
+	return !errors.Is(err, os.ErrNotExist)
+}
+
+func (m *Manager) saveLocked(cfg Config) (Config, error) {
 	if err := saveConfigFile(m.configPath(), cfg); err != nil {
 		return Config{}, err
 	}
@@ -85,31 +83,36 @@ func (m *Manager) SetConfig(cfg Config) (Config, error) {
 	return cfg, nil
 }
 
-// SetConfigForTheme validates and persists cfg while recording clock settings under Themes[themeID].
-func (m *Manager) SetConfigForTheme(themeID string, cfg Config) (Config, error) {
+// Update merges p into the config on disk and persists the result.
+//
+// The clock's look (style, position, size) is saved per theme, so a patch that
+// changes it also records the new look under Themes[themeID]. A patch that
+// leaves the look as it is records nothing: the watermark and the clock's
+// on/off switch are global, and pinning the theme's clock because one of them
+// changed would stop the theme from following its own defaults. Comparing with
+// the current look, instead of asking which fields the patch names, keeps this
+// true for a client that still sends the whole config.
+func (m *Manager) Update(themeID string, p Patch) (Config, error) {
+	if err := p.Validate(); err != nil {
+		return Config{}, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cur, err := m.configLocked()
 	if err != nil {
 		return Config{}, err
 	}
-	if cfg.Themes == nil && cur.Themes != nil {
-		cfg.Themes = maps.Clone(cur.Themes)
-	}
-	if themeID != "" {
-		if cfg.Themes == nil {
-			cfg.Themes = make(map[string]ClockPreset)
-		} else {
-			cfg.Themes = maps.Clone(cfg.Themes)
+	next := cur
+	next.Clock = cur.Clock.WithPreset(p.Clock)
+	next.ActivateLinux = cur.ActivateLinux.withPatch(p.ActivateLinux)
+	next.Themes = maps.Clone(cur.Themes)
+	if themeID != "" && next.Clock.ToPreset() != cur.Clock.ToPreset() {
+		if next.Themes == nil {
+			next.Themes = make(map[string]ClockPreset)
 		}
-		cfg.Themes[themeID] = cfg.Clock.ToPreset()
+		next.Themes[themeID] = next.Clock.ToPreset()
 	}
-	if err := saveConfigFile(m.configPath(), cfg); err != nil {
-		return Config{}, err
-	}
-	m.cachedCfg = cfg
-	m.cfgLoaded = true
-	return cfg, nil
+	return m.saveLocked(next)
 }
 
 // ApplyThemePreset applies any saved override for themeID (or themeDefault) onto active clock settings and persists overlay.json.
@@ -127,19 +130,21 @@ func (m *Manager) ApplyThemePreset(themeID string, themeDefault ClockPreset) (Co
 	if override, ok := cur.Themes[themeID]; ok {
 		preset = override
 	}
-	base := DefaultConfig().Clock
-	base.Enabled = cur.Clock.Enabled
 	next := cur
-	next.Clock = base.WithPreset(preset)
-	if cur.Themes != nil {
-		next.Themes = maps.Clone(cur.Themes)
-	}
-	if err := saveConfigFile(m.configPath(), next); err != nil {
-		return Config{}, err
-	}
-	m.cachedCfg = next
-	m.cfgLoaded = true
-	return next, nil
+	next.Clock = themedClock(cur.Clock, preset)
+	next.Themes = maps.Clone(cur.Themes)
+	return m.saveLocked(next)
+}
+
+// themedClock returns the default clock with preset's look, shown or hidden as
+// cur is. Enabled is dropped from the preset because overrides saved before
+// the on/off switch became global still carry it; honoring it would bring a
+// hidden clock back on every theme switch.
+func themedClock(cur ClockConfig, preset ClockPreset) ClockConfig {
+	preset.Enabled = nil
+	base := DefaultConfig().Clock
+	base.Enabled = cur.Enabled
+	return base.WithPreset(preset)
 }
 
 // ResetThemeOverride removes any custom clock override for themeID and applies themeDefault.
@@ -153,19 +158,11 @@ func (m *Manager) ResetThemeOverride(themeID string, themeDefault ClockPreset) (
 	if err != nil {
 		return Config{}, err
 	}
-	themes := maps.Clone(cur.Themes)
-	delete(themes, themeID)
-	base := DefaultConfig().Clock
-	base.Enabled = cur.Clock.Enabled
 	next := cur
-	next.Clock = base.WithPreset(themeDefault)
-	next.Themes = themes
-	if err := saveConfigFile(m.configPath(), next); err != nil {
-		return Config{}, err
-	}
-	m.cachedCfg = next
-	m.cfgLoaded = true
-	return next, nil
+	next.Clock = themedClock(cur.Clock, themeDefault)
+	next.Themes = maps.Clone(cur.Themes)
+	delete(next.Themes, themeID)
+	return m.saveLocked(next)
 }
 
 // RemoveThemeOverride deletes any saved per-theme clock override for themeID from overlay.json.
@@ -185,22 +182,16 @@ func (m *Manager) RemoveThemeOverride(themeID string) error {
 	next := cur
 	next.Themes = maps.Clone(cur.Themes)
 	delete(next.Themes, themeID)
-	if err := saveConfigFile(m.configPath(), next); err != nil {
-		return err
-	}
-	m.cachedCfg = next
-	m.cfgLoaded = true
-	return nil
+	_, err = m.saveLocked(next)
+	return err
 }
 
 // ApplyThemeClockDefaults updates in-memory clock defaults from the active theme when overlay.json has not been persisted by the user.
 func (m *Manager) ApplyThemeClockDefaults(style ClockStyle, pos ClockPosition, size ClockSize) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if p := m.configPath(); p != "" {
-		if _, err := os.Stat(filepath.Clean(p)); err == nil {
-			return
-		}
+	if m.fileExists() {
+		return
 	}
 	cfg, err := m.configLocked()
 	if err != nil {
@@ -235,10 +226,5 @@ func (m *Manager) Toggle(target string) (Config, error) {
 	} else {
 		cfg.ActivateLinux.Enabled = !cfg.ActivateLinux.Enabled
 	}
-	if err := saveConfigFile(m.configPath(), cfg); err != nil {
-		return Config{}, err
-	}
-	m.cachedCfg = cfg
-	m.cfgLoaded = true
-	return cfg, nil
+	return m.saveLocked(cfg)
 }
