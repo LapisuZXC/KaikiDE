@@ -1,6 +1,6 @@
 # Maintainer: LapisuZXC
 pkgname=kaiki-de
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Desktop environment for Arch Linux and Hyprland, inspired by HyDE, with hyprimate physics animations'
 arch=('x86_64')
