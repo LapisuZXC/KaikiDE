@@ -38,7 +38,7 @@ func documentedConfigs() map[string][]any {
 // handDocumented are the settings files read key by key, without a struct to
 // walk: their section must exist, and its keys are checked by review.
 func handDocumented() []string {
-	return []string{"local.json", "calendar.json", "pkg_user.lst"}
+	return []string{"local.json", "calendar.json", "pkg_user.lst", "pkg_aur.lst"}
 }
 
 func TestEveryConfigKeyIsInTheReference(t *testing.T) {

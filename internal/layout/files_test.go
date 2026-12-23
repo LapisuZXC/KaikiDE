@@ -34,7 +34,7 @@ func TestFilesListsTheFixedSetWithPathsAndSections(t *testing.T) {
 	}
 	want := []string{
 		"theme.json", "anim.json", "fonts.json", "overlay.json", "ui.json", "desktop.json", "notifications.json", "sounds.json",
-		"calendar.json", "local.json", "targets.json", "pkg_user.lst",
+		"calendar.json", "local.json", "targets.json", "pkg_user.lst", "pkg_aur.lst",
 		"templates/hyprlock.conf.tmpl", "templates/waybar.css.tmpl",
 		"hypr/hyprland.lua", "hypr/user.lua",
 		"waybar/config.jsonc", "waybar/style.css",

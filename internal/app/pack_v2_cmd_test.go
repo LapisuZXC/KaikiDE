@@ -153,3 +153,48 @@ func TestRunCLIPackListShowsModules(t *testing.T) {
 		t.Errorf("list = (%d, %q, %q)", code, out, stderr)
 	}
 }
+
+// A key the pack binds and the user's Hyprland config binds already is a
+// warning in the plan and a field of the JSON report; the apply still goes
+// through, and then names the script that installs the recorded packages.
+func TestRunCLIPackV2WarnsAboutBindsAndNamesInstallScript(t *testing.T) {
+	repo := jpPackRepo(t)
+	mustWriteAppFile(t, filepath.Join(repo, "packs", "jp", "wm", "hypr", "user.d", "jp.lua"), `hl.bind("SUPER + J", hl.dsp.exec_cmd("ocr"), { description = "[Japanese] OCR area" })`+"\n")
+	home := isolateThemeHome(t)
+	cfg := filepath.Join(home, ".config")
+	mustWriteAppFile(t, filepath.Join(cfg, "hypr", "keybinds", "windows.lua"), "local k = ...\n"+`hl.bind(k.mod .. " + J", hl.dsp.layout("togglesplit"), { description = "[Windows] Toggle split direction" })`+"\n")
+	mustWriteAppFile(t, filepath.Join(cfg, "hypr", "user.lua"), `hl.bind("SUPER + J", hl.dsp.exec_cmd("x"))`+"\n")
+
+	code, out, stderr := runPackCLI(t, "", false, "apply", "--dry-run", "--pack=jp", repo)
+	if code != 0 {
+		t.Fatalf("dry-run: code=%d stderr=%q", code, stderr)
+	}
+	assertContainsAll(t, "plan", out,
+		"Warning: SUPER+J is already bound in keybinds/windows.lua: [Windows] Toggle split direction\n",
+		"Warning: SUPER+J is already bound in user.lua\n",
+		"  Hyprland runs every bind of a key: change one of them in "+filepath.Join(cfg, "hypr")+" after the apply (a static, best-effort check)\n",
+	)
+	if strings.Contains(out, "install.sh") {
+		t.Errorf("the plan names install.sh before any list is written:\n%s", out)
+	}
+
+	code, out, stderr = runPackCLI(t, "", false, "--json", "apply", "--dry-run", "--pack=jp", repo)
+	var rep deploy.PackReport
+	if err := json.Unmarshal([]byte(out), &rep); code != 0 || err != nil {
+		t.Fatalf("json plan = (%d, %q, %q): %v", code, out, stderr, err)
+	}
+	if len(rep.BindConflicts) != 2 || rep.BindConflicts[0] != (deploy.BindConflict{Keys: "SUPER+J", PackFile: "wm/hypr/user.d/jp.lua", File: "keybinds/windows.lua", Description: "[Windows] Toggle split direction"}) {
+		t.Errorf("bind_conflicts = %+v", rep.BindConflicts)
+	}
+
+	code, out, stderr = runPackCLI(t, "", false, "apply", "--yes", "--pack=jp", repo)
+	if code != 0 {
+		t.Fatalf("apply: code=%d stderr=%q", code, stderr)
+	}
+	assertContainsAll(t, "apply", out,
+		"Warning: SUPER+J is already bound in keybinds/windows.lua",
+		"sudo pacman -S --needed fcitx5-im tesseract\n",
+		"AUR (with your helper): paru -S --needed mcomix\n",
+		"  Or, from a KaikiDE checkout: ./scripts/install.sh --only-packages (installs the packages listed in "+filepath.Join(cfg, "kaiki", "pkg_user.lst")+" and "+filepath.Join(cfg, "kaiki", "pkg_aur.lst")+")\n",
+	)
+}

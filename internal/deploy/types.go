@@ -132,6 +132,9 @@ type PackReport struct {
 	// AURPackages lists packages/pkg_aur.lst: pacman cannot install these, so
 	// they are shown apart, for an AUR helper.
 	AURPackages []string `json:"aur_packages,omitempty"`
+	// BindConflicts are keys the pack's Hyprland files bind that the user's
+	// Hyprland config binds already. A warning only: the pack still applies.
+	BindConflicts []BindConflict `json:"bind_conflicts,omitempty"`
 	// ConfigSkipped are the config/<dir> directories the pack left alone.
 	ConfigSkipped []ConfigSkip `json:"config_skipped,omitempty"`
 	// Plugins are the plugins the pack installs, with the commands their bar
@@ -151,6 +154,19 @@ type PackReport struct {
 	Replaced   int            `json:"replaced"`
 	Added      int            `json:"added"`
 	Actions    []ActionResult `json:"actions"`
+}
+
+// BindConflict is one key that a pack binds and a file under
+// ~/.config/hypr binds too. Hyprland runs both binds.
+type BindConflict struct {
+	// Keys is the combination with modifiers in a fixed order, "SUPER+SHIFT+O".
+	Keys string `json:"keys"`
+	// PackFile is the pack's file, relative to the pack.
+	PackFile string `json:"pack_file"`
+	// File is the user's file, relative to ~/.config/hypr, and Description
+	// what its bind says it does (empty when it has no description).
+	File        string `json:"file"`
+	Description string `json:"description,omitempty"`
 }
 
 // ConfigSkip is one config/<dir> of a pack that was not written.

@@ -9,6 +9,7 @@ YES=0
 DRY_RUN=0
 SKIP_PKG=0
 SKIP_AUR=0
+ONLY_PACKAGES=0
 PROFILE="base"
 PKG_LIST=""
 # Theme repositories imported after deploy. Their art cannot ship in KaikiDE
@@ -25,12 +26,19 @@ usage() {
     cat <<'EOF'
 Usage: ./scripts/install.sh [options] [pkg_user.lst]
 
+Extra packages: with no list given, the names in ~/.config/kaiki/pkg_user.lst
+and ~/.config/kaiki/pkg_aur.lst are installed when the files exist
+($XDG_CONFIG_HOME is honoured). They hold your own packages and the ones that
+config packs recorded (kaiki pack apply). A list given as an argument is
+installed instead of them.
+
 Options:
   --yes               Non-interactive confirmation (passes --noconfirm to pacman/makepkg)
   --dry-run           Print planned commands and pass --dry-run to kaiki deploy apply
   --profile=LIST      Deploy profile(s): base (default; extras is deprecated and does nothing)
   --skip-pkg          Skip building/installing packaging/PKGBUILD via makepkg
-  --skip-aur          Skip installing AUR packages from pkg_user.lst
+  --skip-aur          Skip installing AUR packages from the package lists
+  --only-packages     Install the package lists and stop: no build, no deploy
   --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Yomi's wallpaper)
   --theme-repo=URL    Also import this theme repository, e.g.
                       https://github.com/LapisuZXC/kaiki-theme-extra (fan themes)
@@ -50,6 +58,7 @@ while [[ $# -gt 0 ]]; do
         --dry-run|-n)   DRY_RUN=1 ;;
         --skip-pkg)     SKIP_PKG=1 ;;
         --skip-aur)     SKIP_AUR=1 ;;
+        --only-packages) ONLY_PACKAGES=1 ;;
         --skip-theme-repos) THEME_REPOS=() ;;
         --theme-repo=*) THEME_REPOS+=("${1#*=}") ;;
         --with-shell)   SHELL_SETUP="yes" ;;
@@ -102,7 +111,7 @@ if command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qi 'nvidia'; th
     echo "kaiki-install: NVIDIA GPU detected — ensure nvidia-open/nvidia-dkms and nvidia_drm.modeset=1 are configured."
 fi
 
-if [[ "$SKIP_PKG" -eq 0 ]]; then
+if [[ "$SKIP_PKG" -eq 0 && "$ONLY_PACKAGES" -eq 0 ]]; then
     # cmake builds hyprimate; it is cheap to install even if that step is skipped.
     run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" base-devel go git cmake
     # The PKGBUILD builds from a source tarball; make it from this checkout so the
@@ -152,16 +161,49 @@ bootstrap_paru() {
     )
 }
 
+# The lists to install: the one given, else the two under ~/.config/kaiki.
+# kaiki pack apply records a pack's packages there (pkg_aur.lst for its AUR
+# names) and never installs them itself, so this is where they get installed.
+KAIKI_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/kaiki"
+PKG_LISTS=()
 if [[ -n "$PKG_LIST" ]]; then
     if [[ ! -f "$PKG_LIST" ]]; then
         echo "install.sh: package list not found: $PKG_LIST" >&2
         exit 1
     fi
-    mapfile -t user_pkgs < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$PKG_LIST")
+    PKG_LISTS=("$PKG_LIST")
+else
+    for list in "$KAIKI_CONFIG_DIR/pkg_user.lst" "$KAIKI_CONFIG_DIR/pkg_aur.lst"; do
+        if [[ -f "$list" ]]; then
+            PKG_LISTS+=("$list")
+        fi
+    done
+fi
+
+if [[ ${#PKG_LISTS[@]} -eq 0 && "$ONLY_PACKAGES" -eq 1 ]]; then
+    echo "kaiki-install: no package list in $KAIKI_CONFIG_DIR (pkg_user.lst, pkg_aur.lst); nothing to install"
+fi
+
+if [[ ${#PKG_LISTS[@]} -gt 0 ]]; then
+    echo "kaiki-install: installing the packages listed in ${PKG_LISTS[*]}"
+    mapfile -t listed_pkgs < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "${PKG_LISTS[@]}" | awk '!seen[$0]++')
+    # The names end up on a sudo pacman command line, so only package names
+    # get there (PKGBUILD(5)): never a line that pacman would read as an option.
+    user_pkgs=()
+    for pkg in "${listed_pkgs[@]}"; do
+        if [[ "$pkg" =~ ^[a-z0-9@_+][a-z0-9@._+-]*$ ]]; then
+            user_pkgs+=("$pkg")
+        else
+            echo "kaiki-install: skipping '$pkg': not a package name" >&2
+        fi
+    done
+    # A name pacman knows is a repo package whichever list it is in; the rest
+    # go to the AUR helper. -Si does not find a package group (fcitx5-im),
+    # -Sg does.
     repo_pkgs=()
     aur_pkgs=()
     for pkg in "${user_pkgs[@]}"; do
-        if pacman -Si "$pkg" >/dev/null 2>&1; then
+        if pacman -Si "$pkg" >/dev/null 2>&1 || pacman -Sg "$pkg" >/dev/null 2>&1; then
             repo_pkgs+=("$pkg")
         else
             aur_pkgs+=("$pkg")
@@ -195,6 +237,10 @@ fi
 
 if command -v fc-cache >/dev/null 2>&1; then
     run_cmd fc-cache -f
+fi
+
+if [[ "$ONLY_PACKAGES" -eq 1 ]]; then
+    exit 0
 fi
 
 # want <ask|yes|no> <question>: --yes and --dry-run take the default (yes) without asking.

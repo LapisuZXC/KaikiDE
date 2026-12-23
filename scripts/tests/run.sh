@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for the release helper scripts (version.sh, check-changelog.sh): each
-# case builds a throwaway git repo, so nothing here touches this checkout. At
+# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh and
+# the package lists of install.sh): each case builds a throwaway git repo or
+# HOME, so nothing here touches this checkout or the real home. At
 # the end, read-only checks that the shell shaders were rebuilt and that the
 # bundled sound theme matches its manifest.
 set -euo pipefail
@@ -130,6 +131,55 @@ expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$ou
 
 commit "$co" local
 expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"
+
+# --- install.sh: package lists ---
+# Dry runs only, in a throwaway HOME, with pacman, paru and kaiki stubbed: the
+# pacman stub knows ripgrep and fd as repo packages and fcitx5-im as a group
+# (pacman -Si does not find a group, -Sg does); anything else is AUR.
+# install.sh refuses to start off Arch, so the cases need an Arch machine.
+if [[ -f /etc/arch-release ]]; then
+    ih="$tmp/install-home"
+    istubs="$tmp/install-stubs"
+    mkdir -p "$ih/.config/kaiki" "$istubs"
+    printf '#!/usr/bin/env bash\n[[ "$1" == -Si && ( "$2" == ripgrep || "$2" == fd ) ]] || [[ "$1" == -Sg && "$2" == fcitx5-im ]]\n' >"$istubs/pacman"
+    printf '#!/usr/bin/env bash\necho "stub paru $*"\n' >"$istubs/paru"
+    printf '#!/usr/bin/env bash\necho "stub kaiki $*"\n' >"$istubs/kaiki"
+    chmod +x "$istubs/pacman" "$istubs/paru" "$istubs/kaiki"
+    inst() { env -u XDG_CONFIG_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --dry-run "$@" 2>&1; }
+    lines() { grep -E "$1" <<<"$2" | tr '\n' '|' || true; }
+
+    out="$(inst --only-packages)"
+    expect "no list: nothing to install" "kaiki-install: no package list in $ih/.config/kaiki (pkg_user.lst, pkg_aur.lst); nothing to install|" "$(lines 'kaiki-install: no package' "$out")"
+    expect "no list: no pacman or paru call" "" "$(lines 'pacman -S|paru -S' "$out")"
+
+    printf '# tools\nripgrep\nfcitx5-im\nmcomix # reader\n\n' >"$ih/.config/kaiki/pkg_user.lst"
+    printf 'mcomix\nyay-thing\n-Syu\ntwo words\n' >"$ih/.config/kaiki/pkg_aur.lst"
+    out="$(inst --only-packages)"
+    expect "default lists are named" "kaiki-install: installing the packages listed in $ih/.config/kaiki/pkg_user.lst $ih/.config/kaiki/pkg_aur.lst|" "$(lines 'installing the packages' "$out")"
+    expect "repo packages and groups go to pacman" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|" "$(lines 'pacman -S' "$out")"
+    expect "AUR packages of both lists go to the helper, once each" "[dry-run] paru -S --needed mcomix yay-thing|" "$(lines 'paru -S' "$out")"
+    expect "a line that is not a package name is skipped" "kaiki-install: skipping '-Syu': not a package name|kaiki-install: skipping 'two words': not a package name|" "$(lines 'not a package name' "$out")"
+    expect "--only-packages runs nothing else" "" "$(lines 'kaiki deploy|makepkg|theme import' "$out")"
+
+    expect "--skip-aur leaves the AUR names out" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|" "$(lines 'pacman -S|paru -S' "$(inst --only-packages --skip-aur)")"
+
+    out="$(inst --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate)"
+    expect "a full install reads the default lists too" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|[dry-run] paru -S --needed mcomix yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
+    expect_match "and goes on to deploy" 'stub kaiki deploy apply --profile=base --dry-run' "$out"
+
+    printf 'fd\n' >"$tmp/mine.lst"
+    out="$(inst --only-packages "$tmp/mine.lst")"
+    expect "a list given as an argument replaces the default lists" "[dry-run] sudo pacman -S --needed fd|" "$(lines 'pacman -S|paru -S' "$out")"
+
+    mkdir -p "$tmp/xdg/kaiki"
+    printf 'yay-thing\n' >"$tmp/xdg/kaiki/pkg_aur.lst"
+    out="$(XDG_CONFIG_HOME="$tmp/xdg" HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --dry-run --only-packages 2>&1)"
+    expect "XDG_CONFIG_HOME is honoured" "[dry-run] paru -S --needed yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
+
+    expect_match "--help names the default lists" 'kaiki/pkg_user\.lst' "$("$SCRIPTS/install.sh" --help)"
+else
+    echo "skip install.sh package lists: not an Arch machine"
+fi
 
 # The compiled shaders must be rebuilt with their sources: make shaders
 # records each source's hash in sources.sha256 when it compiles them. A hash

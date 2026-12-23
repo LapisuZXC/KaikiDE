@@ -122,11 +122,13 @@ const (
 	pkgAURListRel  = "packages/pkg_aur.lst"
 )
 
-// packAURPackages reads packages/pkg_aur.lst. It is only shown: pacman cannot
-// install these names, so the plan prints them as a line for an AUR helper,
-// and no file on the machine records them. A name in both lists would put it
-// back on the pacman line, so that pack is invalid.
-func packAURPackages(rootReal string, repo []string) ([]string, error) {
+// planAURList reads packages/pkg_aur.lst and plans its merge into
+// ~/.config/kaiki/pkg_aur.lst, next to pkg_user.lst. The names get a file of
+// their own because pacman cannot install them: the plan prints them as a
+// line for an AUR helper, scripts/install.sh hands them to one, and a pack
+// exported from this machine still keeps them apart. A name in both lists
+// would put it back on the pacman line, so that pack is invalid.
+func (s *Service) planAURList(rootReal, strategyOverride string, rep *PackReport) ([]packOp, error) {
 	src, ok, err := safePackFile(rootReal, filepath.Join(rootReal, filepath.FromSlash(pkgAURListRel)))
 	if err != nil || !ok {
 		return nil, err
@@ -140,11 +142,20 @@ func packAURPackages(rootReal string, repo []string) ([]string, error) {
 		return nil, err
 	}
 	for _, name := range aur {
-		if slices.Contains(repo, name) {
+		if slices.Contains(rep.Packages, name) {
 			return nil, fmt.Errorf("%w: %s: %q is also in %s", ErrInvalidPack, pkgAURListRel, name, pkgUserListRel)
 		}
 	}
-	return aur, nil
+	rep.AURPackages = aur
+	strategy := resolveOpStrategy(strategyOverride, packStrategyAdditive)
+	return []packOp{{
+		name:       "pkg-aur-list",
+		module:     PackModulePackages,
+		strategy:   strategy,
+		src:        src,
+		dst:        filepath.Join(s.deps.ConfigDir, "kaiki", "pkg_aur.lst"),
+		mergeLines: strategy == packStrategyAdditive,
+	}}, nil
 }
 
 func parsePackageList(raw, rel string) ([]string, error) {

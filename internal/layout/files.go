@@ -153,6 +153,7 @@ func settingsFiles() []File {
 		{ID: "local.json", Label: "This machine only", Purpose: "Settings of this machine only; config packs never carry it"},
 		{ID: "targets.json", Label: "Themed apps", Purpose: "Which apps a theme switch writes to, and your own targets"},
 		{ID: "pkg_user.lst", Label: "Extra packages", Purpose: "Your extra Arch packages, one per line, for install.sh and packs"},
+		{ID: "pkg_aur.lst", Label: "Extra AUR packages", Purpose: "Your extra AUR packages, one per line, for install.sh and packs"},
 	}
 }
 
