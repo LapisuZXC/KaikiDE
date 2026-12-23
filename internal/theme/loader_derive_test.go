@@ -393,3 +393,12 @@ func writeJSONFile(t *testing.T, path, content string) {
 		t.Fatalf("write %s: %v", path, err)
 	}
 }
+
+// mustWriteThemeFile creates the directories on the way too.
+func mustWriteThemeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONFile(t, path, content)
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -98,7 +99,60 @@ func (s *Service) populateOwnedAssetCleanup(id string, plan *deletePlan) {
 	plan.emblems = filterUnsharedFiles(filepath.Join(s.deps.DataDir, "emblems"), manifest.Emblems, refs.emblems, s.deps.DataDir != "")
 	plan.logos = filterUnsharedFiles(filepath.Join(s.deps.DataDir, "logos"), manifest.Logos, refs.logos, s.deps.DataDir != "")
 	plan.fonts = filterUnsharedFiles(s.deps.UserFontsDir, manifest.Fonts, refs.fonts, s.deps.UserFontsDir != "")
+	plan.fonts = s.dropFontsInUse(id, plan.fonts)
 	s.populateCursorCleanup(manifest.Cursors, refs.cursors, plan)
+}
+
+// dropFontsInUse takes out of the planned font files those whose family another
+// theme names, in its own file or through fonts.json, when no file that stays
+// has that family. A font file kept this way is an imported font like any other
+// in the hub. Without fontconfig's tools the family of a file is not known, and
+// the file goes.
+func (s *Service) dropFontsInUse(id string, files []string) []string {
+	if len(files) == 0 {
+		return nil
+	}
+	used := s.fontFamiliesOfOthers(id)
+	_, installed := s.scanFontconfig(context.Background())
+	for file, meta := range installed {
+		if !slices.Contains(files, file) {
+			delete(used, strings.ToLower(meta.family))
+		}
+	}
+	return slices.DeleteFunc(files, func(file string) bool {
+		family := s.queryFontFileMeta(context.Background(), file).family
+		return family != "" && used[strings.ToLower(family)]
+	})
+}
+
+// fontFamiliesOfOthers returns, in lower case, the font families of every theme
+// but excludedID. The entries of fonts.json are read by themselves too: one can
+// belong to a theme whose file does not load right now.
+func (s *Service) fontFamiliesOfOthers(excludedID string) map[string]bool {
+	used := make(map[string]bool)
+	add := func(families ...string) {
+		for _, f := range families {
+			used[strings.ToLower(f)] = true
+		}
+	}
+	all, _ := s.loadAllRaw()
+	for id := range all.themes {
+		if id == excludedID {
+			continue
+		}
+		if t, err := all.resolve(id); err == nil {
+			add(t.Fonts.UI, t.Fonts.Mono, t.Fonts.CJK)
+			add(t.Fonts.Fallback...)
+		}
+	}
+	store, _ := s.loadFontsStore()
+	for id, ov := range store.Themes {
+		if id != excludedID {
+			add(ov.UI, ov.Mono, ov.CJK)
+			add(ov.Fallback...)
+		}
+	}
+	return used
 }
 
 // populateCursorCleanup plans the removal of the cursor themes a bundle
