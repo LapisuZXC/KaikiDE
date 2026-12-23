@@ -14,6 +14,8 @@ import (
 type fence struct {
 	path       string
 	begin, end string
+	// created is what the file starts with when KaikiDE creates it.
+	created string
 }
 
 func (s *Service) bashrcFence() fence {
@@ -21,7 +23,7 @@ func (s *Service) bashrcFence() fence {
 }
 
 func (s *Service) bashProfileFence() fence {
-	return fence{path: filepath.Join(s.deps.HomeDir, ".bash_profile"), begin: uwsmBeginMark, end: uwsmEndMark}
+	return fence{path: filepath.Join(s.deps.HomeDir, ".bash_profile"), begin: uwsmBeginMark, end: uwsmEndMark, created: bashProfileHandover}
 }
 
 // span is a block's place in the file, markers included.

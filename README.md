@@ -55,7 +55,7 @@ Your configs and install-time choices are kept.
 
 ```sh
 kaiki login disable                 # only if you enabled the login screen
-kaiki deploy rollback               # undo the install's config changes (repeat for older snapshots)
+kaiki deploy rollback --all         # undo every install, update and pack; files you changed are kept and listed
 systemctl --user disable kaikid.service kaiki-shell.service hypridle.service
 sudo pacman -R kaiki-de
 rm -rf ~/.config/kaiki ~/.local/state/kaiki ~/.local/share/kaiki ~/.cache/kaiki

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -98,7 +99,7 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 	// A pack can install plugins, and with them bar buttons.
 	return reloadBarIfChanged(func() int {
 		rep, err := svc.ApplyPack(ctx, opts)
-		if err != nil {
+		if err = errors.Join(err, svc.RecordWritten(rep.SnapshotID)); err != nil {
 			return deployError(stderr, err)
 		}
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })

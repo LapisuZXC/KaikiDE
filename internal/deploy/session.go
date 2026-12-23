@@ -73,7 +73,7 @@ func (s *Service) applyBashProfile(dryRun bool, rep *ApplyReport) error {
 	// An older KaikiDE created the file with the block alone; repair such a file.
 	blockAlone := rest != content && strings.TrimSpace(rest) == ""
 	if !exists || blockAlone {
-		content = bashProfileHandover
+		content = f.created
 	}
 	updated, err := f.upsert(content, kaikiUWSMBlock())
 	if err != nil {

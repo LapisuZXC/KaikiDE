@@ -39,14 +39,19 @@ func editorEnvGenerated(path string) bool {
 
 // userTookOver reports a snapshot target that is the user's by now: a file
 // they removed the marker from after the apply. A rollback that replayed the
-// snapshot would delete or overwrite their file. A pack's hypridle.conf has no
-// marker either, so the ledger of what KaikiDE wrote tells it from the user's.
-func (s *Service) userTookOver(path string) bool {
-	switch path {
+// snapshot would delete or overwrite their file. A hypridle.conf from a pack or
+// from the user's own template may have no marker and still be KaikiDE's
+// output, which the snapshot and the write ledger tell.
+func (s *Service) userTookOver(entry BackupEntry) bool {
+	switch entry.TargetPath {
 	case s.editorEnvPath():
-		return !editorEnvGenerated(path)
+		return !editorEnvGenerated(entry.TargetPath)
 	case s.hypridlePath():
-		return !hypridle.Generated(path) && !s.packWriteGuard().Owns(path)
+		if hypridle.Generated(entry.TargetPath) || s.packWriteGuard().Owns(entry.TargetPath) {
+			return false
+		}
+		now, err := readVersion(entry.TargetPath)
+		return err != nil || sha256Hex(now.data) != entry.WrittenSHA256
 	default:
 		return false
 	}

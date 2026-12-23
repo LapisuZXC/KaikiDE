@@ -63,7 +63,7 @@ func runDeploy(ctx context.Context, args []string, in Input, stdout, stderr io.W
 		_, _ = fmt.Fprintln(stderr, "`kaiki deploy pack` was removed; use `kaiki pack apply <path>`")
 		return 2
 	case "rollback":
-		return runDeployRollback(ctx, svc, args[1:], asJSON, stdout, stderr)
+		return runDeployRollback(ctx, svc, args[1:], in, asJSON, stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "kaiki deploy: unknown subcommand %q\n", args[0])
 		printDeployUsage(stderr)
@@ -140,25 +140,55 @@ func confirmDeployPlan(ctx context.Context, svc *deploy.Service, opts deploy.App
 	return 0, true
 }
 
-func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
+func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	snapshot := fs.String("snapshot", "", "snapshot ID to restore (default: latest)")
+	all := fs.Bool("all", false, "undo every deploy and pack, back to before the first one; files you changed since are kept")
 	dryRun := fs.Bool("dry-run", false, "plan rollback without modifying files")
+	yes := fs.Bool("yes", false, "with --all: do not ask (required when not run from a terminal)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki deploy [--json] rollback [--snapshot=id] [--dry-run]", stderr) {
+	if !requireNoArgs(fs.Args(), "Usage: kaiki deploy [--json] rollback [--snapshot=id | --all [--yes]] [--dry-run]", stderr) {
 		return 2
+	}
+	if *all && *snapshot != "" {
+		_, _ = fmt.Fprintln(stderr, "kaiki deploy rollback: --all undoes every snapshot; leave out --snapshot")
+		return 2
+	}
+	opts := deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun, All: *all}
+	if opts.All && !opts.DryRun && !*yes {
+		if code, ok := confirmRollbackAll(ctx, svc, in, stderr); !ok {
+			return code
+		}
 	}
 	// A rollback can take plugins, and with them bar buttons, away.
 	return reloadBarIfChanged(func() int {
-		rep, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun})
+		rep, err := svc.Rollback(ctx, opts)
 		if err != nil {
 			return deployError(stderr, err)
 		}
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
 	})
+}
+
+// confirmRollbackAll shows what a rollback of every run would do and asks.
+func confirmRollbackAll(ctx context.Context, svc *deploy.Service, in Input, stderr io.Writer) (int, bool) {
+	if !in.Terminal {
+		_, _ = fmt.Fprintln(stderr, "kaiki deploy rollback --all: not running in a terminal; pass --yes to undo everything non-interactively (or --dry-run to preview)")
+		return 2, false
+	}
+	plan, err := svc.Rollback(ctx, deploy.RollbackOptions{All: true, DryRun: true})
+	if err != nil {
+		return deployError(stderr, err), false
+	}
+	formatDeployRollback(stderr, plan)
+	if !in.confirm(stderr, "Undo every deploy and pack? The snapshots are deleted afterwards. [y/N] ") {
+		_, _ = fmt.Fprintln(stderr, "kaiki deploy rollback: aborted, nothing changed")
+		return 1, false
+	}
+	return 0, true
 }
 
 func deployError(stderr io.Writer, err error) int {
@@ -356,7 +386,18 @@ func formatDeployRollback(w io.Writer, rep deploy.RollbackReport) {
 	if rep.DryRun {
 		verb = "Dry-run rollback"
 	}
-	_, _ = fmt.Fprintf(w, "%s snapshot %s (restored=%d removed=%d omb_removed=%v)\n", verb, rep.SnapshotID, rep.Restored, rep.Removed, rep.OMBRemoved)
+	what := "snapshot " + rep.SnapshotID
+	if rep.Snapshots > 0 {
+		what = fmt.Sprintf("all %d snapshots", rep.Snapshots)
+	}
+	_, _ = fmt.Fprintf(w, "%s %s (restored=%d removed=%d kept=%d omb_removed=%v)\n", verb, what, rep.Restored, rep.Removed, rep.Kept, rep.OMBRemoved)
+	for _, a := range rep.Actions {
+		target := a.Path
+		if a.Detail != "" {
+			target += " (" + a.Detail + ")"
+		}
+		_, _ = fmt.Fprintf(w, "  [%-13s] %-10s %s\n", a.Status, a.Name, target)
+	}
 }
 
 func printDeployUsage(w io.Writer) {

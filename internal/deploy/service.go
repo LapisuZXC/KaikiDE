@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -87,17 +88,23 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 		rep.SnapshotID = snapID
 	}
 
-	if err := s.applyShell(ctx, opts, &rep); err != nil {
-		return rep, err
-	}
-	if err := s.applyGeneratedFiles(profiles, opts.DryRun, &rep); err != nil {
-		return rep, err
-	}
-	if err := s.applyDefaultBundle(opts.DryRun, &rep); err != nil {
+	err = s.applyFiles(ctx, profiles, opts, &rep)
+	// Also after a failure: the files written before it are KaikiDE's.
+	if err = errors.Join(err, s.RecordWritten(rep.SnapshotID)); err != nil {
 		return rep, err
 	}
 	s.applyHooksAndUnits(ctx, opts, &rep)
 	return rep, nil
+}
+
+func (s *Service) applyFiles(ctx context.Context, profiles []string, opts ApplyOptions, rep *ApplyReport) error {
+	if err := s.applyShell(ctx, opts, rep); err != nil {
+		return err
+	}
+	if err := s.applyGeneratedFiles(profiles, opts.DryRun, rep); err != nil {
+		return err
+	}
+	return s.applyDefaultBundle(opts.DryRun, rep)
 }
 
 func (s *Service) applyShell(ctx context.Context, opts ApplyOptions, rep *ApplyReport) error {
@@ -332,9 +339,13 @@ func (s *Service) targetSystemdUnits() []string {
 }
 
 // Rollback restores backed-up user files from the specified or latest snapshot.
-func (s *Service) Rollback(_ context.Context, opts RollbackOptions) (RollbackReport, error) {
+// With opts.All it undoes every run instead; see rollbackAll.
+func (s *Service) Rollback(ctx context.Context, opts RollbackOptions) (RollbackReport, error) {
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return RollbackReport{}, ErrInvalidHome
+	}
+	if opts.All {
+		return s.rollbackAll(ctx, opts.DryRun)
 	}
 	snapID := strings.TrimSpace(opts.SnapshotID)
 	if snapID == "" {

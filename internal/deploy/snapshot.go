@@ -201,7 +201,7 @@ func listSnapshots(backupsDir string) ([]string, error) {
 // restoreSnapshot puts back what the snapshot holds. keep names the targets
 // that became the user's since the snapshot was taken: they are reported and
 // left as they are.
-func restoreSnapshot(backupsDir, snapshotID string, dryRun bool, keep func(path string) bool) (RollbackReport, error) {
+func restoreSnapshot(backupsDir, snapshotID string, dryRun bool, keep func(BackupEntry) bool) (RollbackReport, error) {
 	snapDir := filepath.Join(backupsDir, snapshotID)
 	m, err := readManifest(snapDir)
 	if err != nil {
@@ -209,10 +209,11 @@ func restoreSnapshot(backupsDir, snapshotID string, dryRun bool, keep func(path 
 	}
 	rep := RollbackReport{SnapshotID: m.ID, DryRun: dryRun}
 	for _, entry := range m.Files {
-		if keep(entry.TargetPath) {
+		if keep(entry) {
 			rep.Actions = append(rep.Actions, ActionResult{
 				Name: "file", Status: "skipped", Path: entry.TargetPath, Detail: "user-managed file preserved",
 			})
+			rep.Kept++
 			continue
 		}
 		act, rErr := restoreEntry(snapDir, entry, dryRun)
