@@ -432,7 +432,7 @@ func (s *Service) backupBeforeOverwrite(id string, exists bool) (string, error) 
 	if !exists {
 		return "", nil
 	}
-	plan, err := s.buildDeletePlan(id, DeleteOptions{})
+	plan, err := s.buildDeletePlan(id, DeleteOptions{}, false)
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
@@ -470,7 +470,14 @@ func (s *Service) installStagedBundle(ctx context.Context, stageRoot, targetID s
 
 func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, targetID string, assets stagedBundleAssets) error {
 	prev := s.loadBundleManifest(targetID)
-	if err := s.installFlatAssets(stageRoot, filepath.Join(s.deps.DataDir, "wallpapers", targetID), "wallpapers", assets.wallpapers, s.deps.DataDir != ""); err != nil {
+	wpDir := filepath.Join(s.deps.DataDir, "wallpapers", targetID)
+	ownedWallpapers := prev.Wallpapers
+	for _, name := range assets.wallpapers {
+		if !slices.Contains(ownedWallpapers, name) && !pathExists(filepath.Join(wpDir, name)) {
+			ownedWallpapers = append(ownedWallpapers, name)
+		}
+	}
+	if err := s.installFlatAssets(stageRoot, wpDir, "wallpapers", assets.wallpapers, s.deps.DataDir != ""); err != nil {
 		return err
 	}
 	ownedEmblems, err := installTrackedFlatAssets(stageRoot, filepath.Join(s.deps.DataDir, "emblems"), "emblems", assets.emblems, prev.Emblems, s.deps.DataDir != "")
@@ -496,11 +503,12 @@ func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, ta
 		return err
 	}
 	return s.saveBundleManifest(bundleManifest{
-		ThemeID: targetID,
-		Emblems: ownedEmblems,
-		Logos:   ownedLogos,
-		Fonts:   ownedFonts,
-		Cursors: ownedCursors,
+		ThemeID:    targetID,
+		Wallpapers: ownedWallpapers,
+		Emblems:    ownedEmblems,
+		Logos:      ownedLogos,
+		Fonts:      ownedFonts,
+		Cursors:    ownedCursors,
 	})
 }
 

@@ -129,7 +129,7 @@ ColumnLayout {
                 return;
             }
             panel.statusIsError = false;
-            panel.statusMsg = "Deleted " + targetId + ((res && res.backup_path) ? " (backup saved)" : "");
+            panel.statusMsg = ((res && res.builtin_restored) ? "Built-in " + targetId + " is back, your copy is deleted" : "Deleted " + targetId) + ((res && res.backup_path) ? " (backup saved)" : "");
             kaiki.refreshThemes();
             kaiki.refreshTheme();
         });

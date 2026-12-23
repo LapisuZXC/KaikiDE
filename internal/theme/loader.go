@@ -98,7 +98,7 @@ func (s *Service) List() ([]Summary, error) {
 	for _, id := range ids {
 		t, err := s.Load(id)
 		if err != nil {
-			out = append(out, Summary{ID: id, Label: id, Active: id == activeID, Builtin: isBuiltinTheme(id), Error: err.Error()})
+			out = append(out, Summary{ID: id, Label: id, Active: id == activeID, Builtin: s.builtinInEffect(id), Error: err.Error()})
 			continue
 		}
 		out = append(out, Summary{
@@ -109,7 +109,7 @@ func (s *Service) List() ([]Summary, error) {
 			Variant:   t.Variant,
 			IconGlyph: t.IconGlyph,
 			Active:    t.ID == activeID,
-			Builtin:   isBuiltinTheme(t.ID),
+			Builtin:   s.builtinInEffect(id),
 			Swatches:  []string{t.Colors.BG0, t.Colors.Accent1, t.Colors.Accent2},
 		})
 	}
@@ -117,6 +117,10 @@ func (s *Service) List() ([]Summary, error) {
 		out = append(out, Summary{ID: name, Label: name, Error: all.broken[name].Error()})
 	}
 	return out, nil
+}
+
+func (s *Service) builtinInEffect(id string) bool {
+	return s.existingThemeCopy(id) == builtinCopy
 }
 
 // ValidateAll validates all discovered themes.

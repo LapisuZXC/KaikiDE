@@ -145,15 +145,17 @@ type ResolvedTheme struct {
 
 // Summary holds compact theme metadata for lists, RPC, and CLI output.
 type Summary struct {
-	ID        string   `json:"id"`
-	Order     int      `json:"order"`
-	Short     string   `json:"short"`
-	Label     string   `json:"label"`
-	Variant   string   `json:"variant"`
-	IconGlyph string   `json:"icon_glyph"`
-	Active    bool     `json:"active"`
-	Builtin   bool     `json:"builtin"`
-	Swatches  []string `json:"swatches,omitempty"`
+	ID        string `json:"id"`
+	Order     int    `json:"order"`
+	Short     string `json:"short"`
+	Label     string `json:"label"`
+	Variant   string `json:"variant"`
+	IconGlyph string `json:"icon_glyph"`
+	Active    bool   `json:"active"`
+	// Builtin says the theme compiled into kaiki is the one in effect. It is
+	// false for a user copy of it, which can be deleted.
+	Builtin  bool     `json:"builtin"`
+	Swatches []string `json:"swatches,omitempty"`
 	// Error says why the theme cannot be used. Such a theme is listed with its
 	// ID only, so a typo in its file does not make it vanish from the lists.
 	Error string `json:"error,omitempty"`

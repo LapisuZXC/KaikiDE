@@ -330,3 +330,40 @@ func TestRunCLIThemeSwitchNamesTargetsThatAreOff(t *testing.T) {
 		}
 	}
 }
+
+// Without kaikid nobody else re-renders the app configs, which would keep the
+// colors of the deleted copy.
+func TestRunCLIThemeDeleteOfAUserCopyAppliesTheBuiltin(t *testing.T) {
+	home := isolateThemeHome(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "starship"), []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // test stub must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	dir := filepath.Join(home, ".config", "kaiki", "themes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "yomi.json"), []byte(`{"label":"Mine","colors":{"bg0":"#11131a","accent1":"#5ce1e6"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	starship := filepath.Join(home, ".config", "starship.toml")
+	run := func(args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), args, &stdout, &stderr); code != 0 {
+			t.Fatalf("%v: code=%d stderr=%q", args, code, stderr.String())
+		}
+		return stdout.String()
+	}
+	run("theme", "switch", "yomi")
+	if raw, err := os.ReadFile(starship); err != nil || !strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path
+		t.Fatalf("starship.toml lacks the copy's accent (err %v)", err)
+	}
+	if out := run("theme", "delete", "yomi"); !strings.Contains(out, "The built-in theme yomi is in effect again") {
+		t.Errorf("delete output = %q", out)
+	}
+	if raw, err := os.ReadFile(starship); err != nil || strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path
+		t.Errorf("starship.toml still has the deleted copy's accent (err %v)", err)
+	}
+}

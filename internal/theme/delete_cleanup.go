@@ -10,11 +10,14 @@ import (
 )
 
 type bundleManifest struct {
-	ThemeID string   `json:"theme_id"`
-	Emblems []string `json:"emblems,omitempty"`
-	Logos   []string `json:"logos,omitempty"`
-	Fonts   []string `json:"fonts,omitempty"`
-	Cursors []string `json:"cursors,omitempty"`
+	ThemeID string `json:"theme_id"`
+	// Wallpapers tells the ones that came with a user copy of a built-in theme
+	// from the built-in's own in the same directory.
+	Wallpapers []string `json:"wallpapers,omitempty"`
+	Emblems    []string `json:"emblems,omitempty"`
+	Logos      []string `json:"logos,omitempty"`
+	Fonts      []string `json:"fonts,omitempty"`
+	Cursors    []string `json:"cursors,omitempty"`
 }
 
 type siblingAssetRefs struct {
@@ -25,7 +28,7 @@ type siblingAssetRefs struct {
 }
 
 func (m bundleManifest) empty() bool {
-	return len(m.Emblems) == 0 && len(m.Logos) == 0 && len(m.Fonts) == 0 && len(m.Cursors) == 0
+	return len(m.Wallpapers) == 0 && len(m.Emblems) == 0 && len(m.Logos) == 0 && len(m.Fonts) == 0 && len(m.Cursors) == 0
 }
 
 func (s *Service) manifestPath(themeID string) string {

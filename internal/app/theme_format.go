@@ -23,6 +23,13 @@ func formatDeleteReport(w io.Writer, rep theme.DeleteReport) {
 		_, _ = fmt.Fprintf(w, " backup=%s", rep.BackupPath)
 	}
 	_, _ = fmt.Fprintln(w)
+	if rep.BuiltinRestored {
+		verb := "is"
+		if rep.DryRun {
+			verb = "would be"
+		}
+		_, _ = fmt.Fprintf(w, "The built-in theme %s %s in effect again\n", rep.ThemeID, verb)
+	}
 }
 
 func formatWallpaperResult(w io.Writer, res theme.WallpaperResult) {

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/configs"
@@ -33,9 +34,13 @@ type DeleteReport struct {
 	RemovedCursors    int    `json:"removed_cursors,omitempty"`
 	RemovedArtifacts  int    `json:"removed_artifacts,omitempty"`
 	CleanedState      bool   `json:"cleaned_state"`
+	// BuiltinRestored says the deleted theme was a user copy of a built-in
+	// one, which is in effect again.
+	BuiltinRestored bool `json:"builtin_restored,omitempty"`
 }
 
 type deletePlan struct {
+	restore         bool
 	themeFile       string
 	hasThemeFile    bool
 	wpDir           string
@@ -53,16 +58,20 @@ type deletePlan struct {
 	backupRoot      string
 }
 
-// Delete backs up and removes a user or orphaned legacy theme, its wallpapers, and state.json references.
+// Delete backs up and removes a user or orphaned legacy theme, its wallpapers,
+// and state.json references. For a user copy of a built-in theme it removes the
+// copy and what came with it, so the built-in is in effect again; a built-in
+// theme without one cannot be deleted.
 func (s *Service) Delete(id string, opts DeleteOptions) (DeleteReport, error) {
 	if err := validateThemeID(id); err != nil {
 		return DeleteReport{}, err
 	}
-	if isBuiltinTheme(id) {
+	restore := isBuiltinTheme(id)
+	if restore && !s.hasUserCopy(id) {
 		return DeleteReport{}, fmt.Errorf("%w: cannot delete built-in theme %q", ErrInvalidTheme, id)
 	}
 
-	plan, err := s.buildDeletePlan(id, opts)
+	plan, err := s.buildDeletePlan(id, opts, restore)
 	if err != nil {
 		return DeleteReport{}, err
 	}
@@ -78,6 +87,7 @@ func (s *Service) Delete(id string, opts DeleteOptions) (DeleteReport, error) {
 		RemovedCursors:    len(plan.cursors),
 		RemovedArtifacts:  len(plan.artifactDirs) + len(plan.artifactFiles),
 		CleanedState:      plan.hasState,
+		BuiltinRestored:   restore,
 	}
 	if opts.DryRun {
 		return rep, nil
@@ -85,7 +95,7 @@ func (s *Service) Delete(id string, opts DeleteOptions) (DeleteReport, error) {
 	if err := executeDeleteBackup(plan, opts); err != nil {
 		return rep, err
 	}
-	if err := s.executeDeleteRemoval(id, plan, opts); err != nil {
+	if err := s.executeDeleteRemoval(id, plan); err != nil {
 		return rep, err
 	}
 	return rep, nil
@@ -96,28 +106,56 @@ func isBuiltinTheme(id string) bool {
 	return err == nil
 }
 
-func (s *Service) buildDeletePlan(id string, opts DeleteOptions) (deletePlan, error) {
-	var plan deletePlan
+func (p deletePlan) hasFilesToBackUp() bool {
+	return p.hasThemeFile || len(p.wpFiles)+len(p.emblems)+len(p.logos)+len(p.fonts) > 0
+}
+
+// hasUserCopy reports whether the user has a theme file of this id, or files a
+// bundle of this id installed.
+func (s *Service) hasUserCopy(id string) bool {
+	_, ok := existingFile(s.deps.UserThemesDir, id+".json")
+	return ok || pathExists(s.manifestPath(id))
+}
+
+// buildDeletePlan lists what belongs to theme id. With restore only the user
+// copy of a built-in theme goes: the theme stays, so it keeps being the active
+// one and keeps the wallpapers that did not come with the copy.
+func (s *Service) buildDeletePlan(id string, opts DeleteOptions, restore bool) (deletePlan, error) {
+	plan := deletePlan{restore: restore}
 	plan.themeFile, plan.hasThemeFile = existingFile(s.deps.UserThemesDir, id+".json")
 	if !opts.KeepWallpapers && s.deps.DataDir != "" {
-		plan.wpDir, plan.wpFiles = existingWallpaperDir(filepath.Join(s.deps.DataDir, "wallpapers", id))
+		s.populateWallpaperCleanup(id, &plan)
 	}
-	plan.hasState = hasStateEntry(s.LoadState(), id)
+	plan.hasState = plan.touchesState(s.LoadState(), id)
 	_, plan.hasFontOverride = s.loadFontOverride(id)
 	_, plan.hasUIOverride = s.loadUIOverride(id)
 	s.populateOwnedAssetCleanup(id, &plan)
-	s.populateThemeArtifactsCleanup(id, &plan)
+	if !restore {
+		s.populateThemeArtifactsCleanup(id, &plan)
+	}
 
 	if !plan.hasDeletables() {
 		return deletePlan{}, fmt.Errorf("%w: theme %q has no user files or wallpapers to delete", ErrNotFound, id)
 	}
-	if !opts.NoBackup && (plan.hasThemeFile || plan.wpDir != "" || len(plan.emblems) > 0 || len(plan.logos) > 0 || len(plan.fonts) > 0) {
+	if !opts.NoBackup && plan.hasFilesToBackUp() {
 		plan.backupRoot = resolveThemeBackupDir(s.deps.DataDir, opts.BackupDir, id)
 	}
 	return plan, nil
 }
 
-func hasStateEntry(st State, id string) bool {
+func (s *Service) populateWallpaperCleanup(id string, plan *deletePlan) {
+	plan.wpDir, plan.wpFiles = existingWallpaperDir(filepath.Join(s.deps.DataDir, "wallpapers", id))
+	if plan.restore {
+		owned := s.loadBundleManifest(id).Wallpapers
+		plan.wpFiles = slices.DeleteFunc(plan.wpFiles, func(p string) bool { return !slices.Contains(owned, filepath.Base(p)) })
+	}
+}
+
+// touchesState reports whether state.json names something the plan removes.
+func (p deletePlan) touchesState(st State, id string) bool {
+	if p.restore {
+		return slices.Contains(p.wpFiles, st.Wallpapers[id])
+	}
 	return st.Theme == id || st.Wallpapers[id] != ""
 }
 
@@ -231,21 +269,19 @@ func copyFileExact(src, dst string) error {
 	return nil
 }
 
-func (s *Service) executeDeleteRemoval(id string, plan deletePlan, opts DeleteOptions) error {
+func (s *Service) executeDeleteRemoval(id string, plan deletePlan) error {
 	if err := removeIfPresent(plan.themeFile, false); err != nil {
 		return fmt.Errorf("remove theme file: %w", err)
 	}
-	if !opts.KeepWallpapers {
-		if err := removeIfPresent(plan.wpDir, true); err != nil {
-			return fmt.Errorf("remove theme wallpapers: %w", err)
-		}
+	if err := plan.removeWallpapers(); err != nil {
+		return fmt.Errorf("remove theme wallpapers: %w", err)
 	}
 	if err := s.removePlanAssetsAndArtifacts(plan); err != nil {
 		return err
 	}
 	if plan.hasState {
 		st := s.LoadState()
-		if st.Theme == id {
+		if st.Theme == id && !plan.restore {
 			st.Theme = ""
 		}
 		delete(st.Wallpapers, id)
@@ -254,6 +290,22 @@ func (s *Service) executeDeleteRemoval(id string, plan deletePlan, opts DeleteOp
 		}
 	}
 	return s.clearThemeOverrides(id)
+}
+
+func (p deletePlan) removeWallpapers() error {
+	if !p.restore {
+		return removeIfPresent(p.wpDir, true)
+	}
+	for _, f := range p.wpFiles {
+		if err := removeIfPresent(f, false); err != nil {
+			return err
+		}
+	}
+	if p.wpDir != "" {
+		// Fails, as it should, while the directory still holds other wallpapers.
+		_ = os.Remove(p.wpDir)
+	}
+	return nil
 }
 
 // clearThemeOverrides drops the theme's entries in fonts.json and ui.json.

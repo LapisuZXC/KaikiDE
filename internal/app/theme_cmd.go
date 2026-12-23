@@ -260,6 +260,10 @@ func runThemeDelete(ctx context.Context, svc *theme.Service, args []string, asJS
 		if err == nil && !opts.DryRun {
 			_ = buildAnimService().RemoveThemeOverride(id)
 			_ = buildOverlayManager().RemoveThemeOverride(id)
+			if active, _ := svc.CurrentID(); rep.BuiltinRestored && active == id {
+				_, applyErr := svc.Apply(ctx, id, theme.ApplyOptions{NoNotify: true})
+				reportThemeSyncError(stderr, "kaiki", "app configs", applyErr)
+			}
 		}
 	}
 	if err != nil {
