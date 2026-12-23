@@ -95,16 +95,26 @@ func (s *Service) populateOwnedAssetCleanup(id string, plan *deletePlan) {
 	plan.emblems = filterUnsharedFiles(filepath.Join(s.deps.DataDir, "emblems"), manifest.Emblems, refs.emblems, s.deps.DataDir != "")
 	plan.logos = filterUnsharedFiles(filepath.Join(s.deps.DataDir, "logos"), manifest.Logos, refs.logos, s.deps.DataDir != "")
 	plan.fonts = filterUnsharedFiles(s.deps.UserFontsDir, manifest.Fonts, refs.fonts, s.deps.UserFontsDir != "")
-	if s.deps.HomeDir != "" {
-		iconsRoot := filepath.Join(s.deps.HomeDir, ".local", "share", "icons")
-		for _, cur := range manifest.Cursors {
-			if !isSafeFilename(cur) || refs.cursors[cur] {
-				continue
-			}
-			cand := filepath.Join(iconsRoot, cur)
-			if pathExists(cand) {
-				plan.cursors = append(plan.cursors, cand)
-			}
+	s.populateCursorCleanup(manifest.Cursors, refs.cursors, plan)
+}
+
+// populateCursorCleanup plans the removal of the cursor themes a bundle
+// brought, unless another theme uses them, with the previews the settings
+// hub rendered of them.
+func (s *Service) populateCursorCleanup(owned []string, shared map[string]bool, plan *deletePlan) {
+	if s.deps.HomeDir == "" {
+		return
+	}
+	iconsRoot := filepath.Join(s.deps.HomeDir, ".local", "share", "icons")
+	for _, cur := range owned {
+		if !isSafeFilename(cur) || shared[cur] {
+			continue
+		}
+		if cand := filepath.Join(iconsRoot, cur); pathExists(cand) {
+			plan.cursors = append(plan.cursors, cand)
+		}
+		if previews := filepath.Join(s.cursorPreviewDir(), cur); s.deps.CacheDir != "" && pathExists(previews) {
+			plan.artifactDirs = append(plan.artifactDirs, previews)
 		}
 	}
 }

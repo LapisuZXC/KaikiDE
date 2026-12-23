@@ -24,6 +24,10 @@ components:
   platformWCAG:
     in: platform/wcag
 
+  # Xcursor file decoder (one image of a cursor theme's file, for the hub's cursor previews): leaf package.
+  platformXcursor:
+    in: platform/xcursor
+
   # Native Kitty Unix socket client (DCS @kitty-cmd): leaf package without internal deps.
   platformKittyIPC:
     in: platform/kittyipc
@@ -200,6 +204,7 @@ deps:
       - platformHyprIPC
       - platformKittyIPC
       - platformWriteGuard
+      - platformXcursor
       - origin
   anim:
     mayDependOn:

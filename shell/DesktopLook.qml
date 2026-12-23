@@ -13,6 +13,12 @@ Column {
     // Where each value comes from, for the section's hint: `sources` of the status.
     readonly property var sources: (status && status.sources) || ({})
     readonly property string themeTag: kaiki.themeShort || kaiki.themeId || "theme"
+    // The item the cursor list opens over: the section, above the pane that scrolls.
+    required property Item popupHost
+    // v1/theme.cursors by theme name: the PNGs kaikid renders of each
+    // installed cursor theme. Null until the first reply.
+    property var cursorPreviews: null
+    readonly property bool pickerOpen: cursorPicker.open
 
     signal statusMessage(string msg, bool isError)
 
@@ -26,6 +32,24 @@ Column {
             }
             look.status = res;
         });
+        // A theme installed since shows with its pictures; what is already
+        // rendered costs kaikid a look at the files.
+        kaiki.call("v1/theme.cursors", null, function(res, err) {
+            if (!look) return;
+            if (err) {
+                // The list still works by name.
+                look.statusMessage("Cursor previews: " + err.message, true);
+                return;
+            }
+            var byName = {};
+            res.cursors.forEach(function(c) { byName[c.name] = c; });
+            look.cursorPreviews = byName;
+        });
+    }
+
+    // A path as a URL an Image loads: a theme's name may hold a space or a "#".
+    function fileUrl(path) {
+        return "file://" + path.split("/").map(encodeURIComponent).join("/");
     }
 
     function value(field) {
@@ -185,25 +209,29 @@ Column {
         onPicked: function(id) { look.set("layout", id); }
     }
 
-    SettingStepper {
+    SettingDropdown {
+        id: cursorPicker
         kaiki: look.kaiki
+        popupHost: look.popupHost
         visible: look.ready
         title: "Cursor"
         sourceKey: "cursor"
         overridden: look.overridden("cursor")
-        // The installed cursor themes, stepped through by their place in the
-        // list. A cursor that is not installed sits below the list (-1) and
-        // is shown by its name.
-        readonly property var names: (look.ready && look.status.cursors) || []
-        value: look.ready ? names.indexOf(look.value("cursor")) : 0
-        from: 0
-        to: Math.max(0, names.length - 1)
-        enabled: names.length > 1
-        opacity: enabled ? 1 : 0.55
-        format: function(i) { return i >= 0 && i < names.length ? names[i] : (look.value("cursor") || ""); }
-        defaultValue: look.ready ? names.indexOf(look.status.defaults.cursor) : -1
-        onMoved: function(i) { look.set("cursor", names[i]); }
-        onResetRequested: look.reset("cursor")
+        // The names are the status's: the installed themes and the one in
+        // use, which may not be installed. The pictures are found by name.
+        options: (look.ready ? look.status.cursors : []).map(function(name) {
+            var preview = look.cursorPreviews ? look.cursorPreviews[name] : null;
+            return {
+                id: name,
+                label: name,
+                images: preview ? preview.shapes.map(function(shape) { return look.fileUrl(shape.path); }) : [],
+                note: look.cursorPreviews && !preview ? "not installed" : ""
+            };
+        })
+        value: look.ready ? look.value("cursor") : ""
+        defaultValue: look.ready ? look.status.defaults.cursor : ""
+        enabled: options.length > 0
+        onPicked: function(name) { look.set("cursor", name); }
     }
 
     SettingStepper {

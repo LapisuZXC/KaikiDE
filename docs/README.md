@@ -28,7 +28,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 
 - [`diag.md`](diag.md) — native diagnostics `kaiki diag` and the `platform/hypripc` transport
 - [`assets.md`](assets.md) — local wallpaper catalog and `import` command (`platform/imgmeta`, `renameio`)
-- [`theme.md`](theme.md) — theme engine, WCAG (`platform/wcag`), and parallel app targets
+- [`theme.md`](theme.md) — theme engine, WCAG (`platform/wcag`), cursor previews (`platform/xcursor`), and parallel app targets
 - [`anim.md`](anim.md) — `hyprimate` animation engine, ABI stamp/fallback, and reproducible user-space build
 - [`protocol.md`](protocol.md) — the `kaiki.sock` contract (`internal/protocol`) and Unix socket transport (`platform/ipc`)
 - [`calendar.md`](calendar.md) — daily notes (local, or an Obsidian vault by choice), time blocks, Pomodoro, `platform/dbus`, and `platform/watch`

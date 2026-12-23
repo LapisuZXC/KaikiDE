@@ -8,7 +8,8 @@ SettingsSection {
 
     sectionId: "desktop"
     title: "Desktop"
-    hint: sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl change · Shift bigger steps · Enter pick · R row default"
+    hint: look.pickerOpen ? "↑↓/jk move · Home/End · Enter pick"
+        : (sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl change · Shift bigger steps · Enter pick · R row default")
     // The two halves name their fields differently ("radius", "idle.lock").
     sources: Object.assign({}, look.sources, system.sources)
 
@@ -40,6 +41,7 @@ SettingsSection {
                 id: look
                 width: parent.width
                 kaiki: tab.kaiki
+                popupHost: tab
                 onStatusMessage: function(msg, isError) { tab.statusMessage(msg, isError); }
             }
 
