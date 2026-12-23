@@ -56,7 +56,7 @@ func assertDaemonPingAndSingleInstance(t *testing.T, sockPath string) {
 	}
 
 	var out2, err2 bytes.Buffer
-	if code := app.RunDaemon(context.Background(), []string{"--socket=" + sockPath}, &out2, &err2); code != 1 {
+	if code := app.RunDaemon(context.Background(), []string{"--socket=" + sockPath}, &out2, &err2, app.Hardware{}); code != 1 {
 		t.Errorf("second daemon exit code = %d, want 1 (stderr=%q)", code, err2.String())
 	}
 }
@@ -293,7 +293,7 @@ func startTestDaemon(t *testing.T, sockPath string) (context.CancelFunc, <-chan 
 	doneCh := make(chan int, 1)
 	go func() {
 		var stdout, stderr bytes.Buffer
-		doneCh <- app.RunDaemon(ctx, nil, &stdout, &stderr)
+		doneCh <- app.RunDaemon(ctx, nil, &stdout, &stderr, app.Hardware{})
 	}()
 
 	deadline := time.After(3 * time.Second)

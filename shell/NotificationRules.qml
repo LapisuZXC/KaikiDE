@@ -13,7 +13,7 @@ Flickable {
 
     // A short list from the freedesktop sound theme; a path set by hand
     // (`kaiki notify rule <app> sound /path`) joins it for its app.
-    readonly property var sounds: ["", "message-new-instant", "message", "bell", "complete", "dialog-information", "dialog-warning"]
+    readonly property var sounds: ["", "silent", "message-new-instant", "message", "bell", "complete", "dialog-information", "dialog-warning"]
 
     readonly property var apps: {
         center.revision;
@@ -34,7 +34,10 @@ Flickable {
     }
 
     function soundLabel(s) {
-        if (!s) return "No sound";
+        // "" keeps the sound of the urgency; "silent" is for apps that ring
+        // on their own (Telegram), so a notification does not ring twice.
+        if (!s) return "Default sound";
+        if (s === "silent") return "Silent";
         return s.startsWith("/") ? s.split("/").pop() : s;
     }
 
@@ -133,12 +136,12 @@ Flickable {
                             onClicked: {
                                 const s = rules.nextSound(row.rule.sound);
                                 rules.center.setRule(row.modelData, { sound: s });
-                                rules.center.previewSound(s);
+                                if (s !== "silent") rules.center.previewSound(s);
                             }
                         }
                         NotificationChip {
                             kaiki: rules.kaiki
-                            visible: row.rule.sound !== ""
+                            visible: row.rule.sound !== "" && row.rule.sound !== "silent"
                             label: "▶"
                             onClicked: rules.center.previewSound(row.rule.sound)
                         }

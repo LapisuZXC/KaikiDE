@@ -48,9 +48,13 @@ components:
   platformIPC:
     in: platform/ipc
 
-  # Session D-Bus adapter (godbus/dbus/v5) for notifications, SwayNC DND and the fcitx5 controller: leaf package.
+  # D-Bus adapter (godbus/dbus/v5): session bus for notifications, SwayNC DND and the fcitx5 controller; system bus for UPower and logind: leaf package.
   platformDBus:
     in: platform/dbus
+
+  # Kernel uevent netlink socket (x/sys/unix) and the USB plug/unplug filter over it: leaf package.
+  platformUEvent:
+    in: platform/uevent
 
   # Filesystem watcher adapter built on fsnotify with debounce and atomic rename handling: leaf package.
   platformWatch:
@@ -137,6 +141,7 @@ deps:
       - protocol
       - platformIPC
       - platformDBus
+      - platformUEvent
       - platformWatch
       - platformHyprIPC
       - platformKittyIPC

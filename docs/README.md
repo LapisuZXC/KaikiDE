@@ -30,13 +30,13 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`theme.md`](theme.md) — theme engine, WCAG (`platform/wcag`), and parallel app targets
 - [`anim.md`](anim.md) — `hyprimate` animation engine, ABI stamp/fallback, and reproducible user-space build
 - [`protocol.md`](protocol.md) — the `kaiki.sock` contract (`internal/protocol`) and Unix socket transport (`platform/ipc`)
-- [`calendar.md`](calendar.md) — Obsidian Daily Notes, time blocks, Pomodoro, `platform/dbus`, and `platform/watch`
+- [`calendar.md`](calendar.md) — daily notes (local, or an Obsidian vault by choice), time blocks, Pomodoro, `platform/dbus`, and `platform/watch`
 - [`daemon.md`](daemon.md) — the `kaikid` daemon, adaptive scheduler, and streaming `kaiki waybar`
 - [`power.md`](power.md) — the Waybar battery cup and caffeine mode (`kaiki caffeine`)
 - [`apps.md`](apps.md) — the apps hub in place of the tray: background apps with their menus and open windows by workspace (`kaiki ui apps`)
 - [`lang.md`](lang.md) — the Waybar language button and dropdown: xkb layouts merged with fcitx5 input methods (`kaiki lang`)
 - [`notifications.md`](notifications.md) — kaikid as the notification daemon and the shell that draws it: talisman popups, the hub, Do Not Disturb, `kaiki notify` and the Waybar bell
-- [`sound.md`](sound.md) — sound feedback: the events and their switches, the freedesktop sound theme lookup, `kaiki sound`, and the bundled Shrine theme rendered by `tools/soundgen`
+- [`sound.md`](sound.md) — sound feedback: the events and their switches, USB and battery events (`platform/uevent`, UPower over `platform/dbus`), the freedesktop sound theme lookup, `kaiki sound`, and the bundled Shrine theme rendered by `tools/soundgen`
 - [`settings-hub.md`](settings-hub.md) — the settings hub (`SUPER + SHIFT + W`, `kaiki ui settings [section]`): its sections, the shared `Setting*` components and the keyboard map
 - [`overlay.md`](overlay.md) — Quickshell click-through overlays (`desktop-clock`, `activate-linux`, the volume and brightness OSD), `internal/overlay` config/RPC and `kaiki osd`
 - [`menu.md`](menu.md) — system menus domain (`power`, `wifi`, `keybinds`, `clip`) and the `dmenu` adapter (`fuzzel`/`rofi`/`wofi`)

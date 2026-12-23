@@ -50,7 +50,8 @@
     "format": "󰥔 {:%H:%M  ·  %a %d %b}",
     "tooltip-format": "Click: calendar, tasks and Pomodoro · Right click: today's note\n\n<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
     "on-click": "kaiki ui calendar",
-    // Opens today's daily note: in Obsidian when the calendar uses an Obsidian vault.
+    // Opens today's daily note: in Obsidian for an Obsidian vault, as a file for
+    // the Local one. Without a note yet, it opens the calendar panel.
     "on-click-right": "kaiki calendar open"
   },
 

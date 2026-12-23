@@ -219,6 +219,6 @@ func curatedKeybinds() []KeybindEntry {
 		{Keys: "SUPER+V", Action: "Toggle floating window", Category: CategoryWindows, Source: "catalog"},
 		{Keys: "SUPER+SHIFT+T", Action: "Theme switcher", Category: CategoryConfiguration, Command: "kaiki ui theme", Source: "catalog"},
 		{Keys: "SUPER+SHIFT+W", Action: "Settings", Category: CategoryConfiguration, Command: "kaiki ui settings", Source: "catalog"},
-		{Keys: "SUPER+SHIFT+C", Action: "Calendar & Pomodoro", Category: CategoryConfiguration, Command: "kaiki calendar open", Source: "catalog"},
+		{Keys: "SUPER+SHIFT+C", Action: "Calendar & Pomodoro", Category: CategoryConfiguration, Command: "kaiki ui calendar", Source: "catalog"},
 	}
 }
