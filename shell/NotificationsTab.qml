@@ -3,14 +3,18 @@ import QtQuick.Layouts
 
 // Settings hub tab: notifications.json (the hub's look, the popups, the
 // history) through v1/notify.settings, and Do Not Disturb. The per-app rules
-// stay in the notification hub; this tab links to them.
+// stay in the notification hub; this tab links to them. The card shape is the
+// one setting here that belongs to the theme (ui.json, v1/theme.ui_set): only
+// the stacks cards are drawn by it, so it sits under the layout it shapes.
 SettingsSection {
     id: tab
 
     sectionId: "notifications"
     title: "Notifications"
-    hint: "↑↓/jk · ←→/hl · Enter · R defaults (on a number: its own)"
+    hint: sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl · Enter · R defaults (on a number or the card shape: its own)"
     entryItem: layoutChoice
+    // Only the card shape names a source: the rest is notifications.json.
+    sources: look ? { layout: look.sources.layout } : ({})
 
     // The settings in force with their defaults and ranges, as kaikid sent them.
     readonly property var st: kaiki.notifySettings
@@ -18,6 +22,11 @@ SettingsSection {
 
     // The last read of the settings failed: the tab shows older values.
     property bool stale: false
+
+    // v1/theme.ui_status of the active theme; null until the first reply.
+    property var look: null
+    // Talismans have one shape of their own; only the plain cards take the theme's.
+    readonly property bool shaped: st.layout === "stacks" && look !== null
 
     signal rulesRequested()
 
@@ -54,6 +63,31 @@ SettingsSection {
         });
     }
 
+    function reloadLook() {
+        kaiki.call("v1/theme.ui_status", null, function(res, err) {
+            if (!tab) return;
+            if (err) tab.statusMessage("Card shape: " + err.message, true);
+            else tab.look = res;
+        });
+    }
+
+    // A patch of ui.json for the active theme. On an error the file is read
+    // again, so the row shows what is in force.
+    function sendLook(patch, doing, done) {
+        var themeTag = tab.themeTag;
+        tab.statusMessage(doing + " for " + themeTag + "...", false);
+        kaiki.call("v1/theme.ui_set", patch, function(res, err) {
+            if (!tab) return;
+            if (err) {
+                tab.statusMessage("Card shape: " + err.message, true);
+                reloadLook();
+                return;
+            }
+            tab.look = res;
+            tab.statusMessage(done + " for " + themeTag, false);
+        });
+    }
+
     function setDnd(on) {
         kaiki.call("v1/notify.dnd", { mode: on ? "on" : "off" }, function(res, err) {
             if (err) tab.statusMessage("Do Not Disturb: " + err.message, true);
@@ -67,12 +101,36 @@ SettingsSection {
 
     function handleKey(event) {
         if (event.key !== Qt.Key_R) return false;
+        // On the card shape R is the row's own: back to the theme's shape,
+        // not the defaults of notifications.json.
+        for (var it = tab.Window.activeFocusItem; it && it !== tab; it = it.parent) {
+            if (it.sourceKey) {
+                sendLook({ reset: [it.sourceKey] }, "Resetting the card shape", "Restored the theme's card shape");
+                return true;
+            }
+        }
         send({ reset: true }, "the defaults");
         return true;
     }
 
-    onVisibleChanged: if (visible) reload(false)
-    Component.onCompleted: if (visible) reload(false)
+    function refresh() {
+        reload(false);
+        reloadLook();
+    }
+
+    onVisibleChanged: if (visible) refresh()
+    Component.onCompleted: if (visible) refresh()
+
+    Connections {
+        target: tab.kaiki
+        // A theme switch, `kaiki theme ui set` from a terminal, the Desktop section's Theme Default.
+        function onEventReceived(topic, eventType, data) {
+            if (topic === "theme" && tab.visible) tab.reloadLook();
+        }
+        function onConnectedChanged() {
+            if (tab.kaiki.connected && tab.visible) tab.reloadLook();
+        }
+    }
 
     Flickable {
         anchors.fill: parent
@@ -103,6 +161,25 @@ SettingsSection {
                 options: tab.st.layouts
                 value: tab.st.layout
                 onPicked: function(id) { tab.send({ layout: id }, "layout " + id); }
+            }
+
+            SettingHeading {
+                visible: tab.shaped
+                kaiki: tab.kaiki
+                title: "Card shape"
+                note: "(the stacks cards of " + tab.themeTag + "; saved per theme in ui.json)"
+                overridden: tab.shaped && tab.look.overridden.indexOf("layout") >= 0
+            }
+            SettingChoice {
+                visible: tab.shaped
+                kaiki: tab.kaiki
+                options: tab.shaped ? tab.look.layouts : []
+                value: tab.shaped ? tab.look.values.layout : ""
+                sourceKey: "layout"
+                onPicked: function(id) {
+                    if (id === value) return;
+                    tab.sendLook({ layout: id }, "Saving card shape " + id, "Saved card shape " + id);
+                }
             }
 
             SettingHeading {

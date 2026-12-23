@@ -41,7 +41,7 @@ func uiSettingsSections() []uiSettingsSection {
 		}},
 		{"desktop", []string{
 			"kaiki theme ui status",
-			"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<n>]",
+			"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--cursor=<name>] [--cursor-size=<n>]",
 			"kaiki theme ui reset [field...]",
 			"kaiki desktop status",
 			"kaiki desktop set [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>]",
@@ -49,6 +49,8 @@ func uiSettingsSections() []uiSettingsSection {
 		}},
 		{"notifications", []string{
 			"kaiki notify settings [--layout=talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
+			"kaiki theme ui set [--layout=glass|ledger|shrine]  (the card shape of the stacks layout, per theme)",
+			"kaiki theme ui reset layout",
 			"kaiki notify dnd [on|off|toggle]",
 			"kaiki notify rules",
 			"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",

@@ -198,17 +198,6 @@ Column {
         onResetRequested: look.reset("glow_intensity")
     }
 
-    SettingChoice {
-        kaiki: look.kaiki
-        visible: look.ready
-        caption: "Card layout"
-        options: look.ready ? look.status.layouts : []
-        value: look.ready ? look.value("layout") : ""
-        sourceKey: "layout"
-        overridden: look.overridden("layout")
-        onPicked: function(id) { look.set("layout", id); }
-    }
-
     SettingDropdown {
         id: cursorPicker
         kaiki: look.kaiki
