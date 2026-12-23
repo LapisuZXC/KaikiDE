@@ -21,6 +21,9 @@ const (
 	PackModuleApps = "apps"
 	// PackModulePackages selects user extra package lists.
 	PackModulePackages = "packages"
+	// PackModuleConfig selects app config directories (config/<dir>/ to
+	// ~/.config/<dir>/); only a version 2 pack carries it.
+	PackModuleConfig = "config"
 
 	defaultOMBRepo = "https://github.com/ohmybash/oh-my-bash.git"
 	shellBeginMark = "# >>> kaiki shell >>>"
@@ -97,6 +100,13 @@ type PackOptions struct {
 	DryRun       bool
 	Modules      []string
 	ExcludeLocal bool
+	// LegacyOnly refuses a version 2 pack. kaiki deploy pack sets it: that
+	// command writes without showing a plan or asking, which a pack that
+	// brings app config and Hyprland files must never get.
+	LegacyOnly bool
+	// ReplaceConfig names the config/<dir> directories the pack may write
+	// although the user has files of their own there.
+	ReplaceConfig []string
 }
 
 // PackReport summarizes a config pack apply run.
@@ -113,6 +123,13 @@ type PackReport struct {
 	// Packages lists packages/pkg_user.lst of the pack. KaikiDE never installs
 	// packages itself (no sudo for user configuration), so they are only shown.
 	Packages []string `json:"packages,omitempty"`
+	// AURPackages lists packages/pkg_aur.lst: pacman cannot install these, so
+	// they are shown apart, for an AUR helper.
+	AURPackages []string `json:"aur_packages,omitempty"`
+	// ConfigSkipped are the config/<dir> directories the pack left alone.
+	ConfigSkipped []ConfigSkip `json:"config_skipped,omitempty"`
+	// Notes are things the user should know before agreeing to the plan.
+	Notes []string `json:"notes,omitempty"`
 	// Backups are the copies of user files kept as <file>.kaiki-backup before
 	// the pack replaced them; in a dry run, the copies it would keep.
 	Backups    []string       `json:"backups,omitempty"`
@@ -122,6 +139,19 @@ type PackReport struct {
 	Replaced   int            `json:"replaced"`
 	Added      int            `json:"added"`
 	Actions    []ActionResult `json:"actions"`
+}
+
+// ConfigSkip is one config/<dir> of a pack that was not written.
+type ConfigSkip struct {
+	Dir    string `json:"dir"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+	// Existing names up to three of the user's files found there, relative
+	// to Path; More says there are others.
+	Existing []string `json:"existing,omitempty"`
+	More     bool     `json:"more,omitempty"`
+	// Replaceable says --replace-config=<dir> would apply the directory.
+	Replaceable bool `json:"replaceable"`
 }
 
 // PackExportOptions controls modular DE pack export.
@@ -214,4 +244,7 @@ type SnapshotManifest struct {
 	OMBCloned bool          `json:"omb_cloned"`
 	HomeDir   string        `json:"home_dir"`
 	Files     []BackupEntry `json:"files"`
+	// CreatedDirs are the directories that did not exist before the run,
+	// deepest first; rollback removes those that are empty again.
+	CreatedDirs []string `json:"created_dirs,omitempty"`
 }

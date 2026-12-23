@@ -84,10 +84,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
-	manifest, hasManifest, err := loadPackManifest(rootReal)
-	if err == nil && !hasManifest {
-		err = requirePackChoice(rootReal)
-	}
+	manifest, hasManifest, err := loadApplyManifest(rootReal, opts.LegacyOnly)
 	if err != nil {
 		return PackReport{}, nil, err
 	}
@@ -112,8 +109,74 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if hasManifest {
 		describePack(&rep, manifest)
 	}
-	rep.Packages, err = packPackages(ops)
+	if rep.Packages, err = packPackages(ops); err != nil {
+		return rep, nil, err
+	}
+	ops, err = s.planPackV2(rootReal, isPackV2(manifest, hasManifest), activeModules, opts.ReplaceConfig, ops, &rep)
 	return rep, ops, err
+}
+
+// loadApplyManifest reads pack.json for an apply and refuses what the caller
+// must not apply: a shared repository taken as one pack, and, for the legacy
+// command, a version 2 pack.
+func loadApplyManifest(rootReal string, legacyOnly bool) (PackManifest, bool, error) {
+	manifest, hasManifest, err := loadPackManifest(rootReal)
+	if err == nil && !hasManifest {
+		err = requirePackChoice(rootReal)
+	}
+	if err == nil && legacyOnly && isPackV2(manifest, hasManifest) {
+		err = fmt.Errorf("%w: this is a version 2 pack, and kaiki deploy pack applies without asking: use kaiki pack apply, which shows the plan first", ErrInvalidPack)
+	}
+	return manifest, hasManifest, err
+}
+
+// planPackV2 adds what format version 2 carries on top of version 1: a
+// Hyprland file per pack, the AUR package list and app config directories.
+// An older pack gets none of it, only a note naming what was left out.
+func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]string, replace []string, ops []packOp, rep *PackReport) ([]packOp, error) {
+	if !isV2 {
+		if len(replace) > 0 {
+			return nil, fmt.Errorf("%w: --replace-config: only a pack with \"version\": 2 in pack.json has a config module", ErrInvalidPack)
+		}
+		rep.Notes = v1LeftoverNotes(rootReal)
+		return ops, nil
+	}
+	if _, ok := active[PackModuleWM]; ok {
+		hyprOps, err := s.collectHyprUserDirOps(rootReal)
+		if err != nil {
+			return nil, err
+		}
+		if note := s.hyprUserDirNote(); note != "" && len(hyprOps) > 0 {
+			rep.Notes = append(rep.Notes, note)
+		}
+		ops = append(ops, hyprOps...)
+	}
+	if _, ok := active[PackModulePackages]; ok {
+		aur, err := packAURPackages(rootReal, rep.Packages)
+		if err != nil {
+			return nil, err
+		}
+		rep.AURPackages = aur
+	}
+	configOps, err := s.planConfigModule(rootReal, active, replace, rep)
+	if err != nil {
+		return nil, err
+	}
+	ops = append(ops, configOps...)
+	sortPackOps(ops)
+	return ops, nil
+}
+
+func (s *Service) planConfigModule(rootReal string, active map[string]string, replace []string, rep *PackReport) ([]packOp, error) {
+	if _, ok := active[PackModuleConfig]; !ok {
+		if len(replace) > 0 {
+			return nil, fmt.Errorf("%w: --replace-config: the config module is not applied (disabled in pack.json or left out of --only)", ErrInvalidPack)
+		}
+		return nil, nil
+	}
+	ops, skipped, err := s.collectConfigOps(rootReal, replace)
+	rep.ConfigSkipped = skipped
+	return ops, err
 }
 
 func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackReport) error {
@@ -178,10 +241,15 @@ func (s *Service) collectPackOps(rootReal string, excludeLocal bool, active map[
 		return nil, err
 	}
 	ops = deduplicatePackOps(ops)
+	sortPackOps(ops)
+	return ops, nil
+}
+
+// sortPackOps orders the plan by destination, so it reads the same each run.
+func sortPackOps(ops []packOp) {
 	slices.SortFunc(ops, func(a, b packOp) int {
 		return strings.Compare(a.dst, b.dst)
 	})
-	return ops, nil
 }
 
 func deduplicatePackOps(ops []packOp) []packOp {

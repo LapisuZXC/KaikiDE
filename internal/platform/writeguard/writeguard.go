@@ -92,6 +92,30 @@ func (g *Guard) Plan(path string, data []byte) string {
 	return nextBackupName(path)
 }
 
+// maxMarkerFileBytes bounds what Owns reads from a file the ledger does not
+// know: every file KaikiDE generates with a marker is far smaller, and the
+// directory being checked is the user's, where a file can be any size.
+const maxMarkerFileBytes = 1 << 20
+
+// Owns reports whether the file at path is KaikiDE's own output and not the
+// user's: what the ledger says KaikiDE last wrote there, a file with a
+// generated marker, or anything in KaikiDE's own directories. A missing or
+// unreadable file is not owned.
+func (g *Guard) Owns(path string) bool {
+	if g.isOwnDir(path) {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, known := g.ledger[path]; !known {
+		if info, err := os.Stat(path); err != nil || info.Size() > maxMarkerFileBytes {
+			return false
+		}
+	}
+	existing, err := os.ReadFile(filepath.Clean(path))
+	return err == nil && g.ownedLocked(path, existing)
+}
+
 // TakeBackups returns the backups made so far, sorted, and forgets them. A
 // nil Guard made none.
 func (g *Guard) TakeBackups() []string {

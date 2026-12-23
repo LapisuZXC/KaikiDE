@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 
@@ -144,9 +145,10 @@ func runDeployPack(ctx context.Context, svc *deploy.Service, args []string, asJS
 		return 2
 	}
 	rep, err := svc.ApplyPack(ctx, deploy.PackOptions{
-		Path:    fs.Arg(0),
-		DryRun:  *dryRun,
-		Modules: splitPackOnlyFlag(*only),
+		Path:       fs.Arg(0),
+		DryRun:     *dryRun,
+		Modules:    splitPackOnlyFlag(*only),
+		LegacyOnly: true,
 	})
 	if err != nil {
 		return deployError(stderr, err)
@@ -231,8 +233,35 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	for _, a := range rep.Actions {
 		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)
 	}
+	formatPackConfigSkipped(w, rep)
 	formatPackBackups(w, rep)
-	formatPackPackages(w, rep.Packages)
+	for _, note := range rep.Notes {
+		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
+	}
+	formatPackPackages(w, rep.Packages, rep.AURPackages)
+}
+
+// formatPackConfigSkipped names each config directory the pack stayed out
+// of, with the files that kept it out and the flag that lets it in.
+func formatPackConfigSkipped(w io.Writer, rep deploy.PackReport) {
+	verb := "Skipped"
+	if rep.DryRun {
+		verb = "Would skip"
+	}
+	for _, skip := range rep.ConfigSkipped {
+		line := fmt.Sprintf("%s config/%s: %s", verb, skip.Dir, skip.Reason)
+		if len(skip.Existing) > 0 {
+			line += fmt.Sprintf(" (%s: %s", skip.Path, strings.Join(skip.Existing, ", "))
+			if skip.More {
+				line += ", ..."
+			}
+			line += ")"
+		}
+		_, _ = fmt.Fprintln(w, line)
+		if skip.Replaceable {
+			_, _ = fmt.Fprintf(w, "  To replace them, each kept as <file>.kaiki-backup: --replace-config=%s\n", skip.Dir)
+		}
+	}
 }
 
 // formatPackBackups names the user files kept before the pack replaced them,
@@ -247,7 +276,7 @@ func formatPackBackups(w io.Writer, rep deploy.PackReport) {
 	}
 }
 
-// formatPackAbout prints what the pack says about itself in pack.yaml.
+// formatPackAbout prints what the pack says about itself in pack.json.
 func formatPackAbout(w io.Writer, rep deploy.PackReport) {
 	if rep.Description == "" && rep.PackVersion == "" && rep.Homepage == "" {
 		return
@@ -263,14 +292,21 @@ func formatPackAbout(w io.Writer, rep deploy.PackReport) {
 }
 
 // formatPackPackages shows the packages a pack needs. KaikiDE never runs
-// pacman (no sudo for user configuration), so the user installs them.
-func formatPackPackages(w io.Writer, pkgs []string) {
-	if len(pkgs) == 0 {
+// pacman (no sudo for user configuration), so the user installs them. AUR
+// packages get a line of their own: one AUR name on the pacman line makes the
+// whole command fail with "target not found".
+func formatPackPackages(w io.Writer, pkgs, aur []string) {
+	if len(pkgs) == 0 && len(aur) == 0 {
 		return
 	}
-	list := strings.Join(pkgs, " ")
-	_, _ = fmt.Fprintf(w, "Packages this pack needs (kaiki does not install them): %s\n", list)
-	_, _ = fmt.Fprintf(w, "  Install from the official repos: sudo pacman -S --needed %s\n", list)
+	_, _ = fmt.Fprintf(w, "Packages this pack needs (kaiki does not install them): %s\n", strings.Join(slices.Concat(pkgs, aur), " "))
+	if len(pkgs) > 0 {
+		_, _ = fmt.Fprintf(w, "  Install from the official repos: sudo pacman -S --needed %s\n", strings.Join(pkgs, " "))
+	}
+	if len(aur) > 0 {
+		_, _ = fmt.Fprintf(w, "  AUR (with your helper): paru -S --needed %s\n", strings.Join(aur, " "))
+		return
+	}
 	_, _ = fmt.Fprintln(w, "  AUR packages need an AUR helper instead, e.g. paru -S --needed <name>")
 }
 

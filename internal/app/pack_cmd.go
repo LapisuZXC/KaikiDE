@@ -57,15 +57,16 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackExport(w, rep) })
 }
 
-const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages] [--pack=NAME] <dir|archive.tar.gz|git-url>"
+const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config] [--pack=NAME] [--replace-config=DIR[,DIR]] <dir|archive.tar.gz|git-url>"
 
 func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
 	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
-	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages)")
+	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages,config)")
 	pack := fs.String("pack", "", "apply packs/NAME of a shared pack repository instead of a pack at its root")
+	replaceConfig := fs.String("replace-config", "", "comma-separated config/DIR directories the pack may write although ~/.config/DIR holds your own files (each replaced file is kept as <file>.kaiki-backup)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -88,6 +89,7 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 	opts.Pack = *pack
 	opts.DryRun = *dryRun
 	opts.Modules = splitPackOnlyFlag(*only)
+	opts.ReplaceConfig = splitCommaList(*replaceConfig)
 	if !opts.DryRun && !*yes {
 		if code, ok := confirmPackPlan(ctx, svc, opts, in, stderr); !ok {
 			return code
@@ -154,6 +156,16 @@ func splitPackOnlyFlag(only string) []string {
 	return []string{only}
 }
 
+func splitCommaList(raw string) []string {
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if item := strings.TrimSpace(part); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 	kind := "directory"
 	if rep.Archive {
@@ -163,5 +175,5 @@ func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 }
 
 func printPackUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one.")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one.\nA pack leaves a ~/.config/DIR that holds your own files alone; apply --replace-config=DIR lets it in.")
 }

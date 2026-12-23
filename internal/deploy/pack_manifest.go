@@ -5,20 +5,25 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
+// packFormatVersion is the newest pack.json "version" this KaikiDE reads.
+// Version 2 added wm/hypr/user.d/, the config module and packages/pkg_aur.lst;
+// a version 1 pack is read exactly as before, without them.
+const packFormatVersion = 2
+
+// canonicalPackModules are the modules of every format version, and all that
+// kaiki pack export writes.
 func canonicalPackModules() []string {
 	return []string{PackModuleThemes, PackModuleWM, PackModuleApps, PackModulePackages}
 }
 
-func isValidPackModule(mod string) bool {
-	switch mod {
-	case PackModuleThemes, PackModuleWM, PackModuleApps, PackModulePackages:
-		return true
-	default:
-		return false
-	}
+// applyPackModules adds what only kaiki pack apply knows: export cannot tell
+// which of the user's ~/.config directories belong in a pack.
+func applyPackModules() []string {
+	return append(canonicalPackModules(), PackModuleConfig)
 }
 
 func defaultModuleStrategy(mod string) string {
@@ -34,6 +39,10 @@ func defaultModuleStrategy(mod string) string {
 
 // ParsePackModules normalizes comma-separated module names in canonical order.
 func ParsePackModules(raw []string) ([]string, error) {
+	return parsePackModules(raw, canonicalPackModules())
+}
+
+func parsePackModules(raw, known []string) ([]string, error) {
 	seen := make(map[string]bool)
 	for _, item := range raw {
 		for part := range strings.SplitSeq(item, ",") {
@@ -41,17 +50,17 @@ func ParsePackModules(raw []string) ([]string, error) {
 			if name == "" {
 				continue
 			}
-			if !isValidPackModule(name) {
-				return nil, fmt.Errorf("%w: unknown module %q (supported: themes, wm, apps, packages)", ErrInvalidPack, name)
+			if !slices.Contains(known, name) {
+				return nil, fmt.Errorf("%w: unknown module %q (supported: %s)", ErrInvalidPack, name, strings.Join(known, ", "))
 			}
 			seen[name] = true
 		}
 	}
 	if len(seen) == 0 {
-		return canonicalPackModules(), nil
+		return known, nil
 	}
 	out := make([]string, 0, len(seen))
-	for _, mod := range canonicalPackModules() {
+	for _, mod := range known {
 		if seen[mod] {
 			out = append(out, mod)
 		}
@@ -126,15 +135,19 @@ func rejectWallpaperPack(raw []byte) error {
 }
 
 func validatePackManifest(m PackManifest) error {
-	if m.Version != 1 {
-		return fmt.Errorf("%w: unsupported pack manifest version %d (want 1)", ErrInvalidPack, m.Version)
+	if m.Version < 1 || m.Version > packFormatVersion {
+		return fmt.Errorf("%w: unsupported pack manifest version %d (this kaiki reads versions 1 to %d; a newer pack needs a newer kaiki)", ErrInvalidPack, m.Version, packFormatVersion)
 	}
 	if err := validatePackMetadata(m); err != nil {
 		return err
 	}
+	known := canonicalPackModules()
+	if m.Version >= 2 {
+		known = applyPackModules()
+	}
 	for mod, spec := range m.Modules {
-		if !isValidPackModule(mod) {
-			return fmt.Errorf("%w: unknown pack manifest module %q", ErrInvalidPack, mod)
+		if !slices.Contains(known, mod) {
+			return fmt.Errorf("%w: unknown pack manifest module %q for version %d", ErrInvalidPack, mod, m.Version)
 		}
 		if spec.Strategy != "" && spec.Strategy != packStrategyReplace && spec.Strategy != packStrategyAdditive {
 			return fmt.Errorf("%w: invalid strategy %q for module %q", ErrInvalidPack, spec.Strategy, mod)
@@ -144,13 +157,16 @@ func validatePackManifest(m PackManifest) error {
 }
 
 func resolveActiveModules(manifest PackManifest, hasManifest bool, requested []string) (map[string]string, []string, error) {
-	ordered, err := ParsePackModules(requested)
+	ordered, err := parsePackModules(requested, applyPackModules())
 	if err != nil {
 		return nil, nil, err
 	}
 	active := make(map[string]string, len(ordered))
 	enabledList := make([]string, 0, len(ordered))
 	for _, mod := range ordered {
+		if mod == PackModuleConfig && !isPackV2(manifest, hasManifest) {
+			continue
+		}
 		override, enabled := resolveManifestModule(manifest, hasManifest, mod)
 		if !enabled {
 			continue
@@ -159,6 +175,12 @@ func resolveActiveModules(manifest PackManifest, hasManifest bool, requested []s
 		enabledList = append(enabledList, mod)
 	}
 	return active, enabledList, nil
+}
+
+// isPackV2 gates what format version 2 added. A pack without a manifest is
+// the legacy layout and gets none of it.
+func isPackV2(manifest PackManifest, hasManifest bool) bool {
+	return hasManifest && manifest.Version >= 2
 }
 
 func resolveManifestModule(manifest PackManifest, hasManifest bool, mod string) (string, bool) {

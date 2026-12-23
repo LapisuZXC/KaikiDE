@@ -65,8 +65,25 @@ func packListAbout(p deploy.PackInfo) string {
 	if p.Error != "" {
 		return "cannot be applied: " + p.Error
 	}
-	if p.PackVersion == "" {
-		return p.Description
+	about := p.Description
+	if p.PackVersion != "" {
+		about = strings.TrimSpace(about + " (" + p.PackVersion + ")")
 	}
-	return strings.TrimSpace(p.Description + " (" + p.PackVersion + ")")
+	return strings.TrimSpace(about + " " + packListModules(p))
+}
+
+// packListModules shows what a pack would touch before anyone applies it:
+// its modules, and for config the ~/.config directories by name.
+func packListModules(p deploy.PackInfo) string {
+	if len(p.Modules) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(p.Modules))
+	for _, mod := range p.Modules {
+		if mod == deploy.PackModuleConfig {
+			mod += ": " + strings.Join(p.ConfigDirs, " ")
+		}
+		parts = append(parts, mod)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }
