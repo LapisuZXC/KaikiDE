@@ -1,13 +1,16 @@
 package deploy
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/renameio/v2"
@@ -83,7 +86,40 @@ func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles,
 		}
 		manifest.Files = append(manifest.Files, entry)
 	}
+	manifest.CreatedDirs = missingParentDirs(targetPaths)
 	return snapshotID, writeManifest(snapDir, manifest)
+}
+
+// missingParentDirs lists the directories the run is about to create for its
+// targets, deepest first. Rollback removes the files it created; without
+// this it would leave their empty directories behind (an empty ~/.config/nvim
+// after a pack is undone).
+func missingParentDirs(targetPaths []string) []string {
+	seen := make(map[string]bool)
+	var dirs []string
+	for _, target := range targetPaths {
+		for dir := filepath.Dir(filepath.Clean(target)); !seen[dir]; dir = filepath.Dir(dir) {
+			if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			seen[dir] = true
+			dirs = append(dirs, dir)
+		}
+	}
+	slices.SortFunc(dirs, func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
+	})
+	return dirs
+}
+
+// removeCreatedDirs deletes the directories the run created that are empty
+// again. One that now holds anything, or is no longer a real directory, stays.
+func removeCreatedDirs(dirs []string) {
+	for _, dir := range dirs {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+			_ = os.Remove(dir) // fails on a non-empty directory, which is the point
+		}
+	}
 }
 
 func backupTargetFile(filesDir string, idx int, targetPath string) (BackupEntry, error) {
@@ -195,6 +231,7 @@ func restoreSnapshot(backupsDir, snapshotID string, dryRun bool) (RollbackReport
 		rep.OMBRemoved = !dryRun
 	}
 	if !dryRun {
+		removeCreatedDirs(m.CreatedDirs)
 		if err := os.RemoveAll(snapDir); err != nil {
 			return rep, fmt.Errorf("cleanup snapshot %s: %w", snapshotID, err)
 		}

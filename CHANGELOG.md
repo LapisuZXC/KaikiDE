@@ -24,6 +24,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### Packs
 - Add-on packs can share one repository: `kaiki pack apply --pack=<name> <git-url>` applies the pack in `packs/<name>/`, and `kaiki pack list <git-url>` shows the packs with their descriptions. Applying such a repository without `--pack`, or with an unknown name, lists the available packs. A repository that is a single pack works as before. See `docs/deploy.md`.
+- Pack format version 2 (`"version": 2` in `pack.json`), for add-on packs such as a Neovim config or Japanese input. Version 1 packs apply exactly as before; an older KaikiDE refuses a version 2 pack by name. See "Pack format" in `docs/deploy.md`.
+  - Each pack brings its own Hyprland file, `wm/hypr/user.d/<name>.lua`, so two packs no longer replace each other's `hypr/user.lua`, or yours. The default `hyprland.lua` loads `user.d/*.lua` after `user.lua`; a `hyprland.lua` installed earlier does not, and the plan says so with the block to add.
+  - A `config` module carries an app's config: `config/<dir>/**` goes to `~/.config/<dir>/**`. A directory that already holds files of your own is skipped whole and named in the plan; `kaiki pack apply --replace-config=<dir>` lets the pack in and keeps each replaced file as `<file>.kaiki-backup`. Directories that start code, hold credentials or belong to KaikiDE (`systemd`, `autostart`, `git`, `hypr`, shells, browsers and more) are refused, and nothing is written through a symlink.
+  - AUR packages go in `packages/pkg_aur.lst` and are printed as their own line (`AUR (with your helper): paru -S --needed …`), so the `sudo pacman -S --needed …` line holds only names pacman can install.
+  - `kaiki pack list` shows what each pack carries, for example `[wm, packages, config: fcitx5]`.
+- `kaiki deploy rollback` also removes the directories a deploy or a pack created, once they are empty again.
 
 ### Shell
 - The apps hub replaces the Waybar tray: the bar's `󰀻` button or `SUPER + Tab` opens what runs in the background, with each app's own menu, and the open windows by workspace, to focus, close or switch to. With talismans it is a kamidana shrine shelf (plaques on a rope, torii gates), with stacks a plain filterable list. See `docs/apps.md`.

@@ -101,5 +101,28 @@ for _, name in ipairs({ "apps", "kaiki", "system", "windows", "workspaces", "scr
 	end
 end
 
--- Optional personal overrides (installed via `kaiki deploy pack`).
+-- Optional personal overrides.
 pcall(dofile, xdgConfig .. "/hypr/user.lua")
+
+-- Add-on packs (`kaiki pack apply`) each bring a file of their own to user.d/.
+-- They load in name order after user.lua; a broken one raises a notification
+-- and the rest still load. Lua cannot list a directory, hence `ls`; only plain
+-- names are accepted, the same ones `kaiki pack apply` allows.
+local userD = xdgConfig .. "/hypr/user.d"
+local userFiles = {}
+local listing = io.popen("ls -1 -- '" .. userD:gsub("'", "'\\''") .. "' 2>/dev/null")
+if listing then
+	for file in listing:lines() do
+		if file:match("^[a-z0-9][a-z0-9_-]*%.lua$") then
+			table.insert(userFiles, file)
+		end
+	end
+	listing:close()
+end
+table.sort(userFiles)
+for _, file in ipairs(userFiles) do
+	local okRun, runErr = pcall(dofile, userD .. "/" .. file)
+	if not okRun then
+		hl.notification.create({ text = "user.d/" .. file .. ": " .. tostring(runErr), timeout = 10000 })
+	end
+end

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -64,12 +65,42 @@ func packPackages(ops []packOp) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: read package list: %w", ErrInvalidPack, err)
 		}
-		return parsePackageList(string(raw))
+		return parsePackageList(string(raw), pkgUserListRel)
 	}
 	return nil, nil
 }
 
-func parsePackageList(raw string) ([]string, error) {
+const (
+	pkgUserListRel = "packages/pkg_user.lst"
+	pkgAURListRel  = "packages/pkg_aur.lst"
+)
+
+// packAURPackages reads packages/pkg_aur.lst. It is only shown: pacman cannot
+// install these names, so the plan prints them as a line for an AUR helper,
+// and no file on the machine records them. A name in both lists would put it
+// back on the pacman line, so that pack is invalid.
+func packAURPackages(rootReal string, repo []string) ([]string, error) {
+	src, ok, err := safePackFile(rootReal, filepath.Join(rootReal, filepath.FromSlash(pkgAURListRel)))
+	if err != nil || !ok {
+		return nil, err
+	}
+	raw, err := os.ReadFile(filepath.Clean(src))
+	if err != nil {
+		return nil, fmt.Errorf("%w: read %s: %w", ErrInvalidPack, pkgAURListRel, err)
+	}
+	aur, err := parsePackageList(string(raw), pkgAURListRel)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range aur {
+		if slices.Contains(repo, name) {
+			return nil, fmt.Errorf("%w: %s: %q is also in %s", ErrInvalidPack, pkgAURListRel, name, pkgUserListRel)
+		}
+	}
+	return aur, nil
+}
+
+func parsePackageList(raw, rel string) ([]string, error) {
 	seen := make(map[string]bool)
 	var pkgs []string
 	for line := range strings.SplitSeq(raw, "\n") {
@@ -81,7 +112,7 @@ func parsePackageList(raw string) ([]string, error) {
 			continue
 		}
 		if !isArchPackageName(name) {
-			return nil, fmt.Errorf("%w: packages/pkg_user.lst: %q is not a package name", ErrInvalidPack, name)
+			return nil, fmt.Errorf("%w: %s: %q is not a package name", ErrInvalidPack, rel, name)
 		}
 		seen[name] = true
 		pkgs = append(pkgs, name)

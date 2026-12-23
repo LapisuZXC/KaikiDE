@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -172,11 +173,11 @@ func TestListPacks(t *testing.T) {
 		t.Fatalf("ListPacks: %v", err)
 	}
 	want := []deploy.PackInfo{
-		{Name: "jp-input", Description: "Japanese input"},
-		{Name: "nvim", Description: "Neovim config", PackVersion: "0.2.0"},
+		{Name: "jp-input", Description: "Japanese input", Modules: []string{"wm"}},
+		{Name: "nvim", Description: "Neovim config", PackVersion: "0.2.0", Modules: []string{"wm"}},
 		{Name: "padded", Description: "spaced", PackVersion: "1.0"},
 	}
-	if !slices.Equal(listing.Packs, want) || listing.SinglePack {
+	if !reflect.DeepEqual(listing.Packs, want) || listing.SinglePack {
 		t.Errorf("listing = %+v, want %+v", listing, want)
 	}
 	// A folder --pack could never name is reported, not silently dropped.
@@ -252,7 +253,7 @@ func TestSharedRepositoryArchiveWithOnlyPacksDir(t *testing.T) {
 	svc := deploy.New(deploy.Deps{HomeDir: home, ConfigDir: filepath.Join(home, ".config"), DataDir: filepath.Join(home, ".local", "share", "kaiki")})
 
 	listing, err := deploy.ListPacks(archive)
-	if err != nil || !slices.Equal(listing.Packs, []deploy.PackInfo{{Name: "nvim", Description: "Neovim config"}}) {
+	if err != nil || len(listing.Packs) != 1 || listing.Packs[0].Name != "nvim" || listing.Packs[0].Description != "Neovim config" {
 		t.Errorf("ListPacks = (%+v, %v), want nvim", listing, err)
 	}
 	_, err = svc.ApplyPack(context.Background(), deploy.PackOptions{Path: archive, DryRun: true})

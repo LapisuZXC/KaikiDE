@@ -328,7 +328,7 @@ func TestPackSecurityAndManifestValidation(t *testing.T) {
 	}
 
 	badJSON := filepath.Join(tmp, "bad-json")
-	mustWriteFile(t, filepath.Join(badJSON, "pack.json"), `{"version":2,"name":"bad"}`)
+	mustWriteFile(t, filepath.Join(badJSON, "pack.json"), `{"version":3,"name":"bad"}`)
 	if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: badJSON}); !errors.Is(err, deploy.ErrInvalidPack) {
 		t.Errorf("bad pack.json version err = %v, want ErrInvalidPack", err)
 	}
