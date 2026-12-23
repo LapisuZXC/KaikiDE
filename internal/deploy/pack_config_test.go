@@ -49,7 +49,7 @@ func TestPackConfigIntoEmptyHome(t *testing.T) {
 	if !slices.Equal(actionPaths(plan), want) || len(plan.ConfigSkipped) != 0 {
 		t.Errorf("plan = %v skipped=%+v, want %v", actionPaths(plan), plan.ConfigSkipped, want)
 	}
-	if want := []string{"themes", "wm", "apps", "packages", "config"}; !slices.Equal(plan.Modules, want) {
+	if want := []string{"themes", "wm", "apps", "packages", "config", "plugins"}; !slices.Equal(plan.Modules, want) {
 		t.Errorf("Modules = %v, want %v", plan.Modules, want)
 	}
 	assertMissing(t, filepath.Join(cfg, "nvim"))

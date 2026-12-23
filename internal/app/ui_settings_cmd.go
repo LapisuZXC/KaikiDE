@@ -51,6 +51,11 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
 			"kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>",
 		}},
+		{"files", []string{
+			"kaiki config files",
+			"kaiki config edit <id>",
+			"kaiki config explain [domain[.field]]",
+		}},
 	}
 }
 

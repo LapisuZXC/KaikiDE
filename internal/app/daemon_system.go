@@ -185,20 +185,7 @@ func openTerminal(stderr io.Writer, args ...string) error {
 	if _, err := exec.LookPath("kitty"); err != nil {
 		return err
 	}
-	argv := append([]string{"kitty", "--class", "kaiki-terminal", kaikiBinary(), "notify"}, args...)
-	if _, err := exec.LookPath("systemd-run"); err == nil {
-		argv = append([]string{"systemd-run", "--user", "--scope", "--quiet", "--collect"}, argv...)
-	}
-	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...) //nolint:gosec // fixed binaries; args validated by the handler
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() {
-		if err := cmd.Wait(); err != nil {
-			_, _ = fmt.Fprintf(stderr, "kaikid: terminal: %v\n", err)
-		}
-	}()
-	return nil
+	return startDetached(stderr, append([]string{"kitty", "--class", "kaiki-terminal", kaikiBinary(), "notify"}, args...))
 }
 
 // kaikiBinary finds kaiki beside kaikid, else leaves it to PATH.

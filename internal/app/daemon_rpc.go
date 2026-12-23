@@ -33,6 +33,19 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
 	d.registerAppsHandlers()
+	d.srv.Handle(protocol.MethodPluginsList, rpcPluginsList)
+	d.registerConfigHandlers()
+}
+
+// rpcPluginsList reads the plugin folders as they are now. The shell and the
+// bar use this list and never scan the directory themselves, so nothing is
+// loaded from a plugin that did not pass validation.
+func rpcPluginsList(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	listing, err := listPlugins()
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return listing, nil
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
@@ -167,7 +180,7 @@ func applyThemeClockDefaults(mgr *overlay.Manager, resolved theme.ResolvedTheme)
 
 func (d *daemonRuntime) registerAnimHandlers() {
 	d.srv.Handle(protocol.MethodAnimStatus, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		st, err := d.animSvc.Status(ctx)
+		st, err := animStatusWithSources(ctx, d.animSvc, d.themeSvc)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}

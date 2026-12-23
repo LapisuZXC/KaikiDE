@@ -124,6 +124,9 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
 	d.registerHandlers()
+	// Before the socket opens: a client that asks for the plugins then finds
+	// the bar file already in line with them.
+	d.syncPluginBar()
 
 	serveErrCh := make(chan error, 1)
 	go func() {
@@ -159,6 +162,10 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 		}
 	}
 	bgWG.Wait()
+	// Last, once nothing can start a sound any more: a player kaikid left
+	// behind would be cut off by whatever ends the session next. Each one
+	// ends within the sound service's own time limit, so this cannot hang.
+	d.soundSvc.Wait()
 	return exitCode
 }
 

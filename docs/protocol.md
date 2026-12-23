@@ -49,3 +49,32 @@ sequenceDiagram
 `v1/calendar.settings` and `v1/pomodoro.preset` follow the same rules for the fields they take, with one addition: a bad `reminder_lead_min` in `calendar.json` does not fail the read, which answers the default with a `problem` beside it ([`calendar.md`](calendar.md#settings)).
 
 The requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
+
+## Where a value comes from
+
+The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/sound.status` and `v1/notify.settings` carry `sources`: for each field, the layer that set the value in force and the file to edit. It is what `kaiki config explain` prints and what the settings hub marks ([`settings-hub.md`](settings-hub.md#where-a-value-comes-from)); the layers and the rules are in [`config.md`](config.md#layers).
+
+```json
+{"clock":{"enabled":false,"style":"cyber"},"sources":{"clock.enabled":{"layer":"user","file":"/home/u/.config/kaiki/overlay.json"},"clock.style":{"layer":"user-theme","file":"/home/u/.config/kaiki/overlay.json","theme":"kage"}}}
+```
+
+- **Keys are JSON field names**, joined with a dot where the fields nest: `speed` in `v1/anim.status` (the fields of its `config`), `clock.style` in `v1/overlay.status`, `ui` in `v1/theme.fonts_list` (the fields of `active`), `volume`, `events.<id>.enabled` and `events.<id>.file` in `v1/sound.status`, and `layout` and `popup.max` in `v1/notify.settings`.
+- **`layer`** is `default`, `theme`, `user`, `user-theme` or `local`. **`file`** is absolute; it is absent for `default` and for a theme built into the binary. **`theme`** names the theme whose file set the value (`theme`, through `extends`) or the theme the override is saved for (`user-theme`). **`shadows_builtin`** marks a user theme file that replaces a built-in theme.
+- **The addition is backwards compatible.** `sources` is a new key in replies that already existed; a client that does not know it ignores it. It is absent when the active theme cannot be read. The `updated` events of `anim` and `overlay` still carry the config alone: ask for the status again to get fresh sources.
+
+`internal/protocol/testdata/response_status_sources.golden.json` pins the shape.
+
+## The files a user may edit
+
+`v1/config.files` returns the list `kaiki config files` prints; `v1/config.open` opens one of them in the user's editor. The states and what each file is for are in [`config.md`](config.md#files-you-can-edit).
+
+```json
+{"jsonrpc":"2.0","id":10,"method":"v1/config.files"}
+{"jsonrpc":"2.0","id":11,"method":"v1/config.open","params":{"id":"hypr/user.lua"}}
+```
+
+- **`v1/config.files`** takes no parameters and returns `{groups: [{id, title}], files: [...], opens_with}`. A file is `{id, group, path, purpose, kind, state}` with, when they apply, `section` (the settings hub section that edits the file), `instead` (what to change instead of a generated file), `error` (why a `broken` file does not parse) and `shadows_builtin`. `kind` is `user`, `generated` or `template`; `state` is `missing`, `yours`, `broken`, `generated`, `built-in` or `overridden`. `opens_with` names the program `v1/config.open` would start, and is empty when there is none.
+- **`v1/config.open`** takes `{id}`, an id from that list, and returns `{id, path, opens_with}` as soon as the program is started. **There is no path parameter, and none is read:** kaikid starts a program on this request, so only the list decides on which file. An id that is not listed, a file that is `missing` and a template that is `built-in` answer `-32001`; nothing is created. With neither an editor that can run in `kitty` nor `xdg-open`, the answer is `-32003`.
+- **The program** is `kitty --class kaiki-terminal <editor…> <path>`, where the editor is `$VISUAL` or else `$EDITOR` from kaikid's environment, split on spaces; a value that starts with `-` is not used. Without an editor or without `kitty` it is `xdg-open <path>`. The command is started directly, with the path as one argument; no shell reads any of it.
+
+`internal/protocol/testdata/request_config_open.golden.json` pins the request.
