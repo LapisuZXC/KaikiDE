@@ -4,6 +4,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Shell
+- The configuration hub is now Settings: `kaiki ui settings [section]` opens it, on a named section (`wallpapers`, `animations`, `clock`, `fonts`) or on the one last used. The sections are a column on the left instead of a tab row, in a slightly larger window (900×540), which leaves room for the sections to come. `kaiki ui wallpaper` still works, so existing keybinds and Waybar configs need no change; the default `SUPER + SHIFT + W` bind and the bar's right click now run `kaiki ui settings`. See `docs/settings-hub.md`.
+- `kaiki ui --mode=fast settings`, and `kaiki ui settings` without the Quickshell shell, print the commands that change the same settings instead of opening the TUI's theme tab; from a keybind the reason arrives as a desktop notification.
+- The shell's IPC has `toggleSection`: `qs ipc call kaiki toggleSection settings <section>` opens the hub on a section, switches to it, or closes the hub when it already shows. `toggle` and `open` are unchanged, and the hub's old panel name still works: `toggle wallpaper` and `open wallpaper` open the hub on Wallpapers.
+
 ### Fixes
 - Every control in the configuration hub (SUPER + SHIFT + W) works from the keyboard: the arrows or `hjkl` move a focus ring over the buttons, switches and font lists, `Enter` or `Space` applies, `R` restores the theme default, `/` searches fonts and `Delete` removes a managed font file. Before, Animations, Clock & Overlay and Fonts needed the mouse, and the last row of Animations sat below the fold with no way to reach it; the tab now shows whole. The keys of the open tab are shown in the status line. See `docs/settings-hub.md`.
 - `Esc` in the hub's font search leaves the search field; it used to close the whole hub and drop the filter.
