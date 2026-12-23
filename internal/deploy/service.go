@@ -76,8 +76,8 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	}
 	rep := ApplyReport{Profiles: profiles, DryRun: opts.DryRun}
 	if !opts.DryRun {
-		snapID := newSnapshotID(time.Now())
-		if capErr := captureSnapshot(s.backupsDir(), snapID, s.deps.HomeDir, profiles, s.managedTargetPaths(profiles, opts)); capErr != nil {
+		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, s.managedTargetPaths(profiles, opts))
+		if capErr != nil {
 			return rep, capErr
 		}
 		rep.SnapshotID = snapID
