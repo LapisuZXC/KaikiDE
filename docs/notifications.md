@@ -28,7 +28,7 @@ Since 0.3 KaikiDE has its own notifications and SwayNC is no longer part of the 
 
 ## Motion
 
-Both looks follow the system animation level, set in the configuration hub (`SUPER + SHIFT + W`, Animations) and stored in `anim.json`:
+Both looks follow the system animation level, set in the settings hub (`SUPER + SHIFT + W`, Animations) and stored in `anim.json`:
 
 - **`full`:** everything moves. Talismans glitch in and burn; the ones left on a rope slide into the gap, a rope eases to its new height and folds away when its last talisman goes, and a new newest app moves its rope to the top. Piles fan out card by card and close up when one goes. Popups below one that leaves slide up.
 - **`reduced`:** the same, about a third shorter, with ink instead of glitch and fire.

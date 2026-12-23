@@ -26,6 +26,9 @@ type TargetResult struct {
 	Status     string `json:"status"`
 	DurationMS int64  `json:"duration_ms"`
 	Error      string `json:"error,omitempty"`
+	// Detail says why a target was skipped when the reason is a setting, not
+	// a missing app.
+	Detail string `json:"detail,omitempty"`
 }
 
 // ApplyReport aggregates results of applying a theme across all targets.
@@ -84,13 +87,7 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 
 	st := s.LoadState()
 	env := s.buildTargetEnv(resolved, st)
-	targets := allTargets()
-	builtIn := make(map[string]bool, len(targets))
-	for _, tgt := range targets {
-		builtIn[tgt.Name()] = true
-	}
-	targets = append(targets, loadDeclarativeTargets(env, builtIn)...)
-	results := runTargets(ctx, targets, resolved, env, opts.DryRun)
+	results := runTargets(ctx, userTargets(env, allTargets()), resolved, env, opts.DryRun)
 
 	rep := summarizeReport(resolved, opts.DryRun, results)
 	rep.Backups = env.guard.TakeBackups()
@@ -153,6 +150,10 @@ func runTargets(ctx context.Context, targets []target, t ResolvedTheme, env targ
 	for i, tgt := range targets {
 		if errTgt, isErr := tgt.(errorTarget); isErr {
 			results[i] = TargetResult{Name: errTgt.Name(), Status: "failed", Error: errTgt.err.Error()}
+			continue
+		}
+		if _, isOff := tgt.(offTarget); isOff {
+			results[i] = TargetResult{Name: tgt.Name(), Status: "skipped", Detail: offDetail}
 			continue
 		}
 		if !tgt.Available(env) {

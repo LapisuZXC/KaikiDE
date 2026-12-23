@@ -66,6 +66,10 @@ func formatApplyReport(w io.Writer, rep theme.ApplyReport) {
 			_, _ = fmt.Fprintf(w, "  [%-7s] %-12s %s\n", r.Status, r.Name, r.Error)
 			continue
 		}
+		if r.Detail != "" {
+			_, _ = fmt.Fprintf(w, "  [%-7s] %-12s (%s)\n", r.Status, r.Name, r.Detail)
+			continue
+		}
 		_, _ = fmt.Fprintf(w, "  [%-7s] %-12s (%dms)\n", r.Status, r.Name, r.DurationMS)
 	}
 	for _, backup := range rep.Backups {

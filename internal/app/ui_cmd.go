@@ -7,58 +7,68 @@ import (
 	"io"
 	"os/exec"
 	"strconv"
+	"strings"
 )
+
+// uiRequest is a parsed `kaiki ui` call. Section is set only for the settings hub.
+type uiRequest struct {
+	mode    string
+	panel   string
+	section string
+}
 
 func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if isHelpArgs(args) {
 		printUIUsage(stdout)
 		return 0
 	}
-	mode, panel, ok := parseUIArgs(args, stderr)
+	req, ok := parseUIArgs(args, stderr)
 	if !ok {
 		return 2
 	}
-	switch panel {
+	switch req.panel {
 	case "lang":
-		return runUILang(ctx, mode, stdout, stderr)
+		return runUILang(ctx, req.mode, stdout, stderr)
 	case "apps":
-		return runUIApps(ctx, mode, stderr)
+		return runUIApps(ctx, req.mode, stderr)
+	case "settings":
+		return runUISettings(ctx, req, stdout, stderr)
 	}
-	if mode == "fast" {
-		return runUIFallbackTUI(ctx, panel, stdout, stderr)
+	if req.mode == "fast" {
+		return runTUI(ctx, []string{req.panel}, stdout, stderr)
 	}
-	if tryQuickshellPanel(ctx, panel, mode == "pretty", stderr) {
+	if tryQuickshellPanel(ctx, req.panel, req.mode == "pretty", stderr) {
 		return 0
 	}
-	if mode == "pretty" {
+	if req.mode == "pretty" {
 		return 1
 	}
-	return runUIFallbackTUI(ctx, panel, stdout, stderr)
+	return runTUI(ctx, []string{req.panel}, stdout, stderr)
 }
 
-func parseUIArgs(args []string, stderr io.Writer) (mode, panel string, ok bool) {
+func parseUIArgs(args []string, stderr io.Writer) (uiRequest, bool) {
 	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	modeFlag := fs.String("mode", "auto", "auto|pretty|fast")
 	if err := fs.Parse(args); err != nil {
-		return "", "", false
+		return uiRequest{}, false
 	}
-	if (*modeFlag != "auto" && *modeFlag != "pretty" && *modeFlag != "fast") || fs.NArg() != 1 {
+	req := uiRequest{mode: *modeFlag, panel: fs.Arg(0), section: fs.Arg(1)}
+	if (req.mode != "auto" && req.mode != "pretty" && req.mode != "fast") || fs.NArg() < 1 || fs.NArg() > 2 {
 		printUIUsage(stderr)
-		return "", "", false
+		return uiRequest{}, false
 	}
-	panel = fs.Arg(0)
-	if !isValidUIPanel(panel) {
-		_, _ = fmt.Fprintf(stderr, "kaiki ui: unknown panel %q\n", panel)
+	if !isValidUIPanel(req.panel) {
+		_, _ = fmt.Fprintf(stderr, "kaiki ui: unknown panel %q\n", req.panel)
 		printUIUsage(stderr)
-		return "", "", false
+		return uiRequest{}, false
 	}
-	return *modeFlag, panel, true
+	return resolveSettingsSection(req, stderr)
 }
 
 func isValidUIPanel(panel string) bool {
 	switch panel {
-	case "calendar", "wallpaper", "theme", "keybinds", "clip", "lang", "apps":
+	case "calendar", "settings", "wallpaper", "theme", "keybinds", "clip", "lang", "apps":
 		return true
 	default:
 		return false
@@ -98,16 +108,9 @@ func findQuickshellBin() (string, error) {
 	return "", exec.ErrNotFound
 }
 
-func runUIFallbackTUI(ctx context.Context, panel string, stdout, stderr io.Writer) int {
-	tab := panel
-	if tab == "wallpaper" {
-		tab = "theme"
-	}
-	return runTUI(ctx, []string{tab}, stdout, stderr)
-}
-
 func printUIUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|wallpaper|theme|keybinds|clip|lang|apps>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|settings [section]|theme|keybinds|clip|lang|apps>")
+	_, _ = fmt.Fprintf(w, "Settings sections: %s. `kaiki ui wallpaper` is `kaiki ui settings wallpapers`.\n", strings.Join(uiSettingsSectionIDs(), ", "))
 }
 
 // runUILang opens the language dropdown under the cursor, which is on the Waybar

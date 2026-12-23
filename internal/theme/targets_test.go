@@ -203,6 +203,7 @@ func seedInstalledAppDirs(t *testing.T, home, vaultDir string) {
 		".config/hypr", ".config/waybar", ".config/swaync", ".config/rofi",
 		".config/kitty", ".config/nvim", ".config/obsidian", ".config/chromium",
 		".config/qt6ct", ".local/share/TelegramDesktop", ".local/share/kaiki/wallpapers/yomi",
+		".config/kaiki",
 	} {
 		if err := os.MkdirAll(filepath.Join(home, rel), 0o750); err != nil {
 			t.Fatalf("mkdir %s: %v", rel, err)
@@ -214,6 +215,8 @@ func seedInstalledAppDirs(t *testing.T, home, vaultDir string) {
 	writeJSONFile(t, filepath.Join(home, ".config", "obsidian", "obsidian.json"), `{"vaults":{"v1":{"path":`+mustQuoteJSON(vaultDir)+`}}}`)
 	writeJSONFile(t, filepath.Join(vaultDir, ".obsidian", "appearance.json"), `{"baseFontSize":15,"enabledCssSnippets":["user-custom"]}`)
 	writeJSONFile(t, filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "yomi", "01-yomi.png"), "png-stub")
+	// Obsidian, Telegram and Chromium are opt-in; these tests cover every target.
+	writeJSONFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"), `{"builtin": {"obsidian": true, "telegram": true, "chromium": true}}`)
 }
 
 func seedFakeWaybarProc(t *testing.T) string {
@@ -1003,6 +1006,7 @@ func TestThemeFontsPropagationAcrossTargetsAndNvimCompletion(t *testing.T) {
 	vaultJSON, _ := json.Marshal(vaultDir)
 	writeJSONFile(t, filepath.Join(cfgDir, "obsidian", "obsidian.json"), `{"vaults":{"v1":{"path":`+string(vaultJSON)+`}}}`)
 	writeJSONFile(t, filepath.Join(vaultDir, ".obsidian", "appearance.json"), `{}`)
+	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.json"), `{"builtin": {"obsidian": true}}`)
 
 	runner := &fakeRunner{}
 	svc := theme.New(theme.Deps{

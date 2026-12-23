@@ -425,7 +425,7 @@ func TestApplyDefaultBundlePreservesExistingFiles(t *testing.T) {
 	}
 	// The battery cup toggles caffeine mode, and one button serves themes and the hub.
 	if got := readStr(t, filepath.Join(cfgDir, "waybar", "config.jsonc")); !strings.Contains(got, `"on-click": "kaiki caffeine toggle"`) ||
-		!strings.Contains(got, `"on-click-right": "kaiki ui wallpaper"`) || strings.Contains(got, `"idle_inhibitor"`) {
+		!strings.Contains(got, `"on-click-right": "kaiki ui settings"`) || strings.Contains(got, `"idle_inhibitor"`) {
 		t.Errorf("starter waybar config.jsonc: want the caffeine cup and the merged theme button:\n%s", got)
 	}
 
