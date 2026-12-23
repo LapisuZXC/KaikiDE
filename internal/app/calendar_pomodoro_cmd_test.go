@@ -149,7 +149,7 @@ func TestRunCLICalendarPomodoroWaybarRejectsBadArgs(t *testing.T) {
 	}
 
 	var out, errBuf bytes.Buffer
-	if code := app.RunDaemon(context.Background(), []string{"--bogus"}, &out, &errBuf); code != 2 {
+	if code := app.RunDaemon(context.Background(), []string{"--bogus"}, &out, &errBuf, app.Hardware{}); code != 2 {
 		t.Errorf("RunDaemon(--bogus) code = %d, want 2", code)
 	}
 }

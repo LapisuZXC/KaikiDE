@@ -5,6 +5,7 @@ Desktop events make a sound, and each event is switched on or off on its own. ka
 ```mermaid
 flowchart LR
     Sources["notifications · volume keys · theme switch\npomodoro · screenshot bind · shell login · failed units"] --> Svc["internal/sound\nService"]
+    Hardware["USB devices (kernel uevents)\ncharger and battery (UPower)"] --> Svc
     CLI["kaiki sound play"] -->|"v1/sound.play"| Svc
     Svc -->|"switches · Do Not Disturb · rate limits"| Lookup["override file\nor sound theme lookup"]
     Lookup --> Player["pw-play, else paplay"]
@@ -23,9 +24,9 @@ Event ids are names from the freedesktop [Sound Naming Specification](https://sp
 | Error | `dialog-error` | on | kaikid announces a failed systemd unit. |
 | Volume step | `audio-volume-change` | on | A volume key (`kaiki osd volume`), at the new level. Not while muted. |
 | Brightness step | `kaiki-brightness-change` | off | A brightness key (`kaiki osd brightness`). |
-| USB plugged in / removed | `device-added` / `device-removed` | on | Reserved for the USB watcher. |
-| Charger on / off | `power-plug` / `power-unplug` | on | Reserved for the battery watcher. |
-| Battery low / critical | `battery-caution` / `battery-low` | on | Reserved for the battery watcher. `battery-low` sounds during Do Not Disturb. |
+| USB plugged in / removed | `device-added` / `device-removed` | on | A USB device is plugged in or pulled. See [Devices and power](#devices-and-power). |
+| Charger on / off | `power-plug` / `power-unplug` | on | The charger is connected or disconnected. Needs UPower. |
+| Battery low / critical | `battery-caution` / `battery-low` | on | The battery drains to 25% / to 12%, once per discharge. Needs UPower. `battery-low` sounds during Do Not Disturb. |
 | Screenshot | `screen-capture` | on | A screenshot bind saved a picture. |
 | Theme switch | `kaiki-theme-switch` | on | `kaiki theme switch` finished (through kaikid). |
 | Hub opens / closes | `window-slide-in` / `window-slide-out` | off | Reserved: nothing fires them yet. |
@@ -48,6 +49,29 @@ Why these defaults: an event is on when it has no other reliable signal or is ra
 A notification makes **one** sound. The sender's `suppress-sound` hint silences it; otherwise the app's rule sound plays (see [`notifications.md`](notifications.md)); otherwise the event of its urgency. A muted app, an update to a notification already shown (a download's progress) and a second notification from the same app within 500 ms make none. KaikiDE's own notifications that have their own event sound (theme switch, pomodoro, screenshot) send `suppress-sound`, so they are not doubled.
 
 Playback is `pw-play --volume=<0..1> --media-role=Notification -- <file>`, else `paplay --volume=<0..65536> --property=media.role=event -- <file>`. A player that does not end is stopped after 15 s.
+
+## Devices and power
+
+kaikid listens for these itself; nothing has to be configured, and neither needs root.
+
+**USB devices** come from the kernel's uevent netlink socket (`internal/platform/uevent`), the one `udevadm monitor --kernel` reads, so no udev rule and no polling is involved.
+
+- **What counts:** one event per physical device (`SUBSYSTEM=usb`, `DEVTYPE=usb_device`, `add` or `remove`), not one per function of it. Root hubs do not count, and neither do devices whose sysfs `removable` attribute is `fixed`: a laptop's built-in Bluetooth adapter re-appears on every rfkill toggle. `unknown` counts, because most hubs do not say.
+- **Removal:** a removed device's attributes are gone when its event arrives, so kaikid remembers the devices it counted, starting with those plugged in when it started.
+- **Only the kernel is believed:** a message another local process sends to the socket is dropped (its sender is not port 0).
+- **One sound per plug:** events of the same kind closer than 300 ms are one sound, since a dock is a hub and everything behind it.
+- **Quiet periods:** no device sound for 3 s after kaikid starts, and none from the moment the machine is about to sleep until 3 s after it wakes (logind's `PrepareForSleep`), while the bus enumerates everything again. A burst that begins in a quiet period stays silent to its end.
+
+**The charger and the battery** come from UPower on the system bus (`internal/platform/dbus`):
+
+- `OnBattery` turning true is `power-unplug`, turning false is `power-plug`.
+- The display device (UPower's sum of the machine's batteries) gives the battery warnings while it discharges: `battery-caution` at 25% and `battery-low` at 12%, the lines the Waybar battery colours by ([`power.md`](power.md)). UPower's own warning level (`low`, `critical`) triggers the same sounds if it comes first, as it does when UPower judges by the time left.
+- **Once per discharge:** a warning is not repeated while the estimate wobbles around its line; it is armed again when the battery charges. Falling straight under 12% makes the `battery-low` sound only.
+- **Not at the start:** what kaikid finds when it starts is not news. A restart at 20% is silent, and the next sound is `battery-low` at 12%.
+- **Only UPower and logind are believed:** a signal is taken only from the process that owns the service's name on the system bus, since any local process may address a look-alike to kaikid.
+- **No battery, no UPower:** a desktop makes none of these sounds. Without UPower (the `upower` package is optional) kaikid says so once in its log.
+
+If the netlink socket or the system bus is not available (a sandbox, a container), kaikid logs one line and runs on without those sounds. The same holds when one of them fails later (the system bus restarted): kaikid does not reconnect, and the sounds come back when it is restarted. Every one of these events has its switch like any other: `kaiki sound event device-added off`.
 
 ## The theme lookup
 

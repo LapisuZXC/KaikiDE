@@ -7,7 +7,7 @@ flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
         Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · apps · sound"]
-        Platform["internal/platform\nhypripc · kittyipc · imgmeta\ndbus · ipc · config · logging"]
+        Platform["internal/platform\nhypripc · kittyipc · imgmeta\ndbus · uevent · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
 
@@ -43,7 +43,7 @@ kaikid is the notification daemon ([ADR-0010](adr/0010-kaikid-notification-daemo
 
 `internal/apps` lists the open windows by workspace for the apps hub and focuses or closes only windows it lists; the hub reads the tray itself through Quickshell. See [`apps.md`](apps.md).
 
-`internal/sound` decides which desktop events make a sound and finds the file in the freedesktop sound theme; kaikid plays it for notifications, the volume keys, a theme switch, the pomodoro and `kaiki sound play`. The bundled theme is rendered offline by `tools/soundgen`. See [`sound.md`](sound.md).
+`internal/sound` decides which desktop events make a sound and finds the file in the freedesktop sound theme; kaikid plays it for notifications, the volume keys, a theme switch, the pomodoro and `kaiki sound play`, and for hardware it watches itself: USB devices through the kernel's uevent socket (`internal/platform/uevent`), the charger and the battery through UPower on the system bus (`internal/platform/dbus`). The bundled theme is rendered offline by `tools/soundgen`. See [`sound.md`](sound.md).
 
 The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD with `qs ipc call osd level`; see [`overlay.md`](overlay.md#volume-and-brightness-osd).
 

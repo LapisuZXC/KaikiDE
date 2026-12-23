@@ -12,7 +12,7 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	code := app.RunDaemon(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	code := app.RunDaemon(ctx, os.Args[1:], os.Stdout, os.Stderr, app.HostHardware())
 	stop()
 	os.Exit(code)
 }

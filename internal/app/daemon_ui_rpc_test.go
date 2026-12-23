@@ -38,7 +38,7 @@ func TestDaemonUIRPCsOverSocket(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	done := make(chan int, 1)
 	go func() {
-		done <- app.RunDaemon(ctx, []string{"--socket=" + sock}, &stdout, &stderr)
+		done <- app.RunDaemon(ctx, []string{"--socket=" + sock}, &stdout, &stderr, app.Hardware{})
 	}()
 
 	client := dialTestDaemon(t, sock)
