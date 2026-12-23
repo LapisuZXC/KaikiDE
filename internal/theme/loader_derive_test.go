@@ -311,7 +311,10 @@ func TestFontsDefaultsAndInheritance(t *testing.T) {
 
 func writeJSONFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	// gosec's taint analysis (G703) flags this helper or not depending on
+	// unrelated edits elsewhere in the package's tests. Every caller passes
+	// a path under t.TempDir().
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil { // #nosec G703 -- test helper, paths under t.TempDir()
 		t.Fatalf("write %s: %v", path, err)
 	}
 }

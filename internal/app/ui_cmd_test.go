@@ -124,6 +124,10 @@ func TestRunCLIUISettingsFastModePrintsTheCommands(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, stdout.String())
 		}
 	}
+	// Every command it names must exist: the watermark's is gone.
+	if strings.Contains(stdout.String(), "kaiki overlay activate") {
+		t.Errorf("stdout names the removed kaiki overlay activate:\n%s", stdout.String())
+	}
 	raw, _ := os.ReadFile(log) //nolint:gosec // G304: the path is the test's own temp file.
 	if calls := string(raw); strings.Contains(calls, "qs ") || !strings.HasPrefix(calls, "notify-send -a kaiki ") || !strings.Contains(calls, "fast mode has no settings panel") {
 		t.Errorf("calls = %q, want one notify-send with the reason and no qs", calls)
