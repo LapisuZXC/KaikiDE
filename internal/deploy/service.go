@@ -48,6 +48,7 @@ func (s *Service) managedTargetPaths(opts ApplyOptions) []string {
 	paths := []string{
 		filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "hypr-kaiki.lua"),
 		s.profileStatePath(),
+		s.pluginStore().BarFile,
 	}
 	if opts.Shell {
 		paths = append(paths, filepath.Join(s.deps.HomeDir, ".bashrc"))
@@ -169,6 +170,7 @@ func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *Apply
 	if err := writeOrDryRun("profile-state", s.profileStatePath(), profileData, dryRun, rep); err != nil {
 		return err
 	}
+	s.applyPluginBar(dryRun, rep)
 
 	if hasProfile(profiles, ProfileExtras) {
 		// The profile's one file, extras.json, flagged the removed watermark
@@ -181,6 +183,23 @@ func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *Apply
 		})
 	}
 	return nil
+}
+
+// applyPluginBar writes the Waybar file of the plugin buttons. It exists
+// even with no plugins, as an empty group, so the include in the starter
+// Waybar config always finds it. A plugins.json that does not parse must not
+// fail the install of the desktop: the step is reported as skipped, and
+// Waybar only warns about an include it cannot find.
+func (s *Service) applyPluginBar(dryRun bool, rep *ApplyReport) {
+	store := s.pluginStore()
+	act := ActionResult{Name: "waybar-plugins", Status: "dry-run", Path: store.BarFile}
+	if !dryRun {
+		act.Status = "applied"
+		if _, err := store.SyncBar(); err != nil {
+			act.Status, act.Detail = "skipped", err.Error()
+		}
+	}
+	rep.Actions = append(rep.Actions, act)
 }
 
 func writeOrDryRun(name, path string, data []byte, dryRun bool, rep *ApplyReport) error {
@@ -310,7 +329,24 @@ func (s *Service) Rollback(_ context.Context, opts RollbackOptions) (RollbackRep
 		}
 		snapID = ids[len(ids)-1]
 	}
-	return restoreSnapshot(s.backupsDir(), snapID, opts.DryRun)
+	rep, err := restoreSnapshot(s.backupsDir(), snapID, opts.DryRun)
+	if err == nil && !opts.DryRun {
+		err = s.resyncPluginBar()
+	}
+	return rep, err
+}
+
+// resyncPluginBar brings the bar file in line with the plugins a rollback
+// left installed. The snapshot restores the file as it was before the run,
+// but plugins switched on or off since then are not in it. A file the
+// rollback removed stays removed: it did not exist before.
+func (s *Service) resyncPluginBar() error {
+	store := s.pluginStore()
+	if _, statErr := os.Lstat(store.BarFile); statErr == nil {
+		_, err := store.SyncBar()
+		return err
+	}
+	return nil
 }
 
 // Status inspects deployed profile state, shell fencing, snapshots, systemd units, and core fonts.

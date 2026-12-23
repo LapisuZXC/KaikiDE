@@ -124,6 +124,11 @@ components:
   tui:
     in: tui
 
+  # Pack plugins: plugin.json validation, the disabled set and the Waybar file of the bar buttons: leaf package.
+  # deploy reads it too, so the plan of kaiki pack apply and the click that runs a command share one validator.
+  plugin:
+    in: plugin
+
   # XDG directories (config, state, cache, data) and the one-time copy from the 0.1 layout: leaf package.
   layout:
     in: layout
@@ -164,6 +169,7 @@ deps:
       - tui
       - deploy
       - layout
+      - plugin
   diag:
     mayDependOn:
       - platformHyprIPC
@@ -203,4 +209,5 @@ deps:
     mayDependOn:
       - configsFiles
       - layout
+      - plugin
       - platformWriteGuard

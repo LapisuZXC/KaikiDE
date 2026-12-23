@@ -167,11 +167,14 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 	if !requireNoArgs(fs.Args(), "Usage: kaiki deploy [--json] rollback [--snapshot=id] [--dry-run]", stderr) {
 		return 2
 	}
-	rep, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun})
-	if err != nil {
-		return deployError(stderr, err)
-	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
+	// A rollback can take plugins, and with them bar buttons, away.
+	return reloadBarIfChanged(func() int {
+		rep, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun})
+		if err != nil {
+			return deployError(stderr, err)
+		}
+		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
+	})
 }
 
 func deployError(stderr io.Writer, err error) int {
@@ -235,6 +238,7 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	}
 	formatPackConfigSkipped(w, rep)
 	formatPackBackups(w, rep)
+	formatPackPlugins(w, rep)
 	for _, note := range rep.Notes {
 		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
 	}

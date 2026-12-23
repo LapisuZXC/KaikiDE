@@ -35,14 +35,14 @@ func runPack(ctx context.Context, args []string, in Input, stdout, stderr io.Wri
 func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	only := fs.String("only", "", "comma-separated modules to include (themes,wm,apps,packages)")
+	only := fs.String("only", "", "comma-separated modules to include (themes,wm,apps,packages,plugins)")
 	name := fs.String("name", "", "pack name written to pack.yaml")
 	desc := fs.String("desc", "", "pack description written to pack.yaml")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki pack [--json] export [--only=themes,wm,apps,packages] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>")
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>")
 		return 2
 	}
 	rep, err := svc.ExportPack(ctx, deploy.PackExportOptions{
@@ -57,14 +57,14 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackExport(w, rep) })
 }
 
-const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config] [--pack=NAME] [--replace-config=DIR[,DIR]] <dir|archive.tar.gz|git-url>"
+const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] <dir|archive.tar.gz|git-url>"
 
 func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
 	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
-	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages,config)")
+	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages,config,plugins)")
 	pack := fs.String("pack", "", "apply packs/NAME of a shared pack repository instead of a pack at its root")
 	replaceConfig := fs.String("replace-config", "", "comma-separated config/DIR directories the pack may write although ~/.config/DIR holds your own files (each replaced file is kept as <file>.kaiki-backup)")
 	if err := fs.Parse(args); err != nil {
@@ -95,11 +95,14 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 			return code
 		}
 	}
-	rep, err := svc.ApplyPack(ctx, opts)
-	if err != nil {
-		return deployError(stderr, err)
-	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
+	// A pack can install plugins, and with them bar buttons.
+	return reloadBarIfChanged(func() int {
+		rep, err := svc.ApplyPack(ctx, opts)
+		if err != nil {
+			return deployError(stderr, err)
+		}
+		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
+	})
 }
 
 // resolvePackSource clones a pack published as a git repository (a Neovim
@@ -120,8 +123,10 @@ func resolvePackSource(ctx context.Context, src string) (deploy.PackOptions, fun
 }
 
 // confirmPackPlan shows the dry-run plan and asks before anything is written. A
-// pack can replace hypr/user.lua, which Hyprland runs, so without a terminal
-// there is nobody to agree and it refuses, as kaiki deploy apply does.
+// pack can replace hypr/user.lua, which Hyprland runs, and install a plugin
+// whose bar buttons run programs; the plan names each of those programs. So
+// without a terminal there is nobody to agree and it refuses, as kaiki deploy
+// apply does.
 func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackOptions, in Input, stderr io.Writer) (int, bool) {
 	planOpts := opts
 	planOpts.DryRun = true

@@ -114,6 +114,9 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
 	d.registerHandlers()
+	// Before the socket opens: a client that asks for the plugins then finds
+	// the bar file already in line with them.
+	d.syncPluginBar()
 
 	serveErrCh := make(chan error, 1)
 	go func() {

@@ -139,7 +139,7 @@ func TestApplyAndRollbackCleanHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Rollback failed: %v", err)
 	}
-	if !rb.OMBRemoved || rb.Removed != 17 || rb.Restored != 0 {
+	if !rb.OMBRemoved || rb.Removed != 18 || rb.Restored != 0 {
 		t.Errorf("unexpected rollback report: %+v", rb)
 	}
 	for _, removedDefault := range []string{
