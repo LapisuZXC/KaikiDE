@@ -83,6 +83,7 @@ Scope {
     // force until it answers.
     property var notifySettings: ({
         layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 },
+        defaults: { layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 } },
         layouts: ["talismans", "stacks"],
         ranges: { popup_ms: { min: 1000, max: 60000 }, popup_max: { min: 1, max: 6 } }
     })
@@ -289,7 +290,7 @@ Scope {
         onConnectionStateChanged: {
             if (sock.connected) {
                 client.call("v1/subscribe", {
-                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "desktop"]
+                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop"]
                 }, function() {
                     client.refreshAll();
                 });

@@ -1,12 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
@@ -56,6 +59,53 @@ func (d *daemonRuntime) reloadSoundSettings() {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: sound settings: %v; using the defaults for what is broken\n", err)
 	}
 	d.soundSvc.SetSettings(settings)
+	problem := ""
+	if err != nil {
+		problem = err.Error()
+	}
+	d.soundNews.mu.Lock()
+	d.soundNews.problem = problem
+	d.soundNews.mu.Unlock()
+	d.announceSoundStatus()
+}
+
+// soundNews is what kaikid tells its clients about the sound settings beside
+// the settings themselves.
+type soundNews struct {
+	mu sync.Mutex
+	// problem is what was wrong with the files when they were last read.
+	problem string
+	// announced is the status last published, so that one change is
+	// announced once.
+	announced []byte
+}
+
+// soundStatus is the settings in force, with what was wrong in the files
+// when they were last read.
+func (d *daemonRuntime) soundStatus() sound.Status {
+	st := d.soundSvc.Status()
+	d.soundNews.mu.Lock()
+	st.Problem = d.soundNews.problem
+	d.soundNews.mu.Unlock()
+	return st
+}
+
+// announceSoundStatus publishes the status when it differs from the last one
+// published. A change made over RPC is read back a second time by the file
+// watcher, and an open settings hub should hear of it once. The status is
+// read and published under one lock, so of two announcements at the same
+// moment the later status is the one published last.
+func (d *daemonRuntime) announceSoundStatus() {
+	d.soundNews.mu.Lock()
+	defer d.soundNews.mu.Unlock()
+	st := d.soundSvc.Status()
+	st.Problem = d.soundNews.problem
+	raw, err := json.Marshal(st)
+	if err != nil || bytes.Equal(raw, d.soundNews.announced) {
+		return
+	}
+	d.soundNews.announced = raw
+	d.publishEvent(protocol.TopicSound, "updated", st)
 }
 
 // soundOnce reports whether the event has not sounded yet in this login
@@ -86,7 +136,7 @@ const soundOutcomeOnce = "already-played"
 
 func (d *daemonRuntime) registerSoundHandlers() {
 	d.srv.Handle(protocol.MethodSoundStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		return d.soundSvc.Status(), nil
+		return d.soundStatus(), nil
 	})
 	d.srv.Handle(protocol.MethodSoundSet, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var ch sound.Change
@@ -94,16 +144,22 @@ func (d *daemonRuntime) registerSoundHandlers() {
 			return nil, rpcErr
 		}
 		settings, _, err := editSoundSettings(ch, false)
-		if err != nil {
-			if isBadSoundChange(err) {
-				return nil, invalidParams(err.Error())
-			}
+		switch {
+		case err == nil:
+		case isBadSoundChange(err):
+			return nil, invalidParams(err.Error())
+		case errors.Is(err, errSoundSettingsBroken):
+			// As the other settings writes answer for a file they will not
+			// write over.
+			return nil, &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
+		default:
 			return nil, mapDomainRPCError(err)
 		}
 		// The watcher would pick the file up too; the reply should already
 		// show the new state.
 		d.soundSvc.SetSettings(settings)
-		return d.soundSvc.Status(), nil
+		d.announceSoundStatus()
+		return d.soundStatus(), nil
 	})
 	d.srv.Handle(protocol.MethodSoundPlay, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p soundPlayParams
@@ -112,6 +168,11 @@ func (d *daemonRuntime) registerSoundHandlers() {
 		}
 		if _, ok := sound.FindEvent(p.Event); !ok {
 			return nil, invalidParams(sound.ErrUnknownEvent.Error() + ": " + p.Event)
+		}
+		// A preview is not the event, so it neither asks about the once
+		// mark nor takes it.
+		if p.Preview {
+			return soundPlayResult{Outcome: string(d.soundSvc.Preview(p.Event))}, nil
 		}
 		// The mark is taken even if the sound then stays silent (switched
 		// off, Do Not Disturb): the moment has passed either way.

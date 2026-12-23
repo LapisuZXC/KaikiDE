@@ -37,33 +37,36 @@ const (
 )
 
 type daemonRuntime struct {
-	srv           *ipc.Server
-	themeSvc      *theme.Service
-	assetsSvc     *assets.Service
-	animSvc       *anim.Service
-	calSvc        *calendar.Service
-	menuSvc       *menu.Service
-	appsSvc       *apps.Service // nil without Hyprland
-	langSvc       *lang.Service
-	overlayMgr    *overlay.Manager
-	notifySvc     *notify.Service
-	soundSvc      *sound.Service
-	hardware      Hardware
-	deviceGate    *sound.DeviceGate
-	notifyBus     notifyBusRelay
-	notifySaveCh  chan struct{}
-	system        systemWatch
-	notifyBarMu   sync.Mutex
-	notifyLastBar notify.BarStatus
-	dbusClient    *dbus.Client
-	stderr        io.Writer
-	startedAt     time.Time
-	themeMu       sync.Mutex
-	assetsMu      sync.Mutex
-	animMu        sync.Mutex
-	desktopMu     sync.Mutex
-	pomoWakeCh    chan struct{}
-	watchResetCh  chan struct{}
+	srv       *ipc.Server
+	themeSvc  *theme.Service
+	assetsSvc *assets.Service
+	animSvc   *anim.Service
+	calSvc    *calendar.Service
+	// calSettingsProblem is the calendar.json problem last logged.
+	calSettingsProblem string
+	menuSvc            *menu.Service
+	appsSvc            *apps.Service // nil without Hyprland
+	langSvc            *lang.Service
+	overlayMgr         *overlay.Manager
+	notifySvc          *notify.Service
+	soundSvc           *sound.Service
+	soundNews          soundNews
+	hardware           Hardware
+	deviceGate         *sound.DeviceGate
+	notifyBus          notifyBusRelay
+	notifySaveCh       chan struct{}
+	system             systemWatch
+	notifyBarMu        sync.Mutex
+	notifyLastBar      notify.BarStatus
+	dbusClient         *dbus.Client
+	stderr             io.Writer
+	startedAt          time.Time
+	themeMu            sync.Mutex
+	assetsMu           sync.Mutex
+	animMu             sync.Mutex
+	desktopMu          sync.Mutex
+	pomoWakeCh         chan struct{}
+	watchResetCh       chan struct{}
 
 	// notifySettingsSent is what a client that read notifications.json's
 	// settings at start, or followed the events since, holds.

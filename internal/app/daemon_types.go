@@ -86,9 +86,13 @@ type calendarDeleteResult struct {
 	LineIdx int    `json:"line_idx"`
 }
 
+// pomodoroPresetParams is a patch: a length that is not named stays.
 type pomodoroPresetParams struct {
-	FocusMin int `json:"focus_min"`
-	BreakMin int `json:"break_min"`
+	FocusMin *int `json:"focus_min,omitempty"`
+	BreakMin *int `json:"break_min,omitempty"`
+	// KeepTimer leaves a running or paused interval alone (the settings hub);
+	// without it the timer starts over (the calendar panel's preset buttons).
+	KeepTimer bool `json:"keep_timer,omitempty"`
 }
 
 type dbusCalendarNotifier struct {
@@ -269,7 +273,7 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 		theme.ErrInvalidFont, theme.ErrInvalidBundle, theme.ErrInvalidUI, desktop.ErrInvalidValue,
 		assets.ErrInvalidArgument, assets.ErrInvalidAsset, assets.ErrTooLarge,
 		menu.ErrInvalidAction, menu.ErrInvalidEntry,
-		calendar.ErrInvalidDate, calendar.ErrInvalidTime, calendar.ErrInvalidLine, calendar.ErrInvalidPreset, calendar.ErrUnsafePath,
+		calendar.ErrInvalidDate, calendar.ErrInvalidTime, calendar.ErrInvalidLine, calendar.ErrInvalidPreset, calendar.ErrInvalidSetting, calendar.ErrUnsafePath,
 		overlay.ErrInvalidConfig, overlay.ErrInvalidStyle, overlay.ErrInvalidPosition, overlay.ErrInvalidSize, overlay.ErrInvalidTarget,
 	):
 		return &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: err.Error()}
