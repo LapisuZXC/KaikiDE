@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode"
 )
 
 const (
@@ -139,10 +138,6 @@ func (w *configWalk) walk(relDir, relInDir string, depth int) error {
 }
 
 func (w *configWalk) visit(e fs.DirEntry, rel, relInDir string, depth int) error {
-	// The path is printed in the plan the user agrees to.
-	if strings.ContainsFunc(e.Name(), unicode.IsControl) {
-		return fmt.Errorf("%w: %q has a control character in its name", ErrInvalidPack, rel)
-	}
 	switch {
 	case e.IsDir() && e.Name() == ".git":
 		return nil
@@ -180,6 +175,9 @@ func (w *configWalk) add(rel, relInDir string) error {
 // the pack could never apply is an error here too, so the list shows it.
 func packContents(rootReal string, manifest PackManifest) (PackInfo, error) {
 	var info PackInfo
+	if err := checkPackNames(rootReal); err != nil {
+		return PackInfo{}, err
+	}
 	for _, mod := range canonicalPackModules() {
 		_, enabled := resolveManifestModule(manifest, true, mod)
 		_, has, err := safePackDir(rootReal, filepath.Join(rootReal, mod))

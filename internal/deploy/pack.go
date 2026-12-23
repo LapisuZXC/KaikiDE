@@ -90,6 +90,9 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
+	if err := checkPackNames(rootReal); err != nil {
+		return PackReport{}, nil, err
+	}
 	manifest, hasManifest, err := loadApplyManifest(rootReal)
 	if err != nil {
 		return PackReport{}, nil, err
