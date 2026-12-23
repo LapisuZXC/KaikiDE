@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -224,7 +225,8 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	for _, note := range rep.Notes {
 		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
 	}
-	formatPackPackages(w, rep.Packages, rep.AURPackages)
+	formatPackBindConflicts(w, rep)
+	formatPackPackages(w, rep)
 	// Last, so they are what the user reads just before the question and
 	// what is left on screen after the apply; the prefix marks them as the
 	// pack author's words, not kaiki's.
@@ -283,11 +285,37 @@ func formatPackAbout(w io.Writer, rep deploy.PackReport) {
 	}
 }
 
+// formatPackBindConflicts warns about keys the pack binds on top of binds
+// the user already has. It never stops the apply: the check reads Lua as
+// text, so it can miss a bind or name one that is not loaded.
+func formatPackBindConflicts(w io.Writer, rep deploy.PackReport) {
+	if len(rep.BindConflicts) == 0 {
+		return
+	}
+	for _, c := range rep.BindConflicts {
+		line := fmt.Sprintf("Warning: %s is already bound in %s", c.Keys, c.File)
+		if c.Description != "" {
+			line += ": " + c.Description
+		}
+		_, _ = fmt.Fprintln(w, line)
+	}
+	hyprDir := "~/.config/hypr"
+	for _, a := range rep.Actions {
+		if a.Name == "hypr-user-d" {
+			hyprDir = filepath.Dir(filepath.Dir(a.Path))
+			break
+		}
+	}
+	_, _ = fmt.Fprintf(w, "  Hyprland runs every bind of a key: change one of them in %s after the apply (a static, best-effort check)\n", hyprDir)
+}
+
 // formatPackPackages shows the packages a pack needs. KaikiDE never runs
 // pacman (no sudo for user configuration), so the user installs them. AUR
 // packages get a line of their own: one AUR name on the pacman line makes the
-// whole command fail with "target not found".
-func formatPackPackages(w io.Writer, pkgs, aur []string) {
+// whole command fail with "target not found". Once the apply has recorded the
+// lists, scripts/install.sh can install them too, so it is named last.
+func formatPackPackages(w io.Writer, rep deploy.PackReport) {
+	pkgs, aur := rep.Packages, rep.AURPackages
 	if len(pkgs) == 0 && len(aur) == 0 {
 		return
 	}
@@ -297,9 +325,26 @@ func formatPackPackages(w io.Writer, pkgs, aur []string) {
 	}
 	if len(aur) > 0 {
 		_, _ = fmt.Fprintf(w, "  AUR (with your helper): paru -S --needed %s\n", strings.Join(aur, " "))
-		return
+	} else {
+		_, _ = fmt.Fprintln(w, "  AUR packages need an AUR helper instead, e.g. paru -S --needed <name>")
 	}
-	_, _ = fmt.Fprintln(w, "  AUR packages need an AUR helper instead, e.g. paru -S --needed <name>")
+	if lists := recordedPackageLists(rep); len(lists) > 0 {
+		_, _ = fmt.Fprintf(w, "  Or, from a KaikiDE checkout: ./scripts/install.sh --only-packages (installs the packages listed in %s)\n", strings.Join(lists, " and "))
+	}
+}
+
+// recordedPackageLists are the package lists an apply wrote; a dry run wrote
+// none, so it has nothing for install.sh to read yet.
+func recordedPackageLists(rep deploy.PackReport) []string {
+	var lists []string
+	for _, a := range rep.Actions {
+		if a.Status == "applied" && (a.Name == "pkg-user-list" || a.Name == "pkg-aur-list") {
+			lists = append(lists, a.Path)
+		}
+	}
+	// The plan is sorted by path; name pkg_user.lst first, as the docs do.
+	slices.Reverse(lists)
+	return lists
 }
 
 func formatDeployRollback(w io.Writer, rep deploy.RollbackReport) {

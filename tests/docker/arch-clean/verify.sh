@@ -52,6 +52,22 @@ grep -qi "Noto" <<<"$cjk_match"
 echo "==> [3/7] Checking install.sh --dry-run --yes"
 "$SRC_COPY/scripts/install.sh" --dry-run --yes >/dev/null
 
+# With no list given, install.sh installs what ~/.config/kaiki/pkg_user.lst and
+# pkg_aur.lst name (config packs record their packages there): repo names and
+# groups through pacman, the rest through an AUR helper.
+PKG_HOME="/tmp/pkg-lists"
+mkdir -p "$PKG_HOME/.config/kaiki"
+printf 'git # a repo package\nxorg\n' >"$PKG_HOME/.config/kaiki/pkg_user.lst"
+printf 'kaiki-no-such-package\n' >"$PKG_HOME/.config/kaiki/pkg_aur.lst"
+pkg_out="$(HOME="$PKG_HOME" XDG_CONFIG_HOME="$PKG_HOME/.config" "$SRC_COPY/scripts/install.sh" --dry-run --yes --only-packages 2>&1)"
+echo "$pkg_out"
+grep -qF '[dry-run] sudo pacman -S --needed --noconfirm git xorg' <<<"$pkg_out"
+grep -qE '^\[dry-run\] (paru|yay) -S --needed --noconfirm kaiki-no-such-package$' <<<"$pkg_out"
+if grep -q 'kaiki deploy' <<<"$pkg_out"; then
+    echo "install.sh --only-packages went on to deploy" >&2
+    exit 1
+fi
+
 echo "==> [4/7] Case A: clean Arch home deploy, interactive shell, fast UI, rollback"
 CASE_A="/tmp/case-a"
 mkdir -p "$CASE_A"

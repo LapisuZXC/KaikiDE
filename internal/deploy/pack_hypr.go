@@ -14,6 +14,9 @@ import (
 // pack adds a file under its own name and they all load.
 const hyprUserDirRel = "wm/hypr/user.d"
 
+// hyprUserDirOp names the plan action of one such file.
+const hyprUserDirOp = "hypr-user-d"
+
 // hyprUserFileName is what the loader in the default hyprland.lua accepts.
 // The name ends up in a shell listing and a Lua path there, so it is kept to
 // characters that need no quoting in either.
@@ -41,7 +44,7 @@ func (s *Service) collectHyprUserDirOps(rootReal string) ([]packOp, error) {
 		}
 		if found {
 			ops = append(ops, packOp{
-				name:     "hypr-user-d",
+				name:     hyprUserDirOp,
 				module:   PackModuleWM,
 				strategy: packStrategyAdditive,
 				src:      src,

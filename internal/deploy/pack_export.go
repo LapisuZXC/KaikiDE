@@ -84,9 +84,9 @@ func buildPackExportReport(absOut, name string, archive bool, modules []string, 
 }
 
 // collectExportModuleEntries gathers the files of each module and writes the
-// manifest last, because the plugins decide its version: only a version 2
-// pack carries them, and an export without plugins stays version 1 so an
-// older KaikiDE can still apply it. The plugins module is listed only when
+// manifest last, because plugins and the AUR package list decide its version:
+// only a version 2 pack carries them, and an export without either stays
+// version 1 so an older KaikiDE can still apply it. The plugins module is listed only when
 // there is a plugin to export.
 func (s *Service) collectExportModuleEntries(modules []string, name, desc string) ([]string, []packExportEntry, error) {
 	var entries []packExportEntry
@@ -102,6 +102,10 @@ func (s *Service) collectExportModuleEntries(modules []string, name, desc string
 			entries = append(entries, s.exportAppsEntries()...)
 		case PackModulePackages:
 			entries = appendIfFileExists(entries, "packages/pkg_user.lst", filepath.Join(s.deps.ConfigDir, "kaiki", "pkg_user.lst"))
+			if aur := s.exportAURList(); aur != nil {
+				entries = append(entries, packExportEntry{relPath: pkgAURListRel, data: aur})
+				version = 2
+			}
 		case PackModulePlugins:
 			plugins := s.exportPluginEntries()
 			if len(plugins) == 0 {

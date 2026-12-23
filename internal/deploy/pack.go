@@ -132,7 +132,8 @@ func loadApplyManifest(rootReal string) (PackManifest, bool, error) {
 }
 
 // planPackV2 adds what format version 2 carries on top of version 1: a
-// Hyprland file per pack, the AUR package list and app config directories.
+// Hyprland file per pack (checked against the keys already bound), the AUR
+// package list and app config directories.
 // An older pack gets none of it, only a note naming what was left out.
 func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]string, replace []string, ops []packOp, rep *PackReport) ([]packOp, error) {
 	if !isV2 {
@@ -152,12 +153,12 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 		}
 		ops = append(ops, hyprOps...)
 	}
-	if _, ok := active[PackModulePackages]; ok {
-		aur, err := packAURPackages(rootReal, rep.Packages)
+	if strategy, ok := active[PackModulePackages]; ok {
+		aurOps, err := s.planAURList(rootReal, strategy, rep)
 		if err != nil {
 			return nil, err
 		}
-		rep.AURPackages = aur
+		ops = append(ops, aurOps...)
 	}
 	dirOps, err := s.planV2Dirs(rootReal, active, replace, rep)
 	if err != nil {
@@ -165,6 +166,7 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 	}
 	ops = append(ops, dirOps...)
 	sortPackOps(ops)
+	rep.BindConflicts = s.findBindConflicts(ops)
 	return ops, nil
 }
 

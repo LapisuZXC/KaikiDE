@@ -235,7 +235,11 @@ Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)
 
 ## `pkg_user.lst`
 
-Arch package names, one per line; `#` starts a comment. `scripts/install.sh` installs them after the base set, and a config pack merges its own list into this file ([`deploy.md`](deploy.md)).
+Arch package names, one per line; `#` starts a comment. `scripts/install.sh` installs them after the base set (with no list given it reads this file), and a config pack merges its own list into this file ([`deploy.md`](deploy.md)).
+
+## `pkg_aur.lst`
+
+AUR package names, with the same line rules. A version 2 config pack merges its `packages/pkg_aur.lst` into this file, and `scripts/install.sh` installs the names with `paru` or `yay` next to `pkg_user.lst` (`--skip-aur` leaves them out). KaikiDE itself never installs a package.
 
 ## `themes/<id>.json`
 
