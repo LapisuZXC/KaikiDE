@@ -17,6 +17,12 @@ const (
 
 const localVaultName = "Local"
 
+// The keys of the settings file.
+const (
+	settingSource       = "source"
+	settingReminderLead = "reminder_lead_min"
+)
+
 // source returns the user's choice between Local and Obsidian.
 //
 // It is a setting of its own, not something read off Obsidian's vault list,
@@ -46,7 +52,7 @@ func (s *Service) source(prefs calendarPrefs, vaults []Vault) (string, error) {
 }
 
 func sourceOf(settings map[string]json.RawMessage) (string, error) {
-	raw, ok := settings["source"]
+	raw, ok := settings[settingSource]
 	if !ok {
 		return SourceLocal, nil
 	}
@@ -85,21 +91,38 @@ func (s *Service) loadSettings() (settings map[string]json.RawMessage, found boo
 }
 
 func (s *Service) saveSource(src string) error {
+	return s.saveSetting(settingSource, json.RawMessage(`"`+src+`"`))
+}
+
+// saveSetting writes one key of the settings file and keeps every other key,
+// also the ones this version does not know; a nil value removes the key. A
+// value that is already there writes nothing, and a file that does not parse
+// is an error, never something to write over. Every writer of the file is in
+// this process when kaikid runs (the commands go through it), so a mutex is
+// enough.
+func (s *Service) saveSetting(key string, value json.RawMessage) error {
 	path := s.settingsPath()
 	if path == "" {
 		return nil
 	}
+	// A read that settles the source writes here without the lock the
+	// commands hold, so the read-change-write has one of its own.
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	settings, _, err := s.loadSettings()
 	if err != nil {
 		return err
 	}
+	if cur, ok := settings[key]; ok == (value != nil) && bytes.Equal(bytes.TrimSpace(cur), value) {
+		return nil
+	}
 	if settings == nil {
 		settings = make(map[string]json.RawMessage)
 	}
-	if cur, ok := settings["source"]; ok && string(cur) == `"`+src+`"` {
-		return nil
+	settings[key] = value
+	if value == nil {
+		delete(settings, key)
 	}
-	settings["source"] = json.RawMessage(`"` + src + `"`)
 	raw, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal calendar settings: %w", err)

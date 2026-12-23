@@ -40,6 +40,7 @@ const (
 
 	MethodCalendarVaults   = "v1/calendar.vaults"
 	MethodCalendarSetVault = "v1/calendar.set_vault"
+	MethodCalendarSettings = "v1/calendar.settings"
 	MethodCalendarDay      = "v1/calendar.day"
 	MethodCalendarMonth    = "v1/calendar.month"
 	MethodCalendarAdd      = "v1/calendar.add"
@@ -106,12 +107,13 @@ const (
 	TopicAnim     Topic = "anim"
 	TopicOverlay  Topic = "overlay"
 	TopicNotify   Topic = "notify"
+	TopicSound    Topic = "sound"
 )
 
 // ValidTopic reports whether a topic is part of the v1 protocol.
 func ValidTopic(t Topic) bool {
 	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify:
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound:
 		return true
 	default:
 		return false

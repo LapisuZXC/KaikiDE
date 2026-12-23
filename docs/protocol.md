@@ -49,6 +49,8 @@ sequenceDiagram
 
 - **`v1/theme.ui_set`** patches one theme's look in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)): `radius`, `border_width`, `glow_intensity`, `layout`, `cursor`, `cursor_size`, for `theme_id` or, without it, the active theme. `reset: ["radius", ...]` returns single fields to the theme's own value and `reset_theme: true` the whole entry. A value equal to the theme's own is not stored. A bad value answers `invalid_params` (`-32602`) and nothing of the request lands; a broken `ui.json` answers `validation_failed` (`-32002`). The reply, like that of `v1/theme.ui_status`, carries the values in effect (`values`), the theme's own (`defaults`), the changed fields (`overridden`), where each value comes from (`sources`), the ranges (`limits`), the layouts and the installed cursor themes; a change to the active theme is followed by a `theme` / `ui_updated` event.
 
+`v1/calendar.settings` and `v1/pomodoro.preset` follow the same rules for the fields they take, with one addition: a bad `reminder_lead_min` in `calendar.json` does not fail the read, which answers the default with a `problem` beside it ([`calendar.md`](calendar.md#settings)).
+
 The requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
 
 ## Where a value comes from

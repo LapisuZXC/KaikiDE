@@ -28,10 +28,16 @@ ColumnLayout {
         else if (event.key === Qt.Key_BracketLeft) { shiftMonth(-1); event.accepted = true; }
         else if (event.key === Qt.Key_BracketRight) { shiftMonth(1); event.accepted = true; }
         else if (event.key === Qt.Key_T) { jumpToday(); event.accepted = true; }
+        else if (event.key === Qt.Key_S) { openSettings(); event.accepted = true; }
         else if (event.key === Qt.Key_Space && kaiki) {
             kaiki.call("v1/pomodoro.toggle", null, function() { kaiki.refreshPomodoro(); });
             event.accepted = true;
         }
+    }
+
+    // The settings hub's Calendar section replaces this panel in the window.
+    function openSettings() {
+        if (shellRoot) shellRoot.openPanel("settings", "calendar");
     }
 
     function pad2(n) { return n < 10 ? "0" + n : "" + n; }
@@ -198,6 +204,18 @@ ColumnLayout {
                             id: pbM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { if (kaiki) kaiki.call(modelData.method, modelData.params, function() { kaiki.refreshPomodoro(); }); }
                         }
+                    }
+                }
+
+                // The lengths, the reminder lead and the vault are settings.
+                Rectangle {
+                    width: setTxt.implicitWidth + 12; height: 22; radius: 5
+                    color: setM.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
+                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+                    Text { id: setTxt; anchors.centerIn: parent; text: "Settings"; color: setM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg1 : "#a4a4ae"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 10; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
+                    MouseArea {
+                        id: setM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.openSettings()
                     }
                 }
             }

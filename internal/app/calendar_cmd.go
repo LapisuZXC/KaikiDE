@@ -20,26 +20,27 @@ func runCalendar(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 0
 	}
 	svc := buildCalendarService(nil)
-	switch args[0] {
-	case "vaults":
-		return runCalendarVaults(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "set-vault":
-		return runCalendarSetVault(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "day":
-		return runCalendarDay(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "month":
-		return runCalendarMonth(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "add":
-		return runCalendarAdd(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "toggle":
-		return runCalendarToggle(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "delete":
-		return runCalendarDelete(ctx, svc, args[1:], asJSON, stdout, stderr)
-	case "open":
-		return runCalendarOpen(ctx, svc, args[1:], asJSON, stdout, stderr)
-	default:
+	run, ok := calendarSubcommands()[args[0]]
+	if !ok {
 		_, _ = fmt.Fprintf(stderr, "kaiki calendar: unknown subcommand %q\n", args[0])
 		return 2
+	}
+	return run(ctx, svc, args[1:], asJSON, stdout, stderr)
+}
+
+type calendarSubcommand func(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int
+
+func calendarSubcommands() map[string]calendarSubcommand {
+	return map[string]calendarSubcommand{
+		"vaults":    runCalendarVaults,
+		"set-vault": runCalendarSetVault,
+		"settings":  runCalendarSettings,
+		"day":       runCalendarDay,
+		"month":     runCalendarMonth,
+		"add":       runCalendarAdd,
+		"toggle":    runCalendarToggle,
+		"delete":    runCalendarDelete,
+		"open":      runCalendarOpen,
 	}
 }
 
@@ -285,6 +286,7 @@ func formatCalendarMonth(w io.Writer, res calendarMonthResult) {
 func printCalendarUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage: kaiki calendar [--json] <subcommand>")
 	_, _ = fmt.Fprintln(w, "  vaults | set-vault <name>")
+	_, _ = fmt.Fprintln(w, "  settings [--dry-run] [--reminder-lead=<0-120|default>]")
 	_, _ = fmt.Fprintln(w, "  day [YYYY-MM-DD] | month [YYYY-MM]")
 	_, _ = fmt.Fprintln(w, "  add [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>")
 	_, _ = fmt.Fprintln(w, "  toggle <YYYY-MM-DD> <line-idx> | delete <YYYY-MM-DD> <line-idx>")

@@ -2,17 +2,13 @@ import QtQuick
 
 // The per-theme half of the Desktop section: the look of the active theme
 // (ui.json). It shows what `v1/theme.ui_status` reports and sends each change
-// as a patch of the fields that changed.
+// as a patch of the one field that changed.
 Column {
     id: look
 
     required property var kaiki
     // v1/theme.ui_status; null until the first reply.
     property var status: null
-    // Values the user set that kaikid has not confirmed: `queued` waits for
-    // the timer, `sent` is in flight. The rows show them at once.
-    property var queued: ({})
-    property var sent: ({})
     readonly property bool ready: status !== null
     // Where each value comes from, for the section's hint: `sources` of the status.
     readonly property var sources: (status && status.sources) || ({})
@@ -33,8 +29,6 @@ Column {
     }
 
     function value(field) {
-        if (queued[field] !== undefined) return queued[field];
-        if (sent[field] !== undefined) return sent[field];
         return status ? status.values[field] : undefined;
     }
 
@@ -43,45 +37,14 @@ Column {
         return ready && status.overridden.indexOf(field) >= 0;
     }
 
-    function changed(field) {
-        return ready && value(field) !== status.defaults[field];
-    }
-
-    function note(field, unit) {
-        return changed(field) ? "theme: " + status.defaults[field] + (unit || "") : "";
-    }
-
-    // Steps wait a moment before they are sent: every change re-renders the
-    // Hyprland config and reloads it, and holding a key down must not do that
-    // once per step.
-    function set(field, v) {
-        if (!ready || v === value(field)) return;
-        var next = Object.assign({}, queued);
-        next[field] = v;
-        queued = next;
-        sendTimer.restart();
-    }
-
-    function step(field, delta, size) {
-        var lim = status.limits[field];
-        var v = Math.round((value(field) + delta * size) * 100) / 100;
-        set(field, Math.max(lim.min, Math.min(lim.max, v)));
-    }
-
-    function stepCursor(delta) {
-        var list = status.cursors || [];
-        if (list.length === 0) return;
-        var i = list.indexOf(value("cursor"));
-        set("cursor", list[(Math.max(i, 0) + delta + list.length) % list.length]);
-    }
-
     function send(patch, doing, done) {
         var themeTag = look.themeTag;
         look.statusMessage(doing + " for " + themeTag + "...", false);
         kaiki.call("v1/theme.ui_set", patch, function(res, err) {
-            look.sent = ({});
+            // The hub closed while a number's last step was on its way.
+            if (!look) return;
             if (err) {
-                // What the rows showed did not land: show the file again.
+                // The change did not land: show the file again.
                 look.statusMessage("Look error: " + err.message, true);
                 look.refresh();
                 return;
@@ -91,27 +54,24 @@ Column {
         });
     }
 
-    function flush() {
-        var patch = queued;
-        if (Object.keys(patch).length === 0) return;
-        queued = ({});
-        sent = patch;
-        var parts = Object.keys(patch).map(function(k) { return k.replace(/_/g, " ") + " " + patch[k]; });
-        send(patch, "Saving " + parts.join(", "), "Saved " + parts.join(", "));
+    // One field per call. A number comes here once its stepping pauses
+    // (SettingStepper): every change re-renders the Hyprland config and
+    // reloads it, and holding a key down must not do that once per step.
+    function set(field, v) {
+        if (!ready || v === value(field)) return;
+        var patch = {};
+        patch[field] = v;
+        var what = field.replace(/_/g, " ") + " " + v;
+        send(patch, "Saving " + what, "Saved " + what);
     }
 
     function reset(field) {
         if (!ready) return;
-        var next = Object.assign({}, queued);
-        delete next[field];
-        queued = next;
         var name = field.replace(/_/g, " ");
         send({ reset: [field] }, "Resetting " + name, "Restored the theme's " + name);
     }
 
     function resetAll() {
-        queued = ({});
-        sendTimer.stop();
         send({ reset_theme: true }, "Resetting the look", "Restored the theme's own look");
     }
 
@@ -127,12 +87,6 @@ Column {
         function onConnectedChanged() {
             if (look.kaiki.connected && look.visible) look.refresh();
         }
-    }
-
-    Timer {
-        id: sendTimer
-        interval: 350
-        onTriggered: look.flush()
     }
 
     Row {
@@ -171,112 +125,101 @@ Column {
         font.pixelSize: 11
     }
 
-    SettingRow {
+    SettingStepper {
         kaiki: look.kaiki
         visible: look.ready
-        label: "Corner radius"
-        note: look.note("radius", " px")
+        title: "Corner radius"
         sourceKey: "radius"
         overridden: look.overridden("radius")
+        value: look.ready ? look.value("radius") : 0
+        from: look.ready ? look.status.limits.radius.min : 0
+        to: look.ready ? look.status.limits.radius.max : 0
+        suffix: " px"
+        defaultValue: look.ready ? look.status.defaults.radius : from - 1
+        onMoved: function(v) { look.set("radius", v); }
         onResetRequested: look.reset("radius")
-
-        SettingStepper {
-            kaiki: look.kaiki
-            valueText: look.ready ? look.value("radius") + " px" : ""
-            canDecrease: look.ready && look.value("radius") > look.status.limits.radius.min
-            canIncrease: look.ready && look.value("radius") < look.status.limits.radius.max
-            onStepped: function(delta) { look.step("radius", delta, 1); }
-        }
     }
 
-    SettingRow {
+    SettingStepper {
         kaiki: look.kaiki
         visible: look.ready
-        label: "Border width"
-        note: look.note("border_width", " px")
+        title: "Border width"
         sourceKey: "border_width"
         overridden: look.overridden("border_width")
+        value: look.ready ? look.value("border_width") : 0
+        from: look.ready ? look.status.limits.border_width.min : 0
+        to: look.ready ? look.status.limits.border_width.max : 0
+        bigStep: 2
+        suffix: " px"
+        defaultValue: look.ready ? look.status.defaults.border_width : from - 1
+        onMoved: function(v) { look.set("border_width", v); }
         onResetRequested: look.reset("border_width")
-
-        SettingStepper {
-            kaiki: look.kaiki
-            valueText: look.ready ? look.value("border_width") + " px" : ""
-            canDecrease: look.ready && look.value("border_width") > look.status.limits.border_width.min
-            canIncrease: look.ready && look.value("border_width") < look.status.limits.border_width.max
-            onStepped: function(delta) { look.step("border_width", delta, 1); }
-        }
     }
 
-    SettingRow {
+    SettingStepper {
         kaiki: look.kaiki
         visible: look.ready
-        label: "Glow"
-        note: look.changed("glow_intensity") ? "theme: " + Math.round(look.status.defaults.glow_intensity * 100) + "%" : ""
+        title: "Glow"
         sourceKey: "glow_intensity"
         overridden: look.overridden("glow_intensity")
+        // The file holds a share of one; the row counts in percent.
+        value: look.ready ? Math.round(look.value("glow_intensity") * 100) : 0
+        from: look.ready ? Math.round(look.status.limits.glow_intensity.min * 100) : 0
+        to: look.ready ? Math.round(look.status.limits.glow_intensity.max * 100) : 0
+        step: 5
+        bigStep: 20
+        suffix: "%"
+        defaultValue: look.ready ? Math.round(look.status.defaults.glow_intensity * 100) : from - 1
+        onMoved: function(v) { look.set("glow_intensity", v / 100); }
         onResetRequested: look.reset("glow_intensity")
-
-        SettingStepper {
-            kaiki: look.kaiki
-            valueText: look.ready ? Math.round(look.value("glow_intensity") * 100) + "%" : ""
-            canDecrease: look.ready && look.value("glow_intensity") > look.status.limits.glow_intensity.min
-            canIncrease: look.ready && look.value("glow_intensity") < look.status.limits.glow_intensity.max
-            onStepped: function(delta) { look.step("glow_intensity", delta, 0.05); }
-        }
     }
 
-    SettingRow {
+    SettingChoice {
         kaiki: look.kaiki
         visible: look.ready
-        label: "Card layout"
-        note: look.note("layout")
+        caption: "Card layout"
+        options: look.ready ? look.status.layouts : []
+        value: look.ready ? look.value("layout") : ""
         sourceKey: "layout"
         overridden: look.overridden("layout")
-        onResetRequested: look.reset("layout")
-
-        SettingChoice {
-            kaiki: look.kaiki
-            options: look.ready ? look.status.layouts : []
-            value: look.ready ? look.value("layout") : ""
-            onPicked: function(id) { look.set("layout", id); }
-        }
+        onPicked: function(id) { look.set("layout", id); }
     }
 
-    SettingRow {
+    SettingStepper {
         kaiki: look.kaiki
         visible: look.ready
-        label: "Cursor"
-        note: look.note("cursor")
+        title: "Cursor"
         sourceKey: "cursor"
         overridden: look.overridden("cursor")
+        // The installed cursor themes, stepped through by their place in the
+        // list. A cursor that is not installed sits below the list (-1) and
+        // is shown by its name.
+        readonly property var names: (look.ready && look.status.cursors) || []
+        value: look.ready ? names.indexOf(look.value("cursor")) : 0
+        from: 0
+        to: Math.max(0, names.length - 1)
+        enabled: names.length > 1
+        opacity: enabled ? 1 : 0.55
+        format: function(i) { return i >= 0 && i < names.length ? names[i] : (look.value("cursor") || ""); }
+        defaultValue: look.ready ? names.indexOf(look.status.defaults.cursor) : -1
+        onMoved: function(i) { look.set("cursor", names[i]); }
         onResetRequested: look.reset("cursor")
-
-        SettingStepper {
-            kaiki: look.kaiki
-            decreaseLabel: "‹"
-            increaseLabel: "›"
-            valueWidth: 220
-            valueText: look.ready ? look.value("cursor") : ""
-            dim: look.ready && look.status.cursors.length < 2
-            onStepped: function(delta) { look.stepCursor(delta); }
-        }
     }
 
-    SettingRow {
+    SettingStepper {
         kaiki: look.kaiki
         visible: look.ready
-        label: "Cursor size"
-        note: look.note("cursor_size", " px")
+        title: "Cursor size"
         sourceKey: "cursor_size"
         overridden: look.overridden("cursor_size")
+        value: look.ready ? look.value("cursor_size") : 0
+        from: look.ready ? look.status.limits.cursor_size.min : 0
+        to: look.ready ? look.status.limits.cursor_size.max : 0
+        step: 4
+        bigStep: 8
+        suffix: " px"
+        defaultValue: look.ready ? look.status.defaults.cursor_size : from - 1
+        onMoved: function(v) { look.set("cursor_size", v); }
         onResetRequested: look.reset("cursor_size")
-
-        SettingStepper {
-            kaiki: look.kaiki
-            valueText: look.ready ? look.value("cursor_size") + " px" : ""
-            canDecrease: look.ready && look.value("cursor_size") > look.status.limits.cursor_size.min
-            canIncrease: look.ready && look.value("cursor_size") < look.status.limits.cursor_size.max
-            onStepped: function(delta) { look.step("cursor_size", delta, 4); }
-        }
     }
 }

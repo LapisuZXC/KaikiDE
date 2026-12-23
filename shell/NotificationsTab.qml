@@ -9,7 +9,7 @@ SettingsSection {
 
     sectionId: "notifications"
     title: "Notifications"
-    hint: "←↑↓→/hjkl · Enter · R defaults"
+    hint: "↑↓/jk · ←→/hl · Enter · R defaults (on a number: its own)"
     entryItem: layoutChoice
 
     // The settings in force with their defaults and ranges, as kaikid sent them.
@@ -26,6 +26,8 @@ SettingsSection {
     function send(patch, what) {
         tab.statusMessage("Saving " + what + "...", false);
         kaiki.call("v1/notify.settings", patch, function(res, err) {
+            // The hub closed while a number's last step was on its way.
+            if (!tab) return;
             if (err) {
                 tab.statusMessage("Notifications: " + err.message, true);
                 reload(true);
@@ -72,66 +74,6 @@ SettingsSection {
     onVisibleChanged: if (visible) reload(false)
     Component.onCompleted: if (visible) reload(false)
 
-    // A number changed in steps: − and + are two focus stops, and the one at
-    // the end of the range is dimmed.
-    component Stepper: Row {
-        id: stepper
-
-        // An inline component does not see the tab's ids.
-        required property var kaiki
-        property string caption: ""
-        property int value: 0
-        property int step: 1
-        property var range: ({ min: 0, max: 0 })
-        property string shown: String(value)
-
-        signal picked(int value)
-
-        function move(by) {
-            var next = Math.max(range.min, Math.min(range.max, value + by));
-            if (next !== value) stepper.picked(next);
-        }
-
-        spacing: 8
-
-        Text {
-            width: 150
-            height: 30
-            verticalAlignment: Text.AlignVCenter
-            text: stepper.caption
-            color: stepper.kaiki.fg1
-            font.family: stepper.kaiki.fontUI
-            font.pixelSize: 12
-        }
-        SettingButton {
-            kaiki: stepper.kaiki
-            label: "−"
-            width: 34
-            textSize: 13
-            dim: stepper.value <= stepper.range.min
-            onClicked: stepper.move(-stepper.step)
-        }
-        Text {
-            width: 64
-            height: 30
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            text: stepper.shown
-            color: stepper.kaiki.fg0
-            font.family: stepper.kaiki.fontUI
-            font.pixelSize: 12
-            font.bold: true
-        }
-        SettingButton {
-            kaiki: stepper.kaiki
-            label: "+"
-            width: 34
-            textSize: 13
-            dim: stepper.value >= stepper.range.max
-            onClicked: stepper.move(stepper.step)
-        }
-    }
-
     Flickable {
         anchors.fill: parent
         contentHeight: col.implicitHeight
@@ -168,30 +110,43 @@ SettingsSection {
                 title: "Popups"
                 note: "(critical ones stay; a sender's own time wins)"
             }
-            Stepper {
+            // A number takes Left and Right for itself, so each has a line.
+            SettingStepper {
                 kaiki: tab.kaiki
-                caption: "Low urgency stays"
+                title: "Low urgency stays"
                 value: tab.st.popup.low_ms
+                from: tab.st.ranges.popup_ms.min
+                to: tab.st.ranges.popup_ms.max
                 step: 1000
-                range: tab.st.ranges.popup_ms
-                shown: tab.seconds(value)
-                onPicked: function(v) { tab.send({ popup: { low_ms: v } }, "low popups: " + tab.seconds(v)); }
+                bigStep: 5000
+                format: tab.seconds
+                defaultValue: tab.st.defaults.popup.low_ms
+                onMoved: function(v) { tab.send({ popup: { low_ms: v } }, "low popups: " + tab.seconds(v)); }
+                onResetRequested: tab.send({ popup: { low_ms: defaultValue } }, "low popups: " + tab.seconds(defaultValue))
             }
-            Stepper {
+            SettingStepper {
                 kaiki: tab.kaiki
-                caption: "Normal urgency stays"
+                title: "Normal urgency stays"
                 value: tab.st.popup.normal_ms
+                from: tab.st.ranges.popup_ms.min
+                to: tab.st.ranges.popup_ms.max
                 step: 1000
-                range: tab.st.ranges.popup_ms
-                shown: tab.seconds(value)
-                onPicked: function(v) { tab.send({ popup: { normal_ms: v } }, "normal popups: " + tab.seconds(v)); }
+                bigStep: 5000
+                format: tab.seconds
+                defaultValue: tab.st.defaults.popup.normal_ms
+                onMoved: function(v) { tab.send({ popup: { normal_ms: v } }, "normal popups: " + tab.seconds(v)); }
+                onResetRequested: tab.send({ popup: { normal_ms: defaultValue } }, "normal popups: " + tab.seconds(defaultValue))
             }
-            Stepper {
+            SettingStepper {
                 kaiki: tab.kaiki
-                caption: "On screen at once"
+                title: "On screen at once"
                 value: tab.st.popup.max
-                range: tab.st.ranges.popup_max
-                onPicked: function(v) { tab.send({ popup: { max: v } }, "popups at once: " + v); }
+                from: tab.st.ranges.popup_max.min
+                to: tab.st.ranges.popup_max.max
+                bigStep: 2
+                defaultValue: tab.st.defaults.popup.max
+                onMoved: function(v) { tab.send({ popup: { max: v } }, "popups at once: " + v); }
+                onResetRequested: tab.send({ popup: { max: defaultValue } }, "popups at once: " + defaultValue)
             }
 
             SettingHeading {

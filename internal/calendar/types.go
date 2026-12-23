@@ -110,11 +110,13 @@ type Deps struct {
 type Service struct {
 	deps Deps
 
-	noteMu  sync.Mutex
-	pomoMu  sync.Mutex
-	remMu   sync.Mutex
-	remDay  string
-	remSent map[string]bool
+	noteMu sync.Mutex
+	// settingsMu guards the settings file's read-change-write (saveSetting).
+	settingsMu sync.Mutex
+	pomoMu     sync.Mutex
+	remMu      sync.Mutex
+	remDay     string
+	remSent    map[string]bool
 }
 
 // New creates a Service with safe defaults for unset paths and clocks.

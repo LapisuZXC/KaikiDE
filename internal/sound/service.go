@@ -110,6 +110,21 @@ func (s *Service) Play(event string) Outcome {
 	return s.start(e.ID, file, err, true)
 }
 
+// Preview makes the event's sound for someone choosing settings: the master
+// switch, the event's switch and Do Not Disturb do not apply, since the sound
+// is what was asked for. The volume, a theme's .disabled marker and the rate
+// limits do.
+func (s *Service) Preview(event string) Outcome {
+	e, ok := FindEvent(event)
+	if !ok {
+		return UnknownEvent
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, _, err := s.deps.Resolver.File(s.settings, e.ID)
+	return s.start(e.ID, file, err, true)
+}
+
 // gate applies the switches and Do Not Disturb.
 func (s *Service) gate(e Event) (Outcome, bool) {
 	switch {

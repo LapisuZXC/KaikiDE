@@ -5,7 +5,9 @@ import (
 	"fmt"
 )
 
-// CheckReminders inspects today's unfinished events and dispatches deduplicated alerts (8..10 min ahead and at start).
+// CheckReminders inspects today's unfinished events and dispatches deduplicated
+// alerts: one the reminder lead ahead (see classifyReminderWindow) and one at
+// the start.
 func (s *Service) CheckReminders(ctx context.Context) ([]ReminderEvent, error) {
 	now := s.deps.Now()
 	today := now.Format("2006-01-02")
@@ -15,13 +17,17 @@ func (s *Service) CheckReminders(ctx context.Context) ([]ReminderEvent, error) {
 	if err != nil {
 		return nil, err
 	}
+	lead, _, err := s.reminderLead()
+	if err != nil {
+		return nil, err
+	}
 
 	s.remMu.Lock()
 	if s.remDay != today {
 		clear(s.remSent)
 		s.remDay = today
 	}
-	pending := s.collectDueRemindersLocked(today, curMin, items)
+	pending := s.collectDueRemindersLocked(today, curMin, lead, items)
 	s.remMu.Unlock()
 
 	fired := make([]ReminderEvent, 0, len(pending))
@@ -51,14 +57,14 @@ type dueReminder struct {
 	ev      ReminderEvent
 }
 
-func (s *Service) collectDueRemindersLocked(today string, curMin int, items []DayItem) []dueReminder {
+func (s *Service) collectDueRemindersLocked(today string, curMin, lead int, items []DayItem) []dueReminder {
 	var due []dueReminder
 	for _, it := range items {
 		if it.Kind != "event" || it.Done || it.StartMin == nil {
 			continue
 		}
 		diff := *it.StartMin - curMin
-		stage, urgency, summary, ok := classifyReminderWindow(diff, it.TimeStr)
+		stage, urgency, summary, ok := classifyReminderWindow(diff, lead, it.TimeStr)
 		if !ok {
 			continue
 		}
@@ -88,10 +94,18 @@ func (s *Service) unmarkReminder(key string) {
 	s.remMu.Unlock()
 }
 
-func classifyReminderWindow(diff int, timeStr string) (stage, urgency, summary string, ok bool) {
+// reminderWindowMin is how long the early reminder stays due: the check runs
+// on a ticker, and a tick that comes late or fails to deliver must not lose
+// the reminder.
+const reminderWindowMin = 3
+
+// classifyReminderWindow sorts an event that starts in diff minutes. The early
+// reminder is due from lead minutes ahead; a lead of 0 switches it off. Its
+// window never reaches the start, which has a reminder of its own.
+func classifyReminderWindow(diff, lead int, timeStr string) (stage, urgency, summary string, ok bool) {
 	switch {
-	case diff >= 8 && diff <= 10:
-		return "pre10", "normal", fmt.Sprintf("Upcoming in %d min · %s", diff, timeStr), true
+	case lead > 0 && diff <= lead && diff > lead-reminderWindowMin && diff >= 1:
+		return "pre", "normal", fmt.Sprintf("Upcoming in %d min · %s", diff, timeStr), true
 	case diff >= -1 && diff <= 0:
 		return "now", "critical", fmt.Sprintf("Starting now · %s", timeStr), true
 	default:
