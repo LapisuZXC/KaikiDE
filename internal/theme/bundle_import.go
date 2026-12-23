@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -321,17 +320,14 @@ func pickImportThemeID(asID, rawID, srcPath string) string {
 }
 
 func (s *Service) validateCandidateWCAG(targetID string, raw RawTheme) error {
-	allRaw, err := s.loadAllRaw()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return err
 	}
-	cloned := maps.Clone(allRaw)
-	cloned[targetID] = raw
-	merged, err := resolveInheritance(cloned, targetID, make(map[string]bool))
-	if err != nil {
-		return err
-	}
-	resolved, err := normalizeTheme(targetID, merged)
+	// The bundle takes the place of the installed theme, broken or not.
+	all.themes[targetID] = raw
+	delete(all.broken, targetID)
+	resolved, err := all.resolve(targetID)
 	if err != nil {
 		return err
 	}

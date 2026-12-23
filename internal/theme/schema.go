@@ -154,6 +154,9 @@ type Summary struct {
 	Active    bool     `json:"active"`
 	Builtin   bool     `json:"builtin"`
 	Swatches  []string `json:"swatches,omitempty"`
+	// Error says why the theme cannot be used. Such a theme is listed with its
+	// ID only, so a typo in its file does not make it vanish from the lists.
+	Error string `json:"error,omitempty"`
 }
 
 // ValidationResult holds WCAG and schema errors and warnings for a single theme.

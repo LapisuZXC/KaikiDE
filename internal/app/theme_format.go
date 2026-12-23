@@ -35,6 +35,10 @@ func formatThemeList(w io.Writer, items []theme.Summary) {
 		if it.Active {
 			mark = "*"
 		}
+		if it.Error != "" {
+			_, _ = fmt.Fprintf(w, "%s %-18s broken: %s\n", mark, it.ID, it.Error)
+			continue
+		}
 		_, _ = fmt.Fprintf(w, "%s %-18s %-5s %-6s %s %s\n", mark, it.ID, it.Short, it.Variant, it.IconGlyph, it.Label)
 	}
 }

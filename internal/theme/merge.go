@@ -6,11 +6,15 @@ import (
 	"slices"
 )
 
-func resolveInheritance(all map[string]RawTheme, id string, seen map[string]bool) (RawTheme, error) {
+// inherit returns the theme's definition merged over those it extends.
+func (r *rawThemes) inherit(id string, seen map[string]bool) (RawTheme, error) {
 	if seen[id] {
 		return RawTheme{}, fmt.Errorf("%w: %s", ErrCyclicInheritance, id)
 	}
-	child, ok := all[id]
+	if err := r.broken[id]; err != nil {
+		return RawTheme{}, err
+	}
+	child, ok := r.themes[id]
 	if !ok {
 		return RawTheme{}, fmt.Errorf("%w: %q", ErrNotFound, id)
 	}
@@ -18,7 +22,7 @@ func resolveInheritance(all map[string]RawTheme, id string, seen map[string]bool
 		return child, nil
 	}
 	seen[id] = true
-	parent, err := resolveInheritance(all, child.Extends, seen)
+	parent, err := r.inherit(child.Extends, seen)
 	if err != nil {
 		return RawTheme{}, err
 	}

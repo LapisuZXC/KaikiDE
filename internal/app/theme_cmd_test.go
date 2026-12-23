@@ -50,6 +50,38 @@ func TestRunCLIThemeListValidateAndCurrent(t *testing.T) {
 	}
 }
 
+func TestRunCLIThemeListAndValidateShowABrokenTheme(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp+"/config")
+	t.Setenv("XDG_STATE_HOME", tmp+"/state")
+	t.Setenv("XDG_DATA_HOME", tmp+"/data")
+	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	dir := filepath.Join(tmp, "config", "kaiki", "themes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "wip.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "list"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("theme list code=%d err=%q", code, stderr.String())
+	}
+	for _, want := range []string{"* kage", "broken: invalid theme definition: parse wip.json"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("theme list = %q, want %q", stdout.String(), want)
+		}
+	}
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"theme", "validate"}, &stdout, &stderr); code != 1 || !strings.Contains(stdout.String(), "[ OK ] yomi") || !strings.Contains(stdout.String(), "[FAIL] wip") {
+		t.Errorf("theme validate code=%d out=%q, want 1 with yomi OK and wip FAIL", code, stdout.String())
+	}
+}
+
 func TestRunCLIThemeSwitchFlagOrdersAndDiagValidate(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)

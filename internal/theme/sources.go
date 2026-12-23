@@ -17,14 +17,14 @@ func (s *Service) FieldSources(id string) (origin.Sources, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, err := resolveInheritance(all, id, make(map[string]bool))
+	merged, err := all.inherit(id, make(map[string]bool))
 	if err != nil {
 		return nil, err
 	}
-	// resolveInheritance has already refused a cycle and a missing parent,
+	// inherit has already refused a cycle and a missing parent,
 	// so the walk below ends.
 	var chain []string
-	for cur := id; cur != ""; cur = all[cur].Extends {
+	for cur := id; cur != ""; cur = all.themes[cur].Extends {
 		chain = append(chain, cur)
 	}
 	out := origin.Sources{}
@@ -33,7 +33,7 @@ func (s *Service) FieldSources(id string) (origin.Sources, error) {
 	// theme source, whatever the parent's file says.
 	for key := range styleFields(merged) {
 		for _, themeID := range chain {
-			if _, ok := styleFields(all[themeID])[key]; ok {
+			if _, ok := styleFields(all.themes[themeID])[key]; ok {
 				out[key] = s.themeFileSource(themeID)
 				break
 			}

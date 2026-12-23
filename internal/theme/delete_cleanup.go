@@ -160,11 +160,9 @@ func (s *Service) collectSiblingAssetRefs(excludedID string) siblingAssetRefs {
 		fonts:   make(map[string]bool),
 		cursors: make(map[string]bool),
 	}
-	allRaw, err := s.loadAllRaw()
-	if err != nil {
-		allRaw = nil
-	}
-	for otherID, rt := range allRaw {
+	// On an error there is nothing to go through; the manifests below still count.
+	all, _ := s.loadAllRaw()
+	for otherID, rt := range all.themes {
 		if otherID != excludedID {
 			refs.addTheme(rt)
 		}
