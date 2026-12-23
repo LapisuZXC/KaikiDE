@@ -181,6 +181,7 @@ Item {
                     Connections {
                         target: pile.center
                         function onRevisionChanged() { fanCard.refresh(); }
+                        function onKept(nids) { if (nids.includes(fanCard.nid)) fanCard.reveal(); }
                     }
                     width: fan.width
                     kaiki: pile.kaiki

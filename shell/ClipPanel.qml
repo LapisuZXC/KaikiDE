@@ -14,7 +14,9 @@ ColumnLayout {
 
     function loadClip() {
         if (!kaiki) return;
-        kaiki.call("v1/clip.list", null, function(res) {
+        kaiki.call("v1/clip.list", null, function(res, err) {
+            // What is on screen stays until kaikid is back.
+            if (err && !kaiki.connected) return;
             allItems = res || [];
             applyFilter();
         });
@@ -45,13 +47,22 @@ ColumnLayout {
 
     function copySelected() {
         if (!kaiki || !filteredItems || selectedIdx < 0 || selectedIdx >= filteredItems.length) return;
-        kaiki.call("v1/clip.copy", { raw_line: filteredItems[selectedIdx].raw_line }, function() {
+        kaiki.call("v1/clip.copy", { raw_line: filteredItems[selectedIdx].raw_line }, function(res, err) {
+            // Nothing was copied: closing would say it was.
+            if (err && !kaiki.connected) return;
             if (panel.shellRoot) panel.shellRoot.activePanel = "";
         });
     }
 
     onKaikiChanged: {
         if (kaiki) loadClip();
+    }
+
+    Connections {
+        target: panel.kaiki
+        function onConnectedChanged() {
+            if (panel.kaiki.connected) panel.loadClip();
+        }
     }
 
     Component.onCompleted: searchField.forceActiveFocus()

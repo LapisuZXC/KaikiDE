@@ -88,6 +88,9 @@ SettingsSection {
         function onEventReceived(topic) {
             if (topic === "theme" || topic === "assets") tab.loadWallpapers();
         }
+        function onConnectedChanged() {
+            if (tab.kaiki.connected) tab.loadWallpapers();
+        }
     }
 
     FileDialog {

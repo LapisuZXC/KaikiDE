@@ -128,7 +128,7 @@ SettingsSection {
             if (topic === "theme" && tab.visible) tab.reloadLook();
         }
         function onConnectedChanged() {
-            if (tab.kaiki.connected && tab.visible) tab.reloadLook();
+            if (tab.kaiki.connected && tab.visible) tab.refresh();
         }
     }
 

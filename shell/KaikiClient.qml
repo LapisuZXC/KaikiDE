@@ -111,6 +111,21 @@ Scope {
         sock.flush();
     }
 
+    // The connection went with calls still open: each caller hears that no
+    // answer will come. The map is emptied first, since a callback may call.
+    function failPending() {
+        const calls = client._pending;
+        client._pending = ({});
+        for (const id in calls) {
+            try {
+                calls[id](null, { message: "kaikid went away before it answered" });
+            } catch (e) {
+                // The panel that asked is closed; the others still wait.
+                console.warn("kaiki.sock: " + e);
+            }
+        }
+    }
+
     function refreshAll() {
         refreshTheme();
         refreshThemes();
@@ -292,13 +307,13 @@ Scope {
                 client.call("v1/subscribe", {
                     topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop"]
                 }, function() {
-                    client.refreshAll();
+                    if (sock.connected) client.refreshAll();
                 });
                 // The login sound. kaikid plays it once per login session,
                 // so a restarted shell or a reconnect stays quiet.
                 client.call("v1/sound.play", { event: "desktop-login", once: true });
             } else {
-                client._pending = ({});
+                client.failPending();
             }
         }
     }

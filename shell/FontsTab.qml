@@ -166,6 +166,9 @@ SettingsSection {
         function onEventReceived(topic) {
             if (topic === "theme" || topic === "assets") root.loadFonts();
         }
+        function onConnectedChanged() {
+            if (root.kaiki.connected) root.loadFonts();
+        }
     }
 
     FileDialog {

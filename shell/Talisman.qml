@@ -72,6 +72,21 @@ Item {
         flyOff.start();
     }
 
+    // The dismissal it burned for failed: hang it back up.
+    function reveal() {
+        fire.stop();
+        inkOut.stop();
+        flyOff.stop();
+        fx = "";
+        fxProgress = 0;
+        lift = 0;
+        swipe = 0;
+        inkState.blur = 0;
+        body.opacity = 1;
+        body.rotation = Qt.binding(() => slip.tilt + slip.swipe / 40);
+        burning = false;
+    }
+
     Component.onCompleted: {
         if (!fresh || center.motion === "minimal") return;
         if (center.ink) inkIn.start();

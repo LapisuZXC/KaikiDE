@@ -112,6 +112,12 @@ Scope {
             if (/^(openwindow|closewindow|movewindow|windowtitle|workspace|focusedmon|createworkspace|destroyworkspace)/.test(ev.name) && !refreshSoon.running) refreshSoon.start();
         }
     }
+    Connections {
+        target: appsHub.kaiki
+        function onConnectedChanged() {
+            if (appsHub.shown && appsHub.kaiki.connected) appsHub.refresh();
+        }
+    }
     // At most one refresh per interval, however fast the events come.
     Timer { id: refreshSoon; interval: 150; onTriggered: appsHub.refresh() }
 

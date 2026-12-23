@@ -115,6 +115,9 @@ Scope {
 
     signal arrived(var entry)
     signal retracted(int nid)
+    // A dismissal did not go through: the views that already animated these
+    // away show them again, since they are still in the history.
+    signal kept(var nids)
 
     // One kanji per app sits on the talisman's side strip.
     function kanjiFor(key) {
@@ -292,7 +295,10 @@ Scope {
     // animation spares whatever arrived meanwhile. kaikid tells the senders
     // and sends the new state.
     function removeMany(nids) {
-        if (nids.length > 0) rpc("v1/notify.dismiss", { ids: nids });
+        if (nids.length === 0) return;
+        kaiki.call("v1/notify.dismiss", { ids: nids }, (res, err) => {
+            if (err) kept(nids);
+        });
     }
 
     function allIds() {
