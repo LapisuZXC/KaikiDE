@@ -13,6 +13,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - The shell's IPC has `toggleSection`: `qs ipc call kaiki toggleSection settings <section>` opens the hub on a section, switches to it, or closes the hub when it already shows. `toggle` and `open` are unchanged, and the hub's old panel name still works: `toggle wallpaper` and `open wallpaper` open the hub on Wallpapers.
 
 ### Fixes
+- kaikid waits for the sounds it started before it exits, so a sound that has begun (the logout sound, say) is heard to its end instead of being cut off with the daemon.
 - The calendar no longer writes into an Obsidian vault unasked. Notes go to its own `Local` folder until you pick a vault in the panel's "Vault:" row (now `Local` plus one "Obsidian: <name>" entry per vault) or with `kaiki calendar set-vault`; the choice is the new setting `~/.config/kaiki/calendar.json` (`{"source": "local" | "obsidian"}`). A vault you picked by name before stays selected. If you relied on the vault open in Obsidian being used on its own, pick it once.
 - `SUPER + SHIFT + C` opens the calendar panel, as its description says; it used to open today's note in Obsidian. A config written before this release keeps its bind: change `kaiki calendar open` to `kaiki ui calendar` in `~/.config/hypr/keybinds/kaiki.lua`.
 - `kaiki calendar open` (right click on the clock) works without Obsidian: a `Local` note opens as a file, and a day without a note opens the calendar panel instead of failing on an `obsidian://` link nothing handles.
