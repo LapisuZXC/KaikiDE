@@ -44,10 +44,9 @@ func TestApplyPackSelectsOnePackOfASharedRepository(t *testing.T) {
 	})
 
 	rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{
-		Path:         root,
-		Source:       "https://example.com/kaiki-theme-extra.git",
-		Pack:         "jp-input",
-		ExcludeLocal: true,
+		Path:   root,
+		Source: "https://example.com/kaiki-theme-extra.git",
+		Pack:   "jp-input",
 	})
 	if err != nil {
 		t.Fatalf("ApplyPack: %v", err)

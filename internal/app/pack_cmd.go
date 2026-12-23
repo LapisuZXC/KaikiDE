@@ -107,7 +107,7 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 // repository; a local directory or archive is used as it is. The clone is
 // planned and applied once, so the plan the user agrees to is what is written.
 func resolvePackSource(ctx context.Context, src string) (deploy.PackOptions, func(), error) {
-	opts := deploy.PackOptions{Path: src, ExcludeLocal: true}
+	opts := deploy.PackOptions{Path: src}
 	if !gitrepo.IsURL(src) {
 		return opts, func() {}, nil
 	}
