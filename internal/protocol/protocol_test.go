@@ -79,6 +79,8 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 		{"request_notify_settings_patch.golden.json", 10, protocol.MethodNotifySettings, `{"popup":{"max":2}}`},
 		// A listed file is opened by its id; the request has no path.
 		{"request_config_open.golden.json", 11, protocol.MethodConfigOpen, `{"id":"hypr/user.lua"}`},
+		{"request_theme_ui_set_patch.golden.json", 12, protocol.MethodThemeUISet, `{"radius":8}`},
+		{"request_desktop_set_patch.golden.json", 13, protocol.MethodDesktopSet, `{"osd":{"volume_step":2}}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {
@@ -173,7 +175,7 @@ func TestDecodeRequestValidationErrors(t *testing.T) {
 func TestValidTopicAndSchemasAreValidJSON(t *testing.T) {
 	t.Parallel()
 
-	for _, topic := range []protocol.Topic{"theme", "pomodoro", "calendar", "assets", "anim", "overlay"} {
+	for _, topic := range []protocol.Topic{"theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "desktop"} {
 		if !protocol.ValidTopic(topic) {
 			t.Errorf("ValidTopic(%q) = false, want true", topic)
 		}

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
 const (
@@ -75,6 +77,9 @@ type Deps struct {
 	ApplyAnim  func(ctx context.Context, dryRun bool) error
 	// Now names snapshots; nil means time.Now. Tests freeze it.
 	Now func() time.Time
+	// IdleTimeouts are the desktop settings hypridle.conf is rendered with;
+	// nil means the shipped defaults.
+	IdleTimeouts func() hypridle.Timeouts
 }
 
 // ApplyOptions controls deploy apply behavior.

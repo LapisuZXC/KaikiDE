@@ -1,0 +1,67 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
+)
+
+type themeUIStatusParams struct {
+	ThemeID string `json:"theme_id,omitempty"`
+}
+
+// themeUISetParams is a patch of one theme's look: only the fields a client
+// names change. `reset` returns single fields to the theme's own value,
+// `reset_theme` the whole entry.
+type themeUISetParams struct {
+	ThemeID string `json:"theme_id,omitempty"`
+	theme.UIOverride
+	Reset      []string `json:"reset,omitempty"`
+	ResetTheme bool     `json:"reset_theme,omitempty"`
+}
+
+func (p themeUISetParams) reset() theme.UIReset {
+	return theme.UIReset{Theme: p.ResetTheme, Fields: p.Reset}
+}
+
+func (d *daemonRuntime) rpcThemeUIStatus(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p themeUIStatusParams
+	if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	st, err := d.themeSvc.UIStatus(p.ThemeID)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return st, nil
+}
+
+func (d *daemonRuntime) rpcThemeUISet(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p themeUISetParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	// themeMu, as a theme switch takes it: a patch for "the active theme" must
+	// not land between the switch's write of the new id and its targets.
+	d.themeMu.Lock()
+	defer d.themeMu.Unlock()
+
+	st, err := d.themeSvc.ApplyUI(ctx, p.ThemeID, p.UIOverride, p.reset())
+	// The shell rereads the theme on any event of this topic; that is how the
+	// panels pick up the new radius and border. The event follows the file:
+	// when a target failed, ui.json already holds the change.
+	if err == nil || errors.Is(err, theme.ErrTargetFailed) {
+		if id, idErr := d.themeSvc.CurrentID(); idErr == nil {
+			if resolved, loadErr := d.themeSvc.Load(id); loadErr == nil {
+				d.publishEvent(protocol.TopicTheme, "ui_updated", themeWaybarPayload(resolved))
+			}
+		}
+	}
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return st, nil
+}

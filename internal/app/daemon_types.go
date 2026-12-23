@@ -16,6 +16,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
@@ -265,10 +266,11 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
 	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, overlay.ErrInvalidState, theme.ErrInvalidFontsStore):
+	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore,
+		desktop.ErrInvalidFile, desktop.ErrUserManaged):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	case errorsIsAny(err,
-		theme.ErrInvalidFont, theme.ErrInvalidBundle,
+		theme.ErrInvalidFont, theme.ErrInvalidBundle, theme.ErrInvalidUI, desktop.ErrInvalidValue,
 		assets.ErrInvalidArgument, assets.ErrInvalidAsset, assets.ErrTooLarge,
 		menu.ErrInvalidAction, menu.ErrInvalidEntry,
 		calendar.ErrInvalidDate, calendar.ErrInvalidTime, calendar.ErrInvalidLine, calendar.ErrInvalidPreset, calendar.ErrInvalidSetting, calendar.ErrUnsafePath,

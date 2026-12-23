@@ -209,6 +209,8 @@ type Deps struct {
 	UserThemesDir  string
 	UserFontsDir   string
 	FontsFile      string
+	UIFile         string
+	SystemIconsDir string
 	SettingsFile   string
 	StateFile      string
 	ProcDir        string

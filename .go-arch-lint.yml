@@ -100,6 +100,14 @@ components:
   sound:
     in: sound
 
+  # Renders hypridle.conf from the idle timeouts and tells a generated file from the user's own.
+  platformHypridle:
+    in: platform/hypridle
+
+  # Desktop settings that belong to no theme (idle timeouts, OSD steps and time) in desktop.json.
+  desktop:
+    in: desktop
+
   # Volume and brightness keys: apply the change and read the level the shell's OSD shows: leaf package.
   osd:
     in: osd
@@ -156,6 +164,8 @@ deps:
       - platformKittyIPC
       - platformGitRepo
       - platformWriteGuard
+      - platformHypridle
+      - desktop
       - diag
       - assets
       - theme
@@ -221,9 +231,18 @@ deps:
       - menu
       - theme
       - calendar
+  platformHypridle:
+    mayDependOn:
+      - configsFiles
+      - layout
+  desktop:
+    mayDependOn:
+      - platformHypridle
+      - origin
   deploy:
     mayDependOn:
       - configsFiles
       - layout
       - plugin
       - platformWriteGuard
+      - platformHypridle

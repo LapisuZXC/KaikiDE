@@ -29,6 +29,9 @@ func buildDeployService() *deploy.Service {
 		Version:    Version,
 		Runner:     execRunner{},
 		LookPath:   exec.LookPath,
+		// hypridle.conf follows the desktop settings, so a deploy does not
+		// put the shipped idle times back over the user's.
+		IdleTimeouts: desktopIdleTimeouts,
 		ApplyTheme: func(ctx context.Context, dryRun bool) error {
 			_, err := buildThemeService().Apply(ctx, "", theme.ApplyOptions{DryRun: dryRun, NoNotify: true})
 			return err

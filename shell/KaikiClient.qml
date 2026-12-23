@@ -69,6 +69,9 @@ Scope {
     property var animSources: ({})
     property var overlaySources: ({})
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" } })
+    // v1/desktop.status: idle times, key steps, how long the OSD stays. Null
+    // until kaikid answers.
+    property var desktopStatus: null
     property var vaults: []
     property var activeVault: ({ name: "", source: "", path: "", daily_folder: "" })
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
@@ -116,6 +119,7 @@ Scope {
         refreshOverlay();
         refreshVaults();
         refreshNotify();
+        refreshDesktop();
     }
 
     function refreshTheme() {
@@ -199,6 +203,12 @@ Scope {
         });
     }
 
+    function refreshDesktop() {
+        call("v1/desktop.status", null, function(res) {
+            if (res) desktopStatus = res;
+        });
+    }
+
     function refreshNotify() {
         call("v1/notify.state", null, function(res) {
             if (res) notifyState = res;
@@ -250,6 +260,8 @@ Scope {
                 refreshAnim();
             } else if (ev.topic === "overlay") {
                 refreshOverlay();
+            } else if (ev.topic === "desktop" && ev.data) {
+                desktopStatus = ev.data;
             } else if (ev.topic === "notify" && ev.type === "state" && ev.data) {
                 notifyState = ev.data;
             } else if (ev.topic === "notify" && ev.type === "system" && ev.data) {
@@ -278,7 +290,7 @@ Scope {
         onConnectionStateChanged: {
             if (sock.connected) {
                 client.call("v1/subscribe", {
-                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound"]
+                    topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop"]
                 }, function() {
                     client.refreshAll();
                 });

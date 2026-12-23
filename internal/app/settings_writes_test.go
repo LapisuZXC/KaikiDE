@@ -284,6 +284,8 @@ func TestDaemonLeavesBrokenSettingsFilesUntouched(t *testing.T) {
 		params map[string]any
 	}{
 		"fonts.json":   {protocol.MethodThemeFontsSet, map[string]any{"ui": "Inter"}},
+		"ui.json":      {protocol.MethodThemeUISet, map[string]any{"radius": 8}},
+		"desktop.json": {protocol.MethodDesktopSet, map[string]any{"osd": map[string]any{"volume_step": 2}}},
 		"anim.json":    {protocol.MethodAnimSet, map[string]any{"speed": "fast"}},
 		"overlay.json": {protocol.MethodOverlaySet, map[string]any{"clock": map[string]any{"size": "L"}}},
 	} {

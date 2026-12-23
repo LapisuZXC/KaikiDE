@@ -467,7 +467,9 @@ func (s *Service) installStagedBundle(ctx context.Context, stageRoot, targetID s
 	if err := writeFileAtomic(filepath.Join(s.deps.UserThemesDir, targetID+".json"), append(rawBytes, '\n')); err != nil {
 		return err
 	}
-	return s.clearThemeFontOverride(targetID)
+	// The bundle carries the look its author exported; an entry left by a
+	// theme of the same id would repaint it.
+	return s.clearThemeOverrides(targetID)
 }
 
 func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, targetID string, assets stagedBundleAssets) error {
