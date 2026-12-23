@@ -21,10 +21,20 @@ kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers
 - **`SettingsHub.qml`:** the column of sections, the status line and nothing about any one section. Its sections are the children of one item; each names itself with a string `sectionId`, and the column, the digit keys and `Tab` are derived from that list. Adding a section is one new file, one entry here and its name in `uiSettingsSections()` (`internal/app/ui_settings_cmd.go`), which a test compares, in order, with the sections this file lists. The section that shows is `settingsSection` of `shell.qml`, not the hub's own state: the hub is unloaded when it closes. In the status line the last action's result comes first: a long message, an error above all, is shown whole and the key hint is cut short instead.
 - **`SettingsSection.qml`:** what every section is built on. It owns the keyboard navigation (below) and gives a section its `hint` for the status line, `capturesKeys` for a text field, `handleKey()` for the tab's own keys and the `statusMessage` signal.
 - **`WallpapersTab.qml`, `AnimationsTab.qml`, `ClockTab.qml`, `FontsTab.qml`:** one section each, with its RPC calls.
-- **`SettingButton.qml`:** the one button: a section, a choice, an action. **`SettingChoice.qml`** is a setting with a fixed set of values, a row of buttons whose values are string ids. **`SettingToggle.qml`** is an on/off setting. **`SettingHeading.qml`** is a setting's title with a note. **`SettingList.qml`** is a list that is one focus stop and moves its own current row. **`SettingFocusRing.qml`** is the focus mark the buttons and list rows share.
+- **`SettingButton.qml`:** the one button: a section, a choice, an action. **`SettingChoice.qml`** is a setting with a fixed set of values, a row of buttons whose values are string ids. **`SettingToggle.qml`** is an on/off setting. **`SettingHeading.qml`** is a setting's title with a note. **`SettingList.qml`** is a list that is one focus stop and moves its own current row. **`SettingFocusRing.qml`** is the focus mark the buttons and list rows share. **`SettingSourceDot.qml`** is the mark of a setting the user changed.
 - **`FontFamilyRow.qml`, `FontFileRow.qml`:** the rows of the Fonts section's two lists.
 
 Every colour and font comes from the theme through the `kaiki` client, which the shell passes when it creates the panel; the components declare it `required` and carry no fallback values.
+
+## Where a value comes from
+
+Animations, Clock & Overlay and Fonts show what `kaiki config explain` prints ([`config.md`](config.md#layers)), from the `sources` of the status replies:
+
+- **One accent dot** marks a setting whose value comes from your own file: the layer is `user`, `user-theme` or `local`. A setting that still has the theme's value or the built-in default carries no mark, so a hub with no overrides looks as it did.
+- **The status line names the source of the focused control** in place of the key hint: `from anim.json (your override for kage) · R: back to theme default`, `from overlay.json (yours, for every theme)`, `from theme kage (built-in)`, `built-in default`. With the focus on nothing that has a source, the key hint is back.
+- **A change saves the whole look for the theme.** `anim.json`, `overlay.json` and `fonts.json` keep one entry per theme, and the first change writes every field of the look into it. All of them are then yours, and all of them carry the dot until `R` removes the entry.
+
+A section sets `sources` (field name to `{layer, file, theme}`); a control names its field with `sourceKey`, and a heading, a captioned choice or a button shows the dot when `overridden` is set, usually to `overridden("<field>")` of the section. `SettingsSection` finds the focused control's `sourceKey` and words the hint. The sources arrive only with a status reply: the client asks for the status again after each `anim`, `overlay` and `theme` event, and the Fonts section gets them with every reply of its own calls.
 
 ## Keyboard
 

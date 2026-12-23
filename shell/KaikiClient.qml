@@ -63,6 +63,11 @@ Scope {
 
     property string animFallbackReason: ""
     property bool pluginLoaded: false
+    // Where each value of the two configs comes from, as `sources` of the
+    // status replies: field name to { layer, file, theme }. Only a status
+    // reply carries it, so a write's reply and the events leave it alone.
+    property var animSources: ({})
+    property var overlaySources: ({})
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" } })
     property var vaults: []
     property var activeVault: ({ name: "", source: "", path: "", daily_folder: "" })
@@ -168,6 +173,7 @@ Scope {
         call("v1/anim.status", null, function(res) {
             if (!res) return;
             if (res.config) animConfig = res.config;
+            animSources = res.sources || ({});
             if (res.resolution && res.resolution.effective_engine) {
                 animEffective = res.resolution.effective_engine;
             }
@@ -178,7 +184,9 @@ Scope {
 
     function refreshOverlay() {
         call("v1/overlay.status", null, function(res) {
-            if (res) overlayConfig = res;
+            if (!res) return;
+            overlayConfig = res;
+            overlaySources = res.sources || ({});
         });
     }
 
