@@ -65,3 +65,18 @@ func (d *daemonRuntime) rpcThemeUISet(ctx context.Context, raw json.RawMessage) 
 	}
 	return st, nil
 }
+
+// themeCursorsReply lists the installed cursor themes with the PNGs that show
+// them. The paths are files under kaikid's cache; a client only reads them.
+type themeCursorsReply struct {
+	Cursors []theme.CursorPreview `json:"cursors"`
+}
+
+// rpcThemeCursors is separate from the status because it renders: the status
+// is read after every change, the previews when a picker is about to show.
+func (d *daemonRuntime) rpcThemeCursors(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	if rpcErr := decodeOptionalParams(raw, &struct{}{}); rpcErr != nil {
+		return nil, rpcErr
+	}
+	return themeCursorsReply{Cursors: d.themeSvc.CursorPreviews()}, nil
+}

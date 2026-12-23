@@ -55,6 +55,20 @@ sequenceDiagram
 
 The requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
 
+## Cursor previews
+
+`v1/theme.cursors` takes no parameters and lists the installed cursor themes with PNGs of their cursors, for a picker ([`theme.md`](theme.md#cursor-previews)):
+
+```json
+{"cursors":[{"name":"Bibata-Modern-Ice","preview":"/home/u/.cache/kaiki/cursor-previews/Bibata-Modern-Ice/arrow-0123456789abcdef.png","shapes":[{"shape":"arrow","path":"..."},{"shape":"pointer","path":"..."}]},{"name":"Broken","preview":"","shapes":[]}]}
+```
+
+- **`shapes`** holds up to four entries, in the order `arrow`, `pointer`, `text`, `wait`; `preview` is the path of the first, or `""` when no cursor of the theme could be read.
+- **The paths are absolute files in kaikid's cache.** A client only reads them. A path changes when the cursor file behind it does, so it is safe to cache an image by its path.
+- **The call renders what is missing** and removes previews no installed theme accounts for; it is separate from `v1/theme.ui_status`, which is read after every change. The names and their order are those of `cursors` in that status, without the theme in use that is not installed.
+
+The reply is a golden fixture (`internal/protocol/testdata/response_theme_cursors.golden.json`).
+
 ## Where a value comes from
 
 The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/theme.ui_status`, `v1/desktop.status`, `v1/sound.status` and `v1/notify.settings` carry `sources`: for each field, the layer that set the value in force and the file to edit. It is what `kaiki config explain` prints and what the settings hub marks ([`settings-hub.md`](settings-hub.md#where-a-value-comes-from)); the layers and the rules are in [`config.md`](config.md#layers).

@@ -423,7 +423,7 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 		{name: "logos/sib-logo.png", body: fakePNG + "hijacked"},
 		{name: "fonts/ImpFont.ttf", body: string(append([]byte{0x00, 0x01, 0x00, 0x00}, []byte("imp-font")...))},
 		{name: "cursors/ImportedCursor/index.theme", body: "[Icon Theme]\nName=ImportedCursor\n"},
-		{name: "cursors/ImportedCursor/cursors/left_ptr", body: "imp-cursor"},
+		{name: "cursors/ImportedCursor/cursors/left_ptr", body: string(solidCursor(2, 0xffffffff))},
 		{name: "cursors/SharedCursor/index.theme", body: "[Icon Theme]\nName=Hijacked\n"},
 	})
 
@@ -444,6 +444,11 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	}
 	if _, err := svc.ApplyFonts(ctx, "imported-test", theme.FontConfig{UI: "ImpFont"}, false); err != nil {
 		t.Fatalf("ApplyFonts imported-test: %v", err)
+	}
+
+	// The settings hub listed the cursors: the imported one has a preview in the cache.
+	if got := previewOf(t, svc.CursorPreviews(), "ImportedCursor"); !pathExistsForTest(got.Preview) {
+		t.Fatalf("no preview of the imported cursor: %+v", got)
 	}
 
 	delRep, err := svc.Delete("imported-test", theme.DeleteOptions{NoBackup: noBackup})

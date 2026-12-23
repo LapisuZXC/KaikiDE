@@ -20,6 +20,7 @@ const (
 	MethodThemeFontsDelete  = "v1/theme.fonts_delete"
 	MethodThemeUIStatus     = "v1/theme.ui_status"
 	MethodThemeUISet        = "v1/theme.ui_set"
+	MethodThemeCursors      = "v1/theme.cursors"
 	MethodThemeExport       = "v1/theme.export"
 	MethodThemeImport       = "v1/theme.import"
 	MethodThemeDelete       = "v1/theme.delete"

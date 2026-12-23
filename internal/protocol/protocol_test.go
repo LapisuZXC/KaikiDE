@@ -138,6 +138,36 @@ func TestStatusSourcesGolden(t *testing.T) {
 	assertMatchesGolden(t, "response_status_sources.golden.json", resp)
 }
 
+// The reply of v1/theme.cursors: the settings hub shows the PNGs by path.
+func TestThemeCursorsGolden(t *testing.T) {
+	t.Parallel()
+
+	type shape struct {
+		Shape string `json:"shape"`
+		Path  string `json:"path"`
+	}
+	type cursor struct {
+		Name    string  `json:"name"`
+		Preview string  `json:"preview"`
+		Shapes  []shape `json:"shapes"`
+	}
+	const dir = "/home/u/.cache/kaiki/cursor-previews/Bibata-Modern-Ice/"
+	resp, err := protocol.NewResultResponse(json.RawMessage("14"), struct {
+		Cursors []cursor `json:"cursors"`
+	}{Cursors: []cursor{
+		{Name: "Bibata-Modern-Ice", Preview: dir + "arrow-0123456789abcdef.png", Shapes: []shape{
+			{Shape: "arrow", Path: dir + "arrow-0123456789abcdef.png"},
+			{Shape: "pointer", Path: dir + "pointer-fedcba9876543210.png"},
+		}},
+		// A theme none of whose cursors could be read.
+		{Name: "Broken", Shapes: []shape{}},
+	}})
+	if err != nil {
+		t.Fatalf("NewResultResponse: %v", err)
+	}
+	assertMatchesGolden(t, "response_theme_cursors.golden.json", resp)
+}
+
 func TestDecodeRequestValidationErrors(t *testing.T) {
 	t.Parallel()
 

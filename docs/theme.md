@@ -59,13 +59,23 @@ A theme sets its corner radius, border width, glow, card layout (`ui`) and its c
 - **One lock for every writer.** kaikid, `kaiki theme ui` run without it, a theme delete and an import each read the file, change one entry and write it whole, so they take the same lock (on `~/.config/kaiki/`, as for `notifications.json`) and no entry is lost when two of them meet.
 - **Hand edits.** The file is read on every use; kaikid keeps no copy. An edit shows the next time the hub opens or `kaiki theme ui` runs, and reaches the targets with the next theme switch or `kaiki theme ui set`.
 - **A broken file is an error, never overwritten.** If `ui.json` does not parse or holds a value out of range, themes fall back to their own look, `kaiki theme ui` and the hub show the reason, and every write fails with an error naming the file until it is fixed. A cursor theme that is not installed is not an error in the file (it may have come from another machine); `kaiki theme ui set --cursor=` refuses one.
-- **Delete, import, export, packs.** `kaiki theme delete` drops the theme's entry; importing a bundle over an existing id drops it too, since the bundle brings its own look; a default export bakes the look in effect into the bundle's `theme.json`. `kaiki pack` carries the file as `wm/ui.json` ([`deploy.md`](deploy.md)).
+- **Delete, import, export, packs.** `kaiki theme delete` drops the theme's entry (and the cached previews of a cursor theme it removes); importing a bundle over an existing id drops it too, since the bundle brings its own look; a default export bakes the look in effect into the bundle's `theme.json`. `kaiki pack` carries the file as `wm/ui.json` ([`deploy.md`](deploy.md)).
 
 ```sh
 kaiki theme [--json] ui [status] [--theme=<id>]
 kaiki theme [--json] ui set [--theme=<id>] [--radius=<0-48>] [--border-width=<0-8>] [--glow=<0-1>] [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<16-128>]
 kaiki theme [--json] ui reset [--theme=<id>] [field...]   # no field: the whole theme
 ```
+
+### Cursor previews
+
+The settings hub shows each cursor theme by its own cursors, and Qt cannot load a cursor file. kaikid renders them (`v1/theme.cursors`, [`protocol.md`](protocol.md#cursor-previews)):
+
+- **What is listed.** The installed cursor themes, the same names and order as `cursors` of `v1/theme.ui_status`: a directory of `~/.local/share/icons`, `~/.icons` or `/usr/share/icons` that has a `cursors/` directory.
+- **Shapes.** `arrow` (`left_ptr`, else `default`, `arrow`), `pointer` (`pointer`, `hand2`, `hand1`, `pointing_hand`), `text` (`text`, `xterm`, `ibeam`) and `wait` (`wait`, `watch`). A shape the theme has under none of these names is looked for in the themes its `index.theme` inherits; a shape found nowhere is left out, and a theme with none is listed without pictures.
+- **Rendering.** `internal/platform/xcursor` reads the table of contents of the file and the one image nearest the nominal size 48 (the first frame of an animated cursor), never the whole file. The empty part of the canvas is cut off and the rest is written as a PNG.
+- **Cache.** `~/.cache/kaiki/cursor-previews/<theme>/<shape>-<key>.png`. The key is made from the cursor file's path, modification time and size, so a PNG is rendered once and an updated theme gets new files under new names (a viewer that caches by path shows the new image). Each listing removes the PNGs it did not account for: those of a changed file and of a theme no longer installed.
+- **A cursor theme is a download.** A file that is not an Xcursor file, is cut short or declares an image larger than 1024 px is skipped; a link is followed only while it stays inside the theme's directory, so a theme cannot make kaikid read a file elsewhere and publish it as an image.
 
 ## Optional app targets
 

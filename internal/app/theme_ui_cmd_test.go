@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"os"
@@ -150,4 +151,55 @@ func TestRunCLIThemeUIStatusText(t *testing.T) {
 			t.Errorf("status text lacks %q:\n%s", want, out)
 		}
 	}
+}
+
+// The hub's cursor picker: every installed cursor theme comes with PNGs kaikid
+// rendered into its cache, in the shape the golden reply pins.
+func TestDaemonThemeCursorsRendersPreviews(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	home := filepath.Dir(filepath.Dir(cfgDir))
+	cursors := filepath.Join(home, ".local", "share", "icons", "HubCursor", "cursors")
+	if err := os.MkdirAll(cursors, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	// One opaque white pixel of the nominal size 32, as an Xcursor file.
+	var file []byte
+	for _, w := range []uint32{0x72756358, 16, 0x10000, 1, 0xfffd0002, 32, 28, 36, 0xfffd0002, 32, 1, 1, 1, 0, 0, 0, 0xffffffff} {
+		file = binary.LittleEndian.AppendUint32(file, w)
+	}
+	if err := os.WriteFile(filepath.Join(cursors, "left_ptr"), file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var raw json.RawMessage
+	mustCall(t, client, protocol.MethodThemeCursors, nil, &raw)
+	var res struct {
+		Cursors []theme.CursorPreview `json:"cursors"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	var st theme.UIStatus
+	mustCall(t, client, protocol.MethodThemeUIStatus, nil, &st)
+	for _, c := range res.Cursors {
+		// The picker's rows are the status's names; the previews are found by name.
+		if !slices.Contains(st.Cursors, c.Name) {
+			t.Errorf("theme.cursors lists %q, which ui_status does not: %v", c.Name, st.Cursors)
+		}
+		if c.Name != "HubCursor" {
+			continue
+		}
+		wantDir := filepath.Join(home, "cache", "kaiki", "cursor-previews", "HubCursor")
+		if len(c.Shapes) != 1 || c.Shapes[0].Shape != "arrow" || c.Preview != c.Shapes[0].Path || filepath.Dir(c.Preview) != wantDir {
+			t.Errorf("HubCursor = %+v, want one arrow in %s", c, wantDir)
+		}
+		if png, err := os.ReadFile(filepath.Clean(c.Preview)); err != nil || !bytes.HasPrefix(png, []byte("\x89PNG")) {
+			t.Errorf("preview %s is not a PNG: %v", c.Preview, err)
+		}
+		if !strings.Contains(string(raw), `{"shape":"arrow","path":"`+c.Preview+`"}`) {
+			t.Errorf("reply = %s, want the golden reply's field names", raw)
+		}
+		return
+	}
+	t.Errorf("theme.cursors = %s, want HubCursor in it", raw)
 }
