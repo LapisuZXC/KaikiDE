@@ -1,6 +1,6 @@
 # KaikiDE (`怪奇`)
 
-A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired by [HyDE](https://github.com/HyDE-Project/HyDE): a complete, themed session built from Waybar, rofi, kitty, hyprlock and its own Quickshell panels and notification hub.
+A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired by [HyDE](https://github.com/HyDE-Project/HyDE): a complete, themed session built from Waybar, rofi, kitty, Neovim, hyprlock and its own Quickshell panels and notification hub.
 
 ![Yomi, the dusk violet theme with its default wallpaper: fastfetch with the theme's logo, kaiki help, and Neovim](docs/media/yomi.webp)
 

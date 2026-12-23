@@ -11,6 +11,13 @@ import (
 func kaikiShellBlock() string {
 	return shellBeginMark + "\n" +
 		`if [[ $- == *i* ]]; then
+    # Neovim is KaikiDE's editor (ADR-0011). A terminal opened from a Hyprland
+    # started without uwsm does not see environment.d, so the default is named
+    # here too, and only when you named no editor: VISUAL wins over EDITOR, so
+    # setting it next to an EDITOR of yours would override your choice.
+    if [[ -z "${EDITOR:-}" && -z "${VISUAL:-}" ]] && command -v nvim >/dev/null 2>&1; then
+        export EDITOR=nvim VISUAL=nvim
+    fi
     if [[ -z "${OSH:-}" && -f "$HOME/.oh-my-bash/oh-my-bash.sh" ]]; then
         export OSH="$HOME/.oh-my-bash"
         : "${OSH_THEME:=font}"

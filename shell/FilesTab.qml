@@ -70,7 +70,7 @@ SettingsSection {
     function openNote(file) {
         if (file.state === "missing") return "Not there yet: the defaults apply. Create the file to change them.";
         if (file.state === "built-in") return "Built in. `kaiki config edit --override " + file.id.replace("templates/", "") + "` makes your own copy.";
-        if (root.opensWith === "") return "Nothing to open it with: set $EDITOR for kaikid or install xdg-open.";
+        if (root.opensWith === "") return "Nothing to open it with: install neovim, or set $EDITOR for kaikid.";
         return "Enter opens it with " + root.opensWith + ".";
     }
 

@@ -4,6 +4,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Editor
+- Neovim is KaikiDE's editor (ADR-0011). `neovim` is now a required package, and `kaiki deploy apply` writes `~/.config/environment.d/50-kaiki-editor.conf` with `EDITOR=nvim` and `VISUAL=nvim`, in effect from the next login. The file is yours once you delete its first line: a file without that line is never overwritten or removed, and it is not written at all when another file in `environment.d` already sets `EDITOR` or `VISUAL`. `kaiki deploy rollback` removes the generated one. To use another editor, set both variables in a later file such as `environment.d/60-editor.conf`.
+- `kaiki deploy apply --with-shell`: the `~/.bashrc` block exports `EDITOR` and `VISUAL` as `nvim` when neither is set.
+- Fix: with no `$EDITOR` set, the hub's Files section and `kaiki config edit` open a file in Neovim, not with `xdg-open`, which could open a `.conf` file in an office suite. `xdg-open` is used only when no editor or no kitty is installed.
+- `kaiki config files` lists `environment.d/50-kaiki-editor.conf` in a new Editor group.
+
 ### Shell
 - Settings has a Notifications section (`kaiki ui settings notifications`, or the new gear in the notification hub's header): the hub's layout, whether the history is kept on disk, how long a low and a normal popup stay, how many popups show at once (each a number stepped with `←` `→`, `R` for its default), a Do Not Disturb switch and a link to the per-app rules. The popup numbers are new settings, `"popup": {"low_ms", "normal_ms", "max"}` in `~/.config/kaiki/notifications.json` (4 s, 7 s and 4 as before); `kaiki notify settings [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--layout=…] [--history=true|false] [--reset]` prints or changes the same fields. See `docs/notifications.md`.
 - Do Not Disturb survives a kaikid restart and a reboot: it stays on until you turn it off.
