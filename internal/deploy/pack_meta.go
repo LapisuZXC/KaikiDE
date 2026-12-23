@@ -68,11 +68,27 @@ func validatePackNotes(notes []string) error {
 			return fmt.Errorf("%w: %s is empty", ErrInvalidPack, key)
 		case problem != "":
 			return fmt.Errorf("%w: %s %s", ErrInvalidPack, key, problem)
+		case strings.ContainsFunc(note, drawsNothing):
+			return fmt.Errorf("%w: %s has a variation selector or a blank character", ErrInvalidPack, key)
 		case utf8.RuneCountInString(note) > maxPackNoteRunes:
 			return fmt.Errorf("%w: %s is longer than %d characters", ErrInvalidPack, key, maxPackNoteRunes)
 		}
 	}
 	return nil
+}
+
+// drawsNothing reports code points the plugin.json check lets through and a
+// note may not hold. A plugin icon needs variation selectors (an emoji is
+// often written with one), so that check keeps them; a note is prose, and
+// there they would only be bytes the user cannot see. The rest are marks and
+// symbols that are blank by definition, so a run of them is padding.
+func drawsNothing(r rune) bool {
+	const (
+		musicalNullNotehead = 0x1D159
+		khitanFiller        = 0x16FE4
+		hieroglyphMirror    = 0x13440
+	)
+	return unicode.Is(unicode.Variation_Selector, r) || r == musicalNullNotehead || r == khitanFiller || r == hieroglyphMirror
 }
 
 func describePack(rep *PackReport, m PackManifest) {
