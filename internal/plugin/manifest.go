@@ -162,8 +162,8 @@ func checkText(key, value string, limit int, refused string) error {
 	if len(value) > limit {
 		return fmt.Errorf("%w: %s is longer than %d bytes", ErrInvalid, key, limit)
 	}
-	if !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool { return !isShown(r) }) {
-		return fmt.Errorf("%w: %s has a control, invisible or unprintable character", ErrInvalid, key)
+	if problem := textProblem(value); problem != "" {
+		return fmt.Errorf("%w: %s %s", ErrInvalid, key, problem)
 	}
 	if strings.ContainsAny(value, refused) {
 		return fmt.Errorf("%w: %s may not contain any of %s (Waybar reads them)", ErrInvalid, key, refused)
@@ -172,17 +172,39 @@ func checkText(key, value string, limit int, refused string) error {
 }
 
 // checkLabel accepts text that is printed bare in the plan: a name, a
-// description, a tooltip. On top of checkText it refuses padding, because a
-// run of spaces can push the rest of the text onto a terminal row of its
-// own, where it reads as one more line of the plan.
+// description, a tooltip.
 func checkLabel(key, value string, limit int, refused string) error {
 	if err := checkText(key, value, limit, refused); err != nil {
 		return err
 	}
-	if strings.TrimSpace(value) != value || strings.Contains(value, "  ") {
-		return fmt.Errorf("%w: %s may not start or end with a space or hold two spaces in a row", ErrInvalid, key)
+	if problem := LabelProblem(value); problem != "" {
+		return fmt.Errorf("%w: %s %s", ErrInvalid, key, problem)
 	}
 	return nil
+}
+
+func textProblem(value string) string {
+	if !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool { return !isShown(r) }) {
+		return "has a control, invisible or unprintable character"
+	}
+	return ""
+}
+
+// LabelProblem says why value may not be printed bare as one line of a
+// consent plan, or "" when it may. Besides characters that draw nothing or
+// move the cursor it refuses padding, because a run of spaces can push the
+// rest of the text onto a terminal row of its own, where it reads as one
+// more line of the plan. It is exported so the notes of pack.json, printed
+// in the same plan, are held to the rule plugin.json is; a length limit is
+// the caller's.
+func LabelProblem(value string) string {
+	if problem := textProblem(value); problem != "" {
+		return problem
+	}
+	if strings.TrimSpace(value) != value || strings.Contains(value, "  ") {
+		return "may not start or end with a space or hold two spaces in a row"
+	}
+	return ""
 }
 
 // isShown reports a character that draws something, or the plain space.

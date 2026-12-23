@@ -120,6 +120,7 @@ plugins/<name>/plugin.json # version 2: a plugin (bar buttons), to ~/.config/kai
   "description": "Neovim config for KaikiDE",
   "pack_version": "0.1.0",
   "homepage": "https://github.com/you/kaiki-nvim",
+  "notes": ["Run `kaiki theme switch <theme>` once so nvim picks up the KaikiDE colors."],
   "modules": {
     "packages": {"enabled": true, "strategy": "additive"},
     "wm": {"strategy": "replace"}
@@ -134,9 +135,10 @@ plugins/<name>/plugin.json # version 2: a plugin (bar buttons), to ~/.config/kai
 | `description` | no | Up to 200 bytes. |
 | `pack_version` | no | The pack's own release; up to 32 bytes. |
 | `homepage` | no | An `http(s)` URL; up to 200 bytes. |
+| `notes` | no | Up to 5 short lines for the user, each up to 200 characters; see "Notes from the pack" below. |
 | `modules` | no | Per-module `enabled` and `strategy` (`replace` or `additive`); every module is on by default. `config` and `plugins` exist only in version 2, and their `strategy` is not read: for `config` only `--replace-config` replaces, and a plugin of the same name is always replaced. |
 
-The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. It writes `"version": 1` when you have no plugins: such an export holds only what version 1 carries (it cannot tell which of your `~/.config` directories belong in a pack), so an older KaikiDE can still apply it. With plugins installed it writes them to `plugins/` and `"version": 2`.
+The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `notes` are held to a stricter rule, below. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. It writes `"version": 1` when you have no plugins: such an export holds only what version 1 carries (it cannot tell which of your `~/.config` directories belong in a pack), so an older KaikiDE can still apply it. With plugins installed it writes them to `plugins/` and `"version": 2`.
 
 ### Format versions
 
@@ -147,6 +149,15 @@ The text fields may not contain control characters: a pack can come from any rep
 
 - **An older KaikiDE refuses a newer pack by name** (`unsupported pack manifest version 2`), so it never applies half of one. This KaikiDE refuses `3` and up the same way.
 - **A version 1 pack means what it always meant.** The version 2 paths are not read from it, as an older KaikiDE would not read them, and the plan says so (`Note: config/ is not applied: only a pack with "version": 2 …`). A pack without `pack.json` is treated the same.
+
+### Notes from the pack (`notes`)
+
+A pack cannot do everything itself: a Neovim config gets its colors only after a theme switch generates them. `notes` in `pack.json` are the pack author's lines for such steps. `kaiki pack apply` prints each one as `Note from the pack: …` at the end of the plan (in `--dry-run`, and before the question) and again after the apply; `--json` carries them as `pack_notes`, apart from `notes`, which are KaikiDE's own. They are only printed: KaikiDE never runs what a note says.
+
+- **Limits.** At most 5 notes, each 1 to 200 characters.
+- **One line of visible text.** A note with a control character (a newline, a tab, an ANSI escape), a character that draws nothing or reorders text (zero-width, bidirectional overrides and isolates, a no-break space, a soft hyphen, a variation selector, so write an emoji without one), a space at either end or two spaces in a row makes the pack invalid as a whole. A note is a line of the plan you agree to, so it must not be able to redraw the terminal, hide part of itself or pass for a line KaikiDE printed. It is the check the text fields of `plugin.json` pass ([`plugins.md`](plugins.md)), plus the variation selectors and a few blank symbols, which a plugin icon may hold and a note may not.
+- **Any format version.** `notes` needs no `"version": 2`: a KaikiDE from before notes ignores the key (as it ignores any key it does not know), applies the rest of the pack and prints no note. So do not put a step in a note that the pack is broken without; say it in the pack's README too.
+- **Export.** `kaiki pack export` writes no `notes`: it builds a pack from your files, and there is no author's note to carry.
 
 ### A Hyprland file per pack (`wm/hypr/user.d/`)
 

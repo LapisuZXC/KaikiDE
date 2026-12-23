@@ -43,6 +43,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Config packs carry `sounds.json`; a personal sound set with `kaiki sound event <id> file <path> --local` stays in `local.json`, which packs never export.
 
 ### Packs
+- A pack can leave you a note: `"notes"` in `pack.json` (up to 5 lines of 200 characters) are printed by `kaiki pack apply` as `Note from the pack: …` in the plan, before the question and after the apply, and are `pack_notes` in `--json`. A note with a control, invisible or bidirectional character, or with padding spaces, makes the pack invalid. See "Notes from the pack" in `docs/deploy.md`.
 - Add-on packs can share one repository: `kaiki pack apply --pack=<name> <git-url>` applies the pack in `packs/<name>/`, and `kaiki pack list <git-url>` shows the packs with their descriptions. Applying such a repository without `--pack`, or with an unknown name, lists the available packs. A repository that is a single pack works as before. See `docs/deploy.md`.
 - Pack format version 2 (`"version": 2` in `pack.json`), for add-on packs such as a Neovim config or Japanese input. Version 1 packs apply exactly as before; an older KaikiDE refuses a version 2 pack by name. See "Pack format" in `docs/deploy.md`.
   - Each pack brings its own Hyprland file, `wm/hypr/user.d/<name>.lua`, so two packs no longer replace each other's `hypr/user.lua`, or yours. The default `hyprland.lua` loads `user.d/*.lua` after `user.lua`; a `hyprland.lua` installed earlier does not, and the plan says so with the block to add.
