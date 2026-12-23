@@ -1,0 +1,72 @@
+package app
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/deploy"
+)
+
+const packListUsage = "Usage: kaiki pack [--json] list <dir|archive.tar.gz|git-url>"
+
+// runPackList shows what --pack can name, so nobody has to browse the shared
+// repository to find out. It only reads: a git URL is cloned and deleted.
+func runPackList(ctx context.Context, args []string, asJSON bool, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		_, _ = fmt.Fprintln(stderr, packListUsage)
+		return 2
+	}
+	src := fs.Arg(0)
+	opts, cleanup, err := resolvePackSource(ctx, src)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki pack: %v\n", err)
+		return 1
+	}
+	defer cleanup()
+	listing, err := deploy.ListPacks(opts.Path)
+	if err != nil {
+		return deployError(stderr, err)
+	}
+	for _, name := range listing.Skipped {
+		_, _ = fmt.Fprintf(stderr, "kaiki pack list: packs/%s is skipped: a pack folder is named with lowercase letters, digits and '-'\n", name)
+	}
+	return writeOutput(stdout, stderr, asJSON, listing.Packs, func(w io.Writer) { formatPackList(w, src, listing) })
+}
+
+func formatPackList(w io.Writer, src string, listing deploy.PackListing) {
+	switch {
+	case listing.SinglePack:
+		_, _ = fmt.Fprintf(w, "%s is a single pack; apply it without --pack\n", src)
+		return
+	case len(listing.Packs) == 0:
+		_, _ = fmt.Fprintf(w, "No packs in %s: a shared repository keeps them as packs/<name>/pack.json\n", src)
+		return
+	}
+	width := 0
+	for _, p := range listing.Packs {
+		width = max(width, len(p.Name))
+	}
+	_, _ = fmt.Fprintf(w, "Packs in %s:\n", src)
+	for _, p := range listing.Packs {
+		_, _ = fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %-*s  %s", width, p.Name, packListAbout(p)), " "))
+	}
+	_, _ = fmt.Fprintf(w, "Apply one with: kaiki pack apply --pack <name> %s\n", src)
+}
+
+func packListAbout(p deploy.PackInfo) string {
+	if p.Error != "" {
+		return "cannot be applied: " + p.Error
+	}
+	if p.PackVersion == "" {
+		return p.Description
+	}
+	return strings.TrimSpace(p.Description + " (" + p.PackVersion + ")")
+}

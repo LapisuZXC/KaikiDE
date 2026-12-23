@@ -222,7 +222,11 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	if rep.DryRun {
 		verb = "Dry-run"
 	}
-	_, _ = fmt.Fprintf(w, "%s pack %s (replaced=%d added=%d snapshot=%s)\n", verb, rep.PackPath, rep.Replaced, rep.Added, rep.SnapshotID)
+	source := rep.PackPath
+	if rep.Pack != "" {
+		source = rep.Pack + " from " + rep.PackPath
+	}
+	_, _ = fmt.Fprintf(w, "%s pack %s (replaced=%d added=%d snapshot=%s)\n", verb, source, rep.Replaced, rep.Added, rep.SnapshotID)
 	formatPackAbout(w, rep)
 	for _, a := range rep.Actions {
 		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)

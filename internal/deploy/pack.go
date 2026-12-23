@@ -54,6 +54,12 @@ func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, 
 		return PackReport{}, err
 	}
 	defer cleanup()
+	if opts.Pack != "" {
+		if rootReal, err = repoPackRoot(rootReal, opts.Pack); err != nil {
+			return PackReport{}, err
+		}
+		label = opts.Pack
+	}
 
 	rep, ops, err := s.planPackApply(rootReal, displayPath, label, opts)
 	if err != nil || len(ops) == 0 {
@@ -79,6 +85,9 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
 	manifest, hasManifest, err := loadPackManifest(rootReal)
+	if err == nil && !hasManifest {
+		err = requirePackChoice(rootReal)
+	}
 	if err != nil {
 		return PackReport{}, nil, err
 	}
@@ -93,6 +102,7 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	rep := PackReport{
 		PackPath: displayPath,
 		PackName: label,
+		Pack:     opts.Pack,
 		Modules:  moduleList,
 		DryRun:   opts.DryRun,
 	}

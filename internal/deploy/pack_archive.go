@@ -108,7 +108,9 @@ func unwrapExtractedPackDir(tmpDir string) (string, error) {
 			nonHidden = append(nonHidden, e)
 		}
 	}
-	if len(nonHidden) == 1 && nonHidden[0].IsDir() {
+	// A lone packs/ is the layout of a shared repository, not a wrapper:
+	// stripping it would hide every pack from --pack.
+	if len(nonHidden) == 1 && nonHidden[0].IsDir() && nonHidden[0].Name() != repoPacksDir {
 		return filepath.Join(realTmp, nonHidden[0].Name()), nil
 	}
 	return realTmp, nil

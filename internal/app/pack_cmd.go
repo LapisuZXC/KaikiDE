@@ -23,6 +23,8 @@ func runPack(ctx context.Context, args []string, in Input, stdout, stderr io.Wri
 		return runPackExport(ctx, svc, args[1:], asJSON, stdout, stderr)
 	case "apply":
 		return runPackApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
+	case "list":
+		return runPackList(ctx, args[1:], asJSON, stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "kaiki pack: unknown subcommand %q\n", args[0])
 		printPackUsage(stderr)
@@ -55,7 +57,7 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackExport(w, rep) })
 }
 
-const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages] <dir|archive.tar.gz|git-url>"
+const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages] [--pack=NAME] <dir|archive.tar.gz|git-url>"
 
 func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
@@ -63,6 +65,7 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
 	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
 	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages)")
+	pack := fs.String("pack", "", "apply packs/NAME of a shared pack repository instead of a pack at its root")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -70,12 +73,19 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 		_, _ = fmt.Fprintln(stderr, packApplyUsage)
 		return 2
 	}
+	// The name is checked before the clone, so a typo costs no fetch.
+	if flagWasSet(fs, "pack") {
+		if err := deploy.ValidatePackName(*pack); err != nil {
+			return deployError(stderr, err)
+		}
+	}
 	opts, cleanup, err := resolvePackSource(ctx, fs.Arg(0))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki pack: %v\n", err)
 		return 1
 	}
 	defer cleanup()
+	opts.Pack = *pack
 	opts.DryRun = *dryRun
 	opts.Modules = splitPackOnlyFlag(*only)
 	if !opts.DryRun && !*yes {
@@ -129,6 +139,14 @@ func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackO
 	return 0, true
 }
 
+// flagWasSet tells --pack= (an empty name, a mistake to report) from no
+// --pack at all.
+func flagWasSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
 func splitPackOnlyFlag(only string) []string {
 	if strings.TrimSpace(only) == "" {
 		return nil
@@ -145,5 +163,5 @@ func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 }
 
 func printPackUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one.")
 }
