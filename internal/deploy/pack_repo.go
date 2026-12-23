@@ -2,8 +2,8 @@ package deploy
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -18,6 +18,18 @@ type PackInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`
+	// Error says why the pack cannot be applied; the rest is then empty.
+	Error string `json:"error,omitempty"`
+}
+
+// PackListing is what a source offers to --pack.
+type PackListing struct {
+	Packs []PackInfo
+	// Skipped are folders of packs/ whose names --pack would never accept.
+	Skipped []string
+	// SinglePack marks a source that is one pack itself, with pack.json at
+	// its root and no packs/.
+	SinglePack bool
 }
 
 // ValidatePackName accepts only a name that is one plain path segment. The
@@ -44,98 +56,146 @@ func isPackName(name string) bool {
 }
 
 // ListPacks reads the packs of a shared repository at path (a directory or an
-// archive), sorted by name. A source without packs/ has none.
-func ListPacks(path string) ([]PackInfo, error) {
+// archive), sorted by name. A pack that cannot be applied is listed with its
+// error, so one pack in a newer format does not hide the others.
+func ListPacks(path string) (PackListing, error) {
 	rootReal, _, _, cleanup, err := preparePackRoot(path)
 	if err != nil {
-		return nil, err
+		return PackListing{}, err
 	}
 	defer cleanup()
-	names, _, err := repoPackNames(rootReal)
+	repo, err := scanRepoPacks(rootReal)
 	if err != nil {
-		return nil, err
+		return PackListing{}, err
 	}
-	packs := make([]PackInfo, 0, len(names))
-	for _, name := range names {
-		packRoot, err := repoPackRoot(rootReal, name)
-		if err != nil {
-			return nil, err
+	listing := PackListing{Packs: make([]PackInfo, 0, len(repo.packs)), Skipped: repo.skipped}
+	for _, p := range repo.packs {
+		if p.err != nil {
+			p.info.Error = p.err.Error()
 		}
-		manifest, _, err := loadPackManifest(packRoot)
-		if err != nil {
-			return nil, fmt.Errorf("%s/%s: %w", repoPacksDir, name, err)
-		}
-		packs = append(packs, PackInfo{Name: name, Description: manifest.Description, PackVersion: manifest.PackVersion})
+		listing.Packs = append(listing.Packs, p.info)
 	}
-	return packs, nil
+	if !repo.hasDir {
+		_, listing.SinglePack, _ = safePackFile(rootReal, filepath.Join(rootReal, "pack.json"))
+	}
+	return listing, nil
 }
 
-// repoPackNames lists the folders of packs/ that hold a pack.json and have a
-// name --pack accepts, and reports whether packs/ exists at all. Requiring the
-// manifest keeps a stray folder from being applied as a legacy pack.
-func repoPackNames(rootReal string) ([]string, bool, error) {
-	_, entries, ok, err := readSafePackDir(rootReal, repoPacksDir)
-	if err != nil || !ok {
-		return nil, false, err
-	}
+// repoPack is one folder of packs/ with a pack.json. root is where it lives;
+// err is set when it cannot be applied.
+type repoPack struct {
+	info PackInfo
+	root string
+	err  error
+}
+
+type repoPacks struct {
+	hasDir  bool
+	packs   []repoPack
+	skipped []string
+}
+
+// available names the packs that can be applied, for error messages.
+func (r repoPacks) available() string {
 	var names []string
-	for _, e := range entries {
-		if !isPackName(e.Name()) {
-			continue
-		}
-		_, found, err := safePackFile(rootReal, filepath.Join(rootReal, repoPacksDir, e.Name(), "pack.json"))
-		if err != nil {
-			return nil, false, err
-		}
-		if found {
-			names = append(names, e.Name())
+	for _, p := range r.packs {
+		if p.err == nil {
+			names = append(names, p.info.Name)
 		}
 	}
-	slices.Sort(names)
-	return names, true, nil
+	if len(names) == 0 {
+		return "it holds no packs that can be applied"
+	}
+	return "available: " + strings.Join(names, ", ")
 }
 
-// repoPackRoot resolves packs/<name> inside the repository. The result becomes
+// scanRepoPacks reads packs/ once for every caller. Only the folder itself
+// failing to read is an error: a bad entry is kept as a broken pack, because
+// in a shared repository the packs belong to different people and one of them
+// must not take the others down.
+func scanRepoPacks(rootReal string) (repoPacks, error) {
+	packsDir, entries, ok, err := readSafePackDir(rootReal, repoPacksDir)
+	if err != nil || !ok {
+		return repoPacks{}, err
+	}
+	repo := repoPacks{hasDir: true}
+	for _, e := range entries {
+		name := e.Name()
+		switch {
+		case strings.HasPrefix(name, "."), e.Type().IsRegular():
+		case !isPackName(name):
+			repo.skipped = append(repo.skipped, name)
+		default:
+			if p, isPack := readRepoPack(packsDir, name, e.Type()); isPack {
+				repo.packs = append(repo.packs, p)
+			}
+		}
+	}
+	return repo, nil
+}
+
+// readRepoPack reads packs/<name>. The folder must be a real directory: a
+// symlink could point out of the clone, at a neighbour or at the whole
+// repository, and the folder then becomes the root every other check trusts.
+// That root also bounds pack.json, so a manifest linked from elsewhere is
+// refused like any other file of the pack. A folder without pack.json is not
+// a pack, which keeps a stray one from applying as a manifest-less pack.
+func readRepoPack(packsDir, name string, mode os.FileMode) (repoPack, bool) {
+	p := repoPack{info: PackInfo{Name: name}, root: filepath.Join(packsDir, name)}
+	if mode&os.ModeSymlink != 0 {
+		p.err = fmt.Errorf("%w: %s/%s is a symlink; a pack must be a real folder", ErrInvalidPack, repoPacksDir, name)
+		return p, true
+	}
+	if !mode.IsDir() {
+		return p, false
+	}
+	_, found, err := safePackFile(p.root, filepath.Join(p.root, "pack.json"))
+	if err == nil && !found {
+		return p, false
+	}
+	var manifest PackManifest
+	if err == nil {
+		manifest, _, err = loadPackManifest(p.root)
+	}
+	if err != nil {
+		p.err = fmt.Errorf("%s/%s: %w", repoPacksDir, name, err)
+		return p, true
+	}
+	p.info.Description = strings.TrimSpace(manifest.Description)
+	p.info.PackVersion = strings.TrimSpace(manifest.PackVersion)
+	return p, true
+}
+
+// repoPackRoot finds packs/<name> inside the repository. The result becomes
 // the pack root for every later check, so the selected pack can reach neither
 // its neighbours nor the rest of the clone through a symlink.
 func repoPackRoot(rootReal, name string) (string, error) {
 	if err := ValidatePackName(name); err != nil {
 		return "", err
 	}
-	names, hasDir, err := repoPackNames(rootReal)
+	repo, err := scanRepoPacks(rootReal)
 	if err != nil {
 		return "", err
 	}
-	if !hasDir {
+	if !repo.hasDir {
 		return "", fmt.Errorf("%w: no pack %q: the source has no %s/ directory, so it is a single pack; apply it without --pack", ErrInvalidPack, name, repoPacksDir)
 	}
-	if !slices.Contains(names, name) {
-		return "", fmt.Errorf("%w: no pack %q in %s/ (%s)", ErrInvalidPack, name, repoPacksDir, availablePacks(names))
+	for _, p := range repo.packs {
+		if p.info.Name == name {
+			return p.root, p.err
+		}
 	}
-	packRoot, ok, err := safePackDir(rootReal, filepath.Join(rootReal, repoPacksDir, name))
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", fmt.Errorf("%w: %s/%s is not a directory", ErrInvalidPack, repoPacksDir, name)
-	}
-	return packRoot, nil
+	return "", fmt.Errorf("%w: no pack %q in %s/ (%s)", ErrInvalidPack, name, repoPacksDir, repo.available())
 }
 
 // requirePackChoice refuses a shared repository applied as a whole. Without
 // it such a source would pass as an empty legacy pack and "apply" nothing,
-// which reads as success.
+// which reads as success. The hint names the full command because the legacy
+// kaiki deploy pack reaches here too and has no --pack.
 func requirePackChoice(rootReal string) error {
-	names, _, err := repoPackNames(rootReal)
-	if err != nil || len(names) == 0 {
+	repo, err := scanRepoPacks(rootReal)
+	if err != nil || len(repo.packs) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w: no pack.json at the root, but %s/ holds packs: choose one with --pack <name> (%s)", ErrInvalidPack, repoPacksDir, availablePacks(names))
-}
-
-func availablePacks(names []string) string {
-	if len(names) == 0 {
-		return "it holds no packs"
-	}
-	return "available: " + strings.Join(names, ", ")
+	return fmt.Errorf("%w: no pack.json at the root, but %s/ holds packs: apply one with kaiki pack apply --pack <name> (%s)", ErrInvalidPack, repoPacksDir, repo.available())
 }

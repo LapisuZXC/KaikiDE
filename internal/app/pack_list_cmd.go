@@ -31,29 +31,42 @@ func runPackList(ctx context.Context, args []string, asJSON bool, stdout, stderr
 		return 1
 	}
 	defer cleanup()
-	packs, err := deploy.ListPacks(opts.Path)
+	listing, err := deploy.ListPacks(opts.Path)
 	if err != nil {
 		return deployError(stderr, err)
 	}
-	return writeOutput(stdout, stderr, asJSON, packs, func(w io.Writer) { formatPackList(w, src, packs) })
+	for _, name := range listing.Skipped {
+		_, _ = fmt.Fprintf(stderr, "kaiki pack list: packs/%s is skipped: a pack folder is named with lowercase letters, digits and '-'\n", name)
+	}
+	return writeOutput(stdout, stderr, asJSON, listing.Packs, func(w io.Writer) { formatPackList(w, src, listing) })
 }
 
-func formatPackList(w io.Writer, src string, packs []deploy.PackInfo) {
-	if len(packs) == 0 {
+func formatPackList(w io.Writer, src string, listing deploy.PackListing) {
+	switch {
+	case listing.SinglePack:
+		_, _ = fmt.Fprintf(w, "%s is a single pack; apply it without --pack\n", src)
+		return
+	case len(listing.Packs) == 0:
 		_, _ = fmt.Fprintf(w, "No packs in %s: a shared repository keeps them as packs/<name>/pack.json\n", src)
 		return
 	}
 	width := 0
-	for _, p := range packs {
+	for _, p := range listing.Packs {
 		width = max(width, len(p.Name))
 	}
 	_, _ = fmt.Fprintf(w, "Packs in %s:\n", src)
-	for _, p := range packs {
-		about := p.Description
-		if p.PackVersion != "" {
-			about += " (" + p.PackVersion + ")"
-		}
-		_, _ = fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %-*s  %s", width, p.Name, strings.TrimSpace(about)), " "))
+	for _, p := range listing.Packs {
+		_, _ = fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %-*s  %s", width, p.Name, packListAbout(p)), " "))
 	}
 	_, _ = fmt.Fprintf(w, "Apply one with: kaiki pack apply --pack <name> %s\n", src)
+}
+
+func packListAbout(p deploy.PackInfo) string {
+	if p.Error != "" {
+		return "cannot be applied: " + p.Error
+	}
+	if p.PackVersion == "" {
+		return p.Description
+	}
+	return strings.TrimSpace(p.Description + " (" + p.PackVersion + ")")
 }

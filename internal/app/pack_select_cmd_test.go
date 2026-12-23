@@ -179,7 +179,57 @@ func TestRunCLIPackListWithoutPacksDir(t *testing.T) {
 	isolateThemeHome(t)
 
 	code, out, stderr := runPackCLI(t, "", false, "list", url)
-	if code != 0 || !strings.Contains(out, "No packs in "+url) {
-		t.Errorf("list = (%d, %q, %q), want exit 0 saying there are none", code, out, stderr)
+	if code != 0 || !strings.Contains(out, url+" is a single pack; apply it without --pack") {
+		t.Errorf("list = (%d, %q, %q), want exit 0 saying it is a single pack", code, out, stderr)
+	}
+}
+
+// A pack this kaiki cannot read and a folder --pack cannot name are shown
+// next to the packs that work, so one bad entry does not hide the rest.
+func TestRunCLIPackListShowsBrokenAndSkippedEntries(t *testing.T) {
+	dir := strings.TrimPrefix(sharedPackRepoURL(t), "file://")
+	mustWriteAppFile(t, filepath.Join(dir, "packs", "future", "pack.json"), `{"version": 7, "name": "future"}`)
+	mustWriteAppFile(t, filepath.Join(dir, "packs", "Bad_Name", "pack.json"), `{"version": 1, "name": "x"}`)
+	isolateThemeHome(t)
+
+	code, out, stderr := runPackCLI(t, "", false, "list", dir)
+	if code != 0 {
+		t.Fatalf("list: code=%d stderr=%q", code, stderr)
+	}
+	for _, want := range []string{"nvim      Neovim config for KaikiDE (0.1.0)", "future    cannot be applied:", "version 7"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("list lacks %q:\n%s", want, out)
+		}
+	}
+	if !strings.Contains(stderr, "packs/Bad_Name") || strings.Contains(out, "Bad_Name") {
+		t.Errorf("stderr = %q, want a note on packs/Bad_Name there and not in the list", stderr)
+	}
+
+	_, out, _ = runPackCLI(t, "", false, "--json", "list", dir)
+	var packs []deploy.PackInfo
+	if err := json.Unmarshal([]byte(out), &packs); err != nil || len(packs) != 3 ||
+		packs[0].Name != "future" || !strings.Contains(packs[0].Error, "version 7") || packs[2].Error != "" {
+		t.Errorf("list --json = %q (%v)", out, err)
+	}
+}
+
+// Choosing a pack does not waive consent: without --yes and without a
+// terminal nothing of it is written.
+func TestRunCLIPackApplySelectedPackNeedsConsent(t *testing.T) {
+	url := sharedPackRepoURL(t)
+	home := isolateThemeHome(t)
+
+	code, out, stderr := runPackCLI(t, "", false, "apply", "--pack", "nvim", url)
+	if code != 2 || !strings.Contains(stderr, "--yes") || out != "" {
+		t.Errorf("non-interactive apply = (%d, %q, %q), want exit 2 with a --yes hint", code, out, stderr)
+	}
+	code, _, stderr = runPackCLI(t, "n\n", true, "apply", "--pack", "nvim", url)
+	if code != 1 || !strings.Contains(stderr, "Dry-run pack nvim from "+url) {
+		t.Errorf("declined apply = (%d, %q), want exit 1 after the plan of nvim", code, stderr)
+	}
+	for _, rel := range []string{filepath.Join(".config", "hypr", "user.lua"), filepath.Join(".config", "kaiki", "pkg_user.lst")} {
+		if _, err := os.Stat(filepath.Join(home, rel)); !os.IsNotExist(err) {
+			t.Errorf("refused apply wrote %s (err=%v)", rel, err)
+		}
 	}
 }
