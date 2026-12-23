@@ -46,7 +46,7 @@ func liveEntryInOrder(b hypripc.Bind, catalog map[string]KeybindEntry, wsGroups 
 		return collapsedWorkspaceEntry(key, wsGroups[key]), true
 	}
 	combo := NormalizeCombo(b.Modmask, b.Key)
-	if combo == "" || isExcludedLiveBind(b.Key, b.Dispatcher, b.Arg+" "+b.Description) {
+	if combo == "" || isHardwareKey(b.Key) {
 		return KeybindEntry{}, false
 	}
 	b.Description = label.text
@@ -161,21 +161,11 @@ func primaryExecutable(cmd string) string {
 	return strings.ToLower(path.Base(fields[0]))
 }
 
-func isExcludedLiveBind(key, dispatcher, arg string) bool {
-	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(key)), "XF86") {
-		return true
-	}
-	combined := strings.ToLower(dispatcher + " " + arg)
-	if containsAny(combined,
-		"wpctl", "pactl", "pamixer", "playerctl", "brightnessctl",
-		"audio", "volume", "brightness",
-	) {
-		return true
-	}
-	return containsAny(combined,
-		"clip", "grim", "slurp", "screenshot", "satty",
-		"wifi", "nmtui", "power", "kaiki menu", "kaiki diag", "keybinds",
-	)
+// isHardwareKey reports a key whose cap says what it does (volume, brightness,
+// media). Everything else is listed: words in a description or a command say
+// nothing about whether the user wants a bind shown, and [Hidden] does.
+func isHardwareKey(key string) bool {
+	return strings.HasPrefix(strings.ToUpper(strings.TrimSpace(key)), "XF86")
 }
 
 func classifyLiveBind(dispatcher, arg string) string {
