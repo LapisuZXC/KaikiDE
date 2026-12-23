@@ -18,6 +18,9 @@ Rectangle {
     property string suffix: ""
     // Text shown in place of a value, e.g. ({ 0: "off" }).
     property var valueNames: ({})
+    // A function that writes a value its own way (milliseconds as "4 s"),
+    // in place of the number and `suffix`.
+    property var format: null
     // Shown as "default N" beside the value when the value differs from it;
     // below `from` there is no default to show.
     property int defaultValue: from - 1
@@ -41,7 +44,8 @@ Rectangle {
 
     function display(v) {
         var name = valueNames[v];
-        return name !== undefined ? name : v + suffix;
+        if (name !== undefined) return name;
+        return format ? format(v) : v + suffix;
     }
 
     implicitWidth: row.implicitWidth + 20
@@ -52,6 +56,8 @@ Rectangle {
     border.color: kaiki.borderIn
 
     onValueChanged: settle.stop()
+    // The hub is unloaded when it closes: a step still waiting goes out now.
+    Component.onDestruction: if (pending.running && pendingValue !== value) stepper.moved(pendingValue)
 
     Timer {
         id: pending

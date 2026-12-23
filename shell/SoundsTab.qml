@@ -32,6 +32,8 @@ SettingsSection {
     function send(change, saved) {
         tab.statusMessage("Saving...", false);
         kaiki.call("v1/sound.set", change, function(res, err) {
+            // The hub closed while a number's last step was on its way.
+            if (!tab) return;
             if (err) {
                 tab.statusMessage("Sounds: " + err.message, true);
                 tab.load();

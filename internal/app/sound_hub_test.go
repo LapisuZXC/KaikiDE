@@ -215,3 +215,19 @@ func TestDaemonSoundPreviewPlaysThroughTheSwitches(t *testing.T) {
 		t.Errorf("kaiki sound play --bogus: code=%d, want 2", code)
 	}
 }
+
+// A preview is not the event: it must not use up the once-per-login mark, or
+// previewing the login sound would silence the next real one.
+func TestDaemonSoundPreviewLeavesTheOnceMark(t *testing.T) {
+	env := setupSoundEnv(t)
+	writeTestFile(t, filepath.Join(env.stereo, "desktop-login.wav"), "wav")
+	c := startSoundDaemon(t, env)
+
+	if got := playOutcome(t, c, map[string]any{"event": "desktop-login", "preview": true, "once": true}); got != "played" {
+		t.Fatalf("preview with once: %q, want played", got)
+	}
+	env.waitForPlay(t, filepath.Join(env.stereo, "desktop-login.wav"))
+	if got := playOutcome(t, c, map[string]any{"event": "desktop-login", "once": true}); got == "already-played" {
+		t.Errorf("the login sound after a preview: %q, the preview took the once mark", got)
+	}
+}

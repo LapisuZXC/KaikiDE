@@ -92,20 +92,20 @@ func (d *daemonRuntime) soundStatus() sound.Status {
 
 // announceSoundStatus publishes the status when it differs from the last one
 // published. A change made over RPC is read back a second time by the file
-// watcher, and an open settings hub should hear of it once.
+// watcher, and an open settings hub should hear of it once. The status is
+// read and published under one lock, so of two announcements at the same
+// moment the later status is the one published last.
 func (d *daemonRuntime) announceSoundStatus() {
-	st := d.soundStatus()
+	d.soundNews.mu.Lock()
+	defer d.soundNews.mu.Unlock()
+	st := d.soundSvc.Status()
+	st.Problem = d.soundNews.problem
 	raw, err := json.Marshal(st)
-	if err != nil {
+	if err != nil || bytes.Equal(raw, d.soundNews.announced) {
 		return
 	}
-	d.soundNews.mu.Lock()
-	changed := !bytes.Equal(raw, d.soundNews.announced)
 	d.soundNews.announced = raw
-	d.soundNews.mu.Unlock()
-	if changed {
-		d.publishEvent(protocol.TopicSound, "updated", st)
-	}
+	d.publishEvent(protocol.TopicSound, "updated", st)
 }
 
 // soundOnce reports whether the event has not sounded yet in this login
@@ -169,13 +169,15 @@ func (d *daemonRuntime) registerSoundHandlers() {
 		if _, ok := sound.FindEvent(p.Event); !ok {
 			return nil, invalidParams(sound.ErrUnknownEvent.Error() + ": " + p.Event)
 		}
+		// A preview is not the event, so it neither asks about the once
+		// mark nor takes it.
+		if p.Preview {
+			return soundPlayResult{Outcome: string(d.soundSvc.Preview(p.Event))}, nil
+		}
 		// The mark is taken even if the sound then stays silent (switched
 		// off, Do Not Disturb): the moment has passed either way.
 		if p.Once && !soundOnce(p.Event) {
 			return soundPlayResult{Outcome: soundOutcomeOnce}, nil
-		}
-		if p.Preview {
-			return soundPlayResult{Outcome: string(d.soundSvc.Preview(p.Event))}, nil
 		}
 		return soundPlayResult{Outcome: string(d.soundSvc.Play(p.Event))}, nil
 	})
