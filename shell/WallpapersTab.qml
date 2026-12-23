@@ -202,7 +202,7 @@ SettingsSection {
                     Image {
                         anchors.fill: parent
                         anchors.bottomMargin: 24
-                        source: "file://" + modelData.path
+                        source: kaiki.fileUrl(modelData.path)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         sourceSize.width: 320

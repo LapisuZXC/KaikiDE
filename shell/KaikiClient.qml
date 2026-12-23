@@ -53,6 +53,11 @@ Scope {
         return s === "fast" ? 0.7 : (s === "smooth" ? 1.35 : 1);
     }
 
+    // A path as a URL an Image loads: a name may hold a space, "#", "?" or "%".
+    function fileUrl(path) {
+        return "file://" + path.split("/").map(encodeURIComponent).join("/");
+    }
+
     // A duration in milliseconds at the current motion level.
     function ms(base) {
         if (motion === "minimal") return 0;

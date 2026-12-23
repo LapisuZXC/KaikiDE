@@ -249,7 +249,7 @@ Scope {
     // icon names), encoded, since names like "Track #1" break a raw URL.
     function iconSource(s) {
         if (!s) return "";
-        if (s.startsWith("/")) return "file://" + encodeURI(s).replace(/#/g, "%23").replace(/\?/g, "%3F");
+        if (s.startsWith("/")) return kaiki.fileUrl(s);
         if (s.includes("://")) return "";
         return Quickshell.iconPath(s, true);
     }

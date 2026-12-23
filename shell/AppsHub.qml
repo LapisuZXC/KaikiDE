@@ -85,7 +85,7 @@ Scope {
         const entry = loaded > 0 ? DesktopEntries.heuristicLookup(cls) : null;
         for (const name of [entry ? entry.icon : "", cls.toLowerCase(), "application-x-executable"]) {
             if (!name) continue;
-            if (name.startsWith("/")) return "file://" + encodeURI(name).replace(/#/g, "%23").replace(/\?/g, "%3F");
+            if (name.startsWith("/")) return kaiki.fileUrl(name);
             const found = Quickshell.iconPath(name, true);
             if (found) return found;
         }
