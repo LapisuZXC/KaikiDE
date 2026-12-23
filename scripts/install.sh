@@ -18,7 +18,8 @@ PKG_LIST=""
 # repositories, as HyDE keeps its theme galleries. kaiki-theme-base belongs to a
 # clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
 THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
-# Opt-in steps: ask (prompt unless --yes or --dry-run), yes (--with-*), no (--skip-*).
+# Opt-in steps: ask (prompt), yes (--with-*), no (--skip-*). Without a prompt
+# (--yes) hyprimate is built and the two steps that edit rc files are left out.
 HYPRIMATE="ask"
 SHELL_SETUP="ask"
 AUTOSTART="ask"
@@ -34,7 +35,9 @@ config packs recorded (kaiki pack apply). A list given as an argument is
 installed instead of them.
 
 Options:
-  --yes               Non-interactive confirmation (passes --noconfirm to pacman/makepkg)
+  --yes               Non-interactive confirmation (passes --noconfirm to pacman/makepkg).
+                      Leaves ~/.bashrc and ~/.bash_profile alone: add --with-shell
+                      and --with-autostart to set them up
   --dry-run           Print planned commands and pass --dry-run to kaiki deploy apply
   --profile=LIST      Deploy profile(s): base (default; extras is deprecated and does nothing)
   --skip-pkg          Skip building/installing packaging/PKGBUILD via makepkg
@@ -271,7 +274,22 @@ want() {
 }
 
 DEPLOY_ARGS=(deploy apply "--profile=$PROFILE")
-# Shell rc files and session autostart change only with consent (ADR-0008).
+# Shell rc files and session autostart change only with consent (ADR-0008), and
+# --yes is not that consent: whoever passes it never saw the question.
+if [[ "$YES" -eq 1 ]]; then
+    left_out=()
+    if [[ "$SHELL_SETUP" == "ask" ]]; then
+        SHELL_SETUP="no"
+        left_out+=("~/.bashrc (--with-shell)")
+    fi
+    if [[ "$AUTOSTART" == "ask" ]]; then
+        AUTOSTART="no"
+        left_out+=("~/.bash_profile (--with-autostart)")
+    fi
+    if [[ ${#left_out[@]} -gt 0 ]]; then
+        echo "kaiki-install: not changed without its flag: ${left_out[*]}"
+    fi
+fi
 if want "$SHELL_SETUP" "Set up bash with oh-my-bash and the Starship prompt? (edits ~/.bashrc)"; then
     DEPLOY_ARGS+=(--with-shell)
 fi

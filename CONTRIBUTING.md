@@ -17,6 +17,8 @@ Two guarantees are never traded away:
   - Defaults are installed only where no file exists.
   - A snapshot is taken before any existing file is written.
   - Every mutating command supports `--dry-run`.
+  - Shell rc files and session autostart change only when the user asks for that step; `--yes` is not such a request.
+  - The bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
 - **Responsive.** Interactive surfaces open without visible delay. Memory and CPU stay under measured ceilings.
 
 ## Getting started

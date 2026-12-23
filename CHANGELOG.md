@@ -4,6 +4,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Install
+- `install.sh --yes` no longer edits `~/.bashrc` and `~/.bash_profile`. An unattended install that wants bash set up or Hyprland started on TTY1 login now needs `--with-shell` and `--with-autostart`; the installer names the flags it left out. An existing setup is not touched.
+- The README, ADR-0008 and `docs/deploy.md` say what `kaiki deploy rollback` really does: it restores the files deploy wrote, whole, and does not undo everything.
+
 ### Keybinds
 - Toggle split direction moved from `SUPER + J` to `SUPER + SHIFT + Space`, next to `SUPER + Space` (input language), which frees `SUPER + J` for add-on packs (the Japanese pack's screen OCR). An existing `keybinds/windows.lua` is yours and keeps its bind.
 
