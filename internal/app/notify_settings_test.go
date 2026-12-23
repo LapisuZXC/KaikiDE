@@ -161,6 +161,41 @@ func TestDaemonAnnouncesAHandEditOfNotifySettings(t *testing.T) {
 	nextNotifySettings(t, sub, notify.Settings{Layout: "talismans", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 12000, Max: 4}})
 }
 
+// The watcher sees every write of the file, kaikid's own and a rule's: the
+// shell hears of the settings only when they changed, not once per write.
+func TestDaemonAnnouncesNotifySettingsOnlyWhenTheyChange(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	path := notifySettingsFile(sockPath)
+	writeNotifySettingsFile(t, path, `{"popup": {"max": 2}}`)
+	client, cfgDir := notifySettingsDaemon(t, sockPath)
+	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicNotify)
+
+	// The rule reaches kaikid through the watcher, whose state event says
+	// the file was read; the Do Not Disturb event after it closes the window.
+	writeNotifySettingsFile(t, path, `{"popup": {"max": 2}, "rules": {"telegram": {"mute": true}}}`)
+	stateAfter := func(what string, ok func(notify.State) bool) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		for {
+			ev, err := sub.Next(ctx)
+			if err != nil {
+				t.Fatalf("no state event with %s: %v", what, err)
+			}
+			if ev.Type == "settings" {
+				t.Errorf("a settings event without a change of the settings: %s", ev.Data)
+			}
+			var st notify.State
+			if ev.Type == "state" && json.Unmarshal(ev.Data, &st) == nil && ok(st) {
+				return
+			}
+		}
+	}
+	stateAfter("the rule", func(s notify.State) bool { return s.Rules["telegram"].Mute })
+	mustCall(t, client, protocol.MethodNotifyDND, map[string]string{"mode": "on"}, nil)
+	stateAfter("Do Not Disturb", func(s notify.State) bool { return s.DND })
+}
+
 func runNotifyCLI(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -206,6 +241,7 @@ func TestRunCLINotifySettingsWithoutKaikid(t *testing.T) {
 		{"settings", "--popup-max=0"},
 		{"settings", "--popup-low=500"},
 		{"settings", "--layout=grid"},
+		{"settings", "--layout="},
 		{"settings", "--history=maybe"},
 		{"settings", "extra"},
 	} {
@@ -320,16 +356,49 @@ func TestDaemonKeepsDoNotDisturbAcrossRestarts(t *testing.T) {
 	cancelD()
 	<-doneD
 
-	// A state file kaikid cannot read is not worth refusing to start over.
-	if err := os.WriteFile(statePath, []byte("{broken"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cancelD, doneD = startTestDaemon(t, sockPath)
-	defer func() {
+	// A state file kaikid cannot read is not worth refusing to start over,
+	// and never turns Do Not Disturb on.
+	for _, broken := range []string{`{broken`, `{"dnd": true, "dnd": "yes"}`, `[true]`} {
+		if err := os.WriteFile(statePath, []byte(broken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cancelD, doneD = startTestDaemon(t, sockPath)
+		if notifyStateOf(t, sockPath).DND {
+			t.Errorf("a broken dnd.json (%s) turned Do Not Disturb on", broken)
+		}
 		cancelD()
 		<-doneD
-	}()
-	if notifyStateOf(t, sockPath).DND {
-		t.Error("a broken dnd.json turned Do Not Disturb on")
+	}
+}
+
+// A write of dnd.json that failed (a full disk, a directory that came back
+// later) is tried again with the next change, not forgotten: otherwise the
+// next start would undo the switch.
+func TestDaemonRetriesAFailedDoNotDisturbWrite(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	sockPath := setupTestDaemonSocket(t)
+	stateDir := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "state", "kaiki")
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	client, _ := notifySettingsDaemon(t, sockPath)
+
+	if err := os.Chmod(stateDir, 0o500); err != nil { //nolint:gosec // G302: a directory, read-only on purpose.
+		t.Fatal(err)
+	}
+	mustCall(t, client, protocol.MethodNotifyDND, map[string]string{"mode": "on"}, nil)
+	if err := os.Chmod(stateDir, 0o700); err != nil { //nolint:gosec // G302: a directory needs the x bit.
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(stateDir, "dnd.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dnd.json was written into a read-only directory (stat err = %v)", err)
+	}
+	// Any later change of the notification state carries the switch along.
+	mustCall(t, client, protocol.MethodNotifyHub, map[string]string{"mode": "open"}, nil)
+	raw, err := os.ReadFile(filepath.Join(stateDir, "dnd.json")) //nolint:gosec // G304: a test path.
+	if err != nil || strings.TrimSpace(string(raw)) != `{"dnd":true}` {
+		t.Errorf("dnd.json = %q, %v; want {\"dnd\":true} after the next change", raw, err)
 	}
 }

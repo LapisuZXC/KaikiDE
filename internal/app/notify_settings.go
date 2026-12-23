@@ -20,6 +20,11 @@ const notifySettingsUsage = "Usage: kaiki notify [--dry-run] settings [--json] [
 // false), and a file kaikid cannot read is an error, never replaced.
 func editNotifySettings(patch notify.SettingsPatch, dryRun bool) (notify.Settings, bool, error) {
 	path := notifySettingsPath()
+	unlock, err := lockNotifySettings(path, !dryRun && !patch.Empty())
+	if err != nil {
+		return notify.Settings{}, false, err
+	}
+	defer unlock()
 	keys, err := readNotifySettings(path)
 	if err != nil {
 		return notify.Settings{}, false, err
@@ -49,7 +54,6 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 	asJSON := fs.Bool("json", false, "print the settings as JSON")
 	layout := fs.String("layout", "", "talismans|stacks")
 	history := fs.String("history", "", "true|false: keep the history on disk")
-	// -1 is "not given": every real value is positive.
 	low := fs.Int("popup-low", -1, "how long a low popup stays, in ms")
 	normal := fs.Int("popup-normal", -1, "how long a normal popup stays, in ms")
 	maxShown := fs.Int("popup-max", -1, "how many popups show at once")
@@ -61,9 +65,6 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 		return notify.SettingsPatch{}, false, false
 	}
 	patch := notify.SettingsPatch{Reset: *reset}
-	if *layout != "" {
-		patch.Layout = layout
-	}
 	var ok bool
 	if patch.History, ok = optionalBoolFlag(*history, "kaiki notify settings", "history", stderr); !ok {
 		return notify.SettingsPatch{}, false, false
@@ -71,6 +72,8 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 	popup := notify.PopupPatch{}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
+		case "layout":
+			patch.Layout = layout
 		case "popup-low":
 			popup.LowMS = low
 		case "popup-normal":
@@ -108,9 +111,8 @@ func runNotifySettings(ctx context.Context, args []string, dryRun bool, stdout, 
 	})
 }
 
-// applyNotifySettings sends a change to kaikid, which serializes the writers
-// of notifications.json and tells the shell; the command writes the file
-// itself only when no kaikid runs. A read or a dry run needs no kaikid.
+// applyNotifySettings sends a change to kaikid, which tells the shell at
+// once; the command writes the file itself only when no kaikid runs. A read or a dry run needs no kaikid.
 func applyNotifySettings(ctx context.Context, patch notify.SettingsPatch, dryRun bool) (notify.SettingsStatus, error) {
 	if !dryRun && !patch.Empty() {
 		var st notify.SettingsStatus

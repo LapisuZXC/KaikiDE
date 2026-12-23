@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -196,13 +197,61 @@ func runNotifyLayout(args []string, dryRun bool, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stdout, "would set layout to %s in %s\n", args[0], path)
 		return 0
 	}
-	settings["layout"] = json.RawMessage(`"` + args[0] + `"`)
-	if err := writeNotifySettings(path, settings); err != nil {
+	if err := setNotifyLayout(path, args[0]); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki notify: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "layout: %s\n", args[0])
 	return 0
+}
+
+// setNotifyLayout writes the layout alone, not through editNotifySettings: a
+// broken "popup" is not `kaiki notify layout`'s business.
+func setNotifyLayout(path, layout string) error {
+	unlock, err := lockNotifySettings(path, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	settings, err := readNotifySettings(path)
+	if err != nil {
+		return err
+	}
+	settings["layout"], _ = json.Marshal(layout)
+	return writeNotifySettings(path, settings)
+}
+
+// lockNotifySettings holds the one lock every writer of notifications.json
+// takes for its read-change-write: kaikid for the two hubs, and the commands
+// that write the file themselves (`layout`, `rule`, and `settings` without
+// kaikid). Without it the slower of two writers puts back the file it read
+// and the other's change is lost. The lock is on the directory, so no lock
+// file is left beside the settings. An editor does not take it. A call that
+// only reads (a dry run) passes write false and takes none.
+func lockNotifySettings(path string, write bool) (func(), error) {
+	if !write {
+		return func() {}, nil
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(filepath.Clean(dir))
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("lock %s: %w", dir, err)
+	}
+	// Closing the directory drops the lock.
+	return func() { _ = f.Close() }, nil
 }
 
 // writeNotifySettings replaces the file atomically, so the shell watching it

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,25 +19,20 @@ import (
 func (d *daemonRuntime) registerNotifySettingsHandlers() {
 	d.srv.Handle(protocol.MethodNotifySettings, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var patch notify.SettingsPatch
-		if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
-			if err := json.Unmarshal(trimmed, &patch); err != nil {
-				return nil, invalidParams(err.Error())
-			}
+		if rpcErr := decodeOptionalParams(raw, &patch); rpcErr != nil {
+			return nil, rpcErr
 		}
-		d.notifyFileMu.Lock()
 		st, changed, err := editNotifySettings(patch, false)
-		d.notifyFileMu.Unlock()
 		if err != nil {
 			return nil, mapNotifySettingsError(err)
 		}
-		status := notify.StatusOf(st)
 		if changed {
 			// The watcher would tell the shell too, a debounce later.
-			d.publishEvent(protocol.TopicNotify, "settings", status)
+			d.announceNotifySettings(st)
 			// "history": false deletes the file at once.
 			d.requestNotifySave()
 		}
-		return status, nil
+		return notify.StatusOf(st), nil
 	})
 }
 
@@ -56,6 +50,20 @@ func (d *daemonRuntime) publishNotifySettings() {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: notification settings: %v; keeping the previous ones\n", err)
 		return
 	}
+	d.announceNotifySettings(st)
+}
+
+// announceNotifySettings publishes the settings unless the shell was told
+// the same last: the watcher sees kaikid's own writes too, and every write
+// of a rule. The lock keeps the events in the order of the comparisons, so
+// the last event is the last value compared.
+func (d *daemonRuntime) announceNotifySettings(st notify.Settings) {
+	d.notifySettingsMu.Lock()
+	defer d.notifySettingsMu.Unlock()
+	if st == d.notifySettingsSent {
+		return
+	}
+	d.notifySettingsSent = st
 	d.publishEvent(protocol.TopicNotify, "settings", notify.StatusOf(st))
 }
 
@@ -83,18 +91,22 @@ func (d *daemonRuntime) loadNotifyDND() bool {
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: Do Not Disturb state: %v\n", err)
+		return false
 	}
 	return f.DND
 }
 
-// saveNotifyDND writes Do Not Disturb when it changed. The service reports
-// one change at a time, so the writes land in order.
+// saveNotifyDND writes Do Not Disturb when it differs from the file. The
+// service reports one change at a time, so the writes land in order. A write
+// that failed is tried again with the next change.
 func (d *daemonRuntime) saveNotifyDND(on bool) {
-	if d.notifyDNDLast.Swap(on) == on {
+	if d.notifyDNDLast.Load() == on {
 		return
 	}
 	raw, _ := json.Marshal(notifyDNDFile{DND: on})
 	if err := writeConfigFile(notifyDNDPath(), append(raw, '\n')); err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: Do Not Disturb state: %v\n", err)
+		return
 	}
+	d.notifyDNDLast.Store(on)
 }

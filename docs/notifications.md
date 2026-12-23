@@ -77,7 +77,9 @@ kaiki notify settings --reset                  # back to the defaults; the rules
 kaiki notify --dry-run settings --popup-max=2  # print the result, write nothing
 ```
 
-Both go through `v1/notify.settings`: without params it answers the settings in force with their `defaults`, the `layouts` and the `ranges`; with a patch (`layout`, `history`, `popup.low_ms`, `popup.normal_ms`, `popup.max`, `reset`) kaikid changes only the fields named, keeps every other key of the file, and answers the same way (see [`protocol.md`](protocol.md#settings-writes-are-patches)). The command writes the file itself when kaikid is not running. kaikid follows the file, so an edit by hand reaches the popups at once, as the `settings` event of the `notify` topic.
+Both go through `v1/notify.settings`: without params it answers the settings in force with their `defaults`, the `layouts` and the `ranges`; with a patch (`layout`, `history`, `popup.low_ms`, `popup.normal_ms`, `popup.max`, `reset`) kaikid changes only the fields named, keeps every other key of the file, and answers the same way (see [`protocol.md`](protocol.md#settings-writes-are-patches)). The command writes the file itself when kaikid is not running. kaikid follows the file, so an edit by hand reaches the popups at once, as the `settings` event of the `notify` topic; the event is sent when the settings changed, not for each write of the file.
+
+Every writer of the file (kaikid for the two hubs, and `kaiki notify layout`, `rule` and `settings`) changes it under one lock, an advisory `flock` on `~/.config/kaiki/` itself, so no lock file appears. Two changes made at the same moment from the hub and from a script both land. An editor does not take the lock: a save from one replaces what was written since it opened the file.
 
 A number past its range in a file edited by hand is held to the range. A `"popup"` that is not an object of whole numbers, like a file that is not JSON, is an error: the settings in force stay, the hub's section says so, and nothing overwrites the file.
 
