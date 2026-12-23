@@ -29,6 +29,9 @@ type Vault struct {
 	Source      string `json:"source"`
 	Path        string `json:"path"`
 	DailyFolder string `json:"daily_folder"`
+	// DailyFormat is the Moment.js format that names the notes, as set in
+	// Obsidian; empty means YYYY-MM-DD.
+	DailyFormat string `json:"daily_format,omitempty"`
 	IsOpen      bool   `json:"is_open"`
 }
 
