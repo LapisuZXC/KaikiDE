@@ -2,8 +2,10 @@ package deploy
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/LapisuZXC/KaikiDE/internal/targets"
 )
@@ -37,6 +39,42 @@ func (s *Service) planTargets(ops []packOp) ([]TargetPlan, error) {
 			}
 			plans = append(plans, TargetPlan{Name: spec.Name, Output: output, ReloadCmd: spec.ReloadCmd})
 		}
+	}
+	return plans, nil
+}
+
+// planBuiltinTargets lists the built-in targets the targets.json among ops
+// switches. It replaces the user's file whole, so a switch it leaves out goes
+// back to the default. The obsidian target writes into the user's vaults, which
+// nothing else in the plan would tell.
+func (s *Service) planBuiltinTargets(ops []packOp) ([]BuiltinTargetPlan, error) {
+	i := slices.IndexFunc(ops, func(op packOp) bool { return op.name == packTargetsOp })
+	if i < 0 {
+		return nil, nil
+	}
+	next, err := parsePackTargets(ops[i].src)
+	if err != nil {
+		return nil, err
+	}
+	// A present file that is missing or does not parse leaves every switch at
+	// its default, as it does at a theme switch.
+	var cur targets.File
+	if raw, readErr := os.ReadFile(filepath.Clean(ops[i].dst)); readErr == nil {
+		cur, _ = targets.Parse(raw)
+	}
+	names := slices.AppendSeq(slices.Collect(maps.Keys(cur.Builtin)), maps.Keys(next.Builtin))
+	slices.Sort(names)
+	var plans []BuiltinTargetPlan
+	for _, name := range slices.Compact(names) {
+		on := next.BuiltinOn(name)
+		if on == cur.BuiltinOn(name) {
+			continue
+		}
+		plan := BuiltinTargetPlan{Name: name, On: on}
+		if on {
+			plan.Writes, _ = targets.OptInWrites(name)
+		}
+		plans = append(plans, plan)
 	}
 	return plans, nil
 }

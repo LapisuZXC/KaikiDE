@@ -150,6 +150,9 @@ type PackReport struct {
 	// Targets are the theme targets of the pack's targets.json: what each
 	// theme switch writes and runs once it is installed.
 	Targets []TargetPlan `json:"targets,omitempty"`
+	// BuiltinTargets are the built-in theme targets that file switches on or
+	// off compared with the user's present targets.json.
+	BuiltinTargets []BuiltinTargetPlan `json:"builtin_targets,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
 	Notes []string `json:"notes,omitempty"`
 	// PackNotes are the "notes" of pack.json: the pack author's words, kept
@@ -164,6 +167,14 @@ type PackReport struct {
 	Replaced   int            `json:"replaced"`
 	Added      int            `json:"added"`
 	Actions    []ActionResult `json:"actions"`
+}
+
+// BuiltinTargetPlan is one built-in theme target a pack switches on or off.
+type BuiltinTargetPlan struct {
+	Name string `json:"name"`
+	On   bool   `json:"on"`
+	// Writes says what an opt-in target that is switched on writes to.
+	Writes string `json:"writes,omitempty"`
 }
 
 // TargetPlan is one theme target a pack declares in apps/targets.json.

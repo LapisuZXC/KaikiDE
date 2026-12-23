@@ -121,6 +121,9 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if rep.Targets, err = s.planTargets(ops); err != nil {
 		return rep, nil, err
 	}
+	if rep.BuiltinTargets, err = s.planBuiltinTargets(ops); err != nil {
+		return rep, nil, err
+	}
 	if rep.Packages, err = packPackages(ops); err != nil {
 		return rep, nil, err
 	}

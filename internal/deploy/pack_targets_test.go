@@ -58,3 +58,47 @@ func TestPackWithUnreadableTargetsIsRefused(t *testing.T) {
 		t.Errorf("ListPacks = (%+v, %v), want the pack listed as one that cannot be applied", listing, err)
 	}
 }
+
+// A pack's targets.json replaces the user's, so the plan compares the two: a
+// switch the pack only leaves out changes as well.
+func TestPackPlanListsBuiltinTargetsItSwitches(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, mine, pack string
+		on, off          []string
+	}{
+		{name: "no file yet", pack: `{"builtin":{"obsidian":true,"telegram":false,"waybar":false,"kitty":true}}`, on: []string{"obsidian"}, off: []string{"waybar"}},
+		{name: "already so", mine: `{"builtin":{"obsidian":true}}`, pack: `{"builtin":{"obsidian":true}}`},
+		{name: "left out by the pack", mine: `{"builtin":{"chromium":true,"waybar":false}}`, pack: `{"targets":[]}`, on: []string{"waybar"}, off: []string{"chromium"}},
+		{name: "a broken file means the defaults", mine: `{"builtin":`, pack: `{"builtin":{"chromium":true}}`, on: []string{"chromium"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc, home := newPlanService(t)
+			if tt.mine != "" {
+				mustWriteFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"), tt.mine)
+			}
+			pack := t.TempDir()
+			mustWriteFile(t, filepath.Join(pack, "apps", "targets.json"), tt.pack)
+			rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, DryRun: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var on, off []string
+			for _, b := range rep.BuiltinTargets {
+				if b.On {
+					on = append(on, b.Name)
+				} else {
+					off = append(off, b.Name)
+				}
+				if b.Name == "obsidian" && !strings.Contains(b.Writes, "every Obsidian vault") {
+					t.Errorf("obsidian writes %q, want the vaults named", b.Writes)
+				}
+			}
+			if !slices.Equal(on, tt.on) || !slices.Equal(off, tt.off) {
+				t.Errorf("on = %v, off = %v, want %v and %v", on, off, tt.on, tt.off)
+			}
+		})
+	}
+}

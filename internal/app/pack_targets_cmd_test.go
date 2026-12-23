@@ -37,3 +37,27 @@ func TestRunCLIPackPlanShowsThemeTargetCommands(t *testing.T) {
 		t.Errorf("apply = (%d, %q, %q), want the target named", code, out, stderr)
 	}
 }
+
+func TestRunCLIPackPlanShowsBuiltinTargetSwitches(t *testing.T) {
+	pack := t.TempDir()
+	mustWriteAppFile(t, filepath.Join(pack, "pack.json"), `{"version": 1, "name": "p"}`)
+	mustWriteAppFile(t, filepath.Join(pack, "apps", "targets.json"), `{"builtin":{"obsidian":true,"waybar":false,"x\ry":false}}`)
+	isolateThemeHome(t)
+
+	code, out, stderr := runPackCLI(t, "", false, "apply", "--dry-run", pack)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	assertContainsAll(t, "plan", out,
+		`Would switch on the built-in theme target "obsidian"`+"\n",
+		"  which writes .obsidian/snippets/kaiki.css and edits .obsidian/appearance.json in every Obsidian vault",
+		`Would switch off the built-in theme target "waybar"`+"\n",
+		`"x\ry"`,
+	)
+	if strings.Contains(out, "\r") {
+		t.Errorf("the plan prints control characters: %q", out)
+	}
+	if code, out, stderr := runPackCLI(t, "", false, "apply", "--yes", pack); code != 0 || !strings.Contains(out, `Switched on the built-in theme target "obsidian"`) {
+		t.Errorf("apply = (%d, %q, %q), want the target named", code, out, stderr)
+	}
+}

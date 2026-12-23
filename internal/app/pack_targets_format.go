@@ -8,6 +8,26 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 )
 
+// formatPackBuiltinTargets names the built-in theme targets the pack switches,
+// and for an opt-in one what it writes to: agreeing to the plan is agreeing to
+// that. A name comes from a pack's file, so it is quoted.
+func formatPackBuiltinTargets(w io.Writer, rep deploy.PackReport) {
+	verb := "Switched"
+	if rep.DryRun {
+		verb = "Would switch"
+	}
+	for _, t := range rep.BuiltinTargets {
+		state := "off"
+		if t.On {
+			state = "on"
+		}
+		_, _ = fmt.Fprintf(w, "%s %s the built-in theme target %q\n", verb, state, t.Name)
+		if t.Writes != "" {
+			_, _ = fmt.Fprintf(w, "  which %s, at every theme switch\n", t.Writes)
+		}
+	}
+}
+
 // formatPackTargets names, for each theme target of the pack, the file and the
 // command it brings. Both come from the pack, so they are quoted: neither can
 // draw over the plan the user agrees to.

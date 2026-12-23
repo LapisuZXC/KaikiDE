@@ -99,7 +99,7 @@ Switch them on in `~/.config/kaiki/targets.json`, under `builtin`:
 - **A target that is off writes nothing.** `kaiki theme switch` lists it as `[skipped] obsidian (off in targets.json)`; the JSON report carries `"detail": "off in targets.json"`. A font change (`kaiki theme fonts set`) skips it too. Files written while it was on are left as they are.
 - **Switching a target on does not install the app.** A target whose app is missing is still skipped.
 - **A name `builtin` does not know is an error.** The switch reports a failed `targets.json` entry naming it, and the rest of the file still applies. A file that does not parse fails the same way and leaves every switch at its default.
-- **Packs can carry the file.** `targets.json` travels in a config pack as `apps/targets.json`, and the plan of `kaiki pack apply` lists the output and the command of every target in it ([`deploy.md`](deploy.md)).
+- **Packs can carry the file.** `targets.json` travels in a config pack as `apps/targets.json`, and the plan of `kaiki pack apply` lists the output and the command of every target in it, and every built-in target it switches on or off for you ([`deploy.md`](deploy.md)).
 
 ## Commands
 
