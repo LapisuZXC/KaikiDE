@@ -15,7 +15,7 @@ type notifyPublisher struct {
 }
 
 func (p notifyPublisher) Changed(st notify.State) {
-	p.d.publishEvent(protocol.TopicNotify, "state", st)
+	p.d.publishEvent(protocol.TopicNotify, "state", st.Fit())
 	p.d.refreshWaybarNotify(st)
 	p.d.requestNotifySave()
 	p.d.saveNotifyDND(st.DND)
@@ -77,7 +77,7 @@ func mapNotifyError(err error) *protocol.RPCError {
 
 func (d *daemonRuntime) registerNotifyHandlers() {
 	svc := d.notifySvc
-	state := func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) { return svc.State(), nil }
+	state := func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) { return svc.State().Fit(), nil }
 	d.srv.Handle(protocol.MethodNotifyState, state)
 	d.srv.Handle(protocol.MethodNotifyBar, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		return svc.Bar(), nil
@@ -198,7 +198,7 @@ func (d *daemonRuntime) registerNotifyRuleHandlers() {
 			return nil, mapDomainRPCError(err)
 		}
 		svc.SetRules(rules)
-		return svc.State(), nil
+		return svc.State().Fit(), nil
 	})
 	d.srv.Handle(protocol.MethodNotifySound, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifySoundParams

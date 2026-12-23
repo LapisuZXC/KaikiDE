@@ -116,8 +116,10 @@ func notifyShow(ctx context.Context, arg string, _ bool, out io.Writer) error {
 		return errUsage
 	}
 	var st notify.State
-	if reached, err := tryDaemonCall(ctx, protocol.MethodNotifyState, nil, &st); !reached || err != nil {
+	if reached, err := tryDaemonCall(ctx, protocol.MethodNotifyState, nil, &st); !reached {
 		return errNoKaikid
+	} else if err != nil {
+		return err
 	}
 	for _, n := range st.History {
 		if uint64(n.ID) != id {

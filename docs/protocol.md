@@ -77,6 +77,8 @@ The requests above are golden fixtures (`internal/protocol/testdata/request_*_pa
 
 A notification in `v1/notify.state` and in the `state` and `popup` events has `body`, the sender's text with whatever markup it holds, and `body_html`, the same as rich text that is safe to show ([`notifications.md`](notifications.md#what-a-body-may-hold)). **Never render `body` as markup.** Without `body_html` (it is left out when it would add nothing, and an older `kaikid` does not send it) show `body` as plain text.
 
+**A state always fits one line.** When the history does not fit in 900 KiB, the oldest notifications in it are cut to 4 KiB of JSON each: the end of `body` goes first and is replaced by `…` (`body_html` is made from the cut text), then the reply placeholder, the summary, the icon and image, and last the buttons. No notification is left out, no field changes its type, and the `popup` event always carries the notification whole.
+
 ```json
 {"jsonrpc":"2.0","id":15,"method":"v1/notify.open","params":{"link":"file:///tmp/shot.png"}}
 ```

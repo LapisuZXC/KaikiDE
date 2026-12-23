@@ -107,6 +107,8 @@ type Notification struct {
 	Read             bool      `json:"read"`
 	// Muted is set by the app's rule: shown in the hub, never stored.
 	Muted bool `json:"muted"`
+	// short is the cut form State.Fit uses; nil when it needs none.
+	short *Notification
 }
 
 func (n Notification) clone() Notification {

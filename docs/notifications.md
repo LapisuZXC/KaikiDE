@@ -18,7 +18,7 @@ The summary, the app name, the action labels and the reply placeholder are plain
 - **Bare URLs and absolute paths** become links, the first 100 of a body.
 - **A file link never starts a program.** The shell opens web and mail links itself and sends a `file://` link to kaikid (`v1/notify.open`), which looks at the file at that moment, through its symlinks: an executable, a `.desktop` file, a script or another launcher (`.exe`, `.jar`, `.AppImage`) opens the folder it is in instead. On a file system without permissions (a FAT or NTFS mount) every file counts as executable.
 
-`body` is still the text as the sender wrote it: it is what the history file and `kaiki notify show` keep. `body_html` is made anew when the history is read, and is absent when the body is plain text.
+`body` is still the text as the sender wrote it: it is what the history file and `kaiki notify show` keep. `body_html` is made anew when the history is read, and is absent when the body is plain text. A body is kept up to 16 KiB; with a history of many long ones the hub and `kaiki notify show` get the oldest cut to about 4 KB, marked with `…` (see [`protocol.md`](protocol.md#notification-bodies)). At most 16 buttons are kept per notification.
 
 ## Pieces
 
