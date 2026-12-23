@@ -1,14 +1,16 @@
 import QtQuick
 
 // Settings hub tab: the desktop itself. The look of the active theme (radius,
-// border, glow, card layout, cursor) is saved per theme in ui.json.
+// border, glow, card layout, cursor) is saved per theme in ui.json; the idle
+// times and the volume and brightness keys belong to no theme (desktop.json).
 SettingsSection {
     id: tab
 
     sectionId: "desktop"
     title: "Desktop"
     hint: sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl change · Shift bigger steps · Enter pick · R row default"
-    sources: look.sources
+    // The two halves name their fields differently ("radius", "idle.lock").
+    sources: Object.assign({}, look.sources, system.sources)
 
     // R on a number is the number's own key (SettingStepper); what reaches
     // here is R on a choice, which names its field with `sourceKey`.
@@ -36,6 +38,13 @@ SettingsSection {
 
             DesktopLook {
                 id: look
+                width: parent.width
+                kaiki: tab.kaiki
+                onStatusMessage: function(msg, isError) { tab.statusMessage(msg, isError); }
+            }
+
+            DesktopSystem {
+                id: system
                 width: parent.width
                 kaiki: tab.kaiki
                 onStatusMessage: function(msg, isError) { tab.statusMessage(msg, isError); }

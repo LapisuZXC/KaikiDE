@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
@@ -24,6 +25,7 @@ func documentedConfigs() map[string][]any {
 		"overlay.json": {overlay.Config{}},
 		"fonts.json":   {theme.FontConfig{}},
 		"ui.json":      {theme.UIOverride{}},
+		"desktop.json": {desktop.Patch{}},
 		"sounds.json":  {sound.Config{}},
 		// The per-app rules are read key by key and checked by review.
 		"notifications.json": {notify.Settings{}},

@@ -6,10 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
-	"github.com/LapisuZXC/KaikiDE/configs"
-	"github.com/LapisuZXC/KaikiDE/internal/layout"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
 func renderHyprKaikiLua() string {
@@ -58,35 +56,18 @@ func (s *Service) hypridlePath() string {
 	return filepath.Join(s.deps.ConfigDir, "hypr", "hypridle.conf")
 }
 
-func shouldManageHypridle(path string) bool {
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return errors.Is(err, fs.ErrNotExist)
+// idleTimeouts are the times hypridle.conf is rendered with: the desktop
+// settings when the caller wired them, else the shipped defaults.
+func (s *Service) idleTimeouts() hypridle.Timeouts {
+	if s.deps.IdleTimeouts == nil {
+		return hypridle.DefaultTimeouts()
 	}
-	return strings.Contains(string(raw), layout.HypridleMarker)
-}
-
-func loadHypridleConfig(configDir string) ([]byte, error) {
-	if configDir != "" {
-		override := filepath.Join(configDir, "kaiki", "templates", "hypridle.conf.tmpl")
-		raw, err := os.ReadFile(filepath.Clean(override))
-		if err == nil {
-			return raw, nil
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("read user hypridle template: %w", err)
-		}
-	}
-	raw, err := configs.Templates.ReadFile("templates/hypridle.conf.tmpl")
-	if err != nil {
-		return nil, fmt.Errorf("read embedded hypridle template: %w", err)
-	}
-	return raw, nil
+	return s.deps.IdleTimeouts()
 }
 
 func (s *Service) applyHypridleConfig(dryRun bool, rep *ApplyReport) error {
 	path := s.hypridlePath()
-	if !shouldManageHypridle(path) {
+	if !hypridle.Generated(path) {
 		rep.Actions = append(rep.Actions, ActionResult{
 			Name:   "hypridle",
 			Status: "skipped",
@@ -95,7 +76,7 @@ func (s *Service) applyHypridleConfig(dryRun bool, rep *ApplyReport) error {
 		})
 		return nil
 	}
-	raw, err := loadHypridleConfig(s.deps.ConfigDir)
+	raw, err := hypridle.Render(s.deps.ConfigDir, s.idleTimeouts())
 	if err != nil {
 		return err
 	}

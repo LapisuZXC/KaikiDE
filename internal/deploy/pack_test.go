@@ -45,6 +45,7 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	mustWriteFile(t, filepath.Join(srcShare, "icons", "ui-cur", "cursors", "left_ptr"), "ui-xcur")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "theme.json"), `{"default_theme":"yomi"}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "hypr", "hypridle.conf"), "general {}\n")
+	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "desktop.json"), `{"idle":{"lock":600},"osd":{"volume_step":2}}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "templates", "kitty.conf.tmpl"), "# {{ .ID }}\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "targets.json"), `{"targets":[{"name":"custom"}]}`+"\n")
 	mustWriteFile(t, filepath.Join(srcCfg, "kaiki", "pkg_user.lst"), "ripgrep\nfd\n")
@@ -124,6 +125,10 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
 		t.Errorf("overlay.json not applied to the config dir: %q", got)
 	}
+	// The idle times and key steps travel as wm/desktop.json.
+	if got := readStr(t, filepath.Join(dstCfg, "kaiki", "desktop.json")); got != `{"idle":{"lock":600},"osd":{"volume_step":2}}`+"\n" {
+		t.Errorf("desktop.json not applied to the config dir: %q", got)
+	}
 	// The per-theme look travels as wm/ui.json, and a cursor it selects comes along.
 	if got := readStr(t, filepath.Join(exportDir, "wm", "ui.json")); got != `{"themes":{"yomi":{"radius":8,"cursor":"ui-cur"}}}`+"\n" {
 		t.Errorf("pack wm/ui.json = %q", got)
@@ -190,6 +195,7 @@ func TestPackExportAndApplyDirectoryRoundTrip(t *testing.T) {
 		filepath.Join(dstCfg, "kaiki", "targets.json"),
 		filepath.Join(dstCfg, "kaiki", "overlay.json"),
 		filepath.Join(dstCfg, "kaiki", "ui.json"),
+		filepath.Join(dstCfg, "kaiki", "desktop.json"),
 		filepath.Join(dstShare, "icons", "ui-cur", "cursors", "left_ptr"),
 		filepath.Join(dstCfg, "kaiki", "notifications.json"),
 		filepath.Join(dstCfg, "kaiki", "theme.json"),

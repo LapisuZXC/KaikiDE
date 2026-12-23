@@ -57,6 +57,10 @@ const (
 	MethodOverlaySet    = "v1/overlay.set"
 	MethodOverlayToggle = "v1/overlay.toggle"
 
+	// Desktop settings that belong to no theme: idle timeouts and the OSD.
+	MethodDesktopStatus = "v1/desktop.status"
+	MethodDesktopSet    = "v1/desktop.set"
+
 	MethodLangList = "v1/lang.list"
 	MethodLangSet  = "v1/lang.set"
 
@@ -108,12 +112,13 @@ const (
 	TopicOverlay  Topic = "overlay"
 	TopicNotify   Topic = "notify"
 	TopicSound    Topic = "sound"
+	TopicDesktop  Topic = "desktop"
 )
 
 // ValidTopic reports whether a topic is part of the v1 protocol.
 func ValidTopic(t Topic) bool {
 	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound:
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound, TopicDesktop:
 		return true
 	default:
 		return false

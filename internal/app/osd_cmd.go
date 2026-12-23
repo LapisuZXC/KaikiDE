@@ -30,7 +30,8 @@ func runOSD(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	kind, action := osd.Kind(fs.Arg(0)), osd.Action(fs.Arg(1))
-	apply, read, err := osd.Commands(kind, action)
+	steps := osdSteps(stderr)
+	apply, read, err := osd.CommandsWith(kind, action, steps)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki osd: %v\n%s\n", err, osdUsage)
 		return 2
@@ -39,7 +40,18 @@ func runOSD(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		printOSDPlan(stdout, kind, apply, read)
 		return 0
 	}
-	return applyOSD(ctx, kind, action, stdout, stderr)
+	return applyOSD(ctx, kind, action, steps, stdout, stderr)
+}
+
+// osdSteps reads how far a key press moves the level from desktop.json. The
+// file is read here, not asked of kaikid: a key press must not wait for the
+// daemon. A broken file costs the setting, never the key.
+func osdSteps(stderr io.Writer) osd.Steps {
+	settings, err := buildDesktopService().Settings()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki osd: using the default steps: %v\n", err)
+	}
+	return osd.Steps{Volume: settings.OSD.VolumeStep, Brightness: settings.OSD.BrightnessStep}
 }
 
 func printOSDPlan(w io.Writer, kind osd.Kind, apply, read []string) {
@@ -50,8 +62,8 @@ func printOSDPlan(w io.Writer, kind osd.Kind, apply, read []string) {
 	_, _ = fmt.Fprintf(w, "would run: qs ipc -c kaiki call osd level %s <percent> <muted>\n", kind)
 }
 
-func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, stdout, stderr io.Writer) int {
-	level, err := osd.Service{Runner: execRunner{}}.Apply(ctx, kind, action)
+func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, steps osd.Steps, stdout, stderr io.Writer) int {
+	level, err := osd.Service{Runner: execRunner{}, Steps: steps}.Apply(ctx, kind, action)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki osd: %v\n", err)
 		return 1

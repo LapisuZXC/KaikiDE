@@ -70,6 +70,7 @@ func TestConfigExplainListsEveryDomain(t *testing.T) {
 	mustRunCLIOK(t, "theme", "switch", "kage", "--no-notify")
 	mustRunCLIOK(t, "sound", "volume", "35")
 	mustRunCLIOK(t, "notify", "settings", "--popup-max=2")
+	mustRunCLIOK(t, "desktop", "set", "--osd-volume-step=2")
 
 	rows := explainJSON(t)
 	want := map[string]struct {
@@ -83,6 +84,8 @@ func TestConfigExplainListsEveryDomain(t *testing.T) {
 		"fonts.size":                          {float64(10), origin.Theme},
 		"ui.radius":                           {float64(14), origin.Theme},
 		"ui.cursor":                           {"Bibata-Modern-Classic", origin.Theme},
+		"desktop.idle.lock":                   {float64(300), origin.Default},
+		"desktop.osd.volume_step":             {float64(2), origin.User},
 		"sound.volume":                        {float64(35), origin.User},
 		"sound.theme":                         {"kaiki-shrine", origin.Default},
 		"sound.events.device-added.enabled":   {true, origin.Default},
@@ -131,7 +134,7 @@ func TestConfigExplainTextShortensHomeAndNamesBuiltinThemes(t *testing.T) {
 func TestConfigExplainRefusesWhatItDoesNotKnow(t *testing.T) {
 	setupIsolatedEnv(t)
 	var stdout, stderr bytes.Buffer
-	if code := runCLI(t, &stdout, &stderr, "config", "explain", "nope.field"); code != 2 || !strings.Contains(stderr.String(), "anim, overlay, fonts, ui, sound") {
+	if code := runCLI(t, &stdout, &stderr, "config", "explain", "nope.field"); code != 2 || !strings.Contains(stderr.String(), "anim, overlay, fonts, ui, desktop, sound") {
 		t.Errorf("unknown domain: code=%d err=%q", code, stderr.String())
 	}
 	if code := runCLI(t, &stdout, &stderr, "config", "explain", "anim.nope"); code != 1 || !strings.Contains(stderr.String(), "anim.window_style") {

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
 // Service orchestrates declarative KaikiDE deployment, status reporting, and rollback.
@@ -56,7 +58,7 @@ func (s *Service) managedTargetPaths(opts ApplyOptions) []string {
 	if opts.Autostart {
 		paths = append(paths, filepath.Join(s.deps.HomeDir, ".bash_profile"))
 	}
-	if hp := s.hypridlePath(); shouldManageHypridle(hp) {
+	if hp := s.hypridlePath(); hypridle.Generated(hp) {
 		paths = append(paths, hp)
 	}
 	paths = append(paths, s.missingDefaultPaths()...)

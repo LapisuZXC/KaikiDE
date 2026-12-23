@@ -32,6 +32,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifySettingsHandlers()
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
+	d.registerDesktopHandlers()
 	d.registerAppsHandlers()
 	d.srv.Handle(protocol.MethodPluginsList, rpcPluginsList)
 	d.registerConfigHandlers()

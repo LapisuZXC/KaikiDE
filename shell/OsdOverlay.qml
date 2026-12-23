@@ -16,7 +16,8 @@ Scope {
     property bool muted: false
     property bool shown: false
 
-    readonly property int holdMs: 1500
+    // A desktop setting (desktop.json); 1500 until kaikid answers.
+    readonly property int holdMs: kaiki.desktopStatus ? kaiki.desktopStatus.values.osd.timeout_ms : 1500
     readonly property real fill: Math.max(0, Math.min(1, percent / 100))
     readonly property color levelColor: muted ? kaiki.muted : kaiki.accent1
 
