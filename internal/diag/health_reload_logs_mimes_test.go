@@ -143,6 +143,17 @@ func TestLogsHyprAndJournal(t *testing.T) {
 	if len(portalRes.Lines) != 1 || !strings.Contains(portalRes.Lines[0], "xdg-desktop-portal*") {
 		t.Errorf("portal lines = %q", portalRes.Lines)
 	}
+
+	// By who wrote the line, not by what it says; and no -g, which also turns
+	// the order around.
+	barRes, err := svc.Logs(context.Background(), "waybar", 10)
+	if err != nil {
+		t.Fatalf("Logs waybar failed: %v", err)
+	}
+	want := "journalctl --user -n 10 --no-pager _COMM=waybar + SYSLOG_IDENTIFIER=waybar + _SYSTEMD_USER_UNIT=waybar.service + USER_UNIT=waybar.service"
+	if len(barRes.Lines) != 1 || barRes.Lines[0] != want {
+		t.Errorf("waybar command = %q, want %q", barRes.Lines, want)
+	}
 }
 
 func TestMimesQueriesDefaults(t *testing.T) {
