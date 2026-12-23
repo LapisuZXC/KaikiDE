@@ -81,6 +81,8 @@ func TestConfigExplainListsEveryDomain(t *testing.T) {
 		"overlay.clock.enabled":               {true, origin.Default},
 		"fonts.ui":                            {"JetBrainsMono Nerd Font", origin.Theme},
 		"fonts.size":                          {float64(10), origin.Theme},
+		"ui.radius":                           {float64(14), origin.Theme},
+		"ui.cursor":                           {"Bibata-Modern-Classic", origin.Theme},
 		"sound.volume":                        {float64(35), origin.User},
 		"sound.theme":                         {"kaiki-shrine", origin.Default},
 		"sound.events.device-added.enabled":   {true, origin.Default},
@@ -129,7 +131,7 @@ func TestConfigExplainTextShortensHomeAndNamesBuiltinThemes(t *testing.T) {
 func TestConfigExplainRefusesWhatItDoesNotKnow(t *testing.T) {
 	setupIsolatedEnv(t)
 	var stdout, stderr bytes.Buffer
-	if code := runCLI(t, &stdout, &stderr, "config", "explain", "nope.field"); code != 2 || !strings.Contains(stderr.String(), "anim, overlay, fonts, sound") {
+	if code := runCLI(t, &stdout, &stderr, "config", "explain", "nope.field"); code != 2 || !strings.Contains(stderr.String(), "anim, overlay, fonts, ui, sound") {
 		t.Errorf("unknown domain: code=%d err=%q", code, stderr.String())
 	}
 	if code := runCLI(t, &stdout, &stderr, "config", "explain", "anim.nope"); code != 1 || !strings.Contains(stderr.String(), "anim.window_style") {
@@ -180,6 +182,7 @@ func TestDaemonStatusRPCsCarrySources(t *testing.T) {
 		protocol.MethodAnimStatus:     "window_style",
 		protocol.MethodOverlayStatus:  "clock.style",
 		protocol.MethodThemeFontsList: "ui",
+		protocol.MethodThemeUIStatus:  "radius",
 	} {
 		var res withSources
 		if err := client.Call(context.Background(), method, nil, &res); err != nil {

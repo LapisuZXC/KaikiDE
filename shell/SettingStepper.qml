@@ -24,6 +24,10 @@ Rectangle {
     // Shown as "default N" beside the value when the value differs from it;
     // below `from` there is no default to show.
     property int defaultValue: from - 1
+    // The field the number writes, as the tab's `sources` name it, and
+    // whether the user changed it: the title then carries the override dot.
+    property string sourceKey: ""
+    property bool overridden: false
     // SettingsSection collects the items that carry this as its focus stops.
     property bool settingFocusable: true
     // The value on screen: the steps not yet sent or not yet answered, else
@@ -103,6 +107,12 @@ Rectangle {
             font.family: stepper.kaiki.fontUI
             font.pixelSize: 11
             font.bold: true
+        }
+
+        SettingSourceDot {
+            anchors.verticalCenter: parent.verticalCenter
+            kaiki: stepper.kaiki
+            visible: stepper.overridden
         }
 
         Repeater {

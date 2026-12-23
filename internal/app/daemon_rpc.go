@@ -82,6 +82,8 @@ func (d *daemonRuntime) registerThemeHandlers() {
 	d.srv.Handle(protocol.MethodThemeFontsSet, d.rpcThemeFontsSet)
 	d.srv.Handle(protocol.MethodThemeFontsImport, d.rpcThemeFontsImport)
 	d.srv.Handle(protocol.MethodThemeFontsDelete, d.rpcThemeFontsDelete)
+	d.srv.Handle(protocol.MethodThemeUIStatus, d.rpcThemeUIStatus)
+	d.srv.Handle(protocol.MethodThemeUISet, d.rpcThemeUISet)
 	d.srv.Handle(protocol.MethodThemeExport, d.rpcThemeExport)
 	d.srv.Handle(protocol.MethodThemeImport, d.rpcThemeImport)
 	d.srv.Handle(protocol.MethodThemeDelete, d.rpcThemeDelete)

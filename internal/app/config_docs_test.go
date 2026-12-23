@@ -23,6 +23,7 @@ func documentedConfigs() map[string][]any {
 		"anim.json":    {anim.Config{}},
 		"overlay.json": {overlay.Config{}},
 		"fonts.json":   {theme.FontConfig{}},
+		"ui.json":      {theme.UIOverride{}},
 		"sounds.json":  {sound.Config{}},
 		// The per-app rules are read key by key and checked by review.
 		"notifications.json": {notify.Settings{}},

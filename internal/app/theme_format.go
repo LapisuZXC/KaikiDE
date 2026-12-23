@@ -10,7 +10,7 @@ import (
 )
 
 func printThemeUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki theme [--json] <list|current|validate|switch|wallpaper|fonts|export|import|delete> [args...]")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki theme [--json] <list|current|validate|switch|wallpaper|fonts|ui|export|import|delete> [args...]")
 }
 
 func formatDeleteReport(w io.Writer, rep theme.DeleteReport) {

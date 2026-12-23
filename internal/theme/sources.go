@@ -9,8 +9,9 @@ import (
 
 // FieldSources names, for every field of the theme's anim, clock, fonts and
 // ui blocks that the theme sets, the theme file that set it: the theme's own
-// or the nearest one it extends. Keys are "<block>.<field>". A field no file
-// in the chain sets is absent; it comes from the built-in defaults.
+// or the nearest one it extends. Keys are "<block>.<field>", and "cursor" and
+// "cursor_size" for the two that sit at the top of a theme file. A field no
+// file in the chain sets is absent; it comes from the built-in defaults.
 func (s *Service) FieldSources(id string) (origin.Sources, error) {
 	all, err := s.loadAllRaw()
 	if err != nil {
@@ -41,10 +42,16 @@ func (s *Service) FieldSources(id string) (origin.Sources, error) {
 	return out, nil
 }
 
-// styleFields lists the fields a raw theme sets in the blocks that settings
-// files can override, as "<block>.<field>".
+// styleFields lists the fields a raw theme sets that settings files can
+// override: those of its blocks as "<block>.<field>", and the cursor.
 func styleFields(rt RawTheme) map[string]struct{} {
 	out := map[string]struct{}{}
+	if rt.Cursor != "" {
+		out[uiFieldCursor] = struct{}{}
+	}
+	if rt.CursorSize != 0 {
+		out[uiFieldCursorSize] = struct{}{}
+	}
 	for block, v := range map[string]any{"anim": rt.Anim, "clock": rt.Clock, "fonts": rt.Fonts, "ui": rt.UI} {
 		for field := range origin.Fields(v) {
 			out[block+"."+field] = struct{}{}
@@ -81,6 +88,29 @@ func (s *Service) fontSources(id string, ov FontConfig) (origin.Sources, error) 
 	}
 	for key := range fontOverrideFields(ov) {
 		out[key] = origin.Source{Layer: origin.UserTheme, Theme: id, File: filepath.Clean(s.deps.FontsFile)}
+	}
+	return out, nil
+}
+
+// uiSources names the layer of each look field in force for theme id.
+func (s *Service) uiSources(id string, ov UIOverride) (origin.Sources, error) {
+	themeSrc, err := s.FieldSources(id)
+	if err != nil {
+		return nil, fmt.Errorf("ui sources: %w", err)
+	}
+	out := themeSrc.Sub("ui")
+	for _, key := range []string{uiFieldCursor, uiFieldCursorSize} {
+		if src, ok := themeSrc[key]; ok {
+			out[key] = src
+		}
+	}
+	for _, key := range UIFields() {
+		if _, ok := out[key]; !ok {
+			out[key] = origin.Source{Layer: origin.Default}
+		}
+	}
+	for _, key := range ov.fields() {
+		out[key] = origin.Source{Layer: origin.UserTheme, Theme: id, File: filepath.Clean(s.deps.UIFile)}
 	}
 	return out, nil
 }

@@ -265,10 +265,10 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
 	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, overlay.ErrInvalidState, theme.ErrInvalidFontsStore):
+	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	case errorsIsAny(err,
-		theme.ErrInvalidFont, theme.ErrInvalidBundle,
+		theme.ErrInvalidFont, theme.ErrInvalidBundle, theme.ErrInvalidUI,
 		assets.ErrInvalidArgument, assets.ErrInvalidAsset, assets.ErrTooLarge,
 		menu.ErrInvalidAction, menu.ErrInvalidEntry,
 		calendar.ErrInvalidDate, calendar.ErrInvalidTime, calendar.ErrInvalidLine, calendar.ErrInvalidPreset, calendar.ErrInvalidSetting, calendar.ErrUnsafePath,

@@ -26,7 +26,7 @@ Two rules follow from how the files are written:
 
 ```sh
 kaiki config explain                    # every setting: field, value, layer, file
-kaiki config explain anim               # one domain: anim, overlay, fonts, sound, notify
+kaiki config explain anim               # one domain: anim, overlay, fonts, ui, sound, notify
 kaiki config explain overlay.clock.style
 kaiki config explain --json sound.events.device-added
 ```
@@ -42,7 +42,7 @@ The last column is what to edit to change the value: a file, `built-in theme <id
 
 `--json` prints a list of `{"field", "value", "layer", "file", "theme", "shadows_builtin"}`; `file` is absolute, and absent for `default` and for a built-in theme.
 
-With kaikid running the command reads `sources` from the status RPCs (`v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/sound.status`, `v1/notify.settings`; see [`protocol.md`](protocol.md#where-a-value-comes-from)); without it, it runs the same code on the files. A file that does not parse is reported and the other domains are still printed; the exit status is then 1.
+With kaikid running the command reads `sources` from the status RPCs (`v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/theme.ui_status`, `v1/sound.status`, `v1/notify.settings`; see [`protocol.md`](protocol.md#where-a-value-comes-from)); without it, it runs the same code on the files. A file that does not parse is reported and the other domains are still printed; the exit status is then 1.
 
 The domain fills `sources` in the code that merges its layers (`internal/origin` holds the layer names and the comparison `anim.json` and `overlay.json` share). To add a settings file: return `sources` from its status, and add one entry to `explainDomains()` in `internal/app/config_explain.go`.
 
@@ -127,6 +127,22 @@ Font choices per theme ([`theme.md`](theme.md)). Set by the hub's Fonts section 
 | `size` | `6` to `32`; for apps, not the Quickshell panels | the theme's `fonts.size`, else `10` | hub, `--size` |
 | `fallback` | a list of families tried after `ui` | the theme's `fonts.fallback`, else none | the file only |
 | `packages` | read in a theme file only (the Arch packages that carry its fonts); ignored here | | |
+
+## `ui.json`
+
+The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, card layout and cursor. Set by the hub's Desktop section and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `themes` | by theme id, an object with the keys below | none | removed by `kaiki theme ui reset` and the hub's Theme Default |
+| `radius` | `0` to `48`: the corner radius, in px | the theme's `ui.radius`, else `12` | hub, `--radius` |
+| `border_width` | `0` to `8`, in px | the theme's `ui.border_width`, else `1` | hub, `--border-width` |
+| `glow_intensity` | `0` to `1` | the theme's `ui.glow_intensity`, else `0.16` (`0` for a light theme) | hub, `--glow` |
+| `layout` | `glass`, `ledger`, `shrine`: how the panels' cards are drawn | the theme's `ui.layout`, else `glass` (`ledger` for a light theme) | hub, `--layout` |
+| `cursor` | an installed cursor theme | the theme's `cursor`, else `Bibata-Modern-Classic` | hub, `--cursor` |
+| `cursor_size` | `16` to `128` | the theme's `cursor_size`, else `24` | hub, `--cursor-size` |
+
+`explain` shows these as `ui.<key>`. A file that does not parse, or holds a value out of range, is not in effect at all: every theme wears its own look until it is fixed, and nothing overwrites it.
 
 ## `sounds.json`
 

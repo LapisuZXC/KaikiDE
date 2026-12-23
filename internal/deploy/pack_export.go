@@ -131,6 +131,12 @@ func (s *Service) exportThemesEntries() []packExportEntry {
 		recordThemeCursor(tf.data, cursors)
 	}
 
+	// ui.json itself travels with the wm module; the cursor themes its entries
+	// select are theme assets, like the ones the theme files name.
+	if raw, err := os.ReadFile(filepath.Join(s.deps.ConfigDir, "kaiki", "ui.json")); err == nil {
+		recordUICursors(raw, cursors)
+	}
+
 	entries = appendIfFileExists(entries, "themes/fonts.json", filepath.Join(s.deps.ConfigDir, "kaiki", "fonts.json"))
 	entries = appendIfFileExists(entries, "themes/theme.json", filepath.Join(s.deps.ConfigDir, "kaiki", "theme.json"))
 	entries = append(entries, collectRecursiveExportFiles(filepath.Join(s.dataDir(), "wallpapers"), "themes/wallpapers")...)
@@ -149,6 +155,18 @@ func recordThemeCursor(themeJSON []byte, out map[string]bool) {
 	}
 	if cur := strings.TrimSpace(meta.Cursor); cur != "" {
 		out[cur] = true
+	}
+}
+
+func recordUICursors(uiJSON []byte, out map[string]bool) {
+	var store struct {
+		Themes map[string]json.RawMessage `json:"themes"`
+	}
+	if json.Unmarshal(uiJSON, &store) != nil {
+		return
+	}
+	for _, entry := range store.Themes {
+		recordThemeCursor(entry, out)
 	}
 }
 
@@ -182,6 +200,7 @@ func (s *Service) exportWMEntries() []packExportEntry {
 		{"wm/waybar/style.css", filepath.Join(s.deps.ConfigDir, "waybar", "style.css")},
 		{"wm/anim.json", filepath.Join(s.deps.ConfigDir, "kaiki", "anim.json")},
 		{"wm/overlay.json", filepath.Join(s.deps.ConfigDir, "kaiki", "overlay.json")},
+		{"wm/ui.json", filepath.Join(s.deps.ConfigDir, "kaiki", "ui.json")},
 		{"wm/notifications.json", filepath.Join(s.deps.ConfigDir, "kaiki", "notifications.json")},
 		{"wm/sounds.json", filepath.Join(s.deps.ConfigDir, "kaiki", "sounds.json")},
 		{"wm/hypridle.conf", s.hypridlePath()},

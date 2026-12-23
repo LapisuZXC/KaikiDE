@@ -68,6 +68,7 @@ func (p deletePlan) hasDeletables() bool {
 		p.wpDir != "" ||
 		p.hasState ||
 		p.hasFontOverride ||
+		p.hasUIOverride ||
 		p.manifestFile != "" ||
 		p.hasOwnedAssets()
 }
@@ -157,6 +158,9 @@ func (s *Service) collectSiblingAssetRefs(excludedID string) siblingAssetRefs {
 		if otherID != excludedID {
 			refs.addTheme(rt)
 		}
+	}
+	for _, cur := range s.uiOverrideCursors(excludedID) {
+		refs.cursors[cur] = true
 	}
 	s.addSiblingManifestRefs(excludedID, &refs)
 	return refs

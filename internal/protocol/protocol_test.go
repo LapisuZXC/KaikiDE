@@ -79,6 +79,7 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 		{"request_notify_settings_patch.golden.json", 10, protocol.MethodNotifySettings, `{"popup":{"max":2}}`},
 		// A listed file is opened by its id; the request has no path.
 		{"request_config_open.golden.json", 11, protocol.MethodConfigOpen, `{"id":"hypr/user.lua"}`},
+		{"request_theme_ui_set_patch.golden.json", 12, protocol.MethodThemeUISet, `{"radius":8}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {
