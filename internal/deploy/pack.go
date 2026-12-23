@@ -118,6 +118,9 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if hasManifest {
 		describePack(&rep, manifest)
 	}
+	if rep.Targets, err = s.planTargets(ops); err != nil {
+		return rep, nil, err
+	}
 	if rep.Packages, err = packPackages(ops); err != nil {
 		return rep, nil, err
 	}
@@ -352,7 +355,7 @@ func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
 		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false},
 		{"fonts-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "fonts.json"), "fonts.json"}, filepath.Join(kaiki, "fonts.json"), false},
 		{"theme-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "theme.json")}, filepath.Join(kaiki, "theme.json"), false},
-		{"targets-config", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "targets.json"), "targets.json"}, filepath.Join(kaiki, "targets.json"), false},
+		{packTargetsOp, PackModuleApps, packStrategyReplace, packTargetsPaths(), filepath.Join(kaiki, "targets.json"), false},
 		{"pkg-user-list", PackModulePackages, packStrategyAdditive, []string{filepath.Join("packages", "pkg_user.lst"), "pkg_user.lst"}, filepath.Join(kaiki, "pkg_user.lst"), true},
 	}
 }

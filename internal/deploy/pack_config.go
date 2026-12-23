@@ -188,6 +188,11 @@ func packContents(rootReal string, manifest PackManifest) (PackInfo, error) {
 			info.Modules = append(info.Modules, mod)
 		}
 	}
+	if _, enabled := resolveManifestModule(manifest, true, PackModuleApps); enabled {
+		if err := checkPackTargets(rootReal); err != nil {
+			return PackInfo{}, err
+		}
+	}
 	if manifest.Version < 2 {
 		return info, nil
 	}

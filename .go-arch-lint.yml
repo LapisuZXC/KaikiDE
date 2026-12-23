@@ -84,6 +84,11 @@ components:
   wallpapers:
     in: wallpapers
 
+  # Reads targets.json, the declared theme targets: leaf package.
+  # deploy reads it too, so the plan of kaiki pack apply shows what a theme switch will write and run.
+  targets:
+    in: targets
+
   # Theme engine: schemas, inheritance, WCAG validation, and parallel target adapters.
   theme:
     in: theme
@@ -225,6 +230,7 @@ deps:
       - platformWriteGuard
       - platformXcursor
       - origin
+      - targets
       - wallpapers
   anim:
     mayDependOn:
@@ -273,6 +279,7 @@ deps:
       - configsFiles
       - layout
       - plugin
+      - targets
       - platformWriteGuard
       - platformHypridle
   calendar:
