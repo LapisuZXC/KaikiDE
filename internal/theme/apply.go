@@ -42,7 +42,8 @@ type ApplyReport struct {
 	Skipped int            `json:"skipped"`
 	Failed  int            `json:"failed"`
 	Results []TargetResult `json:"results"`
-	// Backups lists the copies kept of user configs that targets replaced.
+	// Backups lists the copies kept of user configs that targets replaced, and
+	// of a damaged state.json.
 	Backups []string `json:"backups,omitempty"`
 }
 
@@ -86,8 +87,7 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 		return ApplyReport{}, fmt.Errorf("%w: %s: %s", ErrInvalidTheme, id, strings.Join(v.Errors, "; "))
 	}
 
-	st := s.LoadState()
-	env := s.buildTargetEnv(resolved, st)
+	env := s.buildTargetEnv(resolved, s.LoadState())
 	results := runTargets(ctx, userTargets(env, allTargets()), resolved, env, opts.DryRun)
 
 	rep := summarizeReport(resolved, opts.DryRun, results)
@@ -96,8 +96,12 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 		return rep, nil
 	}
 
-	if err := s.persistAppliedState(st, resolved.ID, env.wallpaper); err != nil {
+	backup, err := s.persistAppliedState(resolved.ID, env.wallpaper)
+	if err != nil {
 		return rep, err
+	}
+	if backup != "" {
+		rep.Backups = append(rep.Backups, backup)
 	}
 	if env.waylandLive && !opts.NoNotify && s.deps.Runner != nil {
 		s.sendThemeNotification(ctx, resolved, env)
@@ -105,15 +109,14 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 	return rep, nil
 }
 
-func (s *Service) persistAppliedState(st State, themeID, wallpaper string) error {
-	st.Theme = themeID
-	if wallpaper != "" {
-		if st.Wallpapers == nil {
-			st.Wallpapers = make(map[string]string)
+// persistAppliedState returns the copy kept of a damaged state.json, if any.
+func (s *Service) persistAppliedState(themeID, wallpaper string) (backup string, err error) {
+	return s.updateState(func(st *State) {
+		st.Theme = themeID
+		if wallpaper != "" {
+			st.Wallpapers[themeID] = wallpaper
 		}
-		st.Wallpapers[themeID] = wallpaper
-	}
-	return s.SaveState(st)
+	})
 }
 
 func (s *Service) buildTargetEnv(t ResolvedTheme, st State) targetEnv {

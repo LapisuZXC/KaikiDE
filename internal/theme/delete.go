@@ -280,12 +280,12 @@ func (s *Service) executeDeleteRemoval(id string, plan deletePlan) error {
 		return err
 	}
 	if plan.hasState {
-		st := s.LoadState()
-		if st.Theme == id && !plan.restore {
-			st.Theme = ""
-		}
-		delete(st.Wallpapers, id)
-		if err := s.SaveState(st); err != nil {
+		if _, err := s.updateState(func(st *State) {
+			if st.Theme == id && !plan.restore {
+				st.Theme = ""
+			}
+			delete(st.Wallpapers, id)
+		}); err != nil {
 			return err
 		}
 	}

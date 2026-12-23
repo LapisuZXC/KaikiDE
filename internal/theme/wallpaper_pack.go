@@ -150,14 +150,10 @@ func packConflicts(stageRoot, dstDir string, names []string) []string {
 // selectPackDefault makes path the theme's wallpaper. When the theme is the one
 // the user has active, it is applied live, as picking it in the panel would.
 func (s *Service) selectPackDefault(ctx context.Context, themeID, path string) error {
-	st := s.LoadState()
-	if st.Theme == themeID {
+	if s.LoadState().Theme == themeID {
 		_, err := s.SetWallpaper(ctx, path, true)
 		return err
 	}
-	if st.Wallpapers == nil {
-		st.Wallpapers = make(map[string]string)
-	}
-	st.Wallpapers[themeID] = path
-	return s.SaveState(st)
+	_, err := s.updateState(func(st *State) { st.Wallpapers[themeID] = path })
+	return err
 }

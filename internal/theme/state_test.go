@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -82,3 +83,88 @@ func TestCurrentIDFallsBackToDefaultTheme(t *testing.T) {
 		})
 	}
 }
+
+// state.json holds the wallpaper of every theme. A file that does not parse is
+// kept aside before the next change replaces it.
+func TestDamagedStateIsKeptAside(t *testing.T) {
+	t.Parallel()
+	const damaged = `{"theme": "yomi", "wallpapers": {"kage": "/w/k.png",}}`
+	for name, change := range map[string]func(*theme.Service, string) error{
+		"switch": func(svc *theme.Service, broken string) error {
+			rep, err := svc.Apply(context.Background(), "kage", theme.ApplyOptions{NoNotify: true})
+			if err == nil && !slices.Contains(rep.Backups, broken) {
+				t.Errorf("Backups = %v, want %s named", rep.Backups, broken)
+			}
+			return err
+		},
+		"wallpaper": func(svc *theme.Service, _ string) error {
+			_, err := svc.CycleWallpaper(context.Background(), "next", true)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			state := filepath.Join(home, ".local", "state", "kaiki", "state.json")
+			mustWriteThemeFile(t, state, damaged)
+			mustWriteThemeFile(t, filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "kage", "a.png"), "png")
+			svc := theme.New(theme.Deps{HomeDir: home, ProcDir: t.TempDir()})
+			// A dry run changes nothing.
+			if _, err := svc.Apply(context.Background(), "kage", theme.ApplyOptions{DryRun: true}); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFileStr(t, state); got != damaged || pathExistsForTest(state+".kaiki-backup") {
+				t.Errorf("a dry run touched state.json: %q", got)
+			}
+			if err := change(svc, state+".kaiki-backup"); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFileStr(t, state+".kaiki-backup"); got != damaged {
+				t.Errorf("state.json.kaiki-backup = %q, want the damaged file", got)
+			}
+			if st := svc.LoadState(); st.Theme != "kage" {
+				t.Errorf("state after the change = %+v", st)
+			}
+		})
+	}
+}
+
+// A wallpaper picked for another theme while a switch renders its targets must
+// survive the switch.
+func TestApplyKeepsStateWrittenMeanwhile(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	hypr := &stateWritingHypr{}
+	svc := theme.New(theme.Deps{
+		HomeDir: home, ProcDir: t.TempDir(), WaylandDisplay: "wayland-test", Hypr: hypr,
+		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
+	})
+	hypr.save = func() error {
+		return svc.SaveState(theme.State{Theme: "yomi", Wallpapers: map[string]string{"shiro": "/w/s.png"}})
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".config", "hypr"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Apply(context.Background(), "kage", theme.ApplyOptions{NoNotify: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !hypr.called {
+		t.Fatal("the hyprland target did not run")
+	}
+	if st := svc.LoadState(); st.Theme != "kage" || st.Wallpapers["shiro"] != "/w/s.png" {
+		t.Errorf("state = %+v, want kage active and shiro's wallpaper kept", st)
+	}
+}
+
+// stateWritingHypr changes state.json in the middle of a switch.
+type stateWritingHypr struct {
+	save   func() error
+	called bool
+}
+
+func (h *stateWritingHypr) Reload(context.Context) error {
+	h.called = true
+	return h.save()
+}
+
+func (h *stateWritingHypr) SetCursor(context.Context, string, int) error { return nil }

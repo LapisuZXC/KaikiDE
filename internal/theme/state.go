@@ -2,12 +2,14 @@ package theme
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
 
 func writeFileAtomic(path string, data []byte) error {
@@ -101,7 +103,8 @@ func (s *Service) LoadSettings() Settings {
 	return st
 }
 
-// LoadState reads state.json (returns an empty State without error when missing).
+// LoadState reads state.json (an empty State when it is missing or does not
+// parse). To change the file use updateState, which keeps a damaged one.
 func (s *Service) LoadState() State {
 	if s.deps.StateFile == "" {
 		return State{}
@@ -115,6 +118,36 @@ func (s *Service) LoadState() State {
 		return State{}
 	}
 	return st
+}
+
+// updateState applies change to state.json as it is on disk now, not to a copy
+// read earlier: a theme switch takes a while, and what another process stored
+// meanwhile must survive it. A file that does not parse is kept as a
+// .kaiki-backup, whose path is returned, because the new state replaces the
+// wallpaper choice of every theme.
+func (s *Service) updateState(change func(*State)) (backup string, err error) {
+	if s.deps.StateFile == "" {
+		return "", nil
+	}
+	var st State
+	raw, err := os.ReadFile(filepath.Clean(s.deps.StateFile))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return "", fmt.Errorf("read state: %w", err)
+	default:
+		if json.Unmarshal(raw, &st) != nil {
+			st = State{}
+			if backup, err = writeguard.KeepBackup(s.deps.StateFile, raw); err != nil {
+				return "", err
+			}
+		}
+	}
+	if st.Wallpapers == nil {
+		st.Wallpapers = make(map[string]string)
+	}
+	change(&st)
+	return backup, s.SaveState(st)
 }
 
 // SaveState atomically writes state.json.

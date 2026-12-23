@@ -39,10 +39,9 @@ func (s *Service) CycleWallpaper(ctx context.Context, direction string, noNotify
 		return WallpaperResult{}, err
 	}
 
-	st := s.LoadState()
-	nextIdx := pickNextWallpaperIndex(wps, st.Wallpapers[id], step)
+	nextIdx := pickNextWallpaperIndex(wps, s.LoadState().Wallpapers[id], step)
 	chosen := wps[nextIdx]
-	if err := s.persistAppliedState(st, id, chosen); err != nil {
+	if _, err := s.persistAppliedState(id, chosen); err != nil {
 		return WallpaperResult{}, err
 	}
 	s.syncWallpaperTargets(ctx, resolved, chosen)
@@ -75,8 +74,7 @@ func (s *Service) SetWallpaper(ctx context.Context, path string, noNotify bool) 
 		return WallpaperResult{}, err
 	}
 	idx, total := s.resolveWallpaperPosition(id, cleanPath)
-	st := s.LoadState()
-	if err := s.persistAppliedState(st, id, cleanPath); err != nil {
+	if _, err := s.persistAppliedState(id, cleanPath); err != nil {
 		return WallpaperResult{}, err
 	}
 	s.syncWallpaperTargets(ctx, resolved, cleanPath)
