@@ -1,0 +1,66 @@
+import QtQuick
+
+// The settings hub's one button: a tab, a choice, a switch or an action.
+// SettingsSection moves the keyboard focus onto it with the arrows; Enter or
+// Space then do what a click does.
+Rectangle {
+    id: btn
+
+    required property var kaiki
+    property string label: ""
+    // Filled with the accent: the selected choice, a switch that is on.
+    property bool on: false
+    // The setting does nothing right now (another engine, a lower intensity).
+    property bool dim: false
+    property color fill: kaiki.bg0
+    property color textColor: kaiki.fg0
+    property int textSize: 11
+    property bool bold: true
+    property int padding: 11
+    // SettingsSection collects the items that carry this as its focus stops.
+    property bool settingFocusable: true
+    readonly property bool hovered: mouse.containsMouse
+
+    signal clicked()
+
+    implicitWidth: text.implicitWidth + 2 * padding
+    implicitHeight: 30
+    radius: 8
+    opacity: dim ? 0.55 : 1
+    color: on ? kaiki.accent1 : (hovered ? kaiki.bg2 : fill)
+    Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }
+    border.width: 1
+    border.color: kaiki.borderIn
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            btn.clicked();
+            event.accepted = true;
+        }
+    }
+
+    Text {
+        id: text
+        anchors.centerIn: parent
+        text: btn.label
+        color: btn.on ? btn.kaiki.accent1Fg : btn.textColor
+        Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }
+        font.family: btn.kaiki.fontUI
+        font.pixelSize: btn.textSize
+        font.bold: btn.bold
+    }
+
+    SettingFocusRing {
+        kaiki: btn.kaiki
+        visible: btn.activeFocus
+        onAccent: btn.on
+    }
+
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: btn.clicked()
+    }
+}
