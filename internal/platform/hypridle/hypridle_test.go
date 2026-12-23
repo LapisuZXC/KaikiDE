@@ -33,7 +33,7 @@ func TestRenderWritesOneListenerPerTimeout(t *testing.T) {
 	for _, want := range []string{
 		"lock_cmd = pidof hyprlock || hyprlock",
 		"timeout = 300\n    on-timeout = loginctl lock-session",
-		"timeout = 330\n    on-timeout = hyprctl dispatch dpms off\n    on-resume = hyprctl dispatch dpms on",
+		"timeout = 330\n    on-timeout = hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })'\n    on-resume = hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })'",
 		"timeout = 900\n    on-timeout = systemctl suspend",
 	} {
 		if !strings.Contains(got, want) {
@@ -52,7 +52,7 @@ func TestRenderWritesOneListenerPerTimeout(t *testing.T) {
 	}
 	got = string(raw)
 	if !strings.Contains(got, "timeout = 120\n    on-timeout = loginctl lock-session") || strings.Count(got, "listener {") != 1 ||
-		strings.Contains(got, "dpms off") || strings.Contains(got, "systemctl suspend") {
+		strings.Contains(got, "hl.dsp.dpms({ action = \"off\"") || strings.Contains(got, "systemctl suspend") {
 		t.Errorf("lock-only hypridle.conf:\n%s", got)
 	}
 }

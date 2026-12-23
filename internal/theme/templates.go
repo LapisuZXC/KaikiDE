@@ -144,9 +144,20 @@ func templateFuncs() template.FuncMap {
 		"stripHash": func(s string) string { return strings.TrimPrefix(s, "#") },
 		"rgbCSV":    rgbCSV,
 		"q":         quoteValue,
+		"hyprlang":  hyprlangValue,
 		"mixHex":    mixHex,
 		"xmlEsc":    xmlEsc,
 	}
+}
+
+// hyprlangValue writes a string as a hyprlang value. The language has no quotes:
+// a line break would start a new setting, so it is refused, and "#" starts a
+// comment unless it is doubled.
+func hyprlangValue(s string) (string, error) {
+	if hasControlChar(s) {
+		return "", fmt.Errorf("%w: control character in %q", ErrInvalidTheme, s)
+	}
+	return strings.ReplaceAll(s, "#", "##"), nil
 }
 
 func loadTemplateSource(env targetEnv, name string) (string, error) {

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
@@ -301,10 +302,16 @@ func isSafeFilename(name string) bool {
 	if name == "" || name == "." || name == ".." {
 		return false
 	}
-	if strings.ContainsAny(name, `/\`) {
+	if strings.ContainsAny(name, `/\`) || hasControlChar(name) {
 		return false
 	}
 	return filepath.Base(name) == name
+}
+
+// hasControlChar reports whether s could break out of a line, in a config that
+// has no quoting or in a terminal.
+func hasControlChar(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
 }
 
 func signalProcessByName(procDir, comm string, sigs []syscall.Signal, signaler SignalSender) {

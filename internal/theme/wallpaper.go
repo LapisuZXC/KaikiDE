@@ -97,6 +97,9 @@ func validateWallpaperFile(path string) (string, error) {
 		return "", fmt.Errorf("%w: wallpaper path is required", ErrInvalidTheme)
 	}
 	cleanPath := filepath.Clean(trimmed)
+	if hasControlChar(cleanPath) {
+		return "", fmt.Errorf("%w: control character in wallpaper path %q", ErrInvalidTheme, cleanPath)
+	}
 	info, err := os.Stat(cleanPath)
 	if err != nil || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("%w: wallpaper %q not found", ErrNotFound, cleanPath)
@@ -155,7 +158,7 @@ func scanWallpaperFiles(dir string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && isWallpaperExt(filepath.Ext(e.Name())) {
+		if !e.IsDir() && isSafeFilename(e.Name()) && !strings.HasPrefix(e.Name(), ".") && isWallpaperExt(filepath.Ext(e.Name())) {
 			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -187,7 +190,8 @@ func pickNextWallpaperIndex(wps []string, cur string, step int) int {
 func (s *Service) syncWallpaperTargets(ctx context.Context, resolved ResolvedTheme, wallpaperPath string) {
 	st := State{Theme: resolved.ID, Wallpapers: map[string]string{resolved.ID: wallpaperPath}}
 	env := s.buildTargetEnv(resolved, st)
-	for _, tgt := range []target{rofiTarget{}, hyprlockTarget{}, loginTarget{}} {
+	file, _ := readTargetsFile(env)
+	for _, tgt := range switchBuiltins(file, []target{rofiTarget{}, hyprlockTarget{}, loginTarget{}}) {
 		if tgt.Available(env) {
 			_ = tgt.Apply(ctx, resolved, env)
 		}
