@@ -195,6 +195,10 @@ func (d *daemonRuntime) handleOverlaySet(raw json.RawMessage) (any, *protocol.RP
 	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 		return nil, rpcErr
 	}
+	// Under themeMu, so a theme switch cannot change the active theme between
+	// reading its id and saving the clock look under it.
+	d.themeMu.Lock()
+	defer d.themeMu.Unlock()
 	curThemeID, _ := d.themeSvc.CurrentID()
 	saved, err := d.saveOverlayConfig(curThemeID, p)
 	if err != nil {

@@ -358,7 +358,8 @@ func (s *Service) LoadConfig() (Config, error) {
 		return Config{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidConfig, path, err)
 	}
 	if err := cfg.Validate(); err != nil {
-		return Config{}, err
+		// Name the file: the error reaches a user who has to open it.
+		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return cfg, nil
 }

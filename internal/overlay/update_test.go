@@ -200,3 +200,97 @@ func readOverlayFile(t *testing.T, home string) string {
 	}
 	return string(raw)
 }
+
+// Deleting overlay.json is how a user resets it. What kaikid read from the
+// file before must not come back, neither on a read nor through the next write.
+func TestManagerForgetsDeletedFile(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
+	mgr.ApplyThemeClockDefaults(overlay.StyleOutline, overlay.PosTopLeft, overlay.SizeS)
+	if _, err := mgr.Update("kage", overlay.Patch{
+		Clock:         overlay.ClockPreset{Style: overlay.StyleCyber, Enabled: boolPtr(false)},
+		ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true)},
+	}); err != nil {
+		t.Fatalf("seed Update: %v", err)
+	}
+	if err := os.Remove(overlayFile(home)); err != nil {
+		t.Fatalf("remove overlay.json: %v", err)
+	}
+
+	wantClock := overlay.ClockConfig{Enabled: true, Style: overlay.StyleOutline, Position: overlay.PosTopLeft, Size: overlay.SizeS}
+	cfg, err := mgr.Config()
+	if err != nil || cfg.Clock != wantClock || cfg.ActivateLinux.Enabled || len(cfg.Themes) != 0 {
+		t.Errorf("Config after delete = (%+v, %v), want the theme's clock defaults and nothing saved", cfg, err)
+	}
+	cfg, err = mgr.Toggle("activate")
+	if err != nil || cfg.Clock != wantClock || !cfg.ActivateLinux.Enabled || len(cfg.Themes) != 0 {
+		t.Errorf("Toggle after delete = (%+v, %v), want defaults plus the watermark", cfg, err)
+	}
+	if raw := readOverlayFile(t, home); strings.Contains(raw, "cyber") || strings.Contains(raw, `"themes"`) {
+		t.Errorf("deleted content written back:\n%s", raw)
+	}
+}
+
+// A patch that changes nothing must not touch the file: not create it, and
+// not reformat one the user wrote.
+func TestManagerUpdateWithoutChangeWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
+	if _, err := mgr.Update("kage", overlay.Patch{}); err != nil {
+		t.Fatalf("empty Update: %v", err)
+	}
+	if _, err := os.Stat(overlayFile(home)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("overlay.json exists after an empty patch (stat err = %v)", err)
+	}
+
+	const handWritten = `{"clock":{"enabled":true,"style":"cyber","position":"center","size":"L"},"activate_linux":{"enabled":false,"lang":"ru"}}`
+	writeOverlayFile(t, home, handWritten)
+	cfg, err := mgr.Update("kage", overlay.Patch{
+		Clock:         overlay.ClockPreset{Style: overlay.StyleCyber, Enabled: boolPtr(true)},
+		ActivateLinux: overlay.ActivatePatch{Lang: overlay.LangRU},
+	})
+	if err != nil || cfg.Clock.Style != overlay.StyleCyber || len(cfg.Themes) != 0 {
+		t.Errorf("no-op Update = (%+v, %v), want the config as it is", cfg, err)
+	}
+	if got := readOverlayFile(t, home); got != handWritten {
+		t.Errorf("no-op Update rewrote the file:\n%s", got)
+	}
+}
+
+// Whether the clock shows used to be saved per theme. Those entries are dead
+// now, and a file kaikid writes should not keep them around to mislead.
+func TestManagerDropsLegacyPerThemeEnabledOnSave(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	writeOverlayFile(t, home, `{
+  "clock": {"enabled": true, "style": "cyber", "position": "center", "size": "L"},
+  "activate_linux": {"enabled": false, "lang": "en"},
+  "themes": {"kage": {"enabled": false, "style": "cyber"}, "yomi": {"enabled": true, "size": "S"}}
+}`)
+	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
+	cfg, err := mgr.Toggle("activate")
+	if err != nil || cfg.Themes["kage"].Style != overlay.StyleCyber || cfg.Themes["yomi"].Size != overlay.SizeS {
+		t.Fatalf("Toggle = (%+v, %v), want both theme looks kept", cfg, err)
+	}
+	if raw := readOverlayFile(t, home); strings.Count(raw, `"enabled"`) != 2 {
+		t.Errorf("overlay.json still records enabled per theme:\n%s", raw)
+	}
+}
+
+// A file that parses but holds a value kaiki does not know is as broken as a
+// typo, and the error has to say which file to open.
+func TestManagerNamesFileWithInvalidValue(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	writeOverlayFile(t, home, `{"clock":{"enabled":true,"style":"neon","position":"center","size":"L"},"activate_linux":{"enabled":false,"lang":"en"}}`)
+	_, err := overlay.NewManager(overlay.Deps{HomeDir: home}).Config()
+	if !errors.Is(err, overlay.ErrInvalidState) || !strings.Contains(err.Error(), overlayFile(home)) {
+		t.Errorf("Config err = %v, want ErrInvalidState naming %s", err, overlayFile(home))
+	}
+}

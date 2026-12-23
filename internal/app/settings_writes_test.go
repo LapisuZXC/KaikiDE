@@ -310,6 +310,82 @@ func subscribeOnOwnConn(t *testing.T, cfgDir string, topic protocol.Topic) *ipc.
 	return sub
 }
 
+// When the apply step fails, anim.json already holds the change. The hub must
+// still hear of it, or it keeps showing the old value over a new file.
+func TestDaemonAnimSetAnnouncesSavedConfigWhenApplyFails(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicAnim)
+	// A directory where animations.lua goes makes the write, and so the apply, fail.
+	lua := filepath.Join(filepath.Dir(filepath.Dir(cfgDir)), "cache", "kaiki", "animations.lua")
+	if err := os.MkdirAll(filepath.Join(lua, "blocker"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := client.Call(context.Background(), protocol.MethodAnimSet, map[string]any{"speed": "fast"}, nil); err == nil {
+		t.Fatal("anim.set succeeded although animations.lua cannot be written")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	ev, err := sub.Next(ctx)
+	var data animSetReply
+	if err != nil || ev.Type != "updated" || json.Unmarshal(ev.Data, &data) != nil || data.Config.Speed != anim.SpeedFast {
+		t.Errorf("event after a failed apply = (%+v, %v), want anim/updated carrying speed fast", ev, err)
+	}
+}
+
+// A settings file that cannot be read must not make a theme switch fail, but
+// the skipped clock and animation sync has to be visible somewhere.
+func TestThemeSwitchReportsSettingsItCouldNotSync(t *testing.T) {
+	const broken = `{"clock": {"style": "cyber",},}`
+	breakFiles := func(t *testing.T, cfgDir string) {
+		t.Helper()
+		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"overlay.json", "anim.json"} {
+			if err := os.WriteFile(filepath.Join(cfgDir, name), []byte(broken), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	assertReported := func(t *testing.T, where, log string) {
+		t.Helper()
+		for _, name := range []string{"overlay.json", "anim.json"} {
+			if !strings.Contains(log, name) {
+				t.Errorf("%s does not mention the broken %s:\n%s", where, name, log)
+			}
+		}
+	}
+
+	t.Run("daemon", func(t *testing.T) {
+		sockPath := setupTestDaemonSocket(t)
+		cfgDir := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "config", "kaiki")
+		breakFiles(t, cfgDir)
+		ctx, cancel := context.WithCancel(context.Background())
+		var stdout, daemonLog bytes.Buffer
+		done := make(chan int, 1)
+		go func() { done <- app.RunDaemon(ctx, nil, &stdout, &daemonLog) }()
+		client := dialTestDaemon(t, sockPath)
+		err := client.Call(context.Background(), protocol.MethodThemeSwitch, map[string]any{"target": "yomi", "no_notify": true}, nil)
+		_ = client.Close()
+		cancel()
+		<-done
+		if err != nil {
+			t.Fatalf("theme.switch with broken settings files: %v", err)
+		}
+		assertReported(t, "kaikid's stderr", daemonLog.String())
+	})
+
+	t.Run("fallback", func(t *testing.T) {
+		breakFiles(t, filepath.Join(setupIsolatedEnv(t), "config", "kaiki"))
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), []string{"theme", "switch", "yomi", "--no-notify"}, &stdout, &stderr); code != 0 {
+			t.Fatalf("theme switch code=%d err=%q", code, stderr.String())
+		}
+		assertReported(t, "kaiki's stderr", stderr.String())
+	})
+}
+
 func readSettings(t *testing.T, cfgDir, name string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Clean(filepath.Join(cfgDir, name)))

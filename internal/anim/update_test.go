@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
@@ -93,5 +94,28 @@ func TestUpdateConfigForThemeLeavesBrokenFileUntouched(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Clean(animFile(home)))
 	if err != nil || string(raw) != broken {
 		t.Errorf("broken anim.json was rewritten: (%q, %v)", raw, err)
+	}
+}
+
+// A file that parses but holds a value kaiki does not know is as broken as a
+// typo, and the error has to say which file to open.
+func TestLoadConfigNamesFileWithInvalidValue(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(animFile(home)), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		`{"engine":"auto","window_style":"cloth","intensity":"full","speed":"warp"}`,
+		`{"engine":"auto","window_style":"cloth","intensity":"full","speed":"fast","themes":{"kage":{"speed":"warp"}}}`,
+	} {
+		if err := os.WriteFile(animFile(home), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := anim.New(anim.Deps{HomeDir: home}).LoadConfig()
+		if !errors.Is(err, anim.ErrInvalidConfig) || !strings.Contains(err.Error(), animFile(home)) {
+			t.Errorf("LoadConfig(%s) err = %v, want ErrInvalidConfig naming %s", body, err, animFile(home))
+		}
 	}
 }

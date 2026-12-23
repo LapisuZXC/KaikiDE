@@ -324,7 +324,16 @@ func loadConfigFile(path string) (Config, error) {
 		return Config{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidState, path, err)
 	}
 	if err := ValidateConfig(cfg); err != nil {
-		return Config{}, fmt.Errorf("%w: %w", ErrInvalidState, err)
+		return Config{}, fmt.Errorf("%w: %s: %w", ErrInvalidState, path, err)
+	}
+	// Whether the clock shows was once saved per theme. Those entries do
+	// nothing now; dropping them here keeps them out of every later save, so
+	// the file stops showing a switch that is not one.
+	for id, preset := range cfg.Themes {
+		if preset.Enabled != nil {
+			preset.Enabled = nil
+			cfg.Themes[id] = preset
+		}
 	}
 	return cfg, nil
 }

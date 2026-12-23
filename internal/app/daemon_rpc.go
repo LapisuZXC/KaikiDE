@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
@@ -95,9 +97,11 @@ func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string)
 		return
 	}
 	if d.overlayMgr != nil {
-		if synced, syncErr := d.overlayMgr.ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock)); syncErr == nil {
+		synced, syncErr := d.overlayMgr.ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock))
+		if syncErr == nil {
 			d.publishEvent(protocol.TopicOverlay, "theme_synced", synced)
 		}
+		reportThemeSyncError(d.stderr, "kaikid", "clock", syncErr)
 	}
 	d.syncThemeAnimations(ctx, resolved)
 	d.publishEvent(protocol.TopicTheme, "switched", themeWaybarPayload(resolved))
@@ -120,6 +124,17 @@ func (d *daemonRuntime) syncThemeAnimations(ctx context.Context, resolved theme.
 	d.animMu.Unlock()
 	if err == nil {
 		d.publishEvent(protocol.TopicAnim, "theme_synced", rep)
+	}
+	reportThemeSyncError(d.stderr, "kaikid", "animations", err)
+}
+
+// reportThemeSyncError says why a theme switch left the clock or the
+// animations as they were. The switch itself still succeeds: a typo in
+// overlay.json or anim.json must not keep the user from changing theme, but
+// it must not pass in silence either.
+func reportThemeSyncError(stderr io.Writer, prog, what string, err error) {
+	if err != nil && stderr != nil {
+		_, _ = fmt.Fprintf(stderr, "%s: theme switch: %s not synced: %v\n", prog, what, err)
 	}
 }
 

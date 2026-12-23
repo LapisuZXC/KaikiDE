@@ -217,22 +217,29 @@ func (d *daemonRuntime) rpcAnimSet(ctx context.Context, raw json.RawMessage) (an
 	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 		return nil, rpcErr
 	}
-	curThemeID, _ := d.themeSvc.CurrentID()
+	// themeMu first, as a theme switch takes it: the switch writes the new
+	// theme id before it syncs anim.json, and a patch that ran in between
+	// would save the old theme's look as the new theme's preset.
+	d.themeMu.Lock()
+	defer d.themeMu.Unlock()
 	d.animMu.Lock()
 	defer d.animMu.Unlock()
 
+	curThemeID, _ := d.themeSvc.CurrentID()
 	cfg, err := d.updateAnimConfig(curThemeID, p)
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
 	res := animSetResult{Config: cfg}
 	if !p.NoApply {
-		if res.Apply, err = d.animSvc.Apply(ctx, anim.ApplyOptions{}); err != nil {
-			return nil, mapDomainRPCError(err)
-		}
+		res.Apply, err = d.animSvc.Apply(ctx, anim.ApplyOptions{})
 	}
-	// Published for no_apply too: the event is how the hub learns that anim.json changed.
+	// Published whatever happened to the apply step, and for no_apply too:
+	// anim.json has changed, and the event is how the hub learns of it.
 	d.publishEvent(protocol.TopicAnim, "updated", res)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
 	return res, nil
 }
 

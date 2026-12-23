@@ -162,8 +162,10 @@ func runThemeSwitch(ctx context.Context, svc *theme.Service, args []string, asJS
 		rep, err = svc.Apply(ctx, target, opts)
 		if err == nil && !opts.DryRun {
 			if resolved, loadErr := svc.Load(rep.ThemeID); loadErr == nil {
-				_, _ = buildOverlayManager().ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock))
-				_, _ = buildAnimService().ApplyThemePreset(ctx, resolved.ID, animPresetFromTheme(resolved.Anim), anim.ApplyOptions{Quiet: true})
+				_, clockErr := buildOverlayManager().ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock))
+				reportThemeSyncError(stderr, "kaiki", "clock", clockErr)
+				_, animErr := buildAnimService().ApplyThemePreset(ctx, resolved.ID, animPresetFromTheme(resolved.Anim), anim.ApplyOptions{Quiet: true})
+				reportThemeSyncError(stderr, "kaiki", "animations", animErr)
 			}
 		}
 	}

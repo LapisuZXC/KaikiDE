@@ -39,6 +39,9 @@ sequenceDiagram
 - **`themes` is not a parameter.** The per-theme map in `anim.json` and `overlay.json` is kept by the daemon; a `themes` key in a request is ignored.
 - **`reset_theme: true`** drops the active theme's override and returns to the theme's defaults; the setting fields of the same request are ignored.
 - **`no_apply: true`** (`v1/anim.set`) saves `anim.json` without regenerating `animations.lua` or reloading Hyprland. The `anim` / `updated` event is published either way.
-- **A file that does not parse is never overwritten.** The write fails with `validation_failed` (`-32002`) and a message that names the file; the file stays as the user left it.
+- **A patch that changes nothing writes nothing.** Sending the value already in effect neither creates the file nor reformats it, and saves no per-theme override.
+- **A broken file is never overwritten.** If the file does not parse, or parses but holds a value kaiki does not know, the write fails with `validation_failed` (`-32002`) and a message that names the file; the file stays as the user left it.
+- **A bad value in the request** is refused before anything is read: `v1/overlay.set` answers `invalid_params` (`-32602`), `v1/anim.set` answers `validation_failed` (`-32002`). The codes differ for historical reasons; treat either as "the request was not applied".
+- **The event follows the file, not the apply step.** If `v1/anim.set` saved `anim.json` and applying it then failed, the call returns the error and `anim` / `updated` is still published with the saved config.
 
 The two requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.

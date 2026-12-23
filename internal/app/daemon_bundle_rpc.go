@@ -111,7 +111,10 @@ func (d *daemonRuntime) rpcThemeDelete(ctx context.Context, raw json.RawMessage)
 
 func (d *daemonRuntime) afterThemeDelete(ctx context.Context, rep theme.DeleteReport, wasActive bool) {
 	if d.animSvc != nil {
+		// animMu guards every read-modify-write of anim.json in the daemon.
+		d.animMu.Lock()
 		_ = d.animSvc.RemoveThemeOverride(rep.ThemeID)
+		d.animMu.Unlock()
 	}
 	if d.overlayMgr != nil {
 		_ = d.overlayMgr.RemoveThemeOverride(rep.ThemeID)
