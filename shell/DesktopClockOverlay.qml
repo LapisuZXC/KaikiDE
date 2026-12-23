@@ -32,7 +32,23 @@ PanelWindow {
         ? Qt.rgba(0, 0, 0, 0.23)
         : Qt.rgba(0, 0, 0, 0.54)
 
-    property var nowDate: new Date()
+    // Only these two draw seconds; the others wake once a minute, on the minute.
+    readonly property bool showsSeconds: styleName === "cyber" || styleName === "analog"
+    readonly property date nowDate: clock.date
+    onNowDateChanged: requestCanvasRepaints()
+
+    SystemClock {
+        id: clock
+        // Off for a moment after a wake-up: turning on reads the time anew.
+        property bool rereading: false
+        precision: win.showsSeconds ? SystemClock.Seconds : SystemClock.Minutes
+        enabled: win.visible && !rereading
+    }
+
+    function rereadTime() {
+        clock.rereading = true;
+        clock.rereading = false;
+    }
 
     function pad2(n) {
         return n < 10 ? ("0" + n) : String(n);
@@ -90,10 +106,7 @@ PanelWindow {
     onStyleNameChanged: requestCanvasRepaints()
     onSizeNameChanged: requestCanvasRepaints()
     onVisibleChanged: {
-        if (visible) {
-            nowDate = new Date();
-            requestCanvasRepaints();
-        }
+        if (visible) requestCanvasRepaints();
     }
 
     Connections {
@@ -106,16 +119,9 @@ PanelWindow {
         function onThemeVariantChanged() { win.requestCanvasRepaints(); }
         function onFontMonoChanged() { win.requestCanvasRepaints(); }
         function onThemeClockChanged() { win.requestCanvasRepaints(); }
-    }
-
-    Timer {
-        interval: 1000
-        running: win.visible
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            win.nowDate = new Date();
-            win.requestCanvasRepaints();
+        // The clock's timer stood still while the machine slept.
+        function onEventReceived(topic, eventType) {
+            if (topic === "desktop" && eventType === "resumed") win.rereadTime();
         }
     }
 

@@ -51,6 +51,11 @@ type connSession struct {
 	writeMu sync.Mutex
 	events  chan []byte
 	topics  map[protocol.Topic]bool
+
+	// lagMu guards lagged, the topics whose events were dropped since the
+	// subscriber was last told to read them again.
+	lagMu  sync.Mutex
+	lagged []protocol.Topic
 }
 
 // NewServer creates a new IPC server bound to the given Unix socket path.
@@ -186,11 +191,8 @@ func (s *Server) serveConn(ctx context.Context, sess *connSession) {
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
-		for line := range sess.events {
-			if err := sess.writeLine(line); err != nil {
-				_ = sess.conn.Close()
-				return
-			}
+		if err := sess.writeEvents(); err != nil {
+			_ = sess.conn.Close()
 		}
 	}()
 

@@ -20,7 +20,9 @@ ColumnLayout {
 
     function loadKeybinds() {
         var query = searchInput.text;
-        kaiki.call("v1/keybinds.list", { category: "", query: query }, function(res) {
+        kaiki.call("v1/keybinds.list", { category: "", query: query }, function(res, err) {
+            // What is on screen stays until kaikid is back.
+            if (err && !kaiki.connected) return;
             var list = res || [];
             // Pills reflect the whole config, not the current search.
             if (query === "") groups = [allGroup].concat(distinctGroups(list));
@@ -78,6 +80,13 @@ ColumnLayout {
         };
         return (combo || "").split("+").filter(function(k) { return k !== ""; })
             .map(function(k) { return names[k] || k; });
+    }
+
+    Connections {
+        target: panel.kaiki
+        function onConnectedChanged() {
+            if (panel.kaiki.connected) panel.loadKeybinds();
+        }
     }
 
     Component.onCompleted: {

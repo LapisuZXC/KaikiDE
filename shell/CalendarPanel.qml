@@ -142,6 +142,11 @@ ColumnLayout {
                 panel.loadDay();
             }
         }
+        function onConnectedChanged() {
+            if (!panel.kaiki.connected) return;
+            panel.loadMonth();
+            panel.loadDay();
+        }
     }
 
     // Top bar: Vault selector & Pomodoro bar

@@ -62,6 +62,20 @@ func TestGoldenWireEncodingAndDecoding(t *testing.T) {
 	assertMatchesGolden(t, "event_pomodoro.golden.json", note)
 }
 
+func TestGoldenResyncEvent(t *testing.T) {
+	t.Parallel()
+
+	note, err := protocol.NewEventNotification(protocol.Event{
+		Topic:     "notify",
+		Type:      protocol.EventTypeResync,
+		Timestamp: "2026-12-11T00:00:00Z",
+	})
+	if err != nil {
+		t.Fatalf("NewEventNotification: %v", err)
+	}
+	assertMatchesGolden(t, "event_resync.golden.json", note)
+}
+
 // The settings writes take patches: a request names only the fields it
 // changes. These fixtures are the smallest such requests; internal/app sends
 // the same files to a running kaikid to pin what they do.

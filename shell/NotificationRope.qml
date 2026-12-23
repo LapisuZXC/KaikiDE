@@ -182,6 +182,7 @@ Item {
                 Connections {
                     target: rope.center
                     function onRevisionChanged() { slipItem.refresh(); }
+                    function onKept(nids) { if (nids.includes(slipItem.nid)) slipItem.reveal(); }
                 }
                 width: (slips.width - 14) / 2
                 kaiki: rope.kaiki

@@ -32,16 +32,7 @@ func (s *Server) Publish(topic protocol.Topic, eventType string, data any) error
 		}
 		raw = b
 	}
-	note, err := protocol.NewEventNotification(protocol.Event{
-		Topic:     topic,
-		Type:      eventType,
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
-		Data:      raw,
-	})
-	if err != nil {
-		return err
-	}
-	line, err := protocol.EncodeLine(note)
+	line, err := encodeEvent(topic, eventType, raw)
 	if err != nil {
 		return err
 	}
@@ -51,13 +42,75 @@ func (s *Server) Publish(topic protocol.Topic, eventType string, data any) error
 		if !sess.topics[topic] {
 			continue
 		}
-		select {
-		case sess.events <- line:
-		default:
+		if !sess.offer(topic, line) {
 			s.droppedEvts.Add(1)
 		}
 	}
 	s.subMu.RUnlock()
+	return nil
+}
+
+func encodeEvent(topic protocol.Topic, eventType string, data json.RawMessage) ([]byte, error) {
+	note, err := protocol.NewEventNotification(protocol.Event{
+		Topic:     topic,
+		Type:      eventType,
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+		Data:      data,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return protocol.EncodeLine(note)
+}
+
+// offer queues an event, or drops it when the queue is full and remembers
+// the topic. The lock covers both, so the writer cannot empty the queue and
+// look for lost topics in between.
+func (sess *connSession) offer(topic protocol.Topic, line []byte) bool {
+	sess.lagMu.Lock()
+	defer sess.lagMu.Unlock()
+	select {
+	case sess.events <- line:
+		return true
+	default:
+		if !slices.Contains(sess.lagged, topic) {
+			sess.lagged = append(sess.lagged, topic)
+		}
+		return false
+	}
+}
+
+// takeLagged returns the topics that lost events once the queue is empty:
+// asking the subscriber to read again while it is still behind would only
+// add to its work.
+func (sess *connSession) takeLagged() []protocol.Topic {
+	sess.lagMu.Lock()
+	defer sess.lagMu.Unlock()
+	if len(sess.events) > 0 {
+		return nil
+	}
+	topics := sess.lagged
+	sess.lagged = nil
+	return topics
+}
+
+// writeEvents sends the queued events until the queue closes, and after a
+// drop one resync event per topic that lost any.
+func (sess *connSession) writeEvents() error {
+	for line := range sess.events {
+		if err := sess.writeLine(line); err != nil {
+			return err
+		}
+		for _, topic := range sess.takeLagged() {
+			resync, err := encodeEvent(topic, protocol.EventTypeResync, nil)
+			if err != nil {
+				return err
+			}
+			if err := sess.writeLine(resync); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

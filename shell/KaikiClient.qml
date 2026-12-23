@@ -53,6 +53,11 @@ Scope {
         return s === "fast" ? 0.7 : (s === "smooth" ? 1.35 : 1);
     }
 
+    // A path as a URL an Image loads: a name may hold a space, "#", "?" or "%".
+    function fileUrl(path) {
+        return "file://" + path.split("/").map(encodeURIComponent).join("/");
+    }
+
     // A duration in milliseconds at the current motion level.
     function ms(base) {
         if (motion === "minimal") return 0;
@@ -111,6 +116,21 @@ Scope {
         sock.flush();
     }
 
+    // The connection went with calls still open: each caller hears that no
+    // answer will come. The map is emptied first, since a callback may call.
+    function failPending() {
+        const calls = client._pending;
+        client._pending = ({});
+        for (const id in calls) {
+            try {
+                calls[id](null, { message: "kaikid went away before it answered" });
+            } catch (e) {
+                // The panel that asked is closed; the others still wait.
+                console.warn("kaiki.sock: " + e);
+            }
+        }
+    }
+
     function refreshAll() {
         refreshTheme();
         refreshThemes();
@@ -120,6 +140,25 @@ Scope {
         refreshVaults();
         refreshNotify();
         refreshDesktop();
+    }
+
+    // Reads again what the shell mirrors of one topic. Panels that keep data of
+    // their own follow the same event through eventReceived.
+    function refreshTopic(topic) {
+        switch (topic) {
+        case "theme":
+            refreshTheme();
+            refreshThemes();
+            refreshOverlay();
+            refreshAnim();
+            break;
+        case "pomodoro": refreshPomodoro(); break;
+        case "anim": refreshAnim(); break;
+        case "overlay": refreshOverlay(); break;
+        case "desktop": refreshDesktop(); break;
+        case "notify": refreshNotify(); break;
+        case "calendar": refreshVaults(); break;
+        }
     }
 
     function refreshTheme() {
@@ -249,11 +288,12 @@ Scope {
         }
         if (msg.method === "v1/event" && msg.params) {
             var ev = msg.params;
-            if (ev.topic === "theme") {
-                refreshTheme();
-                refreshThemes();
-                refreshOverlay();
-                refreshAnim();
+            if (ev.type === "resync") {
+                // kaikid dropped events of this topic because the shell read
+                // too slowly: what it mirrors may be old.
+                client.refreshTopic(ev.topic);
+            } else if (ev.topic === "theme") {
+                refreshTopic("theme");
             } else if (ev.topic === "pomodoro") {
                 refreshPomodoro();
             } else if (ev.topic === "anim") {
@@ -292,13 +332,13 @@ Scope {
                 client.call("v1/subscribe", {
                     topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop"]
                 }, function() {
-                    client.refreshAll();
+                    if (sock.connected) client.refreshAll();
                 });
                 // The login sound. kaikid plays it once per login session,
                 // so a restarted shell or a reconnect stays quiet.
                 client.call("v1/sound.play", { event: "desktop-login", once: true });
             } else {
-                client._pending = ({});
+                client.failPending();
             }
         }
     }

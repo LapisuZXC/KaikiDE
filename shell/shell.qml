@@ -123,6 +123,10 @@ ShellRoot {
         title: "KaikiDE · " + meta.title
         color: "transparent"
 
+        // Closed by the compositor (killactive), not by Esc or the ✕: without
+        // this the panel would still count as open, and the next `kaiki ui`
+        // call would do nothing.
+        onClosed: root.activePanel = ""
         onVisibleChanged: {
             if (visible) {
                 Qt.callLater(function() {

@@ -11,7 +11,11 @@ Scope {
     required property var center
     required property var kaiki
 
-    readonly property bool shown: center.hubOpen && center.layout === "stacks"
+    // Under the other layout this hub keeps no rows, so only one of the two
+    // holds a view for every notification.
+    readonly property bool current: center.layout === "stacks"
+    readonly property bool shown: center.hubOpen && current
+    onCurrentChanged: syncPiles()
     // Apps whose pile is fanned out.
     property var fanned: ({})
 
@@ -22,7 +26,8 @@ Scope {
     }
 
     function syncPiles() {
-        center.syncApps(pileModel);
+        if (current) center.syncApps(pileModel);
+        else if (!drawer.visible) pileModel.clear();
     }
 
     Connections {
@@ -63,6 +68,10 @@ Scope {
     }
 
     NotificationDrawer {
+        id: drawer
+        // It slides out with its rows. Later, since a window that starts to
+        // slide is hidden for a moment first.
+        onVisibleChanged: if (!visible) Qt.callLater(stacks.syncPiles)
         center: stacks.center
         kaiki: stacks.kaiki
         shown: stacks.shown

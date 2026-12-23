@@ -47,11 +47,6 @@ Column {
         });
     }
 
-    // A path as a URL an Image loads: a theme's name may hold a space or a "#".
-    function fileUrl(path) {
-        return "file://" + path.split("/").map(encodeURIComponent).join("/");
-    }
-
     function value(field) {
         return status ? status.values[field] : undefined;
     }
@@ -214,7 +209,7 @@ Column {
             return {
                 id: name,
                 label: name,
-                images: preview ? preview.shapes.map(function(shape) { return look.fileUrl(shape.path); }) : [],
+                images: preview ? preview.shapes.map(function(shape) { return look.kaiki.fileUrl(shape.path); }) : [],
                 note: look.cursorPreviews && !preview ? "not installed" : ""
             };
         })

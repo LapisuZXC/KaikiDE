@@ -150,6 +150,13 @@ SettingsSection {
     onVisibleChanged: if (visible) load()
     Component.onCompleted: if (visible) load()
 
+    Connections {
+        target: root.kaiki
+        function onConnectedChanged() {
+            if (root.visible && root.kaiki.connected) root.load();
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 8

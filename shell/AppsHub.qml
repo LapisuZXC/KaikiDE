@@ -85,7 +85,7 @@ Scope {
         const entry = loaded > 0 ? DesktopEntries.heuristicLookup(cls) : null;
         for (const name of [entry ? entry.icon : "", cls.toLowerCase(), "application-x-executable"]) {
             if (!name) continue;
-            if (name.startsWith("/")) return "file://" + encodeURI(name).replace(/#/g, "%23").replace(/\?/g, "%3F");
+            if (name.startsWith("/")) return kaiki.fileUrl(name);
             const found = Quickshell.iconPath(name, true);
             if (found) return found;
         }
@@ -110,6 +110,12 @@ Scope {
         enabled: appsHub.shown
         function onRawEvent(ev) {
             if (/^(openwindow|closewindow|movewindow|windowtitle|workspace|focusedmon|createworkspace|destroyworkspace)/.test(ev.name) && !refreshSoon.running) refreshSoon.start();
+        }
+    }
+    Connections {
+        target: appsHub.kaiki
+        function onConnectedChanged() {
+            if (appsHub.shown && appsHub.kaiki.connected) appsHub.refresh();
         }
     }
     // At most one refresh per interval, however fast the events come.

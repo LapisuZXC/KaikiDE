@@ -59,7 +59,7 @@ Two looks share one state, so switching keeps the history, the count and Do Not 
 - **`talismans`** (the default): the paranormal board and talisman popups.
 - **`stacks`**: the plain hub and plain card popups. Its cards take their shape from the active theme: `glass` (rounded, slightly translucent), `ledger` (an accent strip and a flat offset shadow) or `shrine` (chamfered corners). The shape is the theme's `ui.layout`; your own choice is saved per theme as `layout` in `~/.config/kaiki/ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)), set by **Card shape** in Settings → Notifications (shown while `stacks` is chosen; `R` on it goes back to the theme's shape) or `kaiki theme ui set --layout=shrine`. Talismans have one shape and ignore it.
 
-The choice is `"layout"` in `~/.config/kaiki/notifications.json`, which the shell watches, so a change applies at once:
+The choice is `"layout"` in `~/.config/kaiki/notifications.json`. kaikid watches the file and tells the shell, so a change applies at once; a file kaikid cannot follow changes nothing. Only the hub of the layout in use keeps views of the notifications:
 
 ```bash
 kaiki notify layout          # print the current layout

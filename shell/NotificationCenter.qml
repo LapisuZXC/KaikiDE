@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 // The shell's side of KaikiDE's notifications. kaikid is the daemon
 // (ADR-0010): it owns org.freedesktop.Notifications and keeps the history, Do
@@ -14,15 +13,9 @@ Scope {
 
     property bool dnd: false
     // "talismans" (the paranormal board) or "stacks" (plain cards), from
-    // ~/.config/kaiki/notifications.json; `kaiki notify layout` writes it.
-    readonly property string layout: {
-        try {
-            const s = JSON.parse(settingsFile.text() || "{}");
-            return s.layout === "stacks" ? "stacks" : "talismans";
-        } catch (e) {
-            return "talismans";
-        }
-    }
+    // kaikid like every other notification setting: a notifications.json it
+    // refuses must not change the hub while the settings tab says otherwise.
+    readonly property string layout: kaiki.notifySettings.layout === "stacks" ? "stacks" : "talismans"
     property bool hubOpen: false
     // The hub's tab: "board" (the notifications), "rules" or "system".
     property string tab: "board"
@@ -115,6 +108,9 @@ Scope {
 
     signal arrived(var entry)
     signal retracted(int nid)
+    // A dismissal did not go through: the views that already animated these
+    // away show them again, since they are still in the history.
+    signal kept(var nids)
 
     // One kanji per app sits on the talisman's side strip.
     function kanjiFor(key) {
@@ -253,7 +249,7 @@ Scope {
     // icon names), encoded, since names like "Track #1" break a raw URL.
     function iconSource(s) {
         if (!s) return "";
-        if (s.startsWith("/")) return "file://" + encodeURI(s).replace(/#/g, "%23").replace(/\?/g, "%3F");
+        if (s.startsWith("/")) return kaiki.fileUrl(s);
         if (s.includes("://")) return "";
         return Quickshell.iconPath(s, true);
     }
@@ -292,7 +288,10 @@ Scope {
     // animation spares whatever arrived meanwhile. kaikid tells the senders
     // and sends the new state.
     function removeMany(nids) {
-        if (nids.length > 0) rpc("v1/notify.dismiss", { ids: nids });
+        if (nids.length === 0) return;
+        kaiki.call("v1/notify.dismiss", { ids: nids }, (res, err) => {
+            if (err) kept(nids);
+        });
     }
 
     function allIds() {
@@ -345,15 +344,6 @@ Scope {
         tab = name;
         setHub(true);
     }
-
-    FileView {
-        id: settingsFile
-        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/kaiki/notifications.json"
-        watchChanges: true
-        printErrors: false
-        onFileChanged: reload()
-    }
-
 
     // `qs ipc call notify …` still works; kaiki notify goes to kaikid.
     NotificationIpc {

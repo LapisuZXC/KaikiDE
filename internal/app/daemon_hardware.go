@@ -7,6 +7,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/uevent"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
@@ -101,8 +102,13 @@ func (d *daemonRuntime) runPowerWatch(ctx context.Context) {
 		PowerUnavailable: func(err error) {
 			_, _ = fmt.Fprintf(d.stderr, "kaikid: no power sounds: %v\n", err)
 		},
-		Sleep:  d.deviceGate.Sleep,
-		Resume: d.deviceGate.Resume,
+		Sleep: d.deviceGate.Sleep,
+		Resume: func() {
+			d.deviceGate.Resume()
+			// Timers stand still during a sleep, so the shell's desktop
+			// clock would show the old minute for up to a minute more.
+			d.publishEvent(protocol.TopicDesktop, "resumed", nil)
+		},
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: no more power sounds: %v\n", err)

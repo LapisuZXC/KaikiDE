@@ -49,6 +49,7 @@ Scope {
                 return;
             }
             source = res.source || "";
+            errorText = "";
             entries = res.entries || [];
             selectedIdx = 0;
             for (var i = 0; i < entries.length; i++) {
@@ -78,6 +79,13 @@ Scope {
             if (x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height) return s;
         }
         return screens.length > 0 ? screens[0] : null;
+    }
+
+    Connections {
+        target: menu.kaiki
+        function onConnectedChanged() {
+            if (menu.open && menu.kaiki.connected) menu.refresh();
+        }
     }
 
     Timer {

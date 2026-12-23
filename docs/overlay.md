@@ -11,7 +11,7 @@ The desktop overlay (`desktop-clock`) splits cleanly along the `kaiki.sock` seam
 ## Wayland layer configuration (`shell/`)
 
 - **`DesktopClockOverlay.qml`:** `WlrLayer.Bottom`, `ExclusionMode.Ignore`, `WlrKeyboardFocus.None`, and an empty `mask: Region {}` input mask (**fully click-through**).
-- **Six `desktop-clock` styles:** `stacked` (Poster Stack), `outline` (Neon Outline via QML `Canvas`), `editorial` (Editorial), `cyber` (Cyber HUD with a seconds progress bar), `analog` (Analog Dial via QML `Canvas`), `japanese` (Kanji Minimal with `Noto Sans CJK JP`, e.g. `月曜日`).
+- **Six `desktop-clock` styles:** `stacked` (Poster Stack), `outline` (Neon Outline via QML `Canvas`), `editorial` (Editorial), `cyber` (Cyber HUD with a seconds progress bar), `analog` (Analog Dial via QML `Canvas`), `japanese` (Kanji Minimal with `Noto Sans CJK JP`, e.g. `月曜日`). Only `cyber` and `analog` draw seconds and wake every second; the others wake once a minute, on the minute, and once after a sleep.
 - **Six anchors & three scales:** `top-left`, `top-center`, `top-right`, `center`, `bottom-left`, `bottom-right`; sizes `S` (`0.78×`), `M` (`1.0×`), `L` (`1.24×`).
 - **No watermark.** The "Activate Linux" watermark left the core in 0.5 ([ADR-0008](adr/0008-de-inspired-by-hyde.md) §4). An `activate_linux` block in an existing `overlay.json`, or in a `v1/overlay.set` patch from a shell that is still the old one, is ignored and is gone from the file after the next write. `kaiki overlay activate` and `kaiki overlay toggle activate` exit 2 and point to the CHANGELOG. For the same joke, install the upstream [`activate-linux`](https://github.com/MrGlockenspiel/activate-linux) (AUR) and start it from your own Hyprland file or config pack.
 
