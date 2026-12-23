@@ -122,3 +122,39 @@ func TestRestoreKeepsIDsAhead(t *testing.T) {
 		t.Errorf("history = %v, want [42 41 40]", got)
 	}
 }
+
+// An app may keep an id across a kaikid restart; ids given out after it must
+// not be ones from before, even when no history says how far they went.
+func TestIDsAreNotReusedAfterARestart(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	before := notify.NewStore(nil)
+	before.StartIDs(start)
+	var last uint32
+	for range 50 {
+		last = before.Notify(msg("mail", "old")).Notification.ID
+	}
+
+	after := notify.NewStore(nil)
+	after.StartIDs(start.Add(time.Minute))
+	if id := after.Notify(msg("chat", "new")).Notification.ID; id <= last {
+		t.Errorf("first id after the restart = %d, already given out before it (up to %d)", id, last)
+	}
+	in := msg("mail", "progress")
+	in.ReplacesID = last
+	if arr := after.Notify(in); arr.Replaced {
+		t.Errorf("an id from before the restart replaced %+v", arr.Notification)
+	}
+}
+
+// A clock that is wrong at boot (before the epoch the ids count from) must
+// not move the ids back below the restored history.
+func TestStartIDsNeverGoesBack(t *testing.T) {
+	t.Parallel()
+	s := notify.NewStore(nil)
+	s.Restore([]notify.Notification{stored(900, time.Hour)})
+	s.StartIDs(time.Unix(0, 0))
+	if id := s.Notify(msg("chat", "new")).Notification.ID; id != 901 {
+		t.Errorf("id = %d, want 901, right after the restored one", id)
+	}
+}

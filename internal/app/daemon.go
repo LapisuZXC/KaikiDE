@@ -244,6 +244,7 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	// bus name and plugs the server into the relay.
 	store := notify.NewStore(nil)
 	d.loadNotifyHistory(store)
+	store.StartIDs(time.Now())
 	// A file kaikid cannot follow answers a client with an error, and the
 	// client keeps the defaults.
 	d.notifySettingsSent = notify.DefaultSettings()

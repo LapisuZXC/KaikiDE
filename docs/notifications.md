@@ -132,6 +132,8 @@ kaikid keeps the history in `~/.local/state/kaiki/notifications.json` (`$XDG_STA
 
 `"history": false` in `~/.config/kaiki/notifications.json` keeps the history in memory only: kaikid deletes the file and stops writing it, at once, without a restart. A file kaikid cannot read is moved aside to `notifications.json.broken` and the history starts empty.
 
+Notification ids are not kept either. Each start of kaikid counts on from the seconds since 2026-01-01, so an id an app still holds from before a restart never belongs to another app's notification.
+
 ## Do Not Disturb
 
 While it is on, popups stay hidden (turning it on also hides the ones on screen) but the history still fills; critical notifications break through. kaikid keeps it in `~/.local/state/kaiki/dnd.json` (`$XDG_STATE_HOME`), so it survives a kaikid restart and a reboot: it stays on until you turn it off. It is state, not a setting, so a pack never carries it.
