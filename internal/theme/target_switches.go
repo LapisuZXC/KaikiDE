@@ -2,13 +2,14 @@ package theme
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/targets"
 )
 
 // offDetail is what a target switched off in targets.json reports next to "skipped".
@@ -16,10 +17,7 @@ const offDetail = "off in targets.json"
 
 // targetsFile is ~/.config/kaiki/targets.json: switches for the built-in
 // targets and the targets the user declares.
-type targetsFile struct {
-	Builtin map[string]bool         `json:"builtin"`
-	Targets []DeclarativeTargetSpec `json:"targets"`
-}
+type targetsFile = targets.File
 
 // offTarget stands in for a built-in target the user has not switched on, so
 // the report still lists it and says why nothing was written.
@@ -103,9 +101,9 @@ func readTargetsFile(env targetEnv) (targetsFile, error) {
 	if err != nil {
 		return targetsFile{}, fmt.Errorf("%w: read %s: %w", ErrInvalidTarget, cfgPath, err)
 	}
-	var file targetsFile
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return targetsFile{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidTarget, cfgPath, err)
+	file, err := targets.Parse(raw)
+	if err != nil {
+		return targetsFile{}, fmt.Errorf("parse %s: %w", cfgPath, err)
 	}
 	return file, nil
 }

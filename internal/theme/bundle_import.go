@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -321,17 +320,14 @@ func pickImportThemeID(asID, rawID, srcPath string) string {
 }
 
 func (s *Service) validateCandidateWCAG(targetID string, raw RawTheme) error {
-	allRaw, err := s.loadAllRaw()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return err
 	}
-	cloned := maps.Clone(allRaw)
-	cloned[targetID] = raw
-	merged, err := resolveInheritance(cloned, targetID, make(map[string]bool))
-	if err != nil {
-		return err
-	}
-	resolved, err := normalizeTheme(targetID, merged)
+	// The bundle takes the place of the installed theme, broken or not.
+	all.themes[targetID] = raw
+	delete(all.broken, targetID)
+	resolved, err := all.resolve(targetID)
 	if err != nil {
 		return err
 	}
@@ -436,7 +432,7 @@ func (s *Service) backupBeforeOverwrite(id string, exists bool) (string, error) 
 	if !exists {
 		return "", nil
 	}
-	plan, err := s.buildDeletePlan(id, DeleteOptions{})
+	plan, err := s.buildDeletePlan(id, DeleteOptions{}, false)
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
@@ -474,7 +470,14 @@ func (s *Service) installStagedBundle(ctx context.Context, stageRoot, targetID s
 
 func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, targetID string, assets stagedBundleAssets) error {
 	prev := s.loadBundleManifest(targetID)
-	if err := s.installFlatAssets(stageRoot, filepath.Join(s.deps.DataDir, "wallpapers", targetID), "wallpapers", assets.wallpapers, s.deps.DataDir != ""); err != nil {
+	wpDir := filepath.Join(s.deps.DataDir, "wallpapers", targetID)
+	ownedWallpapers := prev.Wallpapers
+	for _, name := range assets.wallpapers {
+		if !slices.Contains(ownedWallpapers, name) && !pathExists(filepath.Join(wpDir, name)) {
+			ownedWallpapers = append(ownedWallpapers, name)
+		}
+	}
+	if err := s.installFlatAssets(stageRoot, wpDir, "wallpapers", assets.wallpapers, s.deps.DataDir != ""); err != nil {
 		return err
 	}
 	ownedEmblems, err := installTrackedFlatAssets(stageRoot, filepath.Join(s.deps.DataDir, "emblems"), "emblems", assets.emblems, prev.Emblems, s.deps.DataDir != "")
@@ -500,11 +503,12 @@ func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, ta
 		return err
 	}
 	return s.saveBundleManifest(bundleManifest{
-		ThemeID: targetID,
-		Emblems: ownedEmblems,
-		Logos:   ownedLogos,
-		Fonts:   ownedFonts,
-		Cursors: ownedCursors,
+		ThemeID:    targetID,
+		Wallpapers: ownedWallpapers,
+		Emblems:    ownedEmblems,
+		Logos:      ownedLogos,
+		Fonts:      ownedFonts,
+		Cursors:    ownedCursors,
 	})
 }
 

@@ -209,8 +209,11 @@ func writeTarRegularFile(tr *tar.Reader, target string, totalBytes *int64) error
 }
 
 func cleanPackTarPath(raw string) (string, error) {
-	if raw == "" || strings.ContainsRune(raw, 0) || strings.ContainsRune(raw, '\\') {
+	if raw == "" || strings.ContainsRune(raw, '\\') {
 		return "", fmt.Errorf("%w: invalid tar entry path %q", ErrInvalidPack, raw)
+	}
+	if hasControlChar(raw) {
+		return "", controlCharError(raw)
 	}
 	trimmed := strings.TrimPrefix(raw, "./")
 	trimmed = strings.TrimSuffix(trimmed, "/")

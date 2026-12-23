@@ -155,7 +155,7 @@ func (s *Service) buildExportTheme(id string, opts ExportOptions) (RawTheme, Res
 		if rawErr != nil {
 			return RawTheme{}, ResolvedTheme{}, rawErr
 		}
-		raw, ok := allRaw[id]
+		raw, ok := allRaw.themes[id]
 		if !ok {
 			return RawTheme{}, ResolvedTheme{}, fmt.Errorf("%w: %q", ErrNotFound, id)
 		}
@@ -241,7 +241,7 @@ func paletteToMap(p Palette) map[string]string {
 }
 
 func (s *Service) collectExportWallpapers(id string) []bundleEntry {
-	files, err := listThemeWallpapers(s.deps.DataDir, s.deps.SystemDataDir, id)
+	files, err := s.listThemeWallpapers(id)
 	if err != nil {
 		return nil
 	}

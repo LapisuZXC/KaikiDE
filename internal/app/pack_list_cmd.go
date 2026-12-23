@@ -36,7 +36,7 @@ func runPackList(ctx context.Context, args []string, asJSON bool, stdout, stderr
 		return deployError(stderr, err)
 	}
 	for _, name := range listing.Skipped {
-		_, _ = fmt.Fprintf(stderr, "kaiki pack list: packs/%s is skipped: a pack folder is named with lowercase letters, digits and '-'\n", name)
+		_, _ = fmt.Fprintf(stderr, "kaiki pack list: %q is skipped: a pack folder is named with lowercase letters, digits and '-'\n", "packs/"+name)
 	}
 	return writeOutput(stdout, stderr, asJSON, listing.Packs, func(w io.Writer) { formatPackList(w, src, listing) })
 }

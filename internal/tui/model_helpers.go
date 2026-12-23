@@ -246,7 +246,11 @@ func filterThemeRows(themes []theme.Summary, q string) []listRow {
 		if t.Active {
 			prefix = "● "
 		}
-		rows = append(rows, listRow{id: t.ID, label: prefix + t.Label, desc: t.Variant + " · " + t.ID, active: t.Active})
+		desc := t.Variant + " · " + t.ID
+		if t.Error != "" {
+			desc = "broken: " + t.Error
+		}
+		rows = append(rows, listRow{id: t.ID, label: prefix + t.Label, desc: desc, active: t.Active})
 	}
 	return rows
 }

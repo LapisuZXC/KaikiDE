@@ -48,6 +48,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - `--with-autostart` on an account without `~/.bash_profile` no longer makes bash stop reading `~/.bash_login` or `~/.profile`: the new file goes on to them, and the plan says it is created. Run `kaiki deploy apply --with-autostart` again to repair a file made by an older version.
 - When a line of a KaikiDE block in `~/.bashrc` or `~/.bash_profile` is missing, deploy stops and names the file and line. Before, a second run could delete your own lines.
 - `update.sh` finishes an update whose build or install failed or was declined, instead of saying "up to date". `--check` exits 10 then.
+- One broken or oddly named file in `~/.config/kaiki/themes` no longer stops every theme: the others keep working, `next` and `prev` skip it, and `kaiki theme list`, `kaiki theme validate` and the theme panel show it with the reason.
+- Adding a wallpaper to a built-in theme no longer hides the wallpapers that came with it; your file wins only when the names are equal.
+- `kaiki theme delete` and the theme panel can remove your copy of a built-in theme, such as one made with `import --force`; the built-in theme is then back in effect.
+- The plan of `kaiki pack apply` says `replace` for every existing file it will overwrite with different content, also in an `additive` module. It lists every theme target a pack brings in `targets.json`: the file each theme switch writes and the command it runs. A pack whose `targets.json` does not parse is refused.
+- A pack with a control character in any file name is refused before its plan is printed, so a name cannot hide lines of the plan.
 - Changing the wallpaper leaves `hyprlock.conf`, rofi's theme and the login screen alone when their targets are off in `targets.json`.
 - The screen turns off when idle again: `hypridle.conf` called `hyprctl dispatch dpms` in the syntax from before Hyprland's Lua config, which fails. `kaiki deploy apply` updates a generated file.
 - A `#` in a wallpaper's path no longer cuts it short on the lock screen.

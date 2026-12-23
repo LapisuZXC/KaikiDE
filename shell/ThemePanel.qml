@@ -129,7 +129,7 @@ ColumnLayout {
                 return;
             }
             panel.statusIsError = false;
-            panel.statusMsg = "Deleted " + targetId + ((res && res.backup_path) ? " (backup saved)" : "");
+            panel.statusMsg = ((res && res.builtin_restored) ? "Built-in " + targetId + " is back, your copy is deleted" : "Deleted " + targetId) + ((res && res.backup_path) ? " (backup saved)" : "");
             kaiki.refreshThemes();
             kaiki.refreshTheme();
         });
@@ -353,10 +353,15 @@ ColumnLayout {
                     }
 
                     Text {
-                        text: modelData.short + " · " + modelData.variant + " · " + modelData.id
-                        color: modelData.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670")
+                        // A theme whose file is broken has only an id and the reason.
+                        text: modelData.error ? modelData.error : modelData.short + " · " + modelData.variant + " · " + modelData.id
+                        textFormat: Text.PlainText
+                        color: modelData.active ? (kaiki ? kaiki.accent1Fg : "#09090b")
+                            : (modelData.error ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.muted : "#666670"))
                         font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                         font.pixelSize: 11
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
                 }
 

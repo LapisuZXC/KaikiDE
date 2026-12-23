@@ -147,6 +147,9 @@ type PackReport struct {
 	// Plugins are the plugins the pack installs, with the commands their bar
 	// buttons run.
 	Plugins []PluginPlan `json:"plugins,omitempty"`
+	// Targets are the theme targets of the pack's targets.json: what each
+	// theme switch writes and runs once it is installed.
+	Targets []TargetPlan `json:"targets,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
 	Notes []string `json:"notes,omitempty"`
 	// PackNotes are the "notes" of pack.json: the pack author's words, kept
@@ -161,6 +164,16 @@ type PackReport struct {
 	Replaced   int            `json:"replaced"`
 	Added      int            `json:"added"`
 	Actions    []ActionResult `json:"actions"`
+}
+
+// TargetPlan is one theme target a pack declares in apps/targets.json.
+type TargetPlan struct {
+	Name string `json:"name"`
+	// Output is the file each theme switch writes, with ~ expanded, or as the
+	// pack has it when it is not a path a theme switch accepts.
+	Output string `json:"output"`
+	// ReloadCmd is the command each theme switch then runs.
+	ReloadCmd []string `json:"reload_cmd,omitempty"`
 }
 
 // BindConflict is one key that a pack binds and a file under

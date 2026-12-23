@@ -2,26 +2,20 @@ package theme
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/targets"
 )
 
 // ErrInvalidTarget reports malformed targets.json or unsafe declarative target entries.
-var ErrInvalidTarget = errors.New("invalid declarative target")
+var ErrInvalidTarget = targets.ErrInvalid
 
 // DeclarativeTargetSpec defines a user-configured theme target in ~/.config/kaiki/targets.json.
-type DeclarativeTargetSpec struct {
-	Name      string   `json:"name"`
-	Template  string   `json:"template"`
-	Output    string   `json:"output"`
-	IfBin     string   `json:"if_bin,omitempty"`
-	IfPath    string   `json:"if_path,omitempty"`
-	ReloadCmd []string `json:"reload_cmd,omitempty"`
-}
+type DeclarativeTargetSpec = targets.Spec
 
 type errorTarget struct {
 	name string
@@ -105,7 +99,7 @@ func validateDeclarativeSpec(env targetEnv, spec DeclarativeTargetSpec, seen map
 	ifPath := ""
 	if spec.IfPath != "" {
 		var expandErr error
-		ifPath, expandErr = expandUserPath(env.deps.HomeDir, spec.IfPath)
+		ifPath, expandErr = targets.ExpandPath(env.deps.HomeDir, spec.IfPath)
 		if expandErr != nil {
 			return nil, fmt.Errorf("%w: target %q if_path: %w", ErrInvalidTarget, spec.Name, expandErr)
 		}
@@ -113,24 +107,8 @@ func validateDeclarativeSpec(env targetEnv, spec DeclarativeTargetSpec, seen map
 	return declarativeTarget{spec: spec, outPath: outPath, ifPath: ifPath}, nil
 }
 
-func expandUserPath(homeDir, raw string) (string, error) {
-	if raw == "" || strings.ContainsAny(raw, "\r\n") {
-		return "", fmt.Errorf("%w: empty or multi-line path", ErrInvalidTarget)
-	}
-	if raw == "~" || strings.HasPrefix(raw, "~/") {
-		if homeDir == "" {
-			return "", fmt.Errorf("%w: cannot expand ~ without HomeDir", ErrInvalidTarget)
-		}
-		return filepath.Clean(filepath.Join(homeDir, strings.TrimPrefix(raw, "~"))), nil
-	}
-	if !filepath.IsAbs(raw) {
-		return "", fmt.Errorf("%w: path %q must be absolute or start with ~/", ErrInvalidTarget, raw)
-	}
-	return filepath.Clean(raw), nil
-}
-
 func resolveContainedUserPath(homeDir, configDir, raw string) (string, error) {
-	cleaned, err := expandUserPath(homeDir, raw)
+	cleaned, err := targets.ExpandPath(homeDir, raw)
 	if err != nil {
 		return "", err
 	}

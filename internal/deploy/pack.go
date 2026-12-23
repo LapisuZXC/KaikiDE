@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -89,6 +90,9 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
+	if err := checkPackNames(rootReal); err != nil {
+		return PackReport{}, nil, err
+	}
 	manifest, hasManifest, err := loadApplyManifest(rootReal)
 	if err != nil {
 		return PackReport{}, nil, err
@@ -113,6 +117,9 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	}
 	if hasManifest {
 		describePack(&rep, manifest)
+	}
+	if rep.Targets, err = s.planTargets(ops); err != nil {
+		return rep, nil, err
 	}
 	if rep.Packages, err = packPackages(ops); err != nil {
 		return rep, nil, err
@@ -348,7 +355,7 @@ func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
 		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false},
 		{"fonts-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "fonts.json"), "fonts.json"}, filepath.Join(kaiki, "fonts.json"), false},
 		{"theme-config", PackModuleThemes, packStrategyReplace, []string{filepath.Join("themes", "theme.json")}, filepath.Join(kaiki, "theme.json"), false},
-		{"targets-config", PackModuleApps, packStrategyReplace, []string{filepath.Join("apps", "targets.json"), "targets.json"}, filepath.Join(kaiki, "targets.json"), false},
+		{packTargetsOp, PackModuleApps, packStrategyReplace, packTargetsPaths(), filepath.Join(kaiki, "targets.json"), false},
 		{"pkg-user-list", PackModulePackages, packStrategyAdditive, []string{filepath.Join("packages", "pkg_user.lst"), "pkg_user.lst"}, filepath.Join(kaiki, "pkg_user.lst"), true},
 	}
 }
@@ -551,28 +558,23 @@ func safePackDir(rootReal, candidate string) (string, bool, error) {
 func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
 	guard := s.packWriteGuard()
 	for _, op := range ops {
-		status, err := writePackOp(guard, op, dryRun, rep)
+		act := ActionResult{Name: op.name, Path: op.dst, Detail: op.strategy}
+		payload, err := buildPackPayload(op)
+		if err == nil {
+			act.Detail = op.effect(payload)
+			act.Status, err = writePackOp(guard, op, payload, dryRun, rep)
+		}
 		if err != nil {
-			rep.Actions = append(rep.Actions, ActionResult{
-				Name:   op.name,
-				Status: "failed",
-				Path:   op.dst,
-				Detail: op.strategy,
-				Error:  err.Error(),
-			})
+			act.Status, act.Error = "failed", err.Error()
+			rep.Actions = append(rep.Actions, act)
 			return err
 		}
-		if op.strategy == packStrategyReplace {
+		if act.Detail == packStrategyReplace {
 			rep.Replaced++
 		} else {
 			rep.Added++
 		}
-		rep.Actions = append(rep.Actions, ActionResult{
-			Name:   op.name,
-			Status: status,
-			Path:   op.dst,
-			Detail: op.strategy,
-		})
+		rep.Actions = append(rep.Actions, act)
 	}
 	if !dryRun {
 		rep.Backups = guard.TakeBackups()
@@ -580,13 +582,28 @@ func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) err
 	return nil
 }
 
+// effect says what writing payload does to the file at op.dst. An additive
+// module leaves files the pack does not have alone, but one of the same name is
+// overwritten, and the plan must not call that an addition. A package list is
+// the exception: its payload keeps every line that was there.
+func (op packOp) effect(payload []byte) string {
+	if op.mergeLines {
+		return op.strategy
+	}
+	existing, err := os.ReadFile(filepath.Clean(op.dst))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return op.strategy
+	case err != nil, !bytes.Equal(existing, payload):
+		return packStrategyReplace
+	default:
+		return op.strategy
+	}
+}
+
 // writePackOp writes one file through the guard, or in a dry run records the
 // backup the write would make, so the plan the user agrees to lists it.
-func writePackOp(guard *writeguard.Guard, op packOp, dryRun bool, rep *PackReport) (string, error) {
-	payload, err := buildPackPayload(op)
-	if err != nil {
-		return "", err
-	}
+func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool, rep *PackReport) (string, error) {
 	if dryRun {
 		if backup := guard.Plan(op.dst, payload); backup != "" {
 			rep.Backups = append(rep.Backups, backup)

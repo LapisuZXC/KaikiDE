@@ -15,54 +15,73 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 // CurrentID returns the active theme ID from state.json, else default_theme
-// from theme.json (a fresh install or a new machine), else the first theme.
+// from theme.json (a fresh install or a new machine), else the first usable theme.
 func (s *Service) CurrentID() (string, error) {
-	ids, err := s.DiscoverIDs()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return "", err
 	}
+	return s.currentID(all)
+}
+
+func (s *Service) currentID(all rawThemes) (string, error) {
+	ids := all.ids()
 	if len(ids) == 0 {
 		return "", fmt.Errorf("%w: no themes available", ErrNotFound)
 	}
-	st := s.LoadState()
-	if st.Theme != "" && slices.Contains(ids, st.Theme) {
+	// A selected theme whose file broke stays selected: moving to another
+	// theme because of a typo would lose the user's choice.
+	if st := s.LoadState(); st.Theme != "" && slices.Contains(ids, st.Theme) {
 		return st.Theme, nil
 	}
 	if def := s.LoadSettings().DefaultTheme; def != "" && slices.Contains(ids, def) {
 		return def, nil
+	}
+	if i := slices.IndexFunc(ids, all.usable); i >= 0 {
+		return ids[i], nil
 	}
 	return ids[0], nil
 }
 
 // ResolveTargetID expands "next", "prev", empty string (current), or an explicit theme ID.
 func (s *Service) ResolveTargetID(target string) (string, error) {
-	ids, err := s.DiscoverIDs()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return "", err
 	}
-	if len(ids) == 0 {
-		return "", fmt.Errorf("%w: no themes available", ErrNotFound)
-	}
-	if target == "" {
-		return s.CurrentID()
-	}
-	if target != "next" && target != "prev" {
-		if !slices.Contains(ids, target) {
-			return "", fmt.Errorf("%w: %q", ErrNotFound, target)
-		}
-		return target, nil
-	}
-	cur, err := s.CurrentID()
+	cur, err := s.currentID(all)
 	if err != nil {
 		return "", err
 	}
+	switch target {
+	case "":
+		return cur, nil
+	case "next":
+		return stepUsable(all, cur, 1), nil
+	case "prev":
+		return stepUsable(all, cur, -1), nil
+	}
+	if err := all.broken[target]; err != nil {
+		return "", err
+	}
+	if _, ok := all.themes[target]; !ok {
+		return "", fmt.Errorf("%w: %q", ErrNotFound, target)
+	}
+	return target, nil
+}
+
+// stepUsable walks from cur to the nearest theme that can be applied. Stopping
+// at a broken one would leave next and prev stuck in front of it.
+func stepUsable(all rawThemes, cur string, step int) string {
+	ids := all.ids()
 	idx := slices.Index(ids, cur)
-	step := 1
-	if target == "prev" {
-		step = -1
+	for i := 1; i < len(ids); i++ {
+		next := ids[(idx+step*i+len(ids)*i)%len(ids)]
+		if all.usable(next) {
+			return next
+		}
 	}
-	nextIdx := (idx + step + len(ids)) % len(ids)
-	return ids[nextIdx], nil
+	return cur
 }
 
 // LoadSettings reads theme.json; a missing or broken file means no settings,

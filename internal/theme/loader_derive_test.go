@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/wcag"
@@ -163,7 +164,7 @@ func TestValidateDetectsLowWCAGContrastAndBadFields(t *testing.T) {
 	}
 }
 
-func TestLoaderRejectsUnsafeIDsInjectionAndPropagatesErrors(t *testing.T) {
+func TestLoaderRejectsABrokenThemeFileWithoutBlockingTheOthers(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -197,13 +198,87 @@ func TestLoaderRejectsUnsafeIDsInjectionAndPropagatesErrors(t *testing.T) {
 			writeJSONFile(t, filepath.Join(dir, tc.filename), tc.content)
 			svc := theme.New(theme.Deps{UserThemesDir: dir})
 
-			if _, err := svc.CurrentID(); !errors.Is(err, theme.ErrInvalidTheme) {
-				t.Errorf("CurrentID err = %v, want ErrInvalidTheme", err)
+			id := strings.TrimSuffix(tc.filename, ".json")
+			if _, err := svc.Load(id); !errors.Is(err, theme.ErrInvalidTheme) {
+				t.Errorf("Load(%q) err = %v, want ErrInvalidTheme", id, err)
 			}
-			if _, err := svc.ResolveTargetID("shiro"); !errors.Is(err, theme.ErrInvalidTheme) {
-				t.Errorf("ResolveTargetID err = %v, want ErrInvalidTheme", err)
+			if got, err := svc.CurrentID(); err != nil || got != "kage" {
+				t.Errorf("CurrentID = (%q, %v), want kage", got, err)
 			}
+			if got, err := svc.ResolveTargetID("shiro"); err != nil || got != "shiro" {
+				t.Errorf("ResolveTargetID(shiro) = (%q, %v), want shiro", got, err)
+			}
+			assertBrokenThemeListed(t, svc, id)
 		})
+	}
+}
+
+// assertBrokenThemeListed checks that both listings show the three built-in
+// themes as usable and id as broken, with a reason.
+func assertBrokenThemeListed(t *testing.T, svc *theme.Service, id string) {
+	t.Helper()
+	list, err := svc.List()
+	if err != nil || len(list) != 4 {
+		t.Fatalf("List = (%+v, %v), want 4 entries", list, err)
+	}
+	for _, it := range list {
+		if (it.Error != "") != (it.ID == id) {
+			t.Errorf("List entry %q error = %q, want an error only for %q", it.ID, it.Error, id)
+		}
+	}
+	results, err := svc.ValidateAll()
+	if err != nil || len(results) != 4 {
+		t.Fatalf("ValidateAll = (%+v, %v), want 4 results", results, err)
+	}
+	for _, r := range results {
+		if r.Valid == (r.ID == id) {
+			t.Errorf("ValidateAll %q valid = %v, errors = %v", r.ID, r.Valid, r.Errors)
+		}
+	}
+}
+
+func TestBrokenThemeFailsOnlyForItselfAndItsChildren(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "kaiki", "themes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONFile(t, filepath.Join(dir, "wip.json"), `{broken`)
+	writeJSONFile(t, filepath.Join(dir, "child.json"), `{"extends":"wip","label":"Child"}`)
+	// A broken user copy of a built-in theme must not fall back to the built-in in silence.
+	writeJSONFile(t, filepath.Join(dir, "yomi.json"), `{broken`)
+	svc := theme.New(theme.Deps{HomeDir: home})
+
+	for _, id := range []string{"wip", "child", "yomi"} {
+		if _, err := svc.Apply(t.Context(), id, theme.ApplyOptions{DryRun: true}); !errors.Is(err, theme.ErrInvalidTheme) || !strings.Contains(err.Error(), ".json") {
+			t.Errorf("Apply(%q) err = %v, want ErrInvalidTheme naming the file", id, err)
+		}
+	}
+	if _, err := svc.Apply(t.Context(), "kage", theme.ApplyOptions{DryRun: true}); err != nil {
+		t.Errorf("Apply(kage) next to broken files: %v", err)
+	}
+
+	if err := svc.SaveState(theme.State{Theme: "kage"}); err != nil {
+		t.Fatal(err)
+	}
+	for target, want := range map[string]string{"next": "shiro", "prev": "shiro"} {
+		if got, err := svc.ResolveTargetID(target); err != nil || got != want {
+			t.Errorf("ResolveTargetID(%s) = (%q, %v), want %q: broken themes are skipped", target, got, err, want)
+		}
+	}
+
+	// The broken theme stays the active one: falling back would switch the
+	// desktop to another theme because of a typo.
+	if err := svc.SaveState(theme.State{Theme: "wip"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.CurrentID(); err != nil || got != "wip" {
+		t.Errorf("CurrentID = (%q, %v), want wip", got, err)
+	}
+	if got, err := svc.ResolveTargetID("next"); err != nil || got == "" || got == "wip" || got == "child" || got == "yomi" {
+		t.Errorf("next from a broken theme = (%q, %v), want a usable theme", got, err)
 	}
 }
 

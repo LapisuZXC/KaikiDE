@@ -1,18 +1,13 @@
 package theme
 
 import (
-	"cmp"
-	"encoding/json"
 	"fmt"
-	"io/fs"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/LapisuZXC/KaikiDE/configs"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/wcag"
 )
 
@@ -53,35 +48,15 @@ func New(deps Deps) *Service {
 	return &Service{deps: deps}
 }
 
-// DiscoverIDs returns all available theme IDs (built-in and user) in deterministic (Order, ID) order.
+// DiscoverIDs returns all theme IDs (built-in and user) in deterministic
+// (Order, ID) order. A theme whose file is broken is included: it exists, and
+// using it fails with the reason.
 func (s *Service) DiscoverIDs() ([]string, error) {
-	rawMap, err := s.loadAllRaw()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return nil, err
 	}
-	type item struct {
-		id    string
-		order int
-	}
-	items := make([]item, 0, len(rawMap))
-	for id, raw := range rawMap {
-		ord := defaultOrder
-		if raw.Order != nil {
-			ord = *raw.Order
-		}
-		items = append(items, item{id: id, order: ord})
-	}
-	slices.SortFunc(items, func(a, b item) int {
-		if n := cmp.Compare(a.order, b.order); n != 0 {
-			return n
-		}
-		return cmp.Compare(a.id, b.id)
-	})
-	out := make([]string, len(items))
-	for i, it := range items {
-		out[i] = it.id
-	}
-	return out, nil
+	return all.ids(), nil
 }
 
 // Load loads a theme by ID as it is applied: the theme's own definition with
@@ -103,29 +78,28 @@ func (s *Service) Load(id string) (ResolvedTheme, error) {
 // loadThemeDefaults resolves a theme without the user's overrides: `extends`
 // inheritance and palette/ANSI auto-derivation only.
 func (s *Service) loadThemeDefaults(id string) (ResolvedTheme, error) {
-	rawMap, err := s.loadAllRaw()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return ResolvedTheme{}, err
 	}
-	merged, err := resolveInheritance(rawMap, id, make(map[string]bool))
-	if err != nil {
-		return ResolvedTheme{}, err
-	}
-	return normalizeTheme(id, merged)
+	return all.resolve(id)
 }
 
-// List returns a compact summary of all themes with the active one marked.
+// List returns a compact summary of all themes with the active one marked. A
+// theme that cannot be loaded is an entry with Error set.
 func (s *Service) List() ([]Summary, error) {
-	ids, err := s.DiscoverIDs()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return nil, err
 	}
 	activeID, _ := s.CurrentID()
-	out := make([]Summary, 0, len(ids))
+	ids := all.ids()
+	out := make([]Summary, 0, len(ids)+len(all.misnamed))
 	for _, id := range ids {
 		t, err := s.Load(id)
 		if err != nil {
-			return nil, err
+			out = append(out, Summary{ID: id, Label: id, Active: id == activeID, Builtin: s.builtinInEffect(id), Error: err.Error()})
+			continue
 		}
 		out = append(out, Summary{
 			ID:        t.ID,
@@ -135,19 +109,27 @@ func (s *Service) List() ([]Summary, error) {
 			Variant:   t.Variant,
 			IconGlyph: t.IconGlyph,
 			Active:    t.ID == activeID,
-			Builtin:   isBuiltinTheme(t.ID),
+			Builtin:   s.builtinInEffect(id),
 			Swatches:  []string{t.Colors.BG0, t.Colors.Accent1, t.Colors.Accent2},
 		})
+	}
+	for _, name := range all.misnamed {
+		out = append(out, Summary{ID: name, Label: name, Error: all.broken[name].Error()})
 	}
 	return out, nil
 }
 
+func (s *Service) builtinInEffect(id string) bool {
+	return s.existingThemeCopy(id) == builtinCopy
+}
+
 // ValidateAll validates all discovered themes.
 func (s *Service) ValidateAll() ([]ValidationResult, error) {
-	ids, err := s.DiscoverIDs()
+	all, err := s.loadAllRaw()
 	if err != nil {
 		return nil, err
 	}
+	ids := append(all.ids(), all.misnamed...)
 	out := make([]ValidationResult, 0, len(ids))
 	for _, id := range ids {
 		t, err := s.Load(id)
@@ -162,65 +144,6 @@ func (s *Service) ValidateAll() ([]ValidationResult, error) {
 		out = append(out, res)
 	}
 	return out, nil
-}
-
-func (s *Service) loadAllRaw() (map[string]RawTheme, error) {
-	out := make(map[string]RawTheme)
-	if err := loadRawFromFS(configs.Themes, "themes", out); err != nil {
-		return nil, err
-	}
-	if s.deps.UserThemesDir != "" {
-		if _, err := os.Stat(s.deps.UserThemesDir); err == nil {
-			if err := loadRawFromFS(os.DirFS(s.deps.UserThemesDir), ".", out); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return out, nil
-}
-
-func loadRawFromFS(fsys fs.FS, dir string, dst map[string]RawTheme) error {
-	entries, err := fs.ReadDir(fsys, dir)
-	if err != nil {
-		return fmt.Errorf("read themes dir %s: %w", dir, err)
-	}
-	for _, e := range entries {
-		if e.IsDir() || !isThemeJSONFile(e.Name()) {
-			continue
-		}
-		if err := loadOneRawTheme(fsys, dir, e.Name(), dst); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func isThemeJSONFile(name string) bool {
-	return strings.HasSuffix(name, ".json") && !strings.HasPrefix(name, "_") && !strings.HasSuffix(name, ".schema.json")
-}
-
-func loadOneRawTheme(fsys fs.FS, dir, name string, dst map[string]RawTheme) error {
-	path := name
-	if dir != "." {
-		path = dir + "/" + name
-	}
-	rawBytes, err := fs.ReadFile(fsys, path)
-	if err != nil {
-		return fmt.Errorf("read theme %s: %w", path, err)
-	}
-	var rt RawTheme
-	if err := json.Unmarshal(rawBytes, &rt); err != nil {
-		return fmt.Errorf("%w: parse %s: %w", ErrInvalidTheme, path, err)
-	}
-	id := strings.TrimSuffix(name, ".json")
-	if err := validateThemeID(id); err != nil {
-		return err
-	}
-	if err := validateRawStrings(id, rt); err != nil {
-		return err
-	}
-	dst[id] = rt
-	return nil
 }
 
 func validateThemeID(id string) error {
