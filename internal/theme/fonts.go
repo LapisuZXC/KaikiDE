@@ -419,7 +419,7 @@ func (s *Service) applyFontTargets(ctx context.Context, resolved ResolvedTheme) 
 	results := runTargets(ctx, userTargets(env, fontTargets()), resolved, env, false)
 	for _, r := range results {
 		if r.Status == "failed" {
-			return fmt.Errorf("%w: apply target %s: %s", ErrInvalidFont, r.Name, r.Error)
+			return fmt.Errorf("%w: %s: %s", ErrTargetFailed, r.Name, r.Error)
 		}
 	}
 	return nil

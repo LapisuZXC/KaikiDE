@@ -68,3 +68,33 @@ func TestBrokenFontsStoreIsAnErrorAndIsNotOverwritten(t *testing.T) {
 		t.Errorf("fonts.json after repair lost an entry:\n%s", got)
 	}
 }
+
+// A problem in targets.json has nothing to do with the font or the radius the
+// user picked: the change is saved, and the error must say so.
+func TestSavedChangeWithABrokenTargetSaysItIsSaved(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	mustWriteThemeFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"), `{"builtin":{"btop":false}}`)
+	svc := theme.New(theme.Deps{HomeDir: home, ProcDir: t.TempDir()})
+	ctx := context.Background()
+
+	radius := 3
+	_, fontErr := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, false)
+	_, uiErr := svc.ApplyUI(ctx, "", theme.UIOverride{Radius: &radius}, theme.UIReset{})
+	for name, err := range map[string]error{"fonts": fontErr, "ui": uiErr} {
+		if !errors.Is(err, theme.ErrTargetFailed) || errors.Is(err, theme.ErrInvalidFont) {
+			t.Errorf("%s: err = %v, want ErrTargetFailed only", name, err)
+			continue
+		}
+		if !strings.HasPrefix(err.Error(), "saved, but ") || !strings.Contains(err.Error(), "targets.json") {
+			t.Errorf("%s: err = %q, want it to say the change is saved and name targets.json", name, err)
+		}
+	}
+	cur, err := svc.CurrentID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Load(cur); err != nil || got.Fonts.UI != "Inter" || got.UI.Radius != 3 {
+		t.Errorf("theme = %+v, %v; want both changes in it", got, err)
+	}
+}

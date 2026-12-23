@@ -118,3 +118,4 @@ kaiki diag [--json] validate
 ```
 
 - **`wallpaper`**, like `switch`, goes through `kaikid` when it runs: the change waits for a running switch and the panels hear of it. Without the daemon the command does the work itself.
+- **`fonts set` and `ui set`** save first and update the apps' configs after. When one of those fails, or `targets.json` has a mistake, the command exits with 1 and says `saved, but an app's config was not updated`, naming the target.

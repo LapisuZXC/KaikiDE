@@ -390,3 +390,17 @@ func TestRunCLIThemeWallpaperGoesThroughDaemon(t *testing.T) {
 	}
 	assertNextEvent(t, sub, protocol.TopicTheme, "wallpaper")
 }
+
+// The fonts are saved although a target failed, so open panels must follow.
+func TestDaemonFontsSetAnnouncesSavedFontsWhenATargetFails(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}, nil)
+	mustWriteAppFile(t, filepath.Join(cfgDir, "targets.json"), `{"builtin":{"btop":false}}`)
+	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicTheme)
+
+	err := client.Call(context.Background(), protocol.MethodThemeFontsSet, map[string]any{"ui": "Inter"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "saved, but ") {
+		t.Errorf("err = %v, want it to say the fonts are saved", err)
+	}
+	assertNextEvent(t, sub, protocol.TopicTheme, "fonts_updated")
+}
