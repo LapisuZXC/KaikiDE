@@ -12,6 +12,11 @@ Row {
     // The note is a warning, not a description.
     property bool warn: false
     property int labelWidth: 130
+    // The field the row writes, as the section's `sources` name it: the
+    // section's hint then says where the value comes from.
+    property string sourceKey: ""
+    // The user changed this setting: the name carries the override dot.
+    property bool overridden: false
     readonly property bool settingRow: true
     default property alias control: slot.data
 
@@ -20,16 +25,29 @@ Row {
 
     spacing: 10
 
-    Text {
+    Item {
         width: row.labelWidth
         height: slot.height
-        verticalAlignment: Text.AlignVCenter
-        text: row.label
-        color: row.kaiki.fg0
-        font.family: row.kaiki.fontUI
-        font.pixelSize: 12
-        font.bold: true
-        elide: Text.ElideRight
+
+        Text {
+            id: labelText
+            anchors.verticalCenter: parent.verticalCenter
+            // Room for the dot, so a long name is cut before it.
+            width: Math.min(implicitWidth, parent.width - 12)
+            text: row.label
+            color: row.kaiki.fg0
+            font.family: row.kaiki.fontUI
+            font.pixelSize: 12
+            font.bold: true
+            elide: Text.ElideRight
+        }
+        SettingSourceDot {
+            kaiki: row.kaiki
+            visible: row.overridden
+            anchors.left: labelText.right
+            anchors.leftMargin: 6
+            anchors.verticalCenter: labelText.verticalCenter
+        }
     }
 
     Row {

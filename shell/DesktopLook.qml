@@ -14,6 +14,8 @@ Column {
     property var queued: ({})
     property var sent: ({})
     readonly property bool ready: status !== null
+    // Where each value comes from, for the section's hint: `sources` of the status.
+    readonly property var sources: (status && status.sources) || ({})
     readonly property string themeTag: kaiki.themeShort || kaiki.themeId || "theme"
 
     signal statusMessage(string msg, bool isError)
@@ -34,6 +36,11 @@ Column {
         if (queued[field] !== undefined) return queued[field];
         if (sent[field] !== undefined) return sent[field];
         return status ? status.values[field] : undefined;
+    }
+
+    // The user's ui.json holds this field for the theme.
+    function overridden(field) {
+        return ready && status.overridden.indexOf(field) >= 0;
     }
 
     function changed(field) {
@@ -169,6 +176,8 @@ Column {
         visible: look.ready
         label: "Corner radius"
         note: look.note("radius", " px")
+        sourceKey: "radius"
+        overridden: look.overridden("radius")
         onResetRequested: look.reset("radius")
 
         SettingStepper {
@@ -185,6 +194,8 @@ Column {
         visible: look.ready
         label: "Border width"
         note: look.note("border_width", " px")
+        sourceKey: "border_width"
+        overridden: look.overridden("border_width")
         onResetRequested: look.reset("border_width")
 
         SettingStepper {
@@ -201,6 +212,8 @@ Column {
         visible: look.ready
         label: "Glow"
         note: look.changed("glow_intensity") ? "theme: " + Math.round(look.status.defaults.glow_intensity * 100) + "%" : ""
+        sourceKey: "glow_intensity"
+        overridden: look.overridden("glow_intensity")
         onResetRequested: look.reset("glow_intensity")
 
         SettingStepper {
@@ -217,6 +230,8 @@ Column {
         visible: look.ready
         label: "Card layout"
         note: look.note("layout")
+        sourceKey: "layout"
+        overridden: look.overridden("layout")
         onResetRequested: look.reset("layout")
 
         SettingChoice {
@@ -232,6 +247,8 @@ Column {
         visible: look.ready
         label: "Cursor"
         note: look.note("cursor")
+        sourceKey: "cursor"
+        overridden: look.overridden("cursor")
         onResetRequested: look.reset("cursor")
 
         SettingStepper {
@@ -250,6 +267,8 @@ Column {
         visible: look.ready
         label: "Cursor size"
         note: look.note("cursor_size", " px")
+        sourceKey: "cursor_size"
+        overridden: look.overridden("cursor_size")
         onResetRequested: look.reset("cursor_size")
 
         SettingStepper {
