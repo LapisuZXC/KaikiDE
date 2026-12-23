@@ -45,3 +45,17 @@ sequenceDiagram
 - **The event follows the file, not the apply step.** If `v1/anim.set` saved `anim.json` and applying it then failed, the call returns the error and `anim` / `updated` is still published with the saved config.
 
 The two requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
+
+## Where a value comes from
+
+The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list` and `v1/sound.status` carry `sources`: for each field, the layer that set the value in force and the file to edit. It is what `kaiki config explain` prints and what the settings hub marks; the layers and the rules are in [`config.md`](config.md#layers).
+
+```json
+{"clock":{"enabled":false,"style":"cyber"},"sources":{"clock.enabled":{"layer":"user","file":"/home/u/.config/kaiki/overlay.json"},"clock.style":{"layer":"user-theme","file":"/home/u/.config/kaiki/overlay.json","theme":"kage"}}}
+```
+
+- **Keys are JSON field names**, joined with a dot where the fields nest: `speed` in `v1/anim.status` (the fields of its `config`), `clock.style` in `v1/overlay.status`, `ui` in `v1/theme.fonts_list` (the fields of `active`), and `volume`, `events.<id>.enabled` and `events.<id>.file` in `v1/sound.status`.
+- **`layer`** is `default`, `theme`, `user`, `user-theme` or `local`. **`file`** is absolute; it is absent for `default` and for a theme built into the binary. **`theme`** names the theme whose file set the value (`theme`, through `extends`) or the theme the override is saved for (`user-theme`). **`shadows_builtin`** marks a user theme file that replaces a built-in theme.
+- **The addition is backwards compatible.** `sources` is a new key in replies that already existed; a client that does not know it ignores it. It is absent when the active theme cannot be read. The `updated` events still carry the config alone: ask for the status again to get fresh sources.
+
+`internal/protocol/testdata/response_status_sources.golden.json` pins the shape.

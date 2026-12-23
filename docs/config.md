@@ -1,0 +1,214 @@
+# Configuration reference
+
+Every setting KaikiDE reads, file by file: the key, its values, its default, and what sets it. The feature pages explain behavior and link here for the keys. `internal/app/config_docs_test.go` walks the JSON tags of the config structs and fails `make check` when a key is missing from its section below, so this page cannot fall behind the code.
+
+All paths are under `$XDG_CONFIG_HOME` (`~/.config`). A file that is missing means "defaults"; KaikiDE creates one only when you change something.
+
+## Layers
+
+An effective value comes from one of these layers. A later one wins over an earlier one. The names are the same in `kaiki config explain`, in the `sources` of the status RPCs and in the settings hub.
+
+| Layer | Meaning | Example |
+|---|---|---|
+| `default` | built into the binary | `sounds.json` `volume` is 60 |
+| `theme` | the active theme's file, or the nearest theme it `extends` that sets the field | `clock.style` from `kage` |
+| `user` | a global key in a `~/.config/kaiki/<file>.json` | `sounds.json` `volume` |
+| `user-theme` | a `themes.<id>` entry in the same file, used while that theme is active | `fonts.json` `themes.kage.ui` |
+| `local` | `~/.config/kaiki/local.json`: this machine only, never in a config pack | `sounds.events.<id>.file` |
+| `template` | a file in `~/.config/kaiki/templates/` that replaces a built-in template | `hyprlock.conf.tmpl` |
+
+Two rules follow from how the files are written:
+
+- **A theme switch writes the theme's look into `anim.json` and `overlay.json`.** The global keys there hold the look in force, so a key being present does not make it yours. A global key counts as `user` only when its value differs from what the theme and the defaults give.
+- **A change made in the hub or with `kaiki anim set`, `kaiki overlay clock` or `kaiki theme fonts set` is saved for the active theme** (`themes.<id>`, layer `user-theme`). In `anim.json` and `overlay.json` the entry holds the whole look, so every field of it reads `user-theme`, not only the one you changed. Theme Default (`R` in the hub) removes the entry.
+
+## `kaiki config explain`
+
+```sh
+kaiki config explain                    # every setting: field, value, layer, file
+kaiki config explain anim               # one domain: anim, overlay, fonts, sound
+kaiki config explain overlay.clock.style
+kaiki config explain --json sound.events.device-added
+```
+
+```text
+anim.speed            smooth     theme       built-in theme kage
+fonts.ui              Inter      user-theme  ~/.config/kaiki/fonts.json (themes.kage)
+overlay.clock.enabled false      user        ~/.config/kaiki/overlay.json
+sound.volume          60         default     -
+```
+
+The last column is what to edit to change the value: a file, `built-in theme <id>` for a theme that ships in the binary (copy it to `~/.config/kaiki/themes/` under a new id with `extends`, or override the field in the settings file), or `-` for a built-in default. A user theme file with the id of a built-in theme is marked "replaces the built-in theme": the built-in one is then not read at all.
+
+`--json` prints a list of `{"field", "value", "layer", "file", "theme", "shadows_builtin"}`; `file` is absolute, and absent for `default` and for a built-in theme.
+
+With kaikid running the command reads `sources` from the status RPCs (`v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/sound.status`; see [`protocol.md`](protocol.md#where-a-value-comes-from)); without it, it runs the same code on the files. A file that does not parse is reported and the other domains are still printed; the exit status is then 1.
+
+The domain fills `sources` in the code that merges its layers (`internal/origin` holds the layer names and the comparison `anim.json` and `overlay.json` share). To add a settings file: return `sources` from its status, and add one entry to `explainDomains()` in `internal/app/config_explain.go`.
+
+## `anim.json`
+
+Window animations ([`anim.md`](anim.md)). Set by the hub's Animations section and `kaiki anim set`; kaikid applies a change at once.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `engine` | `auto`, `hyprimate`, `native` | `auto` | hub, `--engine` |
+| `window_style` | `cloth`, `liquid`, `paper`, `bubble`, `smoke`, `swarm`, `construction`, `burn` | `cloth`; the theme's `anim.window_style` | hub, `--style` |
+| `intensity` | `full`, `reduced`, `minimal` | `full` | hub, `--intensity` |
+| `speed` | `fast`, `normal`, `smooth` | `normal` | hub, `--speed` |
+| `drag_enabled` | `true`, `false` | `true` | hub, `--drag` |
+| `native_wobble` | `true`, `false` | `true` | the file only; used by the native engine |
+| `border_shimmer` | `true`, `false` | `true` | hub |
+| `blur_enabled` | `true`, `false` | `true` | hub, `--blur` |
+| `themes` | by theme id, an object with the keys above | none | saved by every change, removed by Theme Default |
+
+`engine` stays as it is across theme switches unless the theme sets one; the other keys are reset to the theme's look, or to the look saved under `themes.<id>`.
+
+## `overlay.json`
+
+The desktop clock ([`overlay.md`](overlay.md)). Set by the hub's Clock section, `kaiki overlay clock` and `kaiki overlay toggle clock`.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `clock` | the four keys below | | |
+| `enabled` | `true`, `false` | `true` | hub, `--enabled`, `toggle clock`; one switch for all themes |
+| `style` | `stacked`, `outline`, `editorial`, `cyber`, `analog`, `japanese` | `stacked`; the theme's `clock.style` | hub, `--style` |
+| `position` | `top-left`, `top-center`, `top-right`, `center`, `bottom-left`, `bottom-right` | `top-right`; the theme's `clock.position` | hub, `--position` |
+| `size` | `S`, `M`, `L` | `M`; the theme's `clock.size` | hub, `--size` |
+| `themes` | by theme id, an object with `style`, `position` and `size` | none | saved when the look changes, removed by Theme Default |
+
+Without the file the clock wears the active theme's look. `explain` shows these as `overlay.clock.<key>`.
+
+## `fonts.json`
+
+Font choices per theme ([`theme.md`](theme.md)). Set by the hub's Fonts section and `kaiki theme fonts set`. There are no global keys: a font is the theme's until you override it for that theme.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `themes` | by theme id, an object with the keys below | none | |
+| `ui` | an installed font family | the theme's `fonts.ui`, else `JetBrainsMono Nerd Font` | hub, `--ui` |
+| `mono` | an installed monospace family | the theme's `fonts.mono`, else `JetBrainsMono Nerd Font` | hub, `--mono` |
+| `cjk` | an installed CJK family | the theme's `fonts.cjk`, else `Noto Sans CJK JP` | hub, `--cjk` |
+| `size` | `6` to `32`; for apps, not the Quickshell panels | the theme's `fonts.size`, else `10` | hub, `--size` |
+| `fallback` | a list of families tried after `ui` | the theme's `fonts.fallback`, else none | the file only |
+| `packages` | read in a theme file only (the Arch packages that carry its fonts); ignored here | | |
+
+## `sounds.json`
+
+Event sounds ([`sound.md`](sound.md)). Set by `kaiki sound`; kaikid follows the file.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `enabled` | `true`, `false`: the master switch | `true` | `kaiki sound on`, `off` |
+| `theme` | an installed freedesktop sound theme | `kaiki-shrine` | `kaiki sound theme <name>` |
+| `volume` | `0` to `100` | `60` | `kaiki sound volume <n>` |
+| `events` | by event id, an object with `enabled` and `file` | none | |
+| `events.<id>.enabled` | `true`, `false` | per event, listed by `kaiki sound status` | `kaiki sound event <id> on`, `off` |
+| `events.<id>.file` | an absolute or `~/` path ending in `.oga`, `.ogg`, `.wav` or `.flac` | the sound theme's file | `kaiki sound event <id> file <path>` |
+
+A value equal to the default reads as `default` in `explain` even when the file spells it out, because the file is written whole.
+
+## `local.json`
+
+Settings of this machine only: config packs never export or overwrite the file, and KaikiDE keeps every key it does not know when it writes there.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `sounds.events.<id>.file` | as `events.<id>.file` in `sounds.json`; wins over it | none | `kaiki sound event <id> file <path> --local` |
+
+## `theme.json`
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `default_theme` | a theme id: the theme a machine starts with before any switch | the first theme in the list (`kage`) | the file only; a config pack may carry it |
+
+The active theme is state (`~/.local/state/kaiki/state.json`), not a setting; `kaiki theme switch` changes it.
+
+## `notifications.json`
+
+Notifications ([`notifications.md`](notifications.md)). kaikid and the shell follow the file.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `layout` | `talismans`, `stacks` | `talismans` | `kaiki notify layout` |
+| `history` | `true`, `false`: keep the history on disk | `true` | the file only |
+| `rules` | by app, an object with `mute`, `popup` and `sound` | none | `kaiki notify rule`, the hub's Rules tab |
+| `rules.<app>.mute` | `true`, `false` | `false` | `kaiki notify rule <app> mute`, `unmute` |
+| `rules.<app>.popup` | `true`, `false` | `true` | `kaiki notify rule <app> popup on`, `off` |
+| `rules.<app>.sound` | a sound name, an absolute path, or `silent` | the urgency's sound | `kaiki notify rule <app> sound <name>` |
+
+## `calendar.json`
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `source` | `local`, `obsidian` | `local` | the calendar panel's "Vault:" row, `kaiki calendar set-vault` ([`calendar.md`](calendar.md)) |
+
+## `targets.json`
+
+Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)). Edited by hand; [`examples/targets.json`](examples/targets.json) is a complete file.
+
+| Key | Values | Default |
+|---|---|---|
+| `builtin` | by target name, `true` or `false` | every target on, but `obsidian`, `telegram` and `chromium` |
+| `targets` | a list of your own targets, each with the keys below | none |
+| `name` | the target's name in the switch report | required |
+| `template` | a file in `~/.config/kaiki/templates/` | required |
+| `output` | where the result goes, under `$HOME` or `$XDG_CONFIG_HOME` | required |
+| `if_bin` | apply only when this program is installed | always |
+| `if_path` | apply only when this path exists | always |
+| `reload_cmd` | a command to run after writing, as a list of arguments | none |
+
+## `pkg_user.lst`
+
+Arch package names, one per line; `#` starts a comment. `scripts/install.sh` installs them after the base set, and a config pack merges its own list into this file ([`deploy.md`](deploy.md)).
+
+## `themes/<id>.json`
+
+Your own themes ([`theme.md`](theme.md)). `label`, `colors.bg0` and `colors.accent1` are enough; everything else is derived or has a default. A file with the id of a built-in theme replaces it. Created by hand or by `kaiki theme import`.
+
+| Key | Values | Default |
+|---|---|---|
+| `id` | ignored: the file name is the id | |
+| `extends` | the id of a theme to inherit from | none |
+| `order` | a number; themes are listed in this order | `100` |
+| `short`, `label` | names for the bar and the lists | from the id |
+| `variant` | `dark`, `light` | from `colors.bg0` |
+| `icon_glyph` | one Nerd Font glyph | `󰏘` |
+| `wallpaper_dir`, `default_wallpaper` | the theme's wallpaper folder and the file it starts with | none |
+| `emblem` | a file in `~/.local/share/kaiki/emblems/` | none |
+| `cursor`, `cursor_size` | an installed cursor theme and its size | `Bibata-Modern-Classic`, `24` |
+| `icon_themes` | icon themes, the first installed one wins | `Papirus-Dark` or `Papirus-Light`, then `Adwaita` |
+| `colors` | `#rrggbb` by name: `bg0`, `bg1`, `bg2`, `border_in`, `fg0`, `fg1`, `muted`, `accent1`, `accent2`, `accent1_fg`, `ok`, `warn`, `err`, `info`, `purple` | all but `bg0` and `accent1` are derived |
+| `ansi` | 16 terminal colors | derived |
+| `clock` | `style`, `position`, `size` as in `overlay.json`, and `font` | `editorial`, `top-center`, `M` |
+| `ui` | `radius` (0 to 48), `border_width` (0 to 8), `glow_intensity` (0 to 1), `layout` (`glass`, `ledger`, `shrine`) | `12`, `1`, `0.16` and `glass`; `0` and `ledger` for a light theme |
+| `anim` | `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `border_shimmer`, `blur_enabled` as in `anim.json` | none: `anim.json`'s defaults |
+| `fonts` | `ui`, `mono`, `cjk`, `size`, `fallback`, `packages` as in `fonts.json` | see `fonts.json` |
+| `fastfetch` | `logo` (a `.png` name), `width` (columns, at most 120), `tint` | no logo, `22`, `false` |
+
+## Templates
+
+A file in `~/.config/kaiki/templates/` with the name of a built-in template replaces it; the names and the fields a template can use are in [`theme.md`](theme.md). A template named in `targets.json` lives there too.
+
+## Files in the apps' own directories
+
+| File | What it is |
+|---|---|
+| `hypr/hyprland.lua` | the Hyprland config; installed once, then yours |
+| `hypr/user.lua` | your Hyprland overrides, loaded after everything KaikiDE sets |
+| `hypr/keybinds/*.lua` | the keybinds, one file per group ([`menu.md`](menu.md)) |
+| `waybar/config.jsonc`, `waybar/style.css` | the bar; colors come from the generated `waybar/theme.css` |
+| `hypr/hypridle.conf` | idle lock, screen off and suspend; rewritten by `kaiki deploy apply` while it keeps its first line ([`deploy.md`](deploy.md)) |
+
+## Not configurable
+
+These are fixed in the code. They are listed so that nobody searches for a key that does not exist.
+
+- **Notification history:** 200 entries; at most 4 popups; a low popup stays 4 s, a normal one 7 s, a critical one until dismissed.
+- **System check** (failed units, `.pacnew` files) for the hub's System tab: once a minute.
+- **Panel sizes:** Settings 900×540, Calendar 840×520, Keybinds 760×500, Clipboard 680×460, Theme 480×440.
+- **Blur and shadow:** blur size 6, 3 passes, vibrancy 0.22, noise 0.015, contrast 0.95; shadow range 18. `blur_enabled` in `anim.json` is the only switch. They are Hyprland options, so `~/.config/hypr/user.lua`, which loads later, can set its own.
+- **Volume and brightness steps:** 5% and 10%; the OSD shows for 1.5 s.
+- **Sound limits:** the same event at most once in 80 ms, at most 4 sounds at once, a sound is cut after 15 s.
+- **Pomodoro and reminders:** kaikid checks reminders every 20 s.
+- **`kaiki ui` mode:** `auto` unless `--mode` is given; there is no setting for it.

@@ -7,6 +7,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | Document | About |
 |---|---|
 | [`architecture.md`](architecture.md) | Two CGO-free binaries, Quickshell UI, deep modules, and seams |
+| [`config.md`](config.md) | Every settings file and key, the layers a value comes from, and `kaiki config explain` |
 
 ## Decisions (ADR)
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
@@ -102,6 +103,34 @@ func TestRPCErrorFormattingAndDataHandling(t *testing.T) {
 	if err != nil || !strings.Contains(string(encoded), `"data":{"id":"orchid"}`) {
 		t.Errorf("error with data = (%q, %v)", string(encoded), err)
 	}
+}
+
+// The `sources` object of the status replies: field name to layer and file.
+// The hub and other clients read it, so its shape is pinned here.
+func TestStatusSourcesGolden(t *testing.T) {
+	t.Parallel()
+
+	type clock struct {
+		Enabled bool   `json:"enabled"`
+		Style   string `json:"style"`
+	}
+	const file = "/home/u/.config/kaiki/overlay.json"
+	resp, err := protocol.NewResultResponse(json.RawMessage("3"), struct {
+		Clock   clock          `json:"clock"`
+		Sources origin.Sources `json:"sources"`
+	}{
+		Clock: clock{Style: "cyber"},
+		Sources: origin.Sources{
+			"clock.enabled":  {Layer: origin.User, File: file},
+			"clock.position": {Layer: origin.Default},
+			"clock.size":     {Layer: origin.Theme, File: "/home/u/.config/kaiki/themes/kage.json", Theme: "kage", ShadowsBuiltin: true},
+			"clock.style":    {Layer: origin.UserTheme, File: file, Theme: "kage"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewResultResponse: %v", err)
+	}
+	assertMatchesGolden(t, "response_status_sources.golden.json", resp)
 }
 
 func TestDecodeRequestValidationErrors(t *testing.T) {
