@@ -14,6 +14,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/app"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/uevent"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
@@ -226,6 +227,36 @@ func TestDaemonSoundsUSBDevices(t *testing.T) {
 	events.settle(t)
 	if n := countPlays(t, env); n != 2 {
 		t.Errorf("%d sounds, want 2: %q", n, env.plays(t))
+	}
+}
+
+// The shell's desktop clock wakes once a minute, on a timer that stands still
+// during a sleep: it needs to hear of the wake-up.
+func TestDaemonTellsTheShellOfAWakeUp(t *testing.T) {
+	env := setupSoundEnv(t)
+	bus := newFakeSystemBus()
+	startHardwareDaemon(t, env, app.Hardware{
+		System: func() (app.SystemBus, error) { return bus, nil },
+	})
+	c := dialTestDaemon(t, env.sock)
+	defer func() { _ = c.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sub, err := c.Subscribe(ctx, []protocol.Topic{"desktop"})
+	if err != nil {
+		t.Fatalf("subscribe desktop: %v", err)
+	}
+
+	bus.do(t, func(ev dbus.SystemEvents) {
+		ev.Sleep()
+		ev.Resume()
+	})
+	ev, err := sub.Next(ctx)
+	if err != nil {
+		t.Fatalf("no event after the wake-up: %v", err)
+	}
+	if ev.Topic != "desktop" || ev.Type != "resumed" || len(ev.Data) != 0 {
+		t.Errorf("event = %s/%s with data %q, want desktop/resumed without data", ev.Topic, ev.Type, ev.Data)
 	}
 }
 
