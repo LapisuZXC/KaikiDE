@@ -157,8 +157,8 @@ func TestConfigFilesStates(t *testing.T) {
 			templates++
 		}
 	}
-	if templates != 26 {
-		t.Errorf("templates listed = %d, want the 26 built-in names", templates)
+	if templates != 27 {
+		t.Errorf("templates listed = %d, want the 27 built-in names", templates)
 	}
 
 	// A hypridle.conf without the first line is the user's.

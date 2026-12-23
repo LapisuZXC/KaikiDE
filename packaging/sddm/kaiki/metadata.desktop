@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=KaikiDE
+Description=Login screen in the look of the active KaikiDE theme
+Author=KaikiDE contributors
+License=MIT
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/LapisuZXC/KaikiDE
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=kaiki
+Theme-API=2.0
+QtVersion=6

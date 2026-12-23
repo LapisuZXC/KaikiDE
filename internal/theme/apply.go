@@ -237,6 +237,7 @@ func allTargets() []target {
 		telegramTarget{},
 		readersTarget{},
 		wallpaperTarget{},
+		loginTarget{},
 	}
 }
 

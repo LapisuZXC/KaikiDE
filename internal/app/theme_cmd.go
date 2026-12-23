@@ -54,6 +54,7 @@ func buildThemeService() *theme.Service {
 		StateDir:       kaikiStateDir(),
 		DataDir:        kaikiDataDir(),
 		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
+		LoginDir:       buildLoginService().ActiveDataDir,
 		Hypr:           hypr,
 		Runner:         execRunner{},
 		Signaler:       osSignaler{},

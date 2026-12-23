@@ -43,7 +43,9 @@ fi
 
 func kaikiUWSMBlock() string {
 	return uwsmBeginMark + "\n" +
-		`if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" && "${XDG_VTNR:-}" == "1" ]] && command -v uwsm >/dev/null 2>&1; then
+		`# A display manager (SDDM) also runs this file, for a session it starts itself;
+# only a text login has the session type tty.
+if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" && "${XDG_VTNR:-}" == "1" && "${XDG_SESSION_TYPE:-tty}" == "tty" ]] && command -v uwsm >/dev/null 2>&1; then
     if uwsm check may-start; then
         exec systemd-cat -t uwsm_start uwsm start hyprland-uwsm.desktop
     fi

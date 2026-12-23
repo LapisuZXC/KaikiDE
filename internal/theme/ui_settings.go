@@ -261,6 +261,7 @@ func uiTargets() []target {
 	return []target{
 		hyprlandTarget{},
 		hyprlockTarget{},
+		loginTarget{},
 		rofiTarget{},
 		gtkTarget{},
 	}

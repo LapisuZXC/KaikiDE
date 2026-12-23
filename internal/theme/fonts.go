@@ -428,6 +428,7 @@ func (s *Service) applyFontTargets(ctx context.Context, resolved ResolvedTheme) 
 func fontTargets() []target {
 	return []target{
 		hyprlockTarget{},
+		loginTarget{},
 		waybarTarget{},
 		swayncTarget{},
 		rofiTarget{},

@@ -92,6 +92,10 @@ components:
   notify:
     in: notify
 
+  # The SDDM login screen: plans and runs its privileged steps, reads its state: leaf package.
+  login:
+    in: login
+
   # Failed systemd units and .pacnew files for the hub's System tab (runs systemctl through a seam): leaf package.
   syshealth:
     in: syshealth
@@ -178,6 +182,7 @@ deps:
       - overlay
       - notify
       - syshealth
+      - login
       - power
       - osd
       - sound

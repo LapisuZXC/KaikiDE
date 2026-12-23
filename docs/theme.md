@@ -11,7 +11,7 @@ flowchart LR
     UserThemes["~/.config/kaiki/themes/*.json\n~/.config/kaiki/templates/*.tmpl\n~/.config/kaiki/targets.json\n~/.config/kaiki/theme.json"] --> Theme
     Theme --> WCAG["platform/wcag"]
     Theme --> REN["renameio/v2"]
-    Theme -->|"Target (internal seam, parallel)"| Targets["18 targets: hyprland · hyprlock · waybar · swaync · rofi\nkitty · tmux · neovim · shell\ngtk · qt · fontconfig · obsidian · firefox\nchromium · telegram · readers · wallpaper\n+ declarative targets.json"]
+    Theme -->|"Target (internal seam, parallel)"| Targets["19 targets: hyprland · hyprlock · waybar · swaync · rofi\nkitty · tmux · neovim · shell\ngtk · qt · fontconfig · obsidian · firefox\nchromium · telegram · readers · wallpaper · login\n+ declarative targets.json"]
     Targets --> Hypr["platform/hypripc"]
     Targets --> Kitty["platform/kittyipc"]
 ```

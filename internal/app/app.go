@@ -76,6 +76,9 @@ func cliCommands(in Input) []cliCommand {
 	config := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runConfig(ctx, args, in, stdout, stderr)
 	}
+	login := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+		return runLogin(ctx, args, in, stdout, stderr)
+	}
 	return []cliCommand{
 		{"theme", "Switch, list, import and export themes; wallpapers and fonts", runTheme},
 		{"anim", "Window animations: hyprimate physics or native fallback", runAnim},
@@ -94,6 +97,7 @@ func cliCommands(in Input) []cliCommand {
 		{"sound", "Sounds for desktop events: switches, theme, volume", runSound},
 		{"assets", "List and import bundled art with its license", runAssets},
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
+		{"login", "Graphical login screen (SDDM) in the active theme: enable, disable, status", login},
 		{"pack", "Export or apply a config pack: a directory, archive or git URL", pack},
 		{"plugin", "Bar buttons installed by config packs: list, enable, disable", runPlugin},
 		{"config", "Where each setting comes from, and the files you can edit", config},

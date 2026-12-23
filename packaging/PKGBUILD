@@ -43,6 +43,8 @@ depends=(
   'noto-fonts-cjk'
 )
 optdepends=(
+  'sddm: graphical login screen (kaiki login enable)'
+  'qt6-imageformats: WebP wallpapers on the login screen'
   'networkmanager: Wi-Fi menu behind the Waybar network module (nmcli)'
   'bibata-cursor-theme: cursor theme used by the built-in themes (AUR; the default cursor is used without it)'
   'cmake: build the hyprimate physics animation plugin (kaiki anim build-hyprimate)'
@@ -105,6 +107,12 @@ package() {
     install -Dm644 "${dir}index.theme" "${pkgdir}/usr/share/sounds/${theme}/index.theme"
     install -Dm644 "${dir}"stereo/* -t "${pkgdir}/usr/share/sounds/${theme}/stereo/"
   done
+  # The login screen (kaiki login). SDDM ignores the theme until it is selected.
+  # theme.conf.user is where SDDM looks for changes to theme.conf; it points at
+  # the directory kaiki login enable creates, and dangles until then.
+  install -Dm644 packaging/sddm/kaiki/* -t "${pkgdir}/usr/share/sddm/themes/kaiki/"
+  ln -s /var/lib/kaiki/login/theme.conf "${pkgdir}/usr/share/sddm/themes/kaiki/theme.conf.user"
+  install -Dm644 packaging/sddm/kaiki.conf "${pkgdir}/usr/share/kaiki/sddm.conf"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 THIRD_PARTY_NOTICES.md "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_NOTICES.md"
   install -Dm644 packaging/systemd/kaikid.service "${pkgdir}/usr/lib/systemd/user/kaikid.service"

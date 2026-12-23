@@ -19,6 +19,8 @@ Two guarantees are never traded away:
   - Every mutating command supports `--dry-run`.
   - Shell rc files and session autostart change only when the user asks for that step; `--yes` is not such a request.
   - The bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
+  - A feature that changes the system outside the home directory is its own command: it shows its plan first, no installer runs it, and one command undoes it.
+  - KaikiDE never sets up a session that opens without a password.
 - **Responsive.** Interactive surfaces open without visible delay. Memory and CPU stay under measured ceilings.
 
 ## Getting started

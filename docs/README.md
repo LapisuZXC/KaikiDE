@@ -44,6 +44,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`overlay.md`](overlay.md) — Quickshell click-through overlays (`desktop-clock`, the volume and brightness OSD), `internal/overlay` config/RPC and `kaiki osd`
 - [`menu.md`](menu.md) — system menus domain (`power`, `wifi`, `keybinds`, `clip`) and the `dmenu` adapter (`fuzzel`/`rofi`/`wofi`)
 - [`tui.md`](tui.md) — keyboard TUI (`fast` mode) over `kaiki.sock` and the `--picker=tui` picker
+- [`login.md`](login.md) — the optional graphical login screen (SDDM): what `kaiki login` changes and how it follows the theme
 - [`deploy.md`](deploy.md) — declarative install on a clean Arch, profiles, `PKGBUILD`, rollback, and config packs (including add-on packs from git, `platform/gitrepo`)
 - [`plugins.md`](plugins.md) — pack plugins: the `plugin.json` manifest, bar buttons, what a pack's plan shows, `kaiki plugin`, and what is and is not protected
 - [`release.md`](release.md) — source tarball and the release workflow

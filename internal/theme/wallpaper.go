@@ -187,7 +187,7 @@ func pickNextWallpaperIndex(wps []string, cur string, step int) int {
 func (s *Service) syncWallpaperTargets(ctx context.Context, resolved ResolvedTheme, wallpaperPath string) {
 	st := State{Theme: resolved.ID, Wallpapers: map[string]string{resolved.ID: wallpaperPath}}
 	env := s.buildTargetEnv(resolved, st)
-	for _, tgt := range []target{rofiTarget{}, hyprlockTarget{}} {
+	for _, tgt := range []target{rofiTarget{}, hyprlockTarget{}, loginTarget{}} {
 		if tgt.Available(env) {
 			_ = tgt.Apply(ctx, resolved, env)
 		}

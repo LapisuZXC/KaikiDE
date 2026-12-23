@@ -13,7 +13,7 @@ A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired
 ## Why KaikiDE
 
 - **Physics animations out of the box.** Each theme picks its [`hyprimate`](https://github.com/JustinBacher/hyprimate) style; if a Hyprland update breaks the plugin, native animations take over.
-- **Safe to try.** Only packages change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` puts back the files the install wrote. No bootloader, initramfs, display manager or `pacman.conf` edits.
+- **Safe to try.** Only packages change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` puts back the files the install wrote. The bootloader, initramfs and `pacman.conf` are never edited; a login screen in your theme is a separate, reversible command ([`kaiki login`](docs/login.md)).
 - **One set of panels, not a pile of scripts:** themes, wallpapers, animations, fonts, keybinds and clipboard history. One theme switch recolors the whole desktop and [your apps](docs/theme.md), and a theme or a whole setup travels as one archive.
 
 ## Themes
@@ -54,6 +54,7 @@ Your configs and install-time choices are kept.
 ## Uninstall
 
 ```sh
+kaiki login disable                 # only if you enabled the login screen
 kaiki deploy rollback               # undo the install's config changes (repeat for older snapshots)
 systemctl --user disable kaikid.service kaiki-shell.service hypridle.service
 sudo pacman -R kaiki-de
