@@ -10,6 +10,8 @@ Row {
     property string note: ""
     // The note is a warning, not a description.
     property bool warn: false
+    // The user changed this setting: the title carries the override dot.
+    property bool overridden: false
 
     spacing: 8
 
@@ -20,6 +22,12 @@ Row {
         font.family: heading.kaiki.fontUI
         font.pixelSize: 12
         font.bold: true
+    }
+
+    SettingSourceDot {
+        kaiki: heading.kaiki
+        visible: heading.overridden
+        anchors.verticalCenter: titleText.verticalCenter
     }
 
     Text {
