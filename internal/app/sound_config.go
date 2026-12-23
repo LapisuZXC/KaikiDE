@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -108,15 +109,28 @@ func editSoundSettings(ch sound.Change, dryRun bool) (sound.Settings, string, er
 		return editSoundLocal(settings, ch, dryRun)
 	}
 	path := soundConfigPath()
-	settings.Config = settings.Config.Apply(ch)
-	if dryRun {
-		return settings, path, nil
-	}
-	out, err := json.MarshalIndent(settings.Config, "", "  ")
+	before, err := json.MarshalIndent(settings.Config, "", "  ")
 	if err != nil {
 		return settings, path, err
 	}
+	settings.Config = settings.Config.Apply(ch)
+	out, err := json.MarshalIndent(settings.Config, "", "  ")
+	// The value already in effect writes nothing: no file appears for a
+	// default, and the user's own formatting stays.
+	if err != nil || dryRun || bytes.Equal(before, out) {
+		return settings, path, err
+	}
 	return settings, path, writeConfigFile(path, append(out, '\n'))
+}
+
+// describeSound is the status of the settings as read; loadErr is what was
+// wrong with the files, beside the valid part that is in force.
+func describeSound(settings sound.Settings, loadErr error) sound.Status {
+	st := soundResolver().Describe(settings)
+	if loadErr != nil {
+		st.Problem = loadErr.Error()
+	}
+	return st
 }
 
 func editSoundLocal(settings sound.Settings, ch sound.Change, dryRun bool) (sound.Settings, string, error) {

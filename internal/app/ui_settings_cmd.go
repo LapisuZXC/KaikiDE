@@ -39,6 +39,14 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme fonts import <font-file>...",
 			"kaiki theme fonts delete <filename>",
 		}},
+		{"sounds", []string{
+			"kaiki sound status",
+			"kaiki sound on|off",
+			"kaiki sound volume <0-100>",
+			"kaiki sound theme <name>",
+			"kaiki sound event <id> on|off",
+			"kaiki sound play --preview <event>",
+		}},
 	}
 }
 

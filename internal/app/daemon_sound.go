@@ -1,12 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
@@ -56,6 +59,53 @@ func (d *daemonRuntime) reloadSoundSettings() {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: sound settings: %v; using the defaults for what is broken\n", err)
 	}
 	d.soundSvc.SetSettings(settings)
+	problem := ""
+	if err != nil {
+		problem = err.Error()
+	}
+	d.soundNews.mu.Lock()
+	d.soundNews.problem = problem
+	d.soundNews.mu.Unlock()
+	d.announceSoundStatus()
+}
+
+// soundNews is what kaikid tells its clients about the sound settings beside
+// the settings themselves.
+type soundNews struct {
+	mu sync.Mutex
+	// problem is what was wrong with the files when they were last read.
+	problem string
+	// announced is the status last published, so that one change is
+	// announced once.
+	announced []byte
+}
+
+// soundStatus is the settings in force, with what was wrong in the files
+// when they were last read.
+func (d *daemonRuntime) soundStatus() sound.Status {
+	st := d.soundSvc.Status()
+	d.soundNews.mu.Lock()
+	st.Problem = d.soundNews.problem
+	d.soundNews.mu.Unlock()
+	return st
+}
+
+// announceSoundStatus publishes the status when it differs from the last one
+// published. A change made over RPC is read back a second time by the file
+// watcher, and an open settings hub should hear of it once.
+func (d *daemonRuntime) announceSoundStatus() {
+	st := d.soundStatus()
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return
+	}
+	d.soundNews.mu.Lock()
+	changed := !bytes.Equal(raw, d.soundNews.announced)
+	d.soundNews.announced = raw
+	d.soundNews.mu.Unlock()
+	if changed {
+		d.publishEvent(protocol.TopicSound, "updated", st)
+	}
 }
 
 // soundOnce reports whether the event has not sounded yet in this login
@@ -86,7 +136,7 @@ const soundOutcomeOnce = "already-played"
 
 func (d *daemonRuntime) registerSoundHandlers() {
 	d.srv.Handle(protocol.MethodSoundStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		return d.soundSvc.Status(), nil
+		return d.soundStatus(), nil
 	})
 	d.srv.Handle(protocol.MethodSoundSet, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var ch sound.Change
@@ -94,16 +144,22 @@ func (d *daemonRuntime) registerSoundHandlers() {
 			return nil, rpcErr
 		}
 		settings, _, err := editSoundSettings(ch, false)
-		if err != nil {
-			if isBadSoundChange(err) {
-				return nil, invalidParams(err.Error())
-			}
+		switch {
+		case err == nil:
+		case isBadSoundChange(err):
+			return nil, invalidParams(err.Error())
+		case errors.Is(err, errSoundSettingsBroken):
+			// As the other settings writes answer for a file they will not
+			// write over.
+			return nil, &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
+		default:
 			return nil, mapDomainRPCError(err)
 		}
 		// The watcher would pick the file up too; the reply should already
 		// show the new state.
 		d.soundSvc.SetSettings(settings)
-		return d.soundSvc.Status(), nil
+		d.announceSoundStatus()
+		return d.soundStatus(), nil
 	})
 	d.srv.Handle(protocol.MethodSoundPlay, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p soundPlayParams
@@ -117,6 +173,9 @@ func (d *daemonRuntime) registerSoundHandlers() {
 		// off, Do Not Disturb): the moment has passed either way.
 		if p.Once && !soundOnce(p.Event) {
 			return soundPlayResult{Outcome: soundOutcomeOnce}, nil
+		}
+		if p.Preview {
+			return soundPlayResult{Outcome: string(d.soundSvc.Preview(p.Event))}, nil
 		}
 		return soundPlayResult{Outcome: string(d.soundSvc.Play(p.Event))}, nil
 	})

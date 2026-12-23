@@ -13,12 +13,15 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
-const soundUsage = "Usage: kaiki sound [--json] [--dry-run] <status|play <event>|event <id> on|off|event <id> file <path|none> [--local]|volume <0-100>|theme <name>|on|off>"
+const soundUsage = "Usage: kaiki sound [--json] [--dry-run] <status|play [--preview] <event>|event <id> on|off|event <id> file <path|none> [--local]|volume <0-100>|theme <name>|on|off>"
 
 type soundPlayParams struct {
 	Event string `json:"event"`
 	// Once plays the event at most once per login session.
 	Once bool `json:"once,omitempty"`
+	// Preview plays it whatever the switches and Do Not Disturb say: the
+	// settings hub's preview key.
+	Preview bool `json:"preview,omitempty"`
 }
 
 type soundPlayResult struct {
@@ -37,7 +40,9 @@ func printSoundHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "\n`theme <name>` picks an installed freedesktop sound theme (kaiki-shrine is")
 	_, _ = fmt.Fprintln(w, "the bundled one). `play <event>` asks kaikid to make the event's sound now,")
 	_, _ = fmt.Fprintln(w, "under the same rules as the real event: the switches, Do Not Disturb and the")
-	_, _ = fmt.Fprintln(w, "rate limits. Keybinds use it (the screenshot binds do).")
+	_, _ = fmt.Fprintln(w, "rate limits. Keybinds use it (the screenshot binds do). `play --preview` plays")
+	_, _ = fmt.Fprintln(w, "the sound whatever the switches and Do Not Disturb say, to hear what an")
+	_, _ = fmt.Fprintln(w, "event sounds like before switching it on.")
 }
 
 func runSound(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -61,10 +66,9 @@ func runSound(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		}
 		return runSoundStatus(*asJSON, stdout, stderr)
 	case "play":
-		if len(rest) != 2 {
-			break
+		if params, ok := parseSoundPlay(rest[1:]); ok {
+			return runSoundPlay(ctx, params, *asJSON, *dryRun, stdout, stderr)
 		}
-		return runSoundPlay(ctx, rest[1], *asJSON, *dryRun, stdout, stderr)
 	default:
 		if ch, ok := parseSoundChange(rest); ok {
 			return runSoundSet(ch, *asJSON, *dryRun, stdout, stderr)
@@ -72,6 +76,17 @@ func runSound(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 	_, _ = fmt.Fprintln(stderr, soundUsage)
 	return 2
+}
+
+// parseSoundPlay reads `<event>` or `--preview <event>`.
+func parseSoundPlay(args []string) (soundPlayParams, bool) {
+	switch {
+	case len(args) == 1:
+		return soundPlayParams{Event: args[0]}, true
+	case len(args) == 2 && args[0] == "--preview":
+		return soundPlayParams{Event: args[1], Preview: true}, true
+	}
+	return soundPlayParams{}, false
 }
 
 // parseSoundChange maps the subcommands that change settings to a change.
@@ -117,7 +132,7 @@ func runSoundStatus(asJSON bool, stdout, stderr io.Writer) int {
 		// The valid part still applies, as it does in kaikid.
 		_, _ = fmt.Fprintf(stderr, "kaiki sound: %v\n", err)
 	}
-	return printSoundStatus(soundResolver().Describe(settings), asJSON, stdout, stderr)
+	return printSoundStatus(describeSound(settings, err), asJSON, stdout, stderr)
 }
 
 func printSoundStatus(st sound.Status, asJSON bool, stdout, stderr io.Writer) int {
@@ -192,12 +207,12 @@ func describeSoundChange(ch sound.Change) string {
 
 // runSoundPlay asks kaikid for the sound: it owns Do Not Disturb and the
 // rate limits, so a keybind and a real event follow one set of rules.
-func runSoundPlay(ctx context.Context, event string, asJSON, dryRun bool, stdout, stderr io.Writer) int {
+func runSoundPlay(ctx context.Context, params soundPlayParams, asJSON, dryRun bool, stdout, stderr io.Writer) int {
+	event := params.Event
 	if _, ok := sound.FindEvent(event); !ok {
 		_, _ = fmt.Fprintf(stderr, "kaiki sound: %v: %s (see `kaiki sound status`)\n", sound.ErrUnknownEvent, event)
 		return 2
 	}
-	params := soundPlayParams{Event: event}
 	if dryRun {
 		raw, _ := json.Marshal(params)
 		_, _ = fmt.Fprintf(stdout, "would call %s %s\n", protocol.MethodSoundPlay, raw)

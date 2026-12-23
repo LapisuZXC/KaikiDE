@@ -120,6 +120,19 @@ type EventStatus struct {
 	Source string `json:"source"`
 	// DisabledByTheme is a <name>.disabled file in the theme.
 	DisabledByTheme bool `json:"disabled_by_theme"`
+	// LocalFile and ConfigFile are the overrides as local.json and
+	// sounds.json name them, also when the file is missing and another
+	// source plays instead.
+	LocalFile  string `json:"local_file,omitempty"`
+	ConfigFile string `json:"config_file,omitempty"`
+}
+
+// Defaults is what the settings are without a sounds.json: what a reset
+// goes back to.
+type Defaults struct {
+	Enabled bool   `json:"enabled"`
+	Theme   string `json:"theme"`
+	Volume  int    `json:"volume"`
 }
 
 // Status is the whole sound setup.
@@ -128,16 +141,28 @@ type Status struct {
 	Theme   string        `json:"theme"`
 	Volume  int           `json:"volume"`
 	Events  []EventStatus `json:"events"`
+	// Themes are the installed sound themes, the values Theme may take.
+	Themes   []string `json:"themes"`
+	Defaults Defaults `json:"defaults"`
+	// Problem is what is wrong with the settings files, set by whoever read
+	// them; the valid part of the files is what the status shows.
+	Problem string `json:"problem,omitempty"`
 }
 
 // Describe resolves every event against the settings.
 func (r Resolver) Describe(s Settings) Status {
-	st := Status{Enabled: s.Config.Enabled, Theme: s.Config.Theme, Volume: s.Config.Volume}
+	def := DefaultConfig()
+	st := Status{
+		Enabled: s.Config.Enabled, Theme: s.Config.Theme, Volume: s.Config.Volume,
+		Themes:   r.Finder.Themes(),
+		Defaults: Defaults{Enabled: def.Enabled, Theme: def.Theme, Volume: def.Volume},
+	}
 	for _, e := range Events() {
 		path, source, err := r.File(s, e.ID)
 		st.Events = append(st.Events, EventStatus{
 			Event: e, Enabled: s.EventEnabled(e), File: path, Source: source,
 			DisabledByTheme: errors.Is(err, ErrDisabled),
+			LocalFile:       s.Local[e.ID], ConfigFile: s.Config.Events[e.ID].File,
 		})
 	}
 	return st
