@@ -90,7 +90,7 @@ func TestThemeInheritanceVariantFlipAndCycleDetection(t *testing.T) {
 	writeJSONFile(t, filepath.Join(userDir, "flipped-light.json"), `{
 		"extends": "explicit-dark",
 		"label": "Flipped Light",
-		"wallpaper_dir": "wallpapers/flipped-light",
+		"default_wallpaper": "flipped.png",
 		"anim": {"window_style": "paper", "blur_enabled": false},
 		"colors": {"bg0": "#f3f7fc", "accent1": "#0d7c86"}
 	}`)
@@ -103,8 +103,8 @@ func TestThemeInheritanceVariantFlipAndCycleDetection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load flipped-light: %v", err)
 	}
-	if child.Variant != "light" || child.Cursor != "custom-cursor" || child.WallpaperDir != "wallpapers/flipped-light" {
-		t.Errorf("flipped-light = %+v, want light variant inheriting cursor and overriding wallpaper_dir", child)
+	if child.Variant != "light" || child.Cursor != "custom-cursor" || child.DefaultWallpaper != "flipped.png" {
+		t.Errorf("flipped-light = %+v, want light variant inheriting cursor and overriding default_wallpaper", child)
 	}
 	if child.Clock.Style != "outline" || child.Clock.Position != "top-left" || child.Clock.Size != "M" {
 		t.Errorf("flipped-light clock = %+v, want inherited outline/top-left/M", child.Clock)

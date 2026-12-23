@@ -25,13 +25,12 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 	srcData := filepath.Join(srcHome, ".local", "share", "kaiki")
 	srcFonts := filepath.Join(srcHome, ".local", "share", "fonts", "kaiki")
 	srcWP := filepath.Join(srcData, "wallpapers", "yomi")
-	srcEmblem := filepath.Join(srcData, "emblems")
 	srcLogos := filepath.Join(srcData, "logos")
 	srcCursor := filepath.Join(srcHome, ".local", "share", "icons", "Test-Cursor")
 
 	for _, d := range []string{
 		filepath.Join(srcCfg, "kaiki", "themes"),
-		srcFonts, srcWP, srcEmblem, srcLogos, filepath.Join(srcCursor, "cursors"),
+		srcFonts, srcWP, srcLogos, filepath.Join(srcCursor, "cursors"),
 	} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			t.Fatal(err)
@@ -40,7 +39,6 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 
 	writeRawFile(t, filepath.Join(srcWP, "01-dusk.png"), []byte("png-01"))
 	writeRawFile(t, filepath.Join(srcWP, "02-moon.png"), []byte("png-02"))
-	writeRawFile(t, filepath.Join(srcEmblem, "moon.png"), []byte("emblem-png"))
 	writeRawFile(t, filepath.Join(srcLogos, "cat.png"), []byte(fakePNG+"logo"))
 	writeRawFile(t, filepath.Join(srcFonts, "BundleSans.ttf"), append([]byte{0x00, 0x01, 0x00, 0x00}, []byte("font-data")...))
 	writeRawFile(t, filepath.Join(srcCursor, "index.theme"), []byte("[Icon Theme]\nName=Test-Cursor\n"))
@@ -48,7 +46,6 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 	writeJSONFile(t, filepath.Join(srcCfg, "kaiki", "themes", "bundle-src.json"), `{
 		"extends": "yomi",
 		"label": "Bundle Source",
-		"emblem": "moon.png",
 		"fastfetch": {"logo": "cat.png", "width": 28},
 		"cursor": "Test-Cursor"
 	}`)
@@ -92,7 +89,7 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export failed: %v", err)
 	}
-	if expRep.Wallpapers != 1 || expRep.Emblems != 1 || expRep.Logos != 1 || expRep.Fonts != 1 || expRep.Cursors != 2 || expRep.Bytes == 0 {
+	if expRep.Wallpapers != 1 || expRep.Logos != 1 || expRep.Fonts != 1 || expRep.Cursors != 2 || expRep.Bytes == 0 {
 		t.Fatalf("unexpected ExportReport: %+v", expRep)
 	}
 
@@ -108,7 +105,7 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Import failed: %v", err)
 	}
-	if impRep.ThemeID != "clone-test" || impRep.Wallpapers != 1 || impRep.Emblems != 1 || impRep.Logos != 1 || impRep.Fonts != 1 || impRep.Cursors != 2 || impRep.Overwritten {
+	if impRep.ThemeID != "clone-test" || impRep.Wallpapers != 1 || impRep.Logos != 1 || impRep.Fonts != 1 || impRep.Cursors != 2 || impRep.Overwritten {
 		t.Fatalf("unexpected ImportReport: %+v", impRep)
 	}
 
@@ -128,9 +125,6 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 	}
 	if !pathExistsForTest(filepath.Join(dstHome, ".local", "share", "kaiki", "wallpapers", "clone-test", "02-custom.png")) {
 		t.Errorf("imported wallpaper missing")
-	}
-	if !pathExistsForTest(filepath.Join(dstHome, ".local", "share", "kaiki", "emblems", "moon.png")) {
-		t.Errorf("imported emblem missing")
 	}
 	if got := readFileStr(t, filepath.Join(dstHome, ".local", "share", "kaiki", "logos", "cat.png")); got != fakePNG+"logo" {
 		t.Errorf("imported logo = %q, want the exported bytes", got)
@@ -368,7 +362,6 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	dataDir := filepath.Join(home, ".local", "share", "kaiki")
 	fontsDir := filepath.Join(home, ".local", "share", "fonts", "kaiki")
 	sibWP := filepath.Join(dataDir, "wallpapers", "sibling")
-	sibEmblem := filepath.Join(dataDir, "emblems")
 	sibLogos := filepath.Join(dataDir, "logos")
 	sharedCursorDir := filepath.Join(home, ".local", "share", "icons", "SharedCursor")
 	for _, d := range []string{
@@ -376,7 +369,7 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 		filepath.Join(cfgDir, "gtk-3.0"),
 		filepath.Join(cfgDir, "qt5ct"),
 		filepath.Join(cfgDir, "qt6ct"),
-		fontsDir, sibWP, sibEmblem, sibLogos,
+		fontsDir, sibWP, sibLogos,
 		filepath.Join(sharedCursorDir, "cursors"),
 	} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
@@ -385,14 +378,12 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	}
 
 	writeRawFile(t, filepath.Join(sibWP, "01-sib.png"), []byte("sib-wp"))
-	writeRawFile(t, filepath.Join(sibEmblem, "sib.png"), []byte("sib-emblem"))
 	writeRawFile(t, filepath.Join(sibLogos, "sib-logo.png"), []byte(fakePNG+"sib-logo"))
 	writeRawFile(t, filepath.Join(fontsDir, "SibFont.ttf"), append([]byte{0x00, 0x01, 0x00, 0x00}, []byte("sib-font")...))
 	writeRawFile(t, filepath.Join(sharedCursorDir, "index.theme"), []byte("[Icon Theme]\nName=SharedCursor\n"))
 	writeRawFile(t, filepath.Join(sharedCursorDir, "cursors", "left_ptr"), []byte("sib-cursor"))
 	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "themes", "sibling.json"), `{
 		"label": "Sibling Theme",
-		"emblem": "sib.png",
 		"fastfetch": {"logo": "sib-logo.png"},
 		"cursor": "SharedCursor",
 		"colors": {"bg0": "#0e0d12", "accent1": "#c4b5dc"}
@@ -414,10 +405,9 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 
 	// Build bundle containing unique assets + colliding SharedCursor (must NOT be claimed/deleted).
 	impArc := writeSyntheticTarGz(t, []tarEntrySpec{
-		{name: "theme.json", body: `{"id":"imported-test","label":"Imported Test","emblem":"imp.png","fastfetch":{"logo":"imp-logo.png"},"cursor":"ImportedCursor","colors":{"bg0":"#0a0d16","accent1":"#4ff0e5"}}`},
+		{name: "theme.json", body: `{"id":"imported-test","label":"Imported Test","fastfetch":{"logo":"imp-logo.png"},"cursor":"ImportedCursor","colors":{"bg0":"#0a0d16","accent1":"#4ff0e5"}}`},
 		{name: "wallpapers/01-imp.png", body: "imp-wp-1"},
 		{name: "wallpapers/02-imp.png", body: "imp-wp-2"},
-		{name: "emblems/imp.png", body: "imp-emblem"},
 		{name: "logos/imp-logo.png", body: fakePNG + "imp-logo"},
 		// A sibling's logo with the same name must not be claimed or replaced.
 		{name: "logos/sib-logo.png", body: fakePNG + "hijacked"},
@@ -431,7 +421,7 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	if err != nil {
 		t.Fatalf("Import failed: %v", err)
 	}
-	if impRep.Wallpapers != 2 || impRep.Emblems != 1 || impRep.Logos != 2 || impRep.Fonts != 1 {
+	if impRep.Wallpapers != 2 || impRep.Logos != 2 || impRep.Fonts != 1 {
 		t.Fatalf("unexpected ImportReport: %+v", impRep)
 	}
 	// Pre-existing SharedCursor must stay untouched.
@@ -455,12 +445,12 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	if err != nil {
 		t.Fatalf("Delete imported-test failed: %v", err)
 	}
-	if !delRep.RemovedThemeFile || delRep.RemovedWallpapers != 2 || delRep.RemovedEmblems != 1 || delRep.RemovedLogos != 1 || delRep.RemovedFonts != 1 || delRep.RemovedCursors != 1 || delRep.RemovedArtifacts < 3 || !delRep.CleanedState {
+	if !delRep.RemovedThemeFile || delRep.RemovedWallpapers != 2 || delRep.RemovedLogos != 1 || delRep.RemovedFonts != 1 || delRep.RemovedCursors != 1 || delRep.RemovedArtifacts < 3 || !delRep.CleanedState {
 		t.Fatalf("unexpected DeleteReport: %+v", delRep)
 	}
 
 	// Verify ZERO leftover files matching imported-test outside backups/.
-	forbidden := []string{"imported-test", "imp.png", "imp-logo.png", "ImpFont.ttf", "ImportedCursor"}
+	forbidden := []string{"imported-test", "imp-logo.png", "ImpFont.ttf", "ImportedCursor"}
 	backupPrefix := filepath.Join(dataDir, "backups") + string(filepath.Separator)
 	_ = filepath.WalkDir(home, func(path string, _ fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -497,7 +487,6 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	for _, sibPath := range []string{
 		filepath.Join(cfgDir, "kaiki", "themes", "sibling.json"),
 		filepath.Join(sibWP, "01-sib.png"),
-		filepath.Join(sibEmblem, "sib.png"),
 		filepath.Join(sibLogos, "sib-logo.png"),
 		filepath.Join(fontsDir, "SibFont.ttf"),
 		filepath.Join(sharedCursorDir, "index.theme"),
@@ -549,5 +538,42 @@ func TestImportTakesAGitArchive(t *testing.T) {
 	rep, err := svc.Import(context.Background(), arc, theme.ImportOptions{})
 	if err != nil || rep.ThemeID != "from-git" {
 		t.Errorf("Import = (%+v, %v), want from-git", rep, err)
+	}
+}
+
+// wallpaper_dir and emblem were documented theme fields that nothing read.
+// Files and bundles that carry them still load, and an emblem an earlier
+// version installed still goes with its theme.
+func TestRetiredThemeFieldsStillLoad(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	dataDir := filepath.Join(home, ".local", "share", "kaiki")
+	svc := theme.New(theme.Deps{HomeDir: home})
+	ctx := context.Background()
+	arc := writeSyntheticTarGz(t, []tarEntrySpec{
+		{name: "theme.json", body: `{"id":"old","wallpaper_dir":"wallpapers/shared","emblem":"moon.svg","colors":{"bg0":"#0a0d16","accent1":"#4ff0e5"}}`},
+		{name: "wallpapers/a.png", body: "png"},
+		{name: "emblems/moon.svg", body: "<svg/>"},
+	})
+	if _, err := svc.Import(ctx, arc, theme.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if pathExistsForTest(filepath.Join(dataDir, "emblems")) {
+		t.Error("import installed an emblem nothing shows")
+	}
+	if got := readFileStr(t, filepath.Join(home, ".config", "kaiki", "themes", "old.json")); strings.Contains(got, "emblem") || strings.Contains(got, "wallpaper_dir") {
+		t.Errorf("the imported theme keeps the retired fields:\n%s", got)
+	}
+
+	// As an earlier version left it.
+	emblem := filepath.Join(dataDir, "emblems", "moon.svg")
+	mustWriteThemeFile(t, emblem, "<svg/>")
+	mustWriteThemeFile(t, filepath.Join(dataDir, "manifests", "old.json"), `{"theme_id":"old","wallpapers":["a.png"],"emblems":["moon.svg"]}`)
+	if _, err := svc.Import(ctx, arc, theme.ImportOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := svc.Delete("old", theme.DeleteOptions{})
+	if err != nil || rep.RemovedEmblems != 1 || pathExistsForTest(emblem) {
+		t.Errorf("Delete = (%+v, %v), want the old emblem removed", rep, err)
 	}
 }

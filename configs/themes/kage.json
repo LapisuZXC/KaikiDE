@@ -5,7 +5,6 @@
   "label": "Kage · Obsidian Monochrome",
   "variant": "dark",
   "icon_glyph": "󰖔",
-  "wallpaper_dir": "wallpapers/kage",
   "default_wallpaper": "01-hiroshige-full-moon.jpg",
   "fastfetch": {
     "logo": "kage.png",

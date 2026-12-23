@@ -23,7 +23,6 @@ const (
 
 type stagedBundleAssets struct {
 	wallpapers []string
-	emblems    []string
 	logos      []string
 	fonts      []string
 	cursors    []string // relative paths inside stageRoot/cursors
@@ -88,7 +87,6 @@ func (s *Service) commitImportedBundle(
 		DryRun:      opts.DryRun,
 		Overwritten: exists,
 		Wallpapers:  len(assets.wallpapers),
-		Emblems:     len(assets.emblems),
 		Logos:       len(assets.logos),
 		Fonts:       len(assets.fonts),
 		Cursors:     len(assets.cursors),
@@ -345,9 +343,6 @@ func scanStagedAssets(stageRoot string) (stagedBundleAssets, error) {
 	if out.wallpapers, err = scanTypedBundleDir(stageRoot, "wallpapers", isWallpaperExt, nil); err != nil {
 		return stagedBundleAssets{}, err
 	}
-	if out.emblems, err = scanTypedBundleDir(stageRoot, "emblems", isEmblemExt, nil); err != nil {
-		return stagedBundleAssets{}, err
-	}
 	if out.logos, err = scanTypedBundleDir(stageRoot, "logos", isLogoExt, validatePNGMagic); err != nil {
 		return stagedBundleAssets{}, err
 	}
@@ -422,10 +417,6 @@ func scanCursorBundleDir(stageRoot string) ([]string, error) {
 	return out, nil
 }
 
-func isEmblemExt(ext string) bool {
-	return isWallpaperExt(ext) || strings.EqualFold(ext, ".svg")
-}
-
 func isLogoExt(ext string) bool {
 	return ext == ".png"
 }
@@ -450,7 +441,6 @@ func (s *Service) backupBeforeOverwrite(id string, exists bool) (string, error) 
 func (s *Service) installStagedBundle(ctx context.Context, stageRoot, targetID string, raw RawTheme, assets stagedBundleAssets) error {
 	raw.ID = targetID
 	if len(assets.wallpapers) > 0 {
-		raw.WallpaperDir = "wallpapers/" + targetID
 		if raw.DefaultWallpaper == "" || !slices.Contains(assets.wallpapers, raw.DefaultWallpaper) {
 			raw.DefaultWallpaper = assets.wallpapers[0]
 		}
@@ -482,10 +472,6 @@ func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, ta
 	if err := s.installFlatAssets(stageRoot, wpDir, "wallpapers", assets.wallpapers, s.deps.DataDir != ""); err != nil {
 		return err
 	}
-	ownedEmblems, err := installTrackedFlatAssets(stageRoot, filepath.Join(s.deps.DataDir, "emblems"), "emblems", assets.emblems, prev.Emblems, s.deps.DataDir != "")
-	if err != nil {
-		return err
-	}
 	// A built-in name is left to the binary: a user copy would shadow the built-in art
 	// for every theme using it, and the built-in theme keeps it "shared" forever.
 	userLogos := slices.DeleteFunc(slices.Clone(assets.logos), isBuiltinLogo)
@@ -507,7 +493,7 @@ func (s *Service) installAllAssetsAndManifest(ctx context.Context, stageRoot, ta
 	return s.saveBundleManifest(bundleManifest{
 		ThemeID:    targetID,
 		Wallpapers: ownedWallpapers,
-		Emblems:    ownedEmblems,
+		Emblems:    prev.Emblems,
 		Logos:      ownedLogos,
 		Fonts:      ownedFonts,
 		Cursors:    ownedCursors,

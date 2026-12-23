@@ -253,8 +253,7 @@ Your own themes ([`theme.md`](theme.md)). `label`, `colors.bg0` and `colors.acce
 | `short`, `label` | names for the bar and the lists | from the id |
 | `variant` | `dark`, `light` | from `colors.bg0` |
 | `icon_glyph` | one Nerd Font glyph | `󰏘` |
-| `wallpaper_dir`, `default_wallpaper` | the theme's wallpaper folder and the file it starts with | none |
-| `emblem` | a file in `~/.local/share/kaiki/emblems/` | none |
+| `default_wallpaper` | the file in `~/.local/share/kaiki/wallpapers/<id>/` the theme starts with | the first by name |
 | `cursor`, `cursor_size` | an installed cursor theme and its size | `Bibata-Modern-Classic`, `24` |
 | `icon_themes` | icon themes, the first installed one wins | `Papirus-Dark` or `Papirus-Light`, then `Adwaita` |
 | `colors` | `#rrggbb` by name: `bg0`, `bg1`, `bg2`, `border_in`, `fg0`, `fg1`, `muted`, `accent1`, `accent2`, `accent1_fg`, `ok`, `warn`, `err`, `info`, `purple` | all but `bg0` and `accent1` are derived |

@@ -15,10 +15,12 @@ type bundleManifest struct {
 	// Wallpapers tells the ones that came with a user copy of a built-in theme
 	// from the built-in's own in the same directory.
 	Wallpapers []string `json:"wallpapers,omitempty"`
-	Emblems    []string `json:"emblems,omitempty"`
-	Logos      []string `json:"logos,omitempty"`
-	Fonts      []string `json:"fonts,omitempty"`
-	Cursors    []string `json:"cursors,omitempty"`
+	// Emblems were installed by versions before 0.3. Nothing shows them, so
+	// none are added; those listed still go with their theme.
+	Emblems []string `json:"emblems,omitempty"`
+	Logos   []string `json:"logos,omitempty"`
+	Fonts   []string `json:"fonts,omitempty"`
+	Cursors []string `json:"cursors,omitempty"`
 }
 
 type siblingAssetRefs struct {
@@ -232,9 +234,6 @@ func (s *Service) collectSiblingAssetRefs(excludedID string) siblingAssetRefs {
 }
 
 func (refs siblingAssetRefs) addTheme(rt RawTheme) {
-	if rt.Emblem != "" {
-		refs.emblems[filepath.Base(rt.Emblem)] = true
-	}
 	// Trimmed as the loader trims it, or a spaced name would not protect the file.
 	if rt.Fastfetch != nil && strings.TrimSpace(rt.Fastfetch.Logo) != "" {
 		refs.logos[strings.TrimSpace(rt.Fastfetch.Logo)] = true

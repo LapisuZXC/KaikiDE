@@ -36,7 +36,6 @@ type ExportReport struct {
 	OutputPath string `json:"output_path"`
 	Raw        bool   `json:"raw"`
 	Wallpapers int    `json:"wallpapers"`
-	Emblems    int    `json:"emblems"`
 	Logos      int    `json:"logos"`
 	Fonts      int    `json:"fonts"`
 	Cursors    int    `json:"cursors"`
@@ -58,7 +57,6 @@ type ImportReport struct {
 	Overwritten bool   `json:"overwritten"`
 	BackupPath  string `json:"backup_path,omitempty"`
 	Wallpapers  int    `json:"wallpapers"`
-	Emblems     int    `json:"emblems"`
 	Logos       int    `json:"logos"`
 	Fonts       int    `json:"fonts"`
 	Cursors     int    `json:"cursors"`
@@ -74,7 +72,7 @@ type bundleEntry struct {
 	data    []byte
 }
 
-// Export packages a theme definition and its wallpapers, emblems, user fonts, and user cursors into a .tar.gz archive.
+// Export packages a theme definition and its wallpapers, user fonts, and user cursors into a .tar.gz archive.
 func (s *Service) Export(ctx context.Context, id, outPath string, opts ExportOptions) (ExportReport, error) {
 	if strings.TrimSpace(id) == "" {
 		var err error
@@ -120,13 +118,11 @@ func (s *Service) collectExportEntries(
 ) ([]bundleEntry, ExportReport) {
 	entries := []bundleEntry{{arcPath: "theme.json", data: themeJSON}}
 	wps := s.collectExportWallpapers(id)
-	emblems := s.collectExportEmblem(raw.Emblem)
 	logos := s.collectExportLogo(resolved.Fastfetch.Logo)
 	fonts := s.collectExportFonts(ctx, resolved.Fonts)
 	cursors := s.collectExportCursors(raw.Cursor)
 
 	entries = append(entries, wps...)
-	entries = append(entries, emblems...)
 	entries = append(entries, logos...)
 	entries = append(entries, fonts...)
 	entries = append(entries, cursors...)
@@ -137,7 +133,6 @@ func (s *Service) collectExportEntries(
 	rep := ExportReport{
 		ThemeID:    id,
 		Wallpapers: len(wps),
-		Emblems:    len(emblems),
 		Logos:      len(logos),
 		Fonts:      len(fonts),
 		Cursors:    len(cursors),
@@ -192,9 +187,7 @@ func resolvedToRawTheme(r ResolvedTheme) RawTheme {
 		Label:            r.Label,
 		Variant:          r.Variant,
 		IconGlyph:        r.IconGlyph,
-		WallpaperDir:     "wallpapers/" + r.ID,
 		DefaultWallpaper: r.DefaultWallpaper,
-		Emblem:           r.Emblem,
 		Fastfetch:        exportFastfetch(r.Fastfetch),
 		Cursor:           r.Cursor,
 		CursorSize:       r.CursorSize,
@@ -253,23 +246,6 @@ func (s *Service) collectExportWallpapers(id string) []bundleEntry {
 		})
 	}
 	return out
-}
-
-func (s *Service) collectExportEmblem(emblem string) []bundleEntry {
-	base := filepath.Base(strings.TrimSpace(emblem))
-	if !isSafeFilename(base) {
-		return nil
-	}
-	for _, root := range []string{s.deps.DataDir, s.deps.SystemDataDir} {
-		if root == "" {
-			continue
-		}
-		cand := filepath.Join(root, "emblems", base)
-		if info, err := os.Stat(cand); err == nil && info.Mode().IsRegular() {
-			return []bundleEntry{{arcPath: "emblems/" + base, srcPath: cand}}
-		}
-	}
-	return nil
 }
 
 // collectExportLogo includes a built-in logo too, so the bundle keeps its icon on a
