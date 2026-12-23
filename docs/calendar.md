@@ -17,7 +17,7 @@ flowchart LR
 
 ## `internal/calendar` invariants
 
-- **Non-destructive Markdown:** `AddItem`, `ToggleItem`, and `DeleteItem` change only checkbox lines outside fenced code blocks (` ``` ` / `~~~`), leaving YAML frontmatter, wikilinks `[[...]]`, RU/EN/JP UTF-8 text, and other sections byte-for-byte intact.
+- **Non-destructive Markdown:** `AddItem`, `ToggleItem`, and `DeleteItem` change only checkbox lines outside fenced code blocks (` ``` ` / `~~~`), leaving YAML frontmatter, wikilinks `[[...]]`, RU/EN/JP UTF-8 text, and other sections byte-for-byte intact. Every line keeps its own ending (LF or CRLF) and a note without a final newline does not get one; an added line takes the ending most lines have.
 - **A task is changed only as it was shown.** Every listed item carries its whole line (`line`). A toggle or delete sends that back beside `line_idx`, and is refused with `ErrNoteChanged`, before anything is written, when the note holds something else on that line by now (an edit in Obsidian, a sync, a second client). The panel and the TUI then read the day again. `kaiki calendar toggle` and `delete` take it as `--line=<text>` (the `line` of `kaiki calendar --json day`); without it only the line number is checked, so scripts should pass it.
 - **Private notes protection:** any path with a `_private` segment and any path traversal outside the vault root is rejected (`ErrUnsafePath`).
 - **Obsidian is opt-in.** Notes live in the `Local` vault (`~/.local/share/kaiki/calendar/daily_notes`) until the user picks an Obsidian vault; see [Where the notes live](#where-the-notes-live).

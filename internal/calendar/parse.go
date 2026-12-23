@@ -60,7 +60,7 @@ func parseFencePrefix(s string) (byte, int, string) {
 
 // ParseDayItems extracts tasks and time blocks from a Markdown daily note, ignoring fenced code blocks.
 func ParseDayItems(content string) []DayItem {
-	lines := splitLines(content)
+	lines := parseNote(content).lines
 	items := make([]DayItem, 0)
 	var fence fenceState
 
@@ -170,22 +170,6 @@ func compareDayItems(a, b DayItem) int {
 		return n
 	}
 	return cmp.Compare(a.LineIdx, b.LineIdx)
-}
-
-func detectEOL(content string) string {
-	if strings.Contains(content, "\r\n") {
-		return "\r\n"
-	}
-	return "\n"
-}
-
-func splitLines(content string) []string {
-	normalized := strings.ReplaceAll(content, "\r\n", "\n")
-	normalized = strings.TrimSuffix(normalized, "\n")
-	if normalized == "" {
-		return nil
-	}
-	return strings.Split(normalized, "\n")
 }
 
 func parseHM(hStr, mStr string) (int, bool) {
