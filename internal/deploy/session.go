@@ -29,7 +29,9 @@ local function start_kaiki()
 	end
 	if (os.getenv("UWSM_FINALIZE_VARNAMES") or "") == "" then
 		hl.exec_cmd("sh -c '! pidof hypridle >/dev/null 2>&1 && (systemctl --user start hypridle.service || (command -v hypridle >/dev/null 2>&1 && hypridle))'")
-		hl.exec_cmd("sh -c '! pidof kaikid >/dev/null 2>&1 && (systemctl --user start kaikid.service || (command -v kaikid >/dev/null 2>&1 && kaikid) || \"$HOME/.local/bin/kaikid\")'")
+		-- kaikid reads the compositor from its environment once, so one left over from an
+		-- earlier session is restarted.
+		hl.exec_cmd("sh -c 'if ! pidof kaikid >/dev/null 2>&1 || systemctl --user --quiet is-active kaikid.service; then systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP; systemctl --user restart kaikid.service || (command -v kaikid >/dev/null 2>&1 && kaikid) || \"$HOME/.local/bin/kaikid\"; fi'")
 		hl.exec_cmd("sh -c '! pgrep -fx \"qs -c kaiki\" >/dev/null 2>&1 && (systemctl --user start kaiki-shell.service || qs -c kaiki)'")
 	end
 end

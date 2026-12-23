@@ -289,11 +289,25 @@ func (s *Service) applySystemdUnits(ctx context.Context, opts ApplyOptions, rep 
 	if s.deps.RuntimeDir != "" {
 		if _, err := os.Stat(filepath.Join(s.deps.RuntimeDir, "bus")); err == nil {
 			_, _, _ = s.deps.Runner.Run(ctx, "systemctl", "--user", "daemon-reload")
-			restartArgs := append([]string{"--user", "restart"}, units...)
+			restartArgs := append([]string{"--user", s.restartVerb(ctx)}, units...)
 			_, _, _ = s.deps.Runner.Run(ctx, "systemctl", restartArgs...)
 		}
 	}
 	rep.Actions = append(rep.Actions, ActionResult{Name: "systemd", Status: "applied", Detail: detail})
+}
+
+// restartVerb picks how deploy restarts the units. Without a graphical session (an
+// install from a TTY or over ssh) it only refreshes what already runs: a kaikid
+// started there has no compositor in its environment and would keep serving the
+// next session that way.
+func (s *Service) restartVerb(ctx context.Context) string {
+	if s.deps.WaylandDisplay != "" {
+		return "restart"
+	}
+	if _, _, err := s.deps.Runner.Run(ctx, "systemctl", "--user", "--quiet", "is-active", "graphical-session.target"); err == nil {
+		return "restart"
+	}
+	return "try-restart"
 }
 
 func (s *Service) unitFilesPresent() bool {

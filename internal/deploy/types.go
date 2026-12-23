@@ -69,12 +69,14 @@ type Deps struct {
 	// with theme switches; "" keeps it in memory for one run.
 	StateDir   string
 	RuntimeDir string
-	OMBRepo    string
-	Version    string
-	Runner     Runner
-	LookPath   func(string) (string, error)
-	ApplyTheme func(ctx context.Context, dryRun bool) error
-	ApplyAnim  func(ctx context.Context, dryRun bool) error
+	// WaylandDisplay is the compositor of the session deploy runs in, "" on a TTY or over ssh.
+	WaylandDisplay string
+	OMBRepo        string
+	Version        string
+	Runner         Runner
+	LookPath       func(string) (string, error)
+	ApplyTheme     func(ctx context.Context, dryRun bool) error
+	ApplyAnim      func(ctx context.Context, dryRun bool) error
 	// Now names snapshots; nil means time.Now. Tests freeze it.
 	Now func() time.Time
 	// IdleTimeouts are the desktop settings hypridle.conf is rendered with;

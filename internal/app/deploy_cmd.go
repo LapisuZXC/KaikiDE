@@ -21,15 +21,16 @@ import (
 func buildDeployService() *deploy.Service {
 	home, _ := os.UserHomeDir()
 	return deploy.New(deploy.Deps{
-		HomeDir:    home,
-		ConfigDir:  kaikiConfigRoot(),
-		DataDir:    kaikiDataDir(),
-		StateDir:   kaikiStateDir(),
-		RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"),
-		OMBRepo:    os.Getenv("KAIKI_OMB_REPO"),
-		Version:    Version,
-		Runner:     execRunner{},
-		LookPath:   exec.LookPath,
+		HomeDir:        home,
+		ConfigDir:      kaikiConfigRoot(),
+		DataDir:        kaikiDataDir(),
+		StateDir:       kaikiStateDir(),
+		RuntimeDir:     os.Getenv("XDG_RUNTIME_DIR"),
+		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
+		OMBRepo:        os.Getenv("KAIKI_OMB_REPO"),
+		Version:        Version,
+		Runner:         execRunner{},
+		LookPath:       exec.LookPath,
 		// hypridle.conf follows the desktop settings, so a deploy does not
 		// put the shipped idle times back over the user's.
 		IdleTimeouts: desktopIdleTimeouts,
