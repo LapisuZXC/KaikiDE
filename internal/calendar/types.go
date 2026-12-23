@@ -20,9 +20,12 @@ var (
 	ErrUnsafePath    = errors.New("unsafe vault path")
 )
 
-// Vault describes a discovered Obsidian vault or local fallback directory.
+// Vault describes the local notes directory or a discovered Obsidian vault.
 type Vault struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Source is SourceLocal or SourceObsidian. Clients need it to label a vault
+	// and to open a note the right way; the name alone does not say.
+	Source      string `json:"source"`
 	Path        string `json:"path"`
 	DailyFolder string `json:"daily_folder"`
 	IsOpen      bool   `json:"is_open"`
@@ -92,7 +95,9 @@ type Notifier interface {
 
 // Deps specifies filesystem paths and adapters for Service.
 type Deps struct {
-	HomeDir        string
+	HomeDir string
+	// ConfigDir is $XDG_CONFIG_HOME: the calendar.json setting lives under
+	// kaiki/ there, and Obsidian's vault list under obsidian/.
 	ConfigDir      string
 	StateDir       string // $XDG_STATE_HOME/kaiki: calendar.json and pomodoro.json
 	DataDir        string
@@ -142,6 +147,13 @@ func (s *Service) calendarStatePath() string {
 		return ""
 	}
 	return filepath.Join(s.deps.StateDir, "calendar.json")
+}
+
+func (s *Service) settingsPath() string {
+	if s.deps.ConfigDir == "" {
+		return ""
+	}
+	return filepath.Join(s.deps.ConfigDir, "kaiki", "calendar.json")
 }
 
 func (s *Service) pomodoroStatePath() string {

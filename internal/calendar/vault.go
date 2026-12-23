@@ -1,7 +1,6 @@
 package calendar
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -13,23 +12,23 @@ import (
 	"time"
 )
 
-type calendarPrefs struct {
-	ActiveVault string `json:"active_vault"`
-}
-
-// DiscoverVaults returns detected Obsidian vaults or a local fallback directory on clean Arch.
+// DiscoverVaults lists the vaults the notes can live in: Local first, then
+// every Obsidian vault, the one open in Obsidian ahead of the others.
+//
+// Listing an Obsidian vault is not using it. Which one is used is ActiveVault's
+// decision, and it is Local until the user picks another.
 func (s *Service) DiscoverVaults() []Vault {
-	vaults := s.readObsidianVaults()
-	if len(vaults) == 0 && s.deps.DataDir != "" {
-		fallback := filepath.Join(s.deps.DataDir, "calendar")
+	var vaults []Vault
+	if s.deps.DataDir != "" {
 		vaults = append(vaults, Vault{
-			Name:        "Local",
-			Path:        fallback,
+			Name:        localVaultName,
+			Source:      SourceLocal,
+			Path:        filepath.Join(s.deps.DataDir, "calendar"),
 			DailyFolder: "daily_notes",
-			IsOpen:      true,
 		})
 	}
-	slices.SortFunc(vaults, func(a, b Vault) int {
+	obsidian := s.readObsidianVaults()
+	slices.SortFunc(obsidian, func(a, b Vault) int {
 		if a.IsOpen != b.IsOpen {
 			if a.IsOpen {
 				return -1
@@ -42,7 +41,7 @@ func (s *Service) DiscoverVaults() []Vault {
 			cmp.Compare(a.Path, b.Path),
 		)
 	})
-	return vaults
+	return append(vaults, obsidian...)
 }
 
 func (s *Service) readObsidianVaults() []Vault {
@@ -71,6 +70,7 @@ func (s *Service) readObsidianVaults() []Vault {
 		}
 		out = append(out, Vault{
 			Name:        filepath.Base(vp),
+			Source:      SourceObsidian,
 			Path:        vp,
 			DailyFolder: readDailyNotesFolder(vp),
 			IsOpen:      entry.Open,
@@ -100,7 +100,11 @@ func readDailyNotesFolder(vaultPath string) string {
 	return folder
 }
 
-// ActiveVault returns the selected active vault alongside all available vaults.
+// ActiveVault returns the vault the notes live in alongside all available vaults.
+//
+// That is Local unless the user chose Obsidian (see source); an Obsidian vault
+// that is no longer there falls back to Local too, not to another vault the
+// user never picked.
 func (s *Service) ActiveVault() (Vault, []Vault, error) {
 	vaults := s.DiscoverVaults()
 	if len(vaults) == 0 {
@@ -110,31 +114,71 @@ func (s *Service) ActiveVault() (Vault, []Vault, error) {
 	if err != nil {
 		return Vault{}, vaults, err
 	}
-	if prefs.ActiveVault != "" {
-		for _, v := range vaults {
-			if v.Name == prefs.ActiveVault {
-				return v, vaults, nil
-			}
+	src, err := s.source(prefs, vaults)
+	if err != nil {
+		return Vault{}, vaults, err
+	}
+	if src == SourceObsidian {
+		if v, ok := pickObsidianVault(vaults, prefs.ActiveVault); ok {
+			return v, vaults, nil
 		}
 	}
 	return vaults[0], vaults, nil
 }
 
-// SetActiveVault verifies vault existence and atomically persists its name.
+// pickObsidianVault finds the Obsidian vault called name. Without a name, which
+// only a hand-written "source": "obsidian" leaves, it takes the first one: the
+// vault open in Obsidian.
+func pickObsidianVault(vaults []Vault, name string) (Vault, bool) {
+	for _, v := range vaults {
+		if v.Source == SourceObsidian && (name == "" || v.Name == name) {
+			return v, true
+		}
+	}
+	return Vault{}, false
+}
+
+// SetActiveVault verifies vault existence and atomically persists the choice:
+// the vault's name in the state file and its source in the settings file.
+// Picking an Obsidian vault here is the user's consent to read and write it.
 func (s *Service) SetActiveVault(name string) (Vault, error) {
 	s.noteMu.Lock()
 	defer s.noteMu.Unlock()
 
-	vaults := s.DiscoverVaults()
-	for _, v := range vaults {
-		if v.Name == name {
-			if err := s.savePrefs(calendarPrefs{ActiveVault: name}); err != nil {
-				return Vault{}, err
-			}
-			return v, nil
+	// The first match wins, so "Local" always means the built-in vault, also
+	// beside an Obsidian vault of that name.
+	for _, v := range s.DiscoverVaults() {
+		if v.Name != name {
+			continue
 		}
+		if err := s.saveChoice(v); err != nil {
+			return Vault{}, err
+		}
+		return v, nil
 	}
 	return Vault{}, fmt.Errorf("%w: %q not found", ErrInvalidVault, name)
+}
+
+// saveChoice writes the two files in the order that keeps a concurrent
+// ActiveVault away from a vault nobody chose: the name is in place before the
+// source says "obsidian", and the source says "local" before the name changes.
+func (s *Service) saveChoice(v Vault) error {
+	// Checked first, so a settings file that does not parse stops the change
+	// before the state file is touched.
+	if _, _, err := s.loadSettings(); err != nil {
+		return err
+	}
+	prefs := calendarPrefs{ActiveVault: v.Name}
+	if v.Source == SourceLocal {
+		if err := s.saveSource(v.Source); err != nil {
+			return err
+		}
+		return s.savePrefs(prefs)
+	}
+	if err := s.savePrefs(prefs); err != nil {
+		return err
+	}
+	return s.saveSource(v.Source)
 }
 
 // ActiveDailyDir returns the validated Daily Notes directory of the active vault (for platform/watch).
@@ -260,39 +304,4 @@ func isContainedWithin(root, target string) bool {
 		}
 	}
 	return true
-}
-
-func (s *Service) loadPrefs() (calendarPrefs, error) {
-	path := s.calendarStatePath()
-	if path == "" {
-		return calendarPrefs{}, nil
-	}
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return calendarPrefs{}, nil
-		}
-		return calendarPrefs{}, fmt.Errorf("read calendar prefs: %w", err)
-	}
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return calendarPrefs{}, fmt.Errorf("%w: %s must contain a JSON object", ErrInvalidState, path)
-	}
-	var p calendarPrefs
-	if err := json.Unmarshal(trimmed, &p); err != nil {
-		return calendarPrefs{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidState, path, err)
-	}
-	return p, nil
-}
-
-func (s *Service) savePrefs(p calendarPrefs) error {
-	path := s.calendarStatePath()
-	if path == "" {
-		return nil
-	}
-	raw, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal calendar prefs: %w", err)
-	}
-	return writeFileAtomic(path, append(raw, '\n'))
 }

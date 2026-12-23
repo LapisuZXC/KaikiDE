@@ -134,12 +134,13 @@ ColumnLayout {
             model: kaiki ? kaiki.vaults : []
             delegate: Rectangle {
                 required property var modelData
-                property bool active: kaiki && kaiki.activeVault && kaiki.activeVault.name === modelData.name
+                // An Obsidian vault can share the Local vault's name, so the source is compared too.
+                property bool active: kaiki && kaiki.activeVault && kaiki.activeVault.name === modelData.name && kaiki.activeVault.source === modelData.source
                 width: vLbl.implicitWidth + 18; height: 28; radius: 7
                 color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg1 : "#111114")
                 Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
                 border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                Text { id: vLbl; anchors.centerIn: parent; text: modelData.name; color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.active }
+                Text { id: vLbl; anchors.centerIn: parent; text: modelData.source === "obsidian" ? "Obsidian: " + modelData.name : modelData.name; color: parent.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 11; font.bold: parent.active }
                 MouseArea {
                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: {
