@@ -55,6 +55,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - A plain look for the hub: `kaiki notify layout stacks` swaps the talisman board for a narrow drawer with one pile of cards per app that fans out on click, and the popups for plain cards. The card's shape follows the theme: rounded in Kage, chamfered in Yomi, a ledger strip in Shiro. `kaiki notify layout talismans` switches back. The choice is saved in `~/.config/kaiki/notifications.json` and applies at once.
 
 ### Config
+- `SUPER + Space` switches to the next input language (`kaiki lang next`): xkb layouts and, with fcitx5, its input methods, in the order of the bar's language menu. A config written before this release gets the bind by adding the line from `configs/defaults/hypr/keybinds/system.lua` to `~/.config/hypr/keybinds/system.lua`.
 - The 0.1 copies that 0.2 kept after moving your files (`state.json`, `pomodoro.json`, `calendar.json` and `overlay.json` in `~/.cache/kaiki/`, `written.json` in `~/.local/share/kaiki/`) are removed on the first `kaiki` or `kaikid` run, once the new file is in place. Your `targets.yaml` and `local.yaml` in `~/.config/kaiki/` are left alone. A downgrade to 0.1 no longer finds its state.
 - Packs exported by 0.1 no longer apply: `kaiki pack apply` refuses a pack with `pack.yaml`, `local.yaml` or `targets.yaml` and names the file to convert to JSON.
 
