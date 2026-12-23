@@ -8,7 +8,9 @@ SettingsSection {
 
     sectionId: "desktop"
     title: "Desktop"
-    hint: "←↑↓→/hjkl · Enter · R row default"
+    hint: sourceHint !== "" ? sourceHint : "←↑↓→/hjkl · Enter · R row default"
+    // The two halves name their fields differently ("radius", "idle.lock").
+    sources: Object.assign({}, look.sources, system.sources)
 
     // The SettingRow the keyboard focus is in, if any.
     function focusedRow() {
@@ -37,12 +39,14 @@ SettingsSection {
             spacing: 14
 
             DesktopLook {
+                id: look
                 width: parent.width
                 kaiki: tab.kaiki
                 onStatusMessage: function(msg, isError) { tab.statusMessage(msg, isError); }
             }
 
             DesktopSystem {
+                id: system
                 width: parent.width
                 kaiki: tab.kaiki
                 onStatusMessage: function(msg, isError) { tab.statusMessage(msg, isError); }

@@ -12,6 +12,12 @@ Row {
     // A label in front of the buttons, for a setting that shares its line.
     property string caption: ""
     property bool dim: false
+    // The field this setting writes, as the tab's `sources` name it; the
+    // tab's hint then says where the value comes from.
+    property string sourceKey: ""
+    // The user changed this setting. Shown beside the caption; a setting
+    // with a heading above it marks the heading instead.
+    property bool overridden: false
     // 0 sizes a button to its label.
     property int chipWidth: 0
     property int chipHeight: 30
@@ -31,6 +37,12 @@ Row {
         color: choice.kaiki.fg1
         font.family: choice.kaiki.fontUI
         font.pixelSize: 12
+    }
+
+    SettingSourceDot {
+        kaiki: choice.kaiki
+        visible: choice.overridden && choice.caption !== ""
+        y: (choice.chipHeight - height) / 2
     }
 
     Repeater {

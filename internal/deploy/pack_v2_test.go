@@ -38,7 +38,6 @@ func v2Pack(t *testing.T, name string, files map[string]string) string {
 
 func applyPack(t *testing.T, svc *deploy.Service, opts deploy.PackOptions) deploy.PackReport {
 	t.Helper()
-	opts.ExcludeLocal = true
 	rep, err := svc.ApplyPack(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("ApplyPack(%+v): %v", opts, err)
@@ -106,7 +105,7 @@ func TestPackV2RefusesBadHyprFileNames(t *testing.T) {
 	} {
 		svc, cfg := packV2Home(t)
 		pack := v2Pack(t, "p", map[string]string{rel: "-- x\n"})
-		_, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, ExcludeLocal: true})
+		_, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack})
 		if !errors.Is(err, deploy.ErrInvalidPack) {
 			t.Errorf("%s: err = %v, want ErrInvalidPack", rel, err)
 		}

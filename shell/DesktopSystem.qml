@@ -18,6 +18,9 @@ Column {
     // the rows show KaikiDE's values but cannot change what hypridle does.
     readonly property string managedBy: ready && status.hypridle.managed_by ? status.hypridle.managed_by : ""
 
+    // Where each value comes from, for the section's hint: `sources` of the status.
+    readonly property var sources: (status && status.sources) || ({})
+
     signal statusMessage(string msg, bool isError)
 
     spacing: 8
@@ -31,6 +34,12 @@ Column {
         if (queued[field] !== undefined) return queued[field];
         if (sent[field] !== undefined) return sent[field];
         return status ? pick(status.values, field) : 0;
+    }
+
+    // desktop.json holds this field, and its value is the one in force: an
+    // idle time the user's own hypridle.conf decides carries no mark.
+    function overridden(field) {
+        return ready && status.overridden.indexOf(field) >= 0 && !(isIdle(field) && managedBy !== "");
     }
 
     function changed(field) {
@@ -239,6 +248,8 @@ Column {
             visible: sys.ready
             label: modelData.label
             note: sys.ready ? sys.note(modelData.field) : ""
+            sourceKey: modelData.field
+            overridden: sys.overridden(modelData.field)
             onResetRequested: sys.reset([modelData.field], sys.name(modelData.field))
 
             SettingStepper {
@@ -288,6 +299,8 @@ Column {
             visible: sys.ready
             label: modelData.label
             note: sys.ready ? sys.note(modelData.field) : ""
+            sourceKey: modelData.field
+            overridden: sys.overridden(modelData.field)
             onResetRequested: sys.reset([modelData.field], sys.name(modelData.field))
 
             SettingStepper {
