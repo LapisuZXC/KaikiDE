@@ -276,3 +276,25 @@ func TestRunCLIThemeSwitchReportsKeptUserConfig(t *testing.T) {
 		t.Errorf("output does not name the kept config:\n%s", stdout.String())
 	}
 }
+
+// An opt-in target that was never switched on says so, so the user knows it
+// is a setting and not a missing app.
+func TestRunCLIThemeSwitchNamesTargetsThatAreOff(t *testing.T) {
+	isolateThemeHome(t)
+	t.Setenv("PATH", t.TempDir()) // no app is installed, whatever the host has
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "switch", "--dry-run", "yomi"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("switch: code=%d stderr=%q", code, stderr.String())
+	}
+	for _, want := range []string{
+		"  [skipped] obsidian     (off in targets.json)\n",
+		"  [skipped] telegram     (off in targets.json)\n",
+		"  [skipped] chromium     (off in targets.json)\n",
+		"  [skipped] firefox      (0ms)\n",
+	} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, stdout.String())
+		}
+	}
+}
