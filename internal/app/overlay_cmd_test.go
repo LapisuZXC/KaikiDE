@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,24 +21,45 @@ func TestRunCLIOverlayFallbackAndBadArgs(t *testing.T) {
 	setupIsolatedEnv(t)
 
 	cfg := mustRunOverlayJSON(t, "status")
-	if !cfg.Clock.Enabled || cfg.ActivateLinux.Enabled {
+	if !cfg.Clock.Enabled {
 		t.Fatalf("default overlay cfg = %+v", cfg)
 	}
 	assertOverlayTextContains(t, []string{"clock", "--style=japanese", "--position=bottom-left", "--size=L"}, "style=japanese")
-	assertOverlayTextContains(t, []string{"activate", "--enabled=true", "--lang=en"}, "lang=en")
 	assertOverlayTextContains(t, []string{"toggle", "clock"}, "enabled=false")
 
 	for _, bad := range [][]string{
 		{"overlay", "bogus"},
 		{"overlay", "status", "extra"},
 		{"overlay", "clock", "--enabled=maybe"},
-		{"overlay", "activate", "extra"},
 		{"overlay", "toggle", "unknown"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := app.RunCLI(context.Background(), bad, &stdout, &stderr); code != 2 {
 			t.Errorf("RunCLI(%v) code=%d, want 2 (stderr=%q)", bad, code, stderr.String())
 		}
+	}
+}
+
+// The watermark's commands stay known for a release: a keybind that still
+// calls one is told where it went, with or without kaikid.
+func TestRunCLIOverlayRemovedWatermarkCommands(t *testing.T) {
+	tmp := setupIsolatedEnv(t)
+
+	for _, args := range [][]string{
+		{"overlay", "activate"},
+		{"overlay", "activate", "--enabled=true", "--lang=ru"},
+		{"overlay", "toggle", "activate"},
+		{"overlay", "toggle", "activate-linux"},
+		{"overlay", "--json", "toggle", "activate"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := app.RunCLI(context.Background(), args, &stdout, &stderr)
+		if code != 2 || !strings.Contains(stderr.String(), "removed in 0.5, see CHANGELOG") || stdout.Len() != 0 {
+			t.Errorf("RunCLI(%v) = code %d, out %q, err %q; want 2 and the removal note", args, code, stdout.String(), stderr.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "config", "kaiki", "overlay.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a removed command created overlay.json (stat err = %v)", err)
 	}
 }
 
@@ -64,11 +88,18 @@ func TestDaemonOverlayRPCAndTopicEvent(t *testing.T) {
 	}
 	assertNextOverlayEvent(t, sub, "updated")
 
-	toggled := mustRunOverlayJSON(t, "toggle", "activate")
-	if !toggled.ActivateLinux.Enabled {
-		t.Fatalf("after toggle activate = %+v", toggled)
+	toggled := mustRunOverlayJSON(t, "toggle", "clock")
+	if toggled.Clock.Enabled {
+		t.Fatalf("after toggle clock = %+v", toggled)
 	}
 	assertNextOverlayEvent(t, sub, "toggled")
+
+	var cfg overlay.Config
+	err = client.Call(context.Background(), protocol.MethodOverlayToggle, map[string]any{"target": "activate"}, &cfg)
+	var rpcErr *protocol.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != protocol.CodeInvalidParams {
+		t.Errorf("overlay.toggle activate err = %v, want invalid_params", err)
+	}
 }
 
 func mustRunOverlayJSON(t *testing.T, subArgs ...string) overlay.Config {

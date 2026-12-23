@@ -104,7 +104,7 @@ components:
   osd:
     in: osd
 
-  # Click-through overlay state (desktop-clock styles and activate-linux) behind the Surface seam.
+  # Click-through overlay state (desktop-clock styles) behind the Surface seam.
   overlay:
     in: overlay
 

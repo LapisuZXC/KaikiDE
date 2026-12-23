@@ -89,7 +89,7 @@ func mergeEnabledSnippets(raw any) []string {
 	var snips []string
 	if rawList, ok := raw.([]any); ok {
 		for _, item := range rawList {
-			if s, ok := item.(string); ok && s != "arch-rice" {
+			if s, ok := item.(string); ok {
 				snips = append(snips, s)
 			}
 		}

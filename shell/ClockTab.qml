@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Settings hub tab: the desktop clock and the watermark (overlay.json).
+// Settings hub tab: the desktop clock (overlay.json).
 SettingsSection {
     id: tab
 
@@ -10,16 +10,13 @@ SettingsSection {
     hint: "←↑↓→/hjkl · Enter · R theme default"
 
     readonly property var clock: (kaiki.overlayConfig && kaiki.overlayConfig.clock) || ({})
-    readonly property var watermark: (kaiki.overlayConfig && kaiki.overlayConfig.activate_linux) || ({})
 
-    // Sends only the changed block and field; kaikid merges it. The clock's
-    // look is saved per theme, the watermark and both on/off switches are not.
-    function send(clockPatch, watermarkPatch) {
+    // Sends only the changed field; kaikid merges it. The clock's look is
+    // saved per theme, its on/off switch is not.
+    function send(clockPatch) {
         var themeTag = tab.themeTag;
-        var patch = {};
-        if (clockPatch) patch.clock = clockPatch;
-        if (watermarkPatch) patch.activate_linux = watermarkPatch;
-        var perTheme = !!(clockPatch && clockPatch.enabled === undefined);
+        var patch = { clock: clockPatch };
+        var perTheme = clockPatch.enabled === undefined;
         tab.statusMessage("Updating overlay...", false);
         kaiki.call("v1/overlay.set", patch, function(res, err) {
             if (err) {
@@ -67,13 +64,7 @@ SettingsSection {
                     kaiki: tab.kaiki
                     title: "Desktop Clock"
                     checked: !!tab.clock.enabled
-                    onToggled: function(checked) { tab.send({ enabled: checked }, null); }
-                }
-                SettingToggle {
-                    kaiki: tab.kaiki
-                    title: "Activate Linux"
-                    checked: !!tab.watermark.enabled
-                    onToggled: function(checked) { tab.send(null, { enabled: checked }); }
+                    onToggled: function(checked) { tab.send({ enabled: checked }); }
                 }
                 SettingButton {
                     kaiki: tab.kaiki
@@ -85,7 +76,7 @@ SettingsSection {
             }
 
             Text {
-                text: "Clock style, position and size are saved per theme (" + kaiki.themeShort + "). On/off and the watermark are global."
+                text: "Clock style, position and size are saved per theme (" + kaiki.themeShort + "). On/off is global."
                 color: kaiki.muted
                 font.family: kaiki.fontUI
                 font.pixelSize: 10
@@ -96,7 +87,7 @@ SettingsSection {
                 kaiki: tab.kaiki
                 options: ["stacked", "outline", "editorial", "cyber", "analog", "japanese"]
                 value: tab.clock.style || ""
-                onPicked: function(id) { tab.send({ style: id }, null); }
+                onPicked: function(id) { tab.send({ style: id }); }
             }
 
             SettingHeading { kaiki: tab.kaiki; title: "Clock Position" }
@@ -104,32 +95,18 @@ SettingsSection {
                 kaiki: tab.kaiki
                 options: ["top-left", "top-center", "top-right", "center", "bottom-left", "bottom-right"]
                 value: tab.clock.position || ""
-                onPicked: function(id) { tab.send({ position: id }, null); }
+                onPicked: function(id) { tab.send({ position: id }); }
             }
 
-            Row {
-                spacing: 16
-
-                SettingChoice {
-                    kaiki: tab.kaiki
-                    caption: "Size:"
-                    options: ["S", "M", "L"]
-                    value: tab.clock.size || ""
-                    chipWidth: 36
-                    chipHeight: 28
-                    chipRadius: 6
-                    onPicked: function(id) { tab.send({ size: id }, null); }
-                }
-                SettingChoice {
-                    kaiki: tab.kaiki
-                    caption: "Watermark Lang:"
-                    options: [{ id: "ru", label: "RU" }, { id: "en", label: "EN" }]
-                    value: tab.watermark.lang || ""
-                    chipWidth: 42
-                    chipHeight: 28
-                    chipRadius: 6
-                    onPicked: function(id) { tab.send(null, { lang: id }); }
-                }
+            SettingChoice {
+                kaiki: tab.kaiki
+                caption: "Size:"
+                options: ["S", "M", "L"]
+                value: tab.clock.size || ""
+                chipWidth: 36
+                chipHeight: 28
+                chipRadius: 6
+                onPicked: function(id) { tab.send({ size: id }); }
             }
         }
     }

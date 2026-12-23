@@ -35,7 +35,7 @@ sequenceDiagram
 {"jsonrpc":"2.0","id":9,"method":"v1/overlay.set","params":{"clock":{"size":"L"}}}
 ```
 
-- **A missing or empty field means "leave it".** `v1/anim.set` takes `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `native_wobble`, `border_shimmer`, `blur_enabled`; `v1/overlay.set` takes `clock` (`enabled`, `style`, `position`, `size`) and `activate_linux` (`enabled`, `lang`). A request that carries every field still works, so a client written for the earlier full-replace contract keeps working.
+- **A missing or empty field means "leave it".** `v1/anim.set` takes `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `native_wobble`, `border_shimmer`, `blur_enabled`; `v1/overlay.set` takes `clock` (`enabled`, `style`, `position`, `size`); an `activate_linux` block, the watermark removed in 0.5, is accepted and ignored. A request that carries every field still works, so a client written for the earlier full-replace contract keeps working.
 - **`themes` is not a parameter.** The per-theme map in `anim.json` and `overlay.json` is kept by the daemon; a `themes` key in a request is ignored.
 - **`reset_theme: true`** drops the active theme's override and returns to the theme's defaults; the setting fields of the same request are ignored.
 - **`no_apply: true`** (`v1/anim.set`) saves `anim.json` without regenerating `animations.lua` or reloading Hyprland. The `anim` / `updated` event is published either way.

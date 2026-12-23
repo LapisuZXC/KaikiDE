@@ -17,7 +17,7 @@ Additionally, open-source core KaikiDE must remain neutral and portable rather t
 2. **Non-destructive merging on shared INI/JSON files:**
    When a toolkit requires modifying a shared configuration file directly (e.g., `qt5ct.conf`, `qt6ct.conf`, `kdeglobals`), KaikiDE parses existing INI sections and updates only Kaiki-owned sections/keys (`[Appearance]` theme keys in QtCT; `[General]` scheme/accent keys, `[Icons]`, and `[Colors:*]` in `kdeglobals`), preserving all unrelated sections and user keys intact.
 3. **Core profiles (`base`, `extras`) vs. personal configuration:**
-   The core repository defines only two install profiles: `base` (core desktop, theming, WM integration, daemon, and TUI) and `extras` (optional add-ons such as `activate-linux`). Personal hobby profiles (`reading`, `jp`, `drawing`) belong in the user's personal config pack outside the core repo.
+   The core repository defines only two install profiles: `base` (core desktop, theming, WM integration, daemon, and TUI) and `extras` (optional add-ons such as `activate-linux`). Personal hobby profiles (`reading`, `jp`, `drawing`) belong in the user's personal config pack outside the core repo. *(Since 0.5 `extras` is a deprecated no-op: its only add-on, `activate-linux`, left the core under [ADR-0008](0008-de-inspired-by-hyde.md) §4.)*
 
 ## Consequences
 
