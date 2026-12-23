@@ -63,7 +63,7 @@ Scope {
 
     property string animFallbackReason: ""
     property bool pluginLoaded: false
-    property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" }, activate_linux: { enabled: false, lang: "en" } })
+    property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" } })
     property var vaults: []
     property var activeVault: ({ name: "", source: "", path: "", daily_folder: "" })
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.

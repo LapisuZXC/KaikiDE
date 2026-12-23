@@ -16,7 +16,7 @@ type Deps struct {
 	ConfigDir string
 }
 
-// Manager owns persistent configuration and theme defaults for desktop-clock and activate-linux overlays.
+// Manager owns persistent configuration and theme defaults for the desktop-clock overlay.
 //
 // It keeps no copy of overlay.json: the file is a setting the user edits and
 // may delete, so every read and every write starts from the disk.
@@ -92,9 +92,9 @@ func (m *Manager) saveLocked(cfg Config) (Config, error) {
 //
 // The clock's look (style, position, size) is saved per theme, so a patch that
 // changes it also records the new look under Themes[themeID]. A patch that
-// leaves the look as it is records nothing: the watermark and the clock's
-// on/off switch are global, and pinning the theme's clock because one of them
-// changed would stop the theme from following its own defaults. Comparing with
+// leaves the look as it is records nothing: the clock's on/off switch is
+// global, and pinning the theme's clock because it changed would stop the
+// theme from following its own defaults. Comparing with
 // the current look, instead of asking which fields the patch names, keeps this
 // true for a client that still sends the whole config.
 //
@@ -112,8 +112,7 @@ func (m *Manager) Update(themeID string, p Patch) (Config, error) {
 	}
 	next := cur
 	next.Clock = cur.Clock.WithPreset(p.Clock)
-	next.ActivateLinux = cur.ActivateLinux.withPatch(p.ActivateLinux)
-	if next.Clock == cur.Clock && next.ActivateLinux == cur.ActivateLinux {
+	if next.Clock == cur.Clock {
 		return cur, nil
 	}
 	next.Themes = maps.Clone(cur.Themes)
@@ -222,10 +221,11 @@ func (m *Manager) ApplyThemeClockDefaults(style ClockStyle, pos ClockPosition, s
 	}
 }
 
-// Toggle flips overlay visibility ("clock" or "activate") and persists the updated state.
+// Toggle flips the visibility of an overlay and persists the updated state.
+// "clock" is the only target: the watermark that was the other one is gone.
 func (m *Manager) Toggle(target string) (Config, error) {
-	if target != "clock" && target != "activate" && target != "activate-linux" {
-		return Config{}, fmt.Errorf("%w: %q (want clock or activate)", ErrInvalidTarget, target)
+	if target != "clock" {
+		return Config{}, fmt.Errorf("%w: %q (want clock)", ErrInvalidTarget, target)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -233,10 +233,6 @@ func (m *Manager) Toggle(target string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if target == "clock" {
-		cfg.Clock.Enabled = !cfg.Clock.Enabled
-	} else {
-		cfg.ActivateLinux.Enabled = !cfg.ActivateLinux.Enabled
-	}
+	cfg.Clock.Enabled = !cfg.Clock.Enabled
 	return m.saveLocked(cfg)
 }

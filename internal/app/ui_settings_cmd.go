@@ -32,7 +32,6 @@ func uiSettingsSections() []uiSettingsSection {
 		{"clock", []string{
 			"kaiki overlay status",
 			"kaiki overlay clock [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]",
-			"kaiki overlay activate [--enabled=true|false] [--lang=ru|en]",
 		}},
 		{"fonts", []string{
 			"kaiki theme fonts list",

@@ -75,10 +75,10 @@ func runDeployStatus(ctx context.Context, svc *deploy.Service, args []string, as
 }
 
 func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
-	const usage = "Usage: kaiki deploy [--json] apply [--profile=base,extras] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]"
+	const usage = "Usage: kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]"
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	profile := fs.String("profile", "base", "comma-separated profiles (base, extras)")
+	profile := fs.String("profile", "base", "comma-separated profiles (base; extras is deprecated and does nothing)")
 	dryRun := fs.Bool("dry-run", false, "plan deploy without modifying files")
 	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
 	withShell := fs.Bool("with-shell", false, "set up oh-my-bash and the ~/.bashrc block")

@@ -271,38 +271,49 @@ func TestApplyDryRunTouchesNothing(t *testing.T) {
 	}
 }
 
-func TestApplyExtrasProfile(t *testing.T) {
+// The extras profile carried one thing, a flag for the removed watermark that
+// nothing read. The name is still accepted for a release, does nothing, and
+// says so in the report.
+func TestApplyExtrasProfileIsDeprecatedNoOp(t *testing.T) {
 	t.Parallel()
 
-	home := t.TempDir()
-	cfgDir := filepath.Join(home, ".config")
-	svc := deploy.New(deploy.Deps{
-		HomeDir:   home,
-		ConfigDir: cfgDir,
-		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
-		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
-	})
+	for _, dryRun := range []bool{false, true} {
+		home := t.TempDir()
+		cfgDir := filepath.Join(home, ".config")
+		svc := deploy.New(deploy.Deps{
+			HomeDir:   home,
+			ConfigDir: cfgDir,
+			DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
+			LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
+		})
 
-	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{
-		Profiles:    []string{"extras"},
-		SkipOMB:     true,
-		SkipSystemd: true,
-	})
-	if err != nil {
-		t.Fatalf("Apply extras failed: %v", err)
-	}
-	if len(rep.Profiles) != 2 || rep.Profiles[0] != "base" || rep.Profiles[1] != "extras" {
-		t.Errorf("profiles = %v, want [base extras]", rep.Profiles)
-	}
-	extrasPath := filepath.Join(cfgDir, "kaiki", "extras.json")
-	if got := readStr(t, extrasPath); !strings.Contains(got, `"activate_linux": true`) {
-		t.Errorf("extras.json = %q", got)
-	}
-	if _, err := svc.Rollback(context.Background(), deploy.RollbackOptions{}); err != nil {
-		t.Fatalf("Rollback extras failed: %v", err)
-	}
-	if _, err := os.Stat(extrasPath); !os.IsNotExist(err) {
-		t.Errorf("extras.json still exists after rollback")
+		rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{
+			Profiles:    []string{"extras"},
+			DryRun:      dryRun,
+			SkipOMB:     true,
+			SkipSystemd: true,
+		})
+		if err != nil {
+			t.Fatalf("dryRun=%v: Apply extras failed: %v", dryRun, err)
+		}
+		if len(rep.Profiles) != 2 || rep.Profiles[0] != "base" || rep.Profiles[1] != "extras" {
+			t.Errorf("dryRun=%v: profiles = %v, want [base extras]", dryRun, rep.Profiles)
+		}
+		var notes []deploy.ActionResult
+		for _, a := range rep.Actions {
+			if a.Name == "extras-profile" {
+				notes = append(notes, a)
+			}
+			if strings.Contains(a.Path, "extras.json") {
+				t.Errorf("dryRun=%v: action still names extras.json: %+v", dryRun, a)
+			}
+		}
+		if len(notes) != 1 || notes[0].Status != "skipped" || !strings.Contains(notes[0].Detail, "deprecated") {
+			t.Errorf("dryRun=%v: extras-profile actions = %+v, want one skipped deprecation note", dryRun, notes)
+		}
+		if _, err := os.Stat(filepath.Join(cfgDir, "kaiki", "extras.json")); !os.IsNotExist(err) {
+			t.Errorf("dryRun=%v: extras.json was written (stat err = %v)", dryRun, err)
+		}
 	}
 }
 

@@ -1,4 +1,4 @@
-// Package overlay owns configuration and validation for Quickshell desktop overlays (desktop-clock and activate-linux).
+// Package overlay owns configuration and validation for Quickshell desktop overlays (desktop-clock).
 package overlay
 
 import (
@@ -19,7 +19,6 @@ var (
 	ErrInvalidStyle    = errors.New("invalid clock style")
 	ErrInvalidPosition = errors.New("invalid clock position")
 	ErrInvalidSize     = errors.New("invalid clock size")
-	ErrInvalidLang     = errors.New("invalid watermark language")
 	ErrInvalidTarget   = errors.New("invalid overlay target")
 	ErrInvalidState    = errors.New("invalid overlay state file")
 )
@@ -60,15 +59,6 @@ const (
 	SizeL ClockSize = "L"
 )
 
-// WatermarkLang selects the language for the activate-linux watermark overlay.
-type WatermarkLang string
-
-// Supported activate-linux languages.
-const (
-	LangRU WatermarkLang = "ru"
-	LangEN WatermarkLang = "en"
-)
-
 // ClockConfig stores desktop-clock settings.
 type ClockConfig struct {
 	Enabled  bool          `json:"enabled"`
@@ -89,42 +79,26 @@ type ClockPreset struct {
 	Size     ClockSize     `json:"size,omitempty"`
 }
 
-// ActivateConfig stores activate-linux watermark settings.
-type ActivateConfig struct {
-	Enabled bool          `json:"enabled"`
-	Lang    WatermarkLang `json:"lang"`
-}
-
-// ActivatePatch names the watermark fields a Patch changes; an empty field is left as it is.
-type ActivatePatch struct {
-	Enabled *bool         `json:"enabled,omitempty"`
-	Lang    WatermarkLang `json:"lang,omitempty"`
-}
-
 // Patch names the overlay fields to change. Everything it leaves empty keeps
 // the value on disk, so a client never has to send back a copy of the config
 // it read earlier.
 type Patch struct {
-	Clock         ClockPreset   `json:"clock"`
-	ActivateLinux ActivatePatch `json:"activate_linux"`
+	Clock ClockPreset `json:"clock"`
 }
 
 // Validate checks the fields a Patch sets.
 func (p Patch) Validate() error {
-	if err := p.Clock.Validate(); err != nil {
-		return err
-	}
-	if lang := p.ActivateLinux.Lang; lang != "" && !isValidLang(lang) {
-		return fmt.Errorf("%w: %q", ErrInvalidLang, lang)
-	}
-	return nil
+	return p.Clock.Validate()
 }
 
 // Config stores persistent overlay configuration (~/.config/kaiki/overlay.json).
+//
+// A file written before 0.5 also has an "activate_linux" object, the removed
+// watermark. It has no field here, so it is ignored on read whatever it holds
+// and is gone from the file after the next write.
 type Config struct {
-	Clock         ClockConfig            `json:"clock"`
-	ActivateLinux ActivateConfig         `json:"activate_linux"`
-	Themes        map[string]ClockPreset `json:"themes,omitempty"`
+	Clock  ClockConfig            `json:"clock"`
+	Themes map[string]ClockPreset `json:"themes,omitempty"`
 }
 
 // StyleMeta describes metadata for a clock style (for CLI and UI).
@@ -134,7 +108,7 @@ type StyleMeta struct {
 	HasSeconds bool       `json:"has_seconds"`
 }
 
-// DefaultConfig returns the clean-Arch default overlay configuration (activate-linux disabled by default).
+// DefaultConfig returns the clean-Arch default overlay configuration.
 func DefaultConfig() Config {
 	return Config{
 		Clock: ClockConfig{
@@ -142,10 +116,6 @@ func DefaultConfig() Config {
 			Style:    StyleStacked,
 			Position: PosTopRight,
 			Size:     SizeM,
-		},
-		ActivateLinux: ActivateConfig{
-			Enabled: false,
-			Lang:    LangEN,
 		},
 	}
 }
@@ -202,7 +172,7 @@ func sizeMultiplier(size ClockSize) float64 {
 	}
 }
 
-// ValidateConfig checks clock style, position, size, watermark language, and per-theme presets.
+// ValidateConfig checks clock style, position, size, and per-theme presets.
 func ValidateConfig(cfg Config) error {
 	if !isValidStyle(cfg.Clock.Style) {
 		return fmt.Errorf("%w: %q", ErrInvalidStyle, cfg.Clock.Style)
@@ -212,9 +182,6 @@ func ValidateConfig(cfg Config) error {
 	}
 	if !isValidSize(cfg.Clock.Size) {
 		return fmt.Errorf("%w: %q", ErrInvalidSize, cfg.Clock.Size)
-	}
-	if !isValidLang(cfg.ActivateLinux.Lang) {
-		return fmt.Errorf("%w: %q", ErrInvalidLang, cfg.ActivateLinux.Lang)
 	}
 	for id, preset := range cfg.Themes {
 		if err := preset.Validate(); err != nil {
@@ -288,20 +255,6 @@ func isValidPosition(p ClockPosition) bool {
 
 func isValidSize(s ClockSize) bool {
 	return s == SizeS || s == SizeM || s == SizeL
-}
-
-func isValidLang(l WatermarkLang) bool {
-	return l == LangRU || l == LangEN
-}
-
-func (a ActivateConfig) withPatch(p ActivatePatch) ActivateConfig {
-	if p.Enabled != nil {
-		a.Enabled = *p.Enabled
-	}
-	if p.Lang != "" {
-		a.Lang = p.Lang
-	}
-	return a
 }
 
 func loadConfigFile(path string) (Config, error) {

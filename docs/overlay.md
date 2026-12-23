@@ -1,30 +1,29 @@
 # Click-through overlays (`internal/overlay` and `shell/`)
 
-Desktop overlays (`desktop-clock` and the optional `activate-linux` watermark) split cleanly along the `kaiki.sock` seam ([ADR-0007](adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md)):
+The desktop overlay (`desktop-clock`) splits cleanly along the `kaiki.sock` seam ([ADR-0007](adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md)):
 
 - **`internal/overlay` (`kaikid` + `kaiki overlay`):** owns validation, theme-derived clock defaults and per-theme overrides (`themes.<id>`) in `~/.config/kaiki/overlay.json` (a setting, so it survives clearing the cache), synced automatically on `kaiki theme switch` and resettable via `{ reset_theme: true }`, publishing `overlay` events over `$XDG_RUNTIME_DIR/kaiki.sock`.
   - **Per theme:** the clock's look (`style`, `position`, `size`). Changing it saves an override under `themes.<id>` for the active theme.
-  - **Global:** whether the clock shows (`clock.enabled`) and the whole watermark (`activate_linux`). Changing them never creates a per-theme override, and a clock hidden with `kaiki overlay toggle clock` stays hidden across theme switches. An `enabled` left inside `themes.<id>` by an earlier version is ignored, and dropped the next time `kaikid` saves the file.
+  - **Global:** whether the clock shows (`clock.enabled`). Changing it never creates a per-theme override, and a clock hidden with `kaiki overlay toggle clock` stays hidden across theme switches. An `enabled` left inside `themes.<id>` by an earlier version is ignored, and dropped the next time `kaikid` saves the file.
   - **The file is reread before every read and write.** `overlay.json` is a file a user edits, so `kaikid` keeps no copy of it. A file that does not parse is reported and left untouched; a file that is deleted is forgotten at once, and the clock returns to the active theme's look with no overrides. A theme switch that cannot sync the clock or the animations because of a broken file still succeeds and says so on stderr (`kaikid`'s journal, or the terminal for `kaiki theme switch` without a daemon).
-- **Quickshell Qt6 QML (`shell/DesktopClockOverlay.qml`, `shell/ActivateLinuxOverlay.qml`):** renders click-through `PanelWindow` / `WlrLayershell` windows using system fonts (`JetBrainsMono Nerd Font`, `Noto Sans CJK JP`) and native Qt6 QML typography/Canvas.
+- **Quickshell Qt6 QML (`shell/DesktopClockOverlay.qml`):** renders a click-through `PanelWindow` / `WlrLayershell` window using system fonts (`JetBrainsMono Nerd Font`, `Noto Sans CJK JP`) and native Qt6 QML typography/Canvas.
 
 ## Wayland layer configuration (`shell/`)
 
 - **`DesktopClockOverlay.qml`:** `WlrLayer.Bottom`, `ExclusionMode.Ignore`, `WlrKeyboardFocus.None`, and an empty `mask: Region {}` input mask (**fully click-through**).
 - **Six `desktop-clock` styles:** `stacked` (Poster Stack), `outline` (Neon Outline via QML `Canvas`), `editorial` (Editorial), `cyber` (Cyber HUD with a seconds progress bar), `analog` (Analog Dial via QML `Canvas`), `japanese` (Kanji Minimal with `Noto Sans CJK JP`, e.g. `月曜日`).
 - **Six anchors & three scales:** `top-left`, `top-center`, `top-right`, `center`, `bottom-left`, `bottom-right`; sizes `S` (`0.78×`), `M` (`1.0×`), `L` (`1.24×`).
-- **`ActivateLinuxOverlay.qml`:** `WlrLayer.Overlay`, `ExclusionMode.Ignore`, empty `mask: Region {}`, `ru` / `en` languages, disabled by default on clean Arch and toggled via `kaiki overlay toggle activate` or `v1/overlay.toggle`.
+- **No watermark.** The "Activate Linux" watermark left the core in 0.5 ([ADR-0008](adr/0008-de-inspired-by-hyde.md) §4). An `activate_linux` block in an existing `overlay.json`, or in a `v1/overlay.set` patch from a shell that is still the old one, is ignored and is gone from the file after the next write. `kaiki overlay activate` and `kaiki overlay toggle activate` exit 2 and point to the CHANGELOG. For the same joke, install the upstream [`activate-linux`](https://github.com/MrGlockenspiel/activate-linux) (AUR) and start it from your own Hyprland file or config pack.
 
 ## Commands and RPC
 
 ```bash
 kaiki overlay [--json] status
 kaiki overlay [--json] clock [--enabled=true|false] [--style=stacked|outline|editorial|cyber|analog|japanese] [--position=top-left|top-center|top-right|center|bottom-left|bottom-right] [--size=S|M|L]
-kaiki overlay [--json] activate [--enabled=true|false] [--lang=ru|en]
-kaiki overlay [--json] toggle <clock|activate>
+kaiki overlay [--json] toggle clock
 ```
 
-`kaiki.sock` methods: `v1/overlay.status`, `v1/overlay.set`, `v1/overlay.toggle`; events are published on the `overlay` topic. `v1/overlay.set` takes a patch (`{"clock": {"size": "L"}}`), and `kaiki overlay clock|activate` send only the flags given; see [`protocol.md`](protocol.md#settings-writes-are-patches).
+`kaiki.sock` methods: `v1/overlay.status`, `v1/overlay.set`, `v1/overlay.toggle`; events are published on the `overlay` topic. `v1/overlay.set` takes a patch (`{"clock": {"size": "L"}}`), and `kaiki overlay clock` sends only the flags given; see [`protocol.md`](protocol.md#settings-writes-are-patches).
 
 ## Volume and brightness OSD (`internal/osd` and `shell/OsdOverlay.qml`)
 

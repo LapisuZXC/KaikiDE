@@ -151,22 +151,31 @@ func TestDaemonOverlaySetTakesPartialPatches(t *testing.T) {
 	client, cfgDir := settingsDaemon(t)
 
 	var cfg overlay.Config
-	// The watermark is global: switching it on must not pin the theme's clock.
-	mustCall(t, client, protocol.MethodOverlaySet, map[string]any{"activate_linux": map[string]any{"enabled": true}}, &cfg)
-	if !cfg.ActivateLinux.Enabled || cfg.ActivateLinux.Lang != overlay.LangEN || len(cfg.Themes) != 0 {
-		t.Fatalf("overlay.set watermark = %+v, want it on, lang kept, no per-theme clock", cfg)
+	// A shell from before 0.5 may still be running during an update and send
+	// the removed watermark's block: it is ignored, and nothing is written.
+	mustCall(t, client, protocol.MethodOverlaySet, map[string]any{"activate_linux": map[string]any{"enabled": true, "lang": "ru"}}, &cfg)
+	if !cfg.Clock.Enabled || len(cfg.Themes) != 0 {
+		t.Fatalf("overlay.set with the removed watermark block = %+v, want the config as it was", cfg)
+	}
+	if _, err := os.Stat(filepath.Join(cfgDir, "overlay.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the removed watermark block wrote overlay.json (stat err = %v)", err)
+	}
+	// On/off is global: switching it must not pin the theme's clock.
+	mustCall(t, client, protocol.MethodOverlaySet, map[string]any{"clock": map[string]any{"enabled": false}}, &cfg)
+	if cfg.Clock.Enabled || len(cfg.Themes) != 0 {
+		t.Fatalf("overlay.set clock off = %+v, want it off, no per-theme clock", cfg)
 	}
 	before := cfg.Clock
 
 	mustCall(t, client, protocol.MethodOverlaySet, map[string]any{"clock": map[string]any{"style": "cyber"}}, &cfg)
 	mustCall(t, client, protocol.MethodOverlaySet, map[string]any{"clock": map[string]any{"size": "L"}, "themes": map[string]any{}}, &cfg)
-	if cfg.Clock.Style != overlay.StyleCyber || cfg.Clock.Size != overlay.SizeL || cfg.Clock.Position != before.Position || !cfg.Clock.Enabled || !cfg.ActivateLinux.Enabled {
+	if cfg.Clock.Style != overlay.StyleCyber || cfg.Clock.Size != overlay.SizeL || cfg.Clock.Position != before.Position || cfg.Clock.Enabled {
 		t.Errorf("overlay after two clock patches = %+v, want cyber/L with the rest untouched", cfg)
 	}
 	if len(cfg.Themes) != 1 {
 		t.Errorf("themes = %+v, want one override for the active theme", cfg.Themes)
 	}
-	if raw := readSettings(t, cfgDir, "overlay.json"); strings.Count(raw, `"enabled"`) != 2 {
+	if raw := readSettings(t, cfgDir, "overlay.json"); strings.Count(raw, `"enabled"`) != 1 || strings.Contains(raw, "activate_linux") {
 		t.Errorf("overlay.json records enabled per theme:\n%s", raw)
 	}
 
@@ -195,7 +204,7 @@ func TestDaemonAppliesGoldenPatchRequests(t *testing.T) {
 	mustCall(t, client, protocol.MethodOverlaySet, goldenParams(t, "request_overlay_set_patch.golden.json", protocol.MethodOverlaySet), &after)
 	wantClock := before.Clock
 	wantClock.Size = overlay.SizeL
-	if after.Clock != wantClock || after.ActivateLinux != before.ActivateLinux {
+	if after.Clock != wantClock {
 		t.Errorf("golden overlay.set patch = %+v, want %+v with size L", after, before)
 	}
 }
@@ -249,14 +258,14 @@ func TestRunCLIOverlaySendsOnlyItsFlags(t *testing.T) {
 			} else {
 				cfgDir = filepath.Join(setupIsolatedEnv(t), "config", "kaiki")
 			}
-			mustRunOverlayJSON(t, "activate", "--enabled=true")
+			mustRunOverlayJSON(t, "clock", "--enabled=false")
 			if raw := readSettings(t, cfgDir, "overlay.json"); strings.Contains(raw, `"themes"`) {
-				t.Errorf("overlay activate created a per-theme clock:\n%s", raw)
+				t.Errorf("overlay clock --enabled created a per-theme clock:\n%s", raw)
 			}
 			mustRunOverlayJSON(t, "clock", "--style=cyber")
 			cfg := mustRunOverlayJSON(t, "clock", "--size=L")
-			if cfg.Clock.Style != overlay.StyleCyber || cfg.Clock.Size != overlay.SizeL || !cfg.ActivateLinux.Enabled {
-				t.Errorf("after three overlay commands = %+v, want cyber/L with the watermark on", cfg)
+			if cfg.Clock.Style != overlay.StyleCyber || cfg.Clock.Size != overlay.SizeL || cfg.Clock.Enabled {
+				t.Errorf("after three overlay commands = %+v, want cyber/L with the clock off", cfg)
 			}
 		})
 	}

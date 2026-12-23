@@ -1,6 +1,6 @@
 # Settings hub (`shell/SettingsHub.qml`, `shell/Setting*.qml`, `shell/*Tab.qml`, `shell/Font*Row.qml`)
 
-`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock and watermark, and fonts. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md) and [`overlay.md`](overlay.md).
+`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, and fonts. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md) and [`overlay.md`](overlay.md).
 
 ## Opening it
 

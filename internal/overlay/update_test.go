@@ -32,9 +32,6 @@ func TestManagerUpdateMergesPartialPatches(t *testing.T) {
 	if cfg.Clock.Style != overlay.StyleCyber || cfg.Clock.Position != overlay.PosBottomLeft || cfg.Clock.Size != overlay.SizeM || !cfg.Clock.Enabled {
 		t.Errorf("clock after two patches = %+v, want cyber/bottom-left/M enabled", cfg.Clock)
 	}
-	if cfg.ActivateLinux.Enabled || cfg.ActivateLinux.Lang != overlay.LangEN {
-		t.Errorf("activate_linux changed by clock patches: %+v", cfg.ActivateLinux)
-	}
 	want := overlay.ClockPreset{Style: overlay.StyleCyber, Position: overlay.PosBottomLeft, Size: overlay.SizeM}
 	if got := cfg.Themes["kage"]; got != want {
 		t.Errorf("Themes[kage] = %+v, want %+v", got, want)
@@ -43,26 +40,20 @@ func TestManagerUpdateMergesPartialPatches(t *testing.T) {
 	if _, err := mgr.Update("kage", overlay.Patch{Clock: overlay.ClockPreset{Style: "bogus"}}); !errors.Is(err, overlay.ErrInvalidStyle) {
 		t.Errorf("Update(bogus style) err = %v, want ErrInvalidStyle", err)
 	}
-	if _, err := mgr.Update("kage", overlay.Patch{ActivateLinux: overlay.ActivatePatch{Lang: "xx"}}); !errors.Is(err, overlay.ErrInvalidLang) {
-		t.Errorf("Update(bogus lang) err = %v, want ErrInvalidLang", err)
-	}
 }
 
-// The watermark and the clock's on/off switch are global: changing them must
-// not pin the theme's clock look as a user override.
+// The clock's on/off switch is global: changing it must not pin the theme's
+// clock look as a user override.
 func TestManagerUpdateOfGlobalFieldsCreatesNoThemeOverride(t *testing.T) {
 	t.Parallel()
 
 	mgr := overlay.NewManager(overlay.Deps{HomeDir: t.TempDir()})
 	for name, patch := range map[string]overlay.Patch{
-		"watermark on":   {ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true)}},
-		"watermark lang": {ActivateLinux: overlay.ActivatePatch{Lang: overlay.LangRU}},
-		"clock off":      {Clock: overlay.ClockPreset{Enabled: boolPtr(false)}},
+		"clock off": {Clock: overlay.ClockPreset{Enabled: boolPtr(false)}},
 		// What a client written against the full-replace contract sends when
-		// only the watermark changed: the clock block repeats current values.
+		// only the switch changed: the clock block repeats current values.
 		"full config": {
-			Clock:         overlay.ClockPreset{Enabled: boolPtr(false), Style: overlay.StyleStacked, Position: overlay.PosTopRight, Size: overlay.SizeM},
-			ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true), Lang: overlay.LangRU},
+			Clock: overlay.ClockPreset{Enabled: boolPtr(false), Style: overlay.StyleStacked, Position: overlay.PosTopRight, Size: overlay.SizeM},
 		},
 	} {
 		cfg, err := mgr.Update("kage", patch)
@@ -74,8 +65,8 @@ func TestManagerUpdateOfGlobalFieldsCreatesNoThemeOverride(t *testing.T) {
 		}
 	}
 	cfg, err := mgr.Config()
-	if err != nil || !cfg.ActivateLinux.Enabled || cfg.ActivateLinux.Lang != overlay.LangRU || cfg.Clock.Enabled {
-		t.Errorf("Config = (%+v, %v), want watermark on/ru and clock off", cfg, err)
+	if err != nil || cfg.Clock.Enabled {
+		t.Errorf("Config = (%+v, %v), want clock off", cfg, err)
 	}
 }
 
@@ -116,10 +107,10 @@ func TestManagerRereadsFileBeforeEveryWrite(t *testing.T) {
 
 	mutations := map[string]func(m *overlay.Manager) error{
 		"Update": func(m *overlay.Manager) error {
-			_, err := m.Update("kage", overlay.Patch{ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true)}})
+			_, err := m.Update("kage", overlay.Patch{Clock: overlay.ClockPreset{Enabled: boolPtr(false)}})
 			return err
 		},
-		"Toggle": func(m *overlay.Manager) error { _, err := m.Toggle("activate"); return err },
+		"Toggle": func(m *overlay.Manager) error { _, err := m.Toggle("clock"); return err },
 		"ApplyThemePreset": func(m *overlay.Manager) error {
 			_, err := m.ApplyThemePreset("yomi", overlay.ClockPreset{Style: overlay.StyleOutline})
 			return err
@@ -141,14 +132,13 @@ func TestManagerRereadsFileBeforeEveryWrite(t *testing.T) {
 			// A hand edit while the manager holds its earlier read.
 			writeOverlayFile(t, home, `{
   "clock": {"enabled": true, "style": "cyber", "position": "top-right", "size": "M"},
-  "activate_linux": {"enabled": false, "lang": "ru"},
   "themes": {"kage": {"style": "cyber", "position": "top-right", "size": "M"}, "shiro": {"style": "japanese"}}
 }`)
 			if err := mutate(mgr); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
 			raw := readOverlayFile(t, home)
-			if !strings.Contains(raw, `"lang": "ru"`) || !strings.Contains(raw, `"shiro"`) {
+			if !strings.Contains(raw, `"shiro"`) {
 				t.Errorf("%s wrote a stale copy over the hand edit:\n%s", name, raw)
 			}
 		})
@@ -210,8 +200,7 @@ func TestManagerForgetsDeletedFile(t *testing.T) {
 	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
 	mgr.ApplyThemeClockDefaults(overlay.StyleOutline, overlay.PosTopLeft, overlay.SizeS)
 	if _, err := mgr.Update("kage", overlay.Patch{
-		Clock:         overlay.ClockPreset{Style: overlay.StyleCyber, Enabled: boolPtr(false)},
-		ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true)},
+		Clock: overlay.ClockPreset{Style: overlay.StyleCyber, Enabled: boolPtr(false)},
 	}); err != nil {
 		t.Fatalf("seed Update: %v", err)
 	}
@@ -221,12 +210,13 @@ func TestManagerForgetsDeletedFile(t *testing.T) {
 
 	wantClock := overlay.ClockConfig{Enabled: true, Style: overlay.StyleOutline, Position: overlay.PosTopLeft, Size: overlay.SizeS}
 	cfg, err := mgr.Config()
-	if err != nil || cfg.Clock != wantClock || cfg.ActivateLinux.Enabled || len(cfg.Themes) != 0 {
+	if err != nil || cfg.Clock != wantClock || len(cfg.Themes) != 0 {
 		t.Errorf("Config after delete = (%+v, %v), want the theme's clock defaults and nothing saved", cfg, err)
 	}
-	cfg, err = mgr.Toggle("activate")
-	if err != nil || cfg.Clock != wantClock || !cfg.ActivateLinux.Enabled || len(cfg.Themes) != 0 {
-		t.Errorf("Toggle after delete = (%+v, %v), want defaults plus the watermark", cfg, err)
+	wantClock.Enabled = false
+	cfg, err = mgr.Toggle("clock")
+	if err != nil || cfg.Clock != wantClock || len(cfg.Themes) != 0 {
+		t.Errorf("Toggle after delete = (%+v, %v), want the theme's defaults with the clock hidden", cfg, err)
 	}
 	if raw := readOverlayFile(t, home); strings.Contains(raw, "cyber") || strings.Contains(raw, `"themes"`) {
 		t.Errorf("deleted content written back:\n%s", raw)
@@ -250,8 +240,7 @@ func TestManagerUpdateWithoutChangeWritesNothing(t *testing.T) {
 	const handWritten = `{"clock":{"enabled":true,"style":"cyber","position":"center","size":"L"},"activate_linux":{"enabled":false,"lang":"ru"}}`
 	writeOverlayFile(t, home, handWritten)
 	cfg, err := mgr.Update("kage", overlay.Patch{
-		Clock:         overlay.ClockPreset{Style: overlay.StyleCyber, Enabled: boolPtr(true)},
-		ActivateLinux: overlay.ActivatePatch{Lang: overlay.LangRU},
+		Clock: overlay.ClockPreset{Style: overlay.StyleCyber, Enabled: boolPtr(true)},
 	})
 	if err != nil || cfg.Clock.Style != overlay.StyleCyber || len(cfg.Themes) != 0 {
 		t.Errorf("no-op Update = (%+v, %v), want the config as it is", cfg, err)
@@ -273,11 +262,11 @@ func TestManagerDropsLegacyPerThemeEnabledOnSave(t *testing.T) {
   "themes": {"kage": {"enabled": false, "style": "cyber"}, "yomi": {"enabled": true, "size": "S"}}
 }`)
 	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
-	cfg, err := mgr.Toggle("activate")
+	cfg, err := mgr.Toggle("clock")
 	if err != nil || cfg.Themes["kage"].Style != overlay.StyleCyber || cfg.Themes["yomi"].Size != overlay.SizeS {
 		t.Fatalf("Toggle = (%+v, %v), want both theme looks kept", cfg, err)
 	}
-	if raw := readOverlayFile(t, home); strings.Count(raw, `"enabled"`) != 2 {
+	if raw := readOverlayFile(t, home); strings.Count(raw, `"enabled"`) != 1 {
 		t.Errorf("overlay.json still records enabled per theme:\n%s", raw)
 	}
 }
@@ -292,5 +281,58 @@ func TestManagerNamesFileWithInvalidValue(t *testing.T) {
 	_, err := overlay.NewManager(overlay.Deps{HomeDir: home}).Config()
 	if !errors.Is(err, overlay.ErrInvalidState) || !strings.Contains(err.Error(), overlayFile(home)) {
 		t.Errorf("Config err = %v, want ErrInvalidState naming %s", err, overlayFile(home))
+	}
+}
+
+// The watermark left the core in 0.5. A file from before still has its block:
+// it loads whatever the block holds, and the next write leaves the block out.
+func TestManagerIgnoresAndDropsRemovedWatermarkBlock(t *testing.T) {
+	t.Parallel()
+
+	for name, block := range map[string]string{
+		"as written by 0.4": `{"enabled": true, "lang": "ru"}`,
+		"unknown language":  `{"enabled": false, "lang": "jp"}`,
+		"not an object":     `"yes"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			writeOverlayFile(t, home, `{
+  "clock": {"enabled": true, "style": "cyber", "position": "center", "size": "L"},
+  "activate_linux": `+block+`,
+  "themes": {"kage": {"style": "cyber"}}
+}`)
+			mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
+			cfg, err := mgr.Config()
+			if err != nil || cfg.Clock.Style != overlay.StyleCyber || cfg.Themes["kage"].Style != overlay.StyleCyber {
+				t.Fatalf("Config = (%+v, %v), want the clock and themes as written", cfg, err)
+			}
+			if raw := readOverlayFile(t, home); !strings.Contains(raw, "activate_linux") {
+				t.Errorf("a read rewrote the file:\n%s", raw)
+			}
+			if _, err := mgr.Toggle("clock"); err != nil {
+				t.Fatalf("Toggle(clock): %v", err)
+			}
+			raw := readOverlayFile(t, home)
+			if strings.Contains(raw, "activate_linux") || !strings.Contains(raw, `"kage"`) {
+				t.Errorf("overlay.json after a write:\n%s", raw)
+			}
+		})
+	}
+}
+
+// The watermark's toggle targets are gone with it.
+func TestManagerToggleRejectsRemovedWatermarkTargets(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	mgr := overlay.NewManager(overlay.Deps{HomeDir: home})
+	for _, target := range []string{"activate", "activate-linux"} {
+		if _, err := mgr.Toggle(target); !errors.Is(err, overlay.ErrInvalidTarget) {
+			t.Errorf("Toggle(%s) err = %v, want ErrInvalidTarget", target, err)
+		}
+	}
+	if _, err := os.Stat(overlayFile(home)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a rejected toggle created overlay.json (stat err = %v)", err)
 	}
 }

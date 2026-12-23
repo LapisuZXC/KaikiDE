@@ -10,7 +10,7 @@ import (
 const (
 	// ProfileBase is the core desktop deployment profile.
 	ProfileBase = "base"
-	// ProfileExtras enables optional extra components (such as activate-linux).
+	// ProfileExtras is deprecated: it is accepted and does nothing since 0.5.
 	ProfileExtras = "extras"
 
 	// PackModuleThemes selects theme definitions, fonts, cursors, wallpapers, emblems, and fastfetch logos.

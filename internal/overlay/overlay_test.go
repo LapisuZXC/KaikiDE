@@ -51,12 +51,6 @@ func TestStylesCanvasSizeAndValidation(t *testing.T) {
 	if err := overlay.ValidateConfig(badSize); !errors.Is(err, overlay.ErrInvalidSize) {
 		t.Errorf("bad size err = %v, want ErrInvalidSize", err)
 	}
-
-	badLang := def
-	badLang.ActivateLinux.Lang = "jp"
-	if err := overlay.ValidateConfig(badLang); !errors.Is(err, overlay.ErrInvalidLang) {
-		t.Errorf("bad lang err = %v, want ErrInvalidLang", err)
-	}
 }
 
 func TestManagerPersistenceAndToggle(t *testing.T) {
@@ -69,7 +63,7 @@ func TestManagerPersistenceAndToggle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Config: %v", err)
 	}
-	if !cfg.Clock.Enabled || cfg.ActivateLinux.Enabled || cfg.Clock.Style != overlay.StyleStacked {
+	if !cfg.Clock.Enabled || cfg.Clock.Style != overlay.StyleStacked {
 		t.Fatalf("unexpected default cfg: %+v", cfg)
 	}
 
@@ -80,14 +74,9 @@ func TestManagerPersistenceAndToggle(t *testing.T) {
 			Position: overlay.PosBottomLeft,
 			Size:     overlay.SizeL,
 		},
-		ActivateLinux: overlay.ActivateConfig{
-			Enabled: true,
-			Lang:    overlay.LangEN,
-		},
 	}
 	if _, err := mgr.Update("", overlay.Patch{
-		Clock:         overlay.ClockPreset{Style: overlay.StyleCyber, Position: overlay.PosBottomLeft, Size: overlay.SizeL},
-		ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true)},
+		Clock: overlay.ClockPreset{Style: overlay.StyleCyber, Position: overlay.PosBottomLeft, Size: overlay.SizeL},
 	}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -97,17 +86,13 @@ func TestManagerPersistenceAndToggle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopened.Config: %v", err)
 	}
-	if loaded.Clock != updated.Clock || loaded.ActivateLinux != updated.ActivateLinux {
+	if loaded.Clock != updated.Clock {
 		t.Fatalf("reloaded = %+v, want %+v", loaded, updated)
 	}
 
 	toggledClock, err := reopened.Toggle("clock")
 	if err != nil || toggledClock.Clock.Enabled {
 		t.Fatalf("Toggle(clock) = (%+v, %v), want clock disabled", toggledClock, err)
-	}
-	toggledAct, err := reopened.Toggle("activate-linux")
-	if err != nil || toggledAct.ActivateLinux.Enabled {
-		t.Fatalf("Toggle(activate-linux) = (%+v, %v), want activate disabled", toggledAct, err)
 	}
 }
 
@@ -150,7 +135,7 @@ func TestManagerApplyThemeClockDefaults(t *testing.T) {
 	}
 
 	// Once user persists overlay.json, theme defaults must not override it.
-	if _, err := mgr.Update("", overlay.Patch{ActivateLinux: overlay.ActivatePatch{Lang: overlay.LangRU}}); err != nil {
+	if _, err := mgr.Update("", overlay.Patch{Clock: overlay.ClockPreset{Enabled: boolPtr(false)}}); err != nil {
 		t.Fatalf("Update failed: %v", err)
 	}
 	mgr.ApplyThemeClockDefaults(overlay.StyleJapanese, overlay.PosBottomRight, overlay.SizeL)

@@ -268,7 +268,7 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 		assets.ErrInvalidArgument, assets.ErrInvalidAsset, assets.ErrTooLarge,
 		menu.ErrInvalidAction, menu.ErrInvalidEntry,
 		calendar.ErrInvalidDate, calendar.ErrInvalidTime, calendar.ErrInvalidLine, calendar.ErrInvalidPreset, calendar.ErrUnsafePath,
-		overlay.ErrInvalidConfig, overlay.ErrInvalidStyle, overlay.ErrInvalidPosition, overlay.ErrInvalidSize, overlay.ErrInvalidLang, overlay.ErrInvalidTarget,
+		overlay.ErrInvalidConfig, overlay.ErrInvalidStyle, overlay.ErrInvalidPosition, overlay.ErrInvalidSize, overlay.ErrInvalidTarget,
 	):
 		return &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: err.Error()}
 	default:

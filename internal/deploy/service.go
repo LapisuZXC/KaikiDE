@@ -44,7 +44,7 @@ func (s *Service) profileStatePath() string {
 // managedTargetPaths lists the files this run may write, for the snapshot. Shell rc files are
 // included only when their opt-in step runs: snapshotting an untouched rc file would let
 // rollback revert, or delete, edits the user made after the deploy.
-func (s *Service) managedTargetPaths(profiles []string, opts ApplyOptions) []string {
+func (s *Service) managedTargetPaths(opts ApplyOptions) []string {
 	paths := []string{
 		filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "hypr-kaiki.lua"),
 		s.profileStatePath(),
@@ -57,9 +57,6 @@ func (s *Service) managedTargetPaths(profiles []string, opts ApplyOptions) []str
 	}
 	if hp := s.hypridlePath(); shouldManageHypridle(hp) {
 		paths = append(paths, hp)
-	}
-	if hasProfile(profiles, ProfileExtras) {
-		paths = append(paths, filepath.Join(s.deps.ConfigDir, "kaiki", "extras.json"))
 	}
 	paths = append(paths, s.missingDefaultPaths()...)
 	return paths
@@ -76,7 +73,7 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	}
 	rep := ApplyReport{Profiles: profiles, DryRun: opts.DryRun}
 	if !opts.DryRun {
-		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, s.managedTargetPaths(profiles, opts))
+		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, s.managedTargetPaths(opts))
 		if capErr != nil {
 			return rep, capErr
 		}
@@ -174,11 +171,14 @@ func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *Apply
 	}
 
 	if hasProfile(profiles, ProfileExtras) {
-		extrasPath := filepath.Join(s.deps.ConfigDir, "kaiki", "extras.json")
-		extrasBody := []byte("{\n  \"activate_linux\": true\n}\n")
-		if err := writeOrDryRun("extras-config", extrasPath, extrasBody, dryRun, rep); err != nil {
-			return err
-		}
+		// The profile's one file, extras.json, flagged the removed watermark
+		// and was never read. The name stays accepted for one release so an
+		// install script that passes it keeps working.
+		rep.Actions = append(rep.Actions, ActionResult{
+			Name:   "extras-profile",
+			Status: "skipped",
+			Detail: "deprecated: the extras profile does nothing since 0.5 and its name will be removed",
+		})
 	}
 	return nil
 }
