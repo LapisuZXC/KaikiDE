@@ -48,6 +48,8 @@ var (
 	ErrInvalidHome = errors.New("home and config directories are required")
 	// ErrMissingGit is returned when oh-my-bash must be cloned without git installed.
 	ErrMissingGit = errors.New("git binary not found")
+	// ErrDamagedFence is returned when an rc file has one marker of a KaikiDE block without the other.
+	ErrDamagedFence = errors.New("damaged KaikiDE block")
 	// ErrInvalidPack is returned when a config pack path is invalid or contains unsafe symlinks.
 	ErrInvalidPack = errors.New("invalid config pack path")
 	// ErrPluginSymlink is returned when the place a pack's plugin goes is a

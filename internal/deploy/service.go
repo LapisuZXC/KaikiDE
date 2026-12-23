@@ -3,9 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +75,9 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	if err != nil {
 		return ApplyReport{}, err
 	}
+	if err := s.checkFences(opts); err != nil {
+		return ApplyReport{}, err
+	}
 	rep := ApplyReport{Profiles: profiles, DryRun: opts.DryRun}
 	if !opts.DryRun {
 		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, s.managedTargetPaths(opts))
@@ -141,21 +142,16 @@ func (s *Service) applyBash(ctx context.Context, opts ApplyOptions, rep *ApplyRe
 }
 
 func (s *Service) applyBashrc(dryRun bool, rep *ApplyReport) error {
-	bashrcPath := filepath.Join(s.deps.HomeDir, ".bashrc")
-	raw, err := os.ReadFile(filepath.Clean(bashrcPath))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", bashrcPath, err)
-	}
-	updated := upsertFencedBlock(string(raw), shellBeginMark, shellEndMark, kaikiShellBlock())
-	if dryRun {
-		rep.Actions = append(rep.Actions, ActionResult{Name: "bashrc", Status: "dry-run", Path: bashrcPath})
-		return nil
-	}
-	if err := writeAtomic(bashrcPath, []byte(updated), 0o644); err != nil {
+	f := s.bashrcFence()
+	content, err := f.read()
+	if err != nil {
 		return err
 	}
-	rep.Actions = append(rep.Actions, ActionResult{Name: "bashrc", Status: "applied", Path: bashrcPath})
-	return nil
+	updated, err := f.upsert(content, kaikiShellBlock())
+	if err != nil {
+		return err
+	}
+	return writeOrDryRun("bashrc", f.path, []byte(updated), dryRun, rep)
 }
 
 func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *ApplyReport) error {

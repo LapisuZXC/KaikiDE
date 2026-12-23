@@ -1,10 +1,6 @@
 package deploy
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
@@ -45,13 +41,16 @@ end
 }
 
 func (s *Service) applyBashProfile(dryRun bool, rep *ApplyReport) error {
-	profilePath := filepath.Join(s.deps.HomeDir, ".bash_profile")
-	raw, err := os.ReadFile(filepath.Clean(profilePath))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", profilePath, err)
+	f := s.bashProfileFence()
+	content, err := f.read()
+	if err != nil {
+		return err
 	}
-	updated := upsertFencedBlock(string(raw), uwsmBeginMark, uwsmEndMark, kaikiUWSMBlock())
-	return writeOrDryRun("bash-profile", profilePath, []byte(updated), dryRun, rep)
+	updated, err := f.upsert(content, kaikiUWSMBlock())
+	if err != nil {
+		return err
+	}
+	return writeOrDryRun("bash-profile", f.path, []byte(updated), dryRun, rep)
 }
 
 func (s *Service) hypridlePath() string {

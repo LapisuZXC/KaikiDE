@@ -61,27 +61,6 @@ func hasFencedBlock(content string) bool {
 	return strings.Contains(content[start:], shellEndMark)
 }
 
-func upsertFencedBlock(existing, beginMarker, endMarker, block string) string {
-	start := strings.Index(existing, beginMarker)
-	if start >= 0 {
-		if relEnd := strings.Index(existing[start:], endMarker); relEnd >= 0 {
-			end := start + relEnd + len(endMarker)
-			return existing[:start] + block + existing[end:]
-		}
-	}
-	var b strings.Builder
-	b.WriteString(existing)
-	if existing != "" && !strings.HasSuffix(existing, "\n") {
-		b.WriteByte('\n')
-	}
-	if strings.TrimSpace(existing) != "" {
-		b.WriteByte('\n')
-	}
-	b.WriteString(block)
-	b.WriteByte('\n')
-	return b.String()
-}
-
 func ombEntryPath(homeDir string) string {
 	return filepath.Join(homeDir, ".oh-my-bash", "oh-my-bash.sh")
 }
