@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
@@ -112,8 +111,8 @@ func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackRepor
 	for i, op := range ops {
 		targets[i] = op.dst
 	}
-	snapID := newSnapshotID(time.Now())
-	if err := captureSnapshot(s.backupsDir(), snapID, s.deps.HomeDir, []string{"pack:" + label}, targets); err != nil {
+	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{"pack:" + label}, targets)
+	if err != nil {
 		return err
 	}
 	rep.SnapshotID = snapID
