@@ -187,6 +187,12 @@ if [[ -f /etc/arch-release ]]; then
     expect "no list: nothing to install" "kaiki-install: no package list in $ih/.config/kaiki (pkg_user.lst, pkg_aur.lst); nothing to install|" "$(lines 'kaiki-install: no package' "$out")"
     expect "no list: no pacman or paru call" "" "$(lines 'pacman -S|paru -S' "$out")"
 
+    # makepkg hands --needed to pacman -U, which then skips a package of the same
+    # version: a rebuild of an edited checkout would never be installed.
+    out="$(inst --yes --skip-user-packages --skip-theme-repos --skip-hyprimate)"
+    expect_match "the built package is installed whatever its version" 'makepkg -si --noconfirm\)' "$out"
+    expect_match "build tools that are there are not reinstalled" 'pacman -S --needed --noconfirm base-devel' "$out"
+
     printf '# tools\nripgrep\nfcitx5-im\nmcomix # reader\n\n' >"$ih/.config/kaiki/pkg_user.lst"
     printf 'mcomix\nyay-thing\n-Syu\ntwo words\n' >"$ih/.config/kaiki/pkg_aur.lst"
     out="$(inst --only-packages)"
