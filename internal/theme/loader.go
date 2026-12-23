@@ -38,11 +38,13 @@ func New(deps Deps) *Service {
 		deps.DataDir = fallbackStr(deps.DataDir, filepath.Join(deps.HomeDir, ".local", "share", "kaiki"))
 		deps.SystemDataDir = fallbackStr(deps.SystemDataDir, "/usr/share/kaiki")
 		deps.UserFontsDir = fallbackStr(deps.UserFontsDir, filepath.Join(deps.HomeDir, ".local", "share", "fonts", "kaiki"))
+		deps.SystemIconsDir = fallbackStr(deps.SystemIconsDir, "/usr/share/icons")
 	}
 	if deps.ConfigDir != "" {
 		kaiki := filepath.Join(deps.ConfigDir, "kaiki")
 		deps.UserThemesDir = fallbackStr(deps.UserThemesDir, filepath.Join(kaiki, "themes"))
 		deps.FontsFile = fallbackStr(deps.FontsFile, filepath.Join(kaiki, "fonts.json"))
+		deps.UIFile = fallbackStr(deps.UIFile, filepath.Join(kaiki, "ui.json"))
 		deps.SettingsFile = fallbackStr(deps.SettingsFile, filepath.Join(kaiki, "theme.json"))
 	}
 	if deps.StateFile == "" && deps.StateDir != "" {
@@ -82,8 +84,25 @@ func (s *Service) DiscoverIDs() ([]string, error) {
 	return out, nil
 }
 
-// Load loads a theme by ID, resolving `extends` inheritance and palette/ANSI auto-derivation.
+// Load loads a theme by ID as it is applied: the theme's own definition with
+// the user's per-theme font (fonts.json) and look (ui.json) overrides on top.
 func (s *Service) Load(id string) (ResolvedTheme, error) {
+	resolved, err := s.loadThemeDefaults(id)
+	if err != nil {
+		return ResolvedTheme{}, err
+	}
+	if ov, ok := s.loadFontOverride(id); ok {
+		resolved.Fonts = applyFontOverride(resolved.Fonts, ov)
+	}
+	if ov, ok := s.loadUIOverride(id); ok {
+		resolved = applyUIOverride(resolved, ov)
+	}
+	return resolved, nil
+}
+
+// loadThemeDefaults resolves a theme without the user's overrides: `extends`
+// inheritance and palette/ANSI auto-derivation only.
+func (s *Service) loadThemeDefaults(id string) (ResolvedTheme, error) {
 	rawMap, err := s.loadAllRaw()
 	if err != nil {
 		return ResolvedTheme{}, err
@@ -92,14 +111,7 @@ func (s *Service) Load(id string) (ResolvedTheme, error) {
 	if err != nil {
 		return ResolvedTheme{}, err
 	}
-	resolved, err := normalizeTheme(id, merged)
-	if err != nil {
-		return ResolvedTheme{}, err
-	}
-	if ov, ok := s.loadFontOverride(id); ok {
-		resolved.Fonts = applyFontOverride(resolved.Fonts, ov)
-	}
-	return resolved, nil
+	return normalizeTheme(id, merged)
 }
 
 // List returns a compact summary of all themes with the active one marked.
@@ -313,10 +325,10 @@ func validateUIConfig(id string, ui *UIConfig) error {
 	if strings.ContainsAny(ui.Layout, "\r\n") {
 		return fmt.Errorf("%w: theme %q field ui.layout contains newline", ErrInvalidTheme, id)
 	}
-	if err := checkIntRange(id, "ui.radius", ui.Radius, 0, 48); err != nil {
+	if err := checkIntRange(id, "ui.radius", ui.Radius, 0, uiRadiusMax); err != nil {
 		return err
 	}
-	if err := checkIntRange(id, "ui.border_width", ui.BorderWidth, 0, 8); err != nil {
+	if err := checkIntRange(id, "ui.border_width", ui.BorderWidth, 0, uiBorderWidthMax); err != nil {
 		return err
 	}
 	if ui.GlowIntensity != nil && (*ui.GlowIntensity < 0.0 || *ui.GlowIntensity > 1.0) {

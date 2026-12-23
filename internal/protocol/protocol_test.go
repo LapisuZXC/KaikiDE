@@ -75,6 +75,7 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 	}{
 		{"request_anim_set_patch.golden.json", 8, protocol.MethodAnimSet, `{"blur_enabled":false,"no_apply":true}`},
 		{"request_overlay_set_patch.golden.json", 9, protocol.MethodOverlaySet, `{"clock":{"size":"L"}}`},
+		{"request_theme_ui_set_patch.golden.json", 10, protocol.MethodThemeUISet, `{"radius":8}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {

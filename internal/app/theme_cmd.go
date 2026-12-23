@@ -75,6 +75,7 @@ func runTheme(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		"switch":    func() int { return runThemeSwitch(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"wallpaper": func() int { return runThemeWallpaper(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"fonts":     func() int { return runThemeFonts(ctx, svc, args[1:], asJSON, stdout, stderr) },
+		"ui":        func() int { return runThemeUI(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"export":    func() int { return runThemeExport(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"import":    func() int { return runThemeImport(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"delete":    func() int { return runThemeDelete(ctx, svc, args[1:], asJSON, stdout, stderr) },

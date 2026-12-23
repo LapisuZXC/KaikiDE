@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -48,6 +49,7 @@ type deletePlan struct {
 	artifactFiles   []string
 	hasState        bool
 	hasFontOverride bool
+	hasUIOverride   bool
 	backupRoot      string
 }
 
@@ -102,6 +104,7 @@ func (s *Service) buildDeletePlan(id string, opts DeleteOptions) (deletePlan, er
 	}
 	plan.hasState = hasStateEntry(s.LoadState(), id)
 	_, plan.hasFontOverride = s.loadFontOverride(id)
+	_, plan.hasUIOverride = s.loadUIOverride(id)
 	s.populateOwnedAssetCleanup(id, &plan)
 	s.populateThemeArtifactsCleanup(id, &plan)
 
@@ -240,18 +243,22 @@ func (s *Service) executeDeleteRemoval(id string, plan deletePlan, opts DeleteOp
 	if err := s.removePlanAssetsAndArtifacts(plan); err != nil {
 		return err
 	}
-	if !plan.hasState {
-		return s.clearThemeFontOverride(id)
+	if plan.hasState {
+		st := s.LoadState()
+		if st.Theme == id {
+			st.Theme = ""
+		}
+		delete(st.Wallpapers, id)
+		if err := s.SaveState(st); err != nil {
+			return err
+		}
 	}
-	st := s.LoadState()
-	if st.Theme == id {
-		st.Theme = ""
-	}
-	delete(st.Wallpapers, id)
-	if err := s.SaveState(st); err != nil {
-		return err
-	}
-	return s.clearThemeFontOverride(id)
+	return s.clearThemeOverrides(id)
+}
+
+// clearThemeOverrides drops the theme's entries in fonts.json and ui.json.
+func (s *Service) clearThemeOverrides(id string) error {
+	return errors.Join(s.clearThemeFontOverride(id), s.clearThemeUIOverride(id))
 }
 
 func removeIfPresent(path string, recursive bool) error {
