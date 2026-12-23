@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -49,11 +50,13 @@ func (d *daemonRuntime) rpcThemeFontsSet(ctx context.Context, raw json.RawMessag
 		Size: p.Size,
 	}
 	res, err := d.themeSvc.ApplyFonts(ctx, strings.TrimSpace(p.ThemeID), patch, p.ResetTheme)
+	// As for the look (rpcThemeUISet): when a target failed, fonts.json already
+	// holds the change, so the panels must still hear of it.
+	if err == nil || errors.Is(err, theme.ErrTargetFailed) {
+		d.publishFontsUpdated()
+	}
 	if err != nil {
 		return nil, mapDomainRPCError(err)
-	}
-	if resolved, loadErr := d.themeSvc.Load(res.ThemeID); loadErr == nil {
-		d.publishEvent(protocol.TopicTheme, "fonts_updated", themeWaybarPayload(resolved))
 	}
 	return res, nil
 }
@@ -92,11 +95,18 @@ func (d *daemonRuntime) rpcThemeFontsDelete(ctx context.Context, raw json.RawMes
 	out := map[string]any{"deleted": p.Name, "theme_updated": affected}
 	d.publishEvent(protocol.TopicAssets, "fonts_deleted", out)
 	if affected {
-		if id, idErr := d.themeSvc.CurrentID(); idErr == nil {
-			if resolved, loadErr := d.themeSvc.Load(id); loadErr == nil {
-				d.publishEvent(protocol.TopicTheme, "fonts_updated", themeWaybarPayload(resolved))
-			}
-		}
+		d.publishFontsUpdated()
 	}
 	return out, nil
+}
+
+// publishFontsUpdated tells the shell to reread the active theme.
+func (d *daemonRuntime) publishFontsUpdated() {
+	id, err := d.themeSvc.CurrentID()
+	if err != nil {
+		return
+	}
+	if resolved, err := d.themeSvc.Load(id); err == nil {
+		d.publishEvent(protocol.TopicTheme, "fonts_updated", themeWaybarPayload(resolved))
+	}
 }

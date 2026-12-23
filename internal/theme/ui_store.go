@@ -20,7 +20,7 @@ var ErrInvalidUIStore = errors.New("invalid ui store")
 
 // ErrTargetFailed reports that a setting was saved but an app's config could
 // not be rendered from it.
-var ErrTargetFailed = errors.New("theme target failed")
+var ErrTargetFailed = errors.New("saved, but an app's config was not updated")
 
 // The ranges of the look fields, shared by theme files and ui.json.
 const (

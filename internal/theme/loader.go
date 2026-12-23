@@ -162,9 +162,7 @@ func validateRawStrings(id string, rt RawTheme) error {
 		{"label", rt.Label},
 		{"icon_glyph", rt.IconGlyph},
 		{"cursor", rt.Cursor},
-		{"wallpaper_dir", rt.WallpaperDir},
 		{"default_wallpaper", rt.DefaultWallpaper},
-		{"emblem", rt.Emblem},
 	}
 	for _, s := range singleLine {
 		if strings.ContainsAny(s.val, "\r\n") {
@@ -316,9 +314,7 @@ func normalizeTheme(id string, raw RawTheme) (ResolvedTheme, error) {
 		Label:            fallbackStr(raw.Label, autoLabel(id)),
 		Variant:          variant,
 		IconGlyph:        fallbackStr(raw.IconGlyph, "󰏘"),
-		WallpaperDir:     raw.WallpaperDir,
 		DefaultWallpaper: raw.DefaultWallpaper,
-		Emblem:           raw.Emblem,
 		Cursor:           fallbackStr(raw.Cursor, "Bibata-Modern-Classic"),
 		CursorSize:       cursorSize,
 		IconThemes:       defaultIconThemes(raw.IconThemes, variant),

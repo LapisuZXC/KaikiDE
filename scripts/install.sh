@@ -107,7 +107,10 @@ run_cmd() {
 }
 
 PACMAN_FLAGS=(--needed)
-MAKEPKG_FLAGS=(-si --needed)
+# No --needed here: makepkg hands it to pacman -U, which then skips a build of
+# the version that is installed, so update.sh --rebuild and a second build of an
+# edited checkout would change nothing. -s installs only missing packages anyway.
+MAKEPKG_FLAGS=(-si)
 if [[ "$YES" -eq 1 ]]; then
     PACMAN_FLAGS+=(--noconfirm)
     MAKEPKG_FLAGS+=(--noconfirm)

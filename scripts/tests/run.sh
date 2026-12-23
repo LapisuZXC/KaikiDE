@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh and
-# the package lists of install.sh): each case builds a throwaway git repo or
+# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh,
+# smoke.sh and the package lists of install.sh): each case builds a throwaway git repo or
 # HOME, so nothing here touches this checkout or the real home. At
 # the end, read-only checks that the shell shaders were rebuilt and that the
 # bundled sound theme matches its manifest.
@@ -187,6 +187,12 @@ if [[ -f /etc/arch-release ]]; then
     expect "no list: nothing to install" "kaiki-install: no package list in $ih/.config/kaiki (pkg_user.lst, pkg_aur.lst); nothing to install|" "$(lines 'kaiki-install: no package' "$out")"
     expect "no list: no pacman or paru call" "" "$(lines 'pacman -S|paru -S' "$out")"
 
+    # makepkg hands --needed to pacman -U, which then skips a package of the same
+    # version: a rebuild of an edited checkout would never be installed.
+    out="$(inst --yes --skip-user-packages --skip-theme-repos --skip-hyprimate)"
+    expect_match "the built package is installed whatever its version" 'makepkg -si --noconfirm\)' "$out"
+    expect_match "build tools that are there are not reinstalled" 'pacman -S --needed --noconfirm base-devel' "$out"
+
     printf '# tools\nripgrep\nfcitx5-im\nmcomix # reader\n\n' >"$ih/.config/kaiki/pkg_user.lst"
     printf 'mcomix\nyay-thing\n-Syu\ntwo words\n' >"$ih/.config/kaiki/pkg_aur.lst"
     out="$(inst --only-packages)"
@@ -224,6 +230,35 @@ if [[ -f /etc/arch-release ]]; then
 else
     echo "skip install.sh package lists: not an Arch machine"
 fi
+
+# --- starter Waybar config ---
+# A click on the CPU, memory or temperature cell opens something on every
+# install: Mission Center is optional, htop is a dependency.
+clicks="$(sed -n 's/^ *"on-click": "\(.*missioncenter.*\)",$/\1/p' "$SCRIPTS/../configs/defaults/waybar/config.jsonc")"
+expect "three cells open the system monitor" 3 "$(wc -l <<<"$clicks")"
+expect "with the same command" 1 "$(sort -u <<<"$clicks" | wc -l)"
+click="$(head -n 1 <<<"$clicks")"
+wb="$tmp/waybar-stubs"
+mkdir -p "$wb"
+printf '#!/bin/sh\necho "kitty $*"\n' >"$wb/kitty"
+chmod +x "$wb/kitty"
+expect "without Mission Center a click opens htop" "kitty -e htop" "$(PATH="$wb" /bin/sh -c "$click" 2>/dev/null || true)"
+printf '#!/bin/sh\necho "mission center"\nexit 1\n' >"$wb/missioncenter"
+chmod +x "$wb/missioncenter"
+expect "with Mission Center a click opens only that" "mission center" "$(PATH="$wb" /bin/sh -c "$click" 2>/dev/null || true)"
+expect "htop is a hard dependency" 1 "$(sed -n '/^depends=(/,/^)/p' "$SCRIPTS/../packaging/PKGBUILD" | grep -cx "  'htop'" || true)"
+
+# --- smoke.sh ---
+# The gate runs inside a developer's session: kaikid must not reach its bus,
+# where it would ask for org.freedesktop.Notifications.
+sb="$tmp/smoke-bin"
+mkdir -p "$sb"
+printf '#!/usr/bin/env bash\necho "$DBUS_SESSION_BUS_ADDRESS" >"%s"\nexit 1\n' "$tmp/smoke-bus" >"$sb/kaiki"
+cp "$sb/kaiki" "$sb/kaikid"
+chmod +x "$sb/kaiki" "$sb/kaikid"
+DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/live/bus" "$SCRIPTS/smoke.sh" "$sb" >/dev/null 2>&1 || true
+expect_match "smoke.sh uses a bus of its own" '^unix:path=/.*/run/bus$' "$(cat "$tmp/smoke-bus")"
+expect "smoke.sh leaves the session's bus alone" "" "$(grep -F /run/user/live "$tmp/smoke-bus" || true)"
 
 # The compiled shaders must be rebuilt with their sources: make shaders
 # records each source's hash in sources.sha256 when it compiles them. A hash

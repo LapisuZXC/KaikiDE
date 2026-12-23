@@ -17,7 +17,7 @@ import (
 type kittySocketBroadcaster struct{}
 
 func (kittySocketBroadcaster) BroadcastColors(ctx context.Context, colors map[string]string) error {
-	socks := kittyipc.DiscoverSockets()
+	socks := kittyipc.DiscoverSockets(os.Getuid())
 	if errs := kittyipc.BroadcastColors(ctx, socks, colors); len(errs) > 0 {
 		return errs[0].Err
 	}
@@ -213,7 +213,13 @@ func runThemeWallpaper(ctx context.Context, svc *theme.Service, args []string, a
 	if !ok {
 		return 2
 	}
-	res, err := svc.CycleWallpaper(ctx, dir, noNotify)
+	// Through kaikid when it runs: the bar starts one process per scroll notch,
+	// and a change must neither race a theme switch nor go unheard by the shell.
+	var res theme.WallpaperResult
+	used, err := tryDaemonCall(ctx, protocol.MethodThemeWallpaper, themeWallpaperParams{Direction: dir, NoNotify: noNotify}, &res)
+	if !used {
+		res, err = svc.CycleWallpaper(ctx, dir, noNotify)
+	}
 	if err != nil {
 		return themeError(stderr, err)
 	}

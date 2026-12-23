@@ -48,8 +48,8 @@ func runThemeExport(ctx context.Context, svc *theme.Service, args []string, asJS
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) {
 		_, _ = fmt.Fprintf(
 			w,
-			"Exported theme %s -> %s (%d bytes · wallpapers=%d emblems=%d logos=%d fonts=%d cursors=%d)\n",
-			rep.ThemeID, rep.OutputPath, rep.Bytes, rep.Wallpapers, rep.Emblems, rep.Logos, rep.Fonts, rep.Cursors,
+			"Exported theme %s -> %s (%d bytes · wallpapers=%d logos=%d fonts=%d cursors=%d)\n",
+			rep.ThemeID, rep.OutputPath, rep.Bytes, rep.Wallpapers, rep.Logos, rep.Fonts, rep.Cursors,
 		)
 	})
 }
@@ -158,8 +158,8 @@ func formatImportReport(w io.Writer, rep theme.ImportReport) {
 	}
 	_, _ = fmt.Fprintf(
 		w,
-		"%s theme %s (wallpapers=%d emblems=%d logos=%d fonts=%d cursors=%d overwritten=%v)\n",
-		mode, rep.ThemeID, rep.Wallpapers, rep.Emblems, rep.Logos, rep.Fonts, rep.Cursors, rep.Overwritten,
+		"%s theme %s (wallpapers=%d logos=%d fonts=%d cursors=%d overwritten=%v)\n",
+		mode, rep.ThemeID, rep.Wallpapers, rep.Logos, rep.Fonts, rep.Cursors, rep.Overwritten,
 	)
 }
 

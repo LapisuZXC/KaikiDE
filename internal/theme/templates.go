@@ -36,7 +36,7 @@ type templateData struct {
 	Label            string
 	Variant          string
 	IconGlyph        string
-	WallpaperDir     string
+	WallpaperDir     string // no built-in template reads it; a user's may
 	Wallpaper        string
 	IconTheme        string
 	Cursor           string
@@ -84,7 +84,7 @@ func newTemplateData(t ResolvedTheme, env targetEnv) templateData {
 		Label:            t.Label,
 		Variant:          t.Variant,
 		IconGlyph:        t.IconGlyph,
-		WallpaperDir:     t.WallpaperDir,
+		WallpaperDir:     "wallpapers/" + t.ID,
 		Wallpaper:        env.wallpaper,
 		IconTheme:        env.iconTheme,
 		Cursor:           env.cursor,

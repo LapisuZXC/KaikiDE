@@ -12,6 +12,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/app"
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -366,4 +367,40 @@ func TestRunCLIThemeDeleteOfAUserCopyAppliesTheBuiltin(t *testing.T) {
 	if raw, err := os.ReadFile(starship); err != nil || strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path
 		t.Errorf("starship.toml still has the deleted copy's accent (err %v)", err)
 	}
+}
+
+// The bar and the keybinds run the command form: through kaikid the change
+// waits for a running switch, and the shell hears of it.
+func TestRunCLIThemeWallpaperGoesThroughDaemon(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	walls := filepath.Join(filepath.Dir(filepath.Dir(cfgDir)), "data", "kaiki", "wallpapers", "kage")
+	for _, name := range []string{"a.png", "b.png"} {
+		mustWriteAppFile(t, filepath.Join(walls, name), "png")
+	}
+	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}, nil)
+	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicTheme)
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "wallpaper", "next", "--no-notify"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("wallpaper next: code=%d stderr=%q", code, stderr.String())
+	}
+	var res theme.WallpaperResult
+	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil || res.ThemeID != "kage" || res.Name != "b.png" || res.Total != 2 {
+		t.Errorf("result = %+v (%v), want kage's b.png of 2", res, err)
+	}
+	assertNextEvent(t, sub, protocol.TopicTheme, "wallpaper")
+}
+
+// The fonts are saved although a target failed, so open panels must follow.
+func TestDaemonFontsSetAnnouncesSavedFontsWhenATargetFails(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}, nil)
+	mustWriteAppFile(t, filepath.Join(cfgDir, "targets.json"), `{"builtin":{"btop":false}}`)
+	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicTheme)
+
+	err := client.Call(context.Background(), protocol.MethodThemeFontsSet, map[string]any{"ui": "Inter"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "saved, but ") {
+		t.Errorf("err = %v, want it to say the fonts are saved", err)
+	}
+	assertNextEvent(t, sub, protocol.TopicTheme, "fonts_updated")
 }

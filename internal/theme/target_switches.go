@@ -27,19 +27,6 @@ func (o offTarget) Name() string                                          { retu
 func (o offTarget) Available(targetEnv) bool                              { return false }
 func (o offTarget) Apply(context.Context, ResolvedTheme, targetEnv) error { return nil }
 
-// isOptInTarget names the built-in targets that stay off until targets.json
-// switches them on. They reach into an app's own data (every Obsidian vault)
-// or write a theme the user must still load by hand, so a fresh install does
-// neither unasked.
-func isOptInTarget(name string) bool {
-	switch name {
-	case "obsidian", "telegram", "chromium":
-		return true
-	default:
-		return false
-	}
-}
-
 // userTargets applies targets.json to a list of built-in targets: those that
 // are off are replaced by an offTarget, and the declared targets follow. A
 // file that cannot be read leaves the defaults in place and is reported as a
@@ -66,11 +53,7 @@ func userTargets(env targetEnv, builtIns []target) []target {
 func switchBuiltins(file targetsFile, builtIns []target) []target {
 	out := make([]target, 0, len(builtIns))
 	for _, tgt := range builtIns {
-		on, set := file.Builtin[tgt.Name()]
-		if !set {
-			on = !isOptInTarget(tgt.Name())
-		}
-		if !on {
+		if !file.BuiltinOn(tgt.Name()) {
 			tgt = offTarget{name: tgt.Name()}
 		}
 		out = append(out, tgt)

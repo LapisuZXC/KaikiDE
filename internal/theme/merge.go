@@ -103,9 +103,7 @@ func applyChildScalars(merged *RawTheme, id string, child RawTheme, flipped bool
 		merged.Variant = fallbackStr(child.Variant, merged.Variant)
 	}
 	merged.IconGlyph = fallbackStr(child.IconGlyph, merged.IconGlyph)
-	merged.WallpaperDir = fallbackStr(child.WallpaperDir, merged.WallpaperDir)
 	merged.DefaultWallpaper = fallbackStr(child.DefaultWallpaper, merged.DefaultWallpaper)
-	merged.Emblem = fallbackStr(child.Emblem, merged.Emblem)
 	merged.Cursor = fallbackStr(child.Cursor, merged.Cursor)
 	if child.CursorSize > 0 {
 		merged.CursorSize = child.CursorSize

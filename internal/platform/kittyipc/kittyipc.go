@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -49,10 +51,23 @@ type kittyResponse struct {
 	Error string `json:"error"`
 }
 
-// DiscoverSockets finds and sorts deduplicated Kitty Unix sockets matching glob patterns.
-func DiscoverSockets(patterns ...string) []string {
+// defaultPatterns are the sockets the starter kitty.conf opens, in the runtime
+// directory only the user can enter. A kitty.conf from an older KaikiDE is the
+// user's file and still names /tmp.
+func defaultPatterns() []string {
+	patterns := []string{"/tmp/kitty-kaiki*"}
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+		patterns = append(patterns, filepath.Join(dir, "kitty-kaiki*"))
+	}
+	return patterns
+}
+
+// DiscoverSockets finds and sorts deduplicated Kitty Unix sockets of the user
+// uid matching glob patterns. Anyone can create a name in /tmp, so what belongs
+// to another user is left out.
+func DiscoverSockets(uid int, patterns ...string) []string {
 	if len(patterns) == 0 {
-		patterns = []string{"/tmp/kitty-kaiki*"}
+		patterns = defaultPatterns()
 	}
 	seen := make(map[string]struct{})
 	out := []string{}
@@ -62,7 +77,7 @@ func DiscoverSockets(patterns ...string) []string {
 			continue
 		}
 		for _, m := range matches {
-			if _, ok := seen[m]; ok {
+			if _, ok := seen[m]; ok || !isSocketOf(m, uid) {
 				continue
 			}
 			seen[m] = struct{}{}
@@ -71,6 +86,16 @@ func DiscoverSockets(patterns ...string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// isSocketOf does not follow a symbolic link: its target may be anyone's.
+func isSocketOf(path string, uid int) bool {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode().Type() != os.ModeSocket {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int64(st.Uid) == int64(uid)
 }
 
 // SetColors sends `set-colors` (--all --configured) to a single Kitty Unix socket.

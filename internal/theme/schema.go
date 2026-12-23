@@ -78,9 +78,7 @@ type RawTheme struct {
 	Label            string            `json:"label,omitempty"`
 	Variant          string            `json:"variant,omitempty"`
 	IconGlyph        string            `json:"icon_glyph,omitempty"`
-	WallpaperDir     string            `json:"wallpaper_dir,omitempty"`
 	DefaultWallpaper string            `json:"default_wallpaper,omitempty"`
-	Emblem           string            `json:"emblem,omitempty"`
 	Cursor           string            `json:"cursor,omitempty"`
 	CursorSize       int               `json:"cursor_size,omitempty"`
 	IconThemes       []string          `json:"icon_themes,omitempty"`
@@ -93,7 +91,7 @@ type RawTheme struct {
 	Fastfetch        *FastfetchConfig  `json:"fastfetch,omitempty"`
 }
 
-// FastfetchConfig is the theme's own fastfetch logo: separate from the emblem and the
+// FastfetchConfig is the theme's own fastfetch logo: separate from the
 // wallpapers, because a terminal icon is drawn at about 22 columns and needs its own art.
 type FastfetchConfig struct {
 	Logo  string `json:"logo,omitempty"`
@@ -128,9 +126,7 @@ type ResolvedTheme struct {
 	Label            string          `json:"label"`
 	Variant          string          `json:"variant"`
 	IconGlyph        string          `json:"icon_glyph"`
-	WallpaperDir     string          `json:"wallpaper_dir,omitempty"`
 	DefaultWallpaper string          `json:"default_wallpaper,omitempty"`
-	Emblem           string          `json:"emblem,omitempty"`
 	Cursor           string          `json:"cursor"`
 	CursorSize       int             `json:"cursor_size"`
 	IconThemes       []string        `json:"icon_themes"`
