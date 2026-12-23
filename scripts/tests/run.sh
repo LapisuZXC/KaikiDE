@@ -93,7 +93,7 @@ expect "--release with an empty section fails" fail "$(cl $'## 0.2.0\n\n## 0.1.0
 up="$tmp/up"
 mkdir -p "$up/scripts" "$up/packaging"
 cp "$SCRIPTS/update.sh" "$SCRIPTS/version.sh" "$up/scripts/"
-printf '#!/usr/bin/env bash\necho "install $*" >>"$UPDATE_LOG"\n' >"$up/scripts/install.sh"
+printf '#!/usr/bin/env bash\necho "install $*" >>"$UPDATE_LOG"\n[[ ! -e "$(dirname "$UPDATE_LOG")/install-fails" ]]\n' >"$up/scripts/install.sh"
 chmod +x "$up/scripts/install.sh"
 printf 'pkgver=0.1.0\n' >"$up/packaging/PKGBUILD"
 git -C "$up" init -q -b main
@@ -106,6 +106,11 @@ stubs="$tmp/stubs"
 mkdir -p "$stubs"
 printf '#!/usr/bin/env bash\necho "kaiki $*" >>"$UPDATE_LOG"\n' >"$stubs/kaiki"
 chmod +x "$stubs/kaiki"
+# The installed package is what $tmp/installed says; no file, no package. The
+# install.sh stub of the clone fails while $tmp/install-fails exists.
+printf '#!/usr/bin/env bash\n[[ "$*" == "-Q kaiki-de" && -f "%s" ]] && echo "kaiki-de $(cat "%s")-1"\n' "$tmp/installed" "$tmp/installed" >"$stubs/pacman"
+printf '#!/usr/bin/env bash\nif [[ "$1" == "$2" ]]; then echo 0; elif [[ "$(printf "%%s\\n" "$@" | sort -V | head -n 1)" == "$1" ]]; then echo -1; else echo 1; fi\n' >"$stubs/vercmp"
+chmod +x "$stubs/pacman" "$stubs/vercmp"
 export UPDATE_LOG="$tmp/update.log"
 upd() { PATH="$stubs:$PATH" "$co/scripts/update.sh" "$@" 2>&1; }
 
@@ -128,6 +133,36 @@ expect "--yes pulls" "$(git -C "$up" rev-parse HEAD)" "$(git -C "$co" rev-parse 
 expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --skip-user-packages --yes" "$(sed -n 1p "$UPDATE_LOG")"
 expect "the active theme is regenerated" "kaiki theme switch" "$(sed -n 2p "$UPDATE_LOG")"
 expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$out"
+
+# A run that stopped after the pull (a failed build, a declined question) is
+# picked up by the next one, although the checkout has nothing new.
+new="$("$co/scripts/version.sh" "$co")"
+printf '0.1.0' >"$tmp/installed"
+expect "an older installed package: --check exits 10" 10 "$(upd --check >/dev/null; echo $?)"
+expect_match "an older installed package is named" "$new is pulled.*installed package: 0\.1\.0\)" "$(upd --check)"
+: >"$UPDATE_LOG"
+expect_match "an older installed package: --dry-run plans the install" 'install\.sh --skip-shell' "$(upd --dry-run)"
+expect "an older installed package: --dry-run runs nothing" "" "$(cat "$UPDATE_LOG")"
+out="$(upd --yes)"
+expect_match "an older installed package is reinstalled" '^install --skip-shell' "$(cat "$UPDATE_LOG")"
+expect_match "and the versions are reported" "updated: 0\.1\.0 -> $new" "$out"
+printf '%s' "$new" >"$tmp/installed"
+expect_match "the current package is up to date" 'is up to date' "$(upd)"
+printf '9.0.0' >"$tmp/installed"
+expect "a newer installed package is left alone" 0 "$(upd --check >/dev/null; echo $?)"
+rm "$tmp/installed"
+expect "no package installed (make install): the checkout decides" 0 "$(upd --check >/dev/null; echo $?)"
+
+commit "$up" more
+touch "$tmp/install-fails"
+expect "a failed install fails the update" 1 "$(upd --yes >/dev/null; echo $?)"
+# The build can be done and the deploy declined: the package is then current.
+"$co/scripts/version.sh" "$co" | tr -d '\n' >"$tmp/installed"
+expect "after a failed install --check exits 10" 10 "$(upd --check >/dev/null; echo $?)"
+expect "a failed install fails again until it works" 1 "$(upd --yes >/dev/null; echo $?)"
+rm "$tmp/install-fails"
+expect_match "the next run finishes the install" 'KaikiDE updated' "$(upd --yes)"
+expect_match "then it is up to date" 'is up to date' "$(upd)"
 
 commit "$co" local
 expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"

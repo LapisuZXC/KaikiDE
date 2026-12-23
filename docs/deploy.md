@@ -74,9 +74,11 @@ The default Hyprland config sets no `hl.env("EDITOR", …)`, and a config pack c
 `scripts/update.sh` updates an install from the checkout it was installed from:
 
 1. It refuses when the checkout has uncommitted changes or local commits, or is not on a branch that tracks a remote.
-2. It fetches, lists the new commits and asks (`--yes` skips the question); `--check` only reports (exit 10 when there is an update) and `--dry-run` shows the plan.
+2. It fetches, lists the new commits and asks (`--yes` skips the question); `--check` only reports (exit 10 when there is an update or an unfinished one) and `--dry-run` shows the plan.
 3. It merges `--ff-only`, then runs the pulled `install.sh` with the install-time choices kept: `--skip-shell --skip-autostart --skip-hyprimate`. Deploy still writes starter configs only where they are missing.
 4. It regenerates the active theme (`kaiki theme switch`) and prints any `Kept your previous …` lines, then the old and new version.
+
+A run that stops after the pull (a failed build, no network, a declined question) is picked up by the next one: `update.sh` installs again when the `kaiki-de` package is older than the checkout, or when the mark it leaves in the git directory until `install.sh` succeeds (`kaiki-update-pending`) is still there. Without the package (a `make install` copy) only the mark counts.
 
 The script runs as one function called on its last line, because the pull may rewrite the script while bash is reading it. It warns when another `kaiki` (a `make install` copy in `~/.local/bin`) comes before `/usr/bin/kaiki` in `PATH`.
 
