@@ -1,9 +1,11 @@
 package writeguard_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
@@ -145,4 +147,56 @@ func TestOwns(t *testing.T) {
 	if g.Owns(written) {
 		t.Error("Owns(edited file) = true, want false")
 	}
+}
+
+// Two processes generate the same config: each loaded the ledger before the
+// other wrote. What the other one wrote is KaikiDE's output, not an edit.
+func TestOutputOfAnotherGuardIsNotBackedUp(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "hyprlock.conf")
+	ledger := filepath.Join(dir, "state", "written.json")
+	first := writeguard.New(ledger, nil)
+	if err := first.Write(cfg, []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	second := writeguard.New(ledger, nil)
+	if err := first.Write(cfg, []byte("v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := second.Plan(cfg, []byte("v3\n")); got != "" {
+		t.Errorf("Plan = %q, want no backup", got)
+	}
+	if !second.Owns(cfg) {
+		t.Error("Owns = false for what another guard wrote")
+	}
+	if err := second.Write(cfg, []byte("v3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := second.TakeBackups(); len(got) != 0 {
+		t.Errorf("backups = %v, want none", got)
+	}
+}
+
+// Guards stand for processes here: the in-process mutex is not shared.
+func TestConcurrentGuardsMakeNoBackups(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "hyprlock.conf")
+	ledger := filepath.Join(dir, "state", "written.json")
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			g := writeguard.New(ledger, nil)
+			for n := range 20 {
+				if err := g.Write(cfg, fmt.Appendf(nil, "writer %d, version %d\n", i, n), 0o644); err != nil {
+					t.Error(err)
+				}
+			}
+			if got := g.TakeBackups(); len(got) != 0 {
+				t.Errorf("writer %d made backups: %v", i, got)
+			}
+		})
+	}
+	wg.Wait()
 }
