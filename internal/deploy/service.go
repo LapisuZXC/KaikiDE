@@ -143,7 +143,7 @@ func (s *Service) applyBash(ctx context.Context, opts ApplyOptions, rep *ApplyRe
 
 func (s *Service) applyBashrc(dryRun bool, rep *ApplyReport) error {
 	f := s.bashrcFence()
-	content, err := f.read()
+	content, _, err := f.read()
 	if err != nil {
 		return err
 	}

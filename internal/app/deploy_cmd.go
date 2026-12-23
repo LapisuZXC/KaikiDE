@@ -199,8 +199,11 @@ func formatDeployApply(w io.Writer, rep deploy.ApplyReport) {
 	_, _ = fmt.Fprintf(w, "%s deploy (profiles=%s snapshot=%s omb_cloned=%v)\n", verb, strings.Join(rep.Profiles, ","), rep.SnapshotID, rep.OMBCloned)
 	for _, a := range rep.Actions {
 		target := a.Path
-		if target == "" {
+		switch {
+		case target == "":
 			target = a.Detail
+		case a.Detail != "":
+			target += " (" + a.Detail + ")"
 		}
 		_, _ = fmt.Fprintf(w, "  [%-9s] %-14s %s\n", a.Status, a.Name, target)
 	}

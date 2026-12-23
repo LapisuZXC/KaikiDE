@@ -87,16 +87,40 @@ func (f fence) upsert(content, block string) (string, error) {
 	return b.String(), nil
 }
 
-// read returns the file's content, "" when there is no file.
-func (f fence) read() (string, error) {
+// strip is the inverse of upsert: it takes every block out of content, with the
+// newline after it and the blank line upsert put before it.
+func (f fence) strip(content string) (string, error) {
+	blocks, err := f.find(content)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	from := 0
+	for _, block := range blocks {
+		before := content[from:block.start]
+		if strings.HasSuffix(before, "\n\n") {
+			before = before[:len(before)-1]
+		}
+		b.WriteString(before)
+		from = block.end
+		if strings.HasPrefix(content[from:], "\n") {
+			from++
+		}
+	}
+	b.WriteString(content[from:])
+	return b.String(), nil
+}
+
+// read returns the file's content, "" and false when there is no file.
+func (f fence) read() (content string, exists bool, err error) {
 	raw, err := os.ReadFile(filepath.Clean(f.path))
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return "", false, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("read %s: %w", f.path, err)
+		return "", false, fmt.Errorf("read %s: %w", f.path, err)
 	}
-	return string(raw), nil
+	return string(raw), true, nil
 }
 
 // checkFences refuses a run that would edit a file with a damaged block, before
@@ -110,7 +134,7 @@ func (s *Service) checkFences(opts ApplyOptions) error {
 		fences = append(fences, s.bashProfileFence())
 	}
 	for _, f := range fences {
-		content, err := f.read()
+		content, _, err := f.read()
 		if err != nil {
 			return err
 		}
