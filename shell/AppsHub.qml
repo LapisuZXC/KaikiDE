@@ -76,11 +76,27 @@ Scope {
     }
 
     // The icon of a window's app: its desktop entry's icon, else one named
-    // after the class.
+    // after the class, else a generic one; "" when the icon theme has none of
+    // them (AppIcon then draws a letter, not Quickshell's missing-image pattern).
     function windowIcon(cls) {
-        const entry = DesktopEntries.heuristicLookup(cls);
-        const name = entry && entry.icon ? entry.icon : cls.toLowerCase();
-        return Quickshell.iconPath(name, "application-x-executable");
+        // The entries are read in the background, and the lookup itself does
+        // not notify: reading the list makes the binding run again.
+        const loaded = DesktopEntries.applications.values.length;
+        const entry = loaded > 0 ? DesktopEntries.heuristicLookup(cls) : null;
+        for (const name of [entry ? entry.icon : "", cls.toLowerCase(), "application-x-executable"]) {
+            if (!name) continue;
+            if (name.startsWith("/")) return "file://" + encodeURI(name).replace(/#/g, "%23").replace(/\?/g, "%3F");
+            const found = Quickshell.iconPath(name, true);
+            if (found) return found;
+        }
+        return "";
+    }
+
+    // A tray item's icon, or "" when it names one the icon theme does not
+    // have. An item with its own icon directory ("?path=") is left alone.
+    function trayIcon(item) {
+        const named = /^image:\/\/icon\/([^?]+)$/.exec(item.icon);
+        return named && !Quickshell.iconPath(decodeURIComponent(named[1]), true) ? "" : item.icon;
     }
 
     function workspaceTitle(ws) {

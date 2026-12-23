@@ -46,6 +46,9 @@ hl.env("XCURSOR_SIZE", tostring(theme.cursor_size or "24"))
 hl.env("HYPRCURSOR_THEME", theme.cursor or "Bibata-Modern-Classic")
 hl.env("HYPRCURSOR_SIZE", tostring(theme.cursor_size or "24"))
 hl.env("QT_QPA_PLATFORM", "wayland")
+-- Qt apps and the shell take their colors, fonts and icons from the qt5ct and qt6ct
+-- configs the theme writes; the plugins for Qt 5 and Qt 6 both answer to this name.
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 
 hl.config({
 	xwayland = {
