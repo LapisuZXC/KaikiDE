@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/url"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -246,10 +243,10 @@ func parseDayLineArgs(args []string, usage string, stderr io.Writer) (string, in
 func formatCalendarVaults(w io.Writer, res calendarVaultsResult) {
 	for _, v := range res.Vaults {
 		mark := " "
-		if v.Name == res.Active.Name {
+		if v.Name == res.Active.Name && v.Source == res.Active.Source {
 			mark = "*"
 		}
-		_, _ = fmt.Fprintf(w, "%s %-18s %s (daily: %s)\n", mark, v.Name, v.Path, v.DailyFolder)
+		_, _ = fmt.Fprintf(w, "%s %-18s %-8s %s (daily: %s)\n", mark, v.Name, v.Source, v.Path, v.DailyFolder)
 	}
 }
 
@@ -283,71 +280,6 @@ func formatCalendarMonth(w io.Writer, res calendarMonthResult) {
 		m := res.Markers[d]
 		_, _ = fmt.Fprintf(w, "  %04d-%02d-%02d  events=%d tasks=%d pending=%d\n", res.Year, res.Month, d, m.Events, m.Tasks, m.Pending)
 	}
-}
-
-type calendarOpenResult struct {
-	Vault  string `json:"vault"`
-	Day    string `json:"day"`
-	Path   string `json:"path"`
-	URI    string `json:"uri"`
-	DryRun bool   `json:"dry_run,omitempty"`
-}
-
-func runCalendarOpen(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	day, dryRun, ok := parseCalendarOpenArgs(args, stderr)
-	if !ok {
-		return 2
-	}
-	v, _, err := svc.ActiveVault()
-	if err != nil {
-		return calendarError(stderr, err)
-	}
-	notePath, err := calendar.DailyNotePath(v, day)
-	if err != nil {
-		return calendarError(stderr, err)
-	}
-	rel, err := filepath.Rel(filepath.Clean(v.Path), notePath)
-	if err != nil {
-		return calendarError(stderr, err)
-	}
-	uri := fmt.Sprintf("obsidian://open?vault=%s&file=%s",
-		url.QueryEscape(v.Name),
-		url.QueryEscape(strings.TrimSuffix(filepath.ToSlash(rel), ".md")),
-	)
-	if !dryRun {
-		//nolint:gosec // G204: obsidian:// URI built from validated vault name and sanitized daily note path.
-		if err := exec.CommandContext(ctx, "xdg-open", uri).Run(); err != nil {
-			return calendarError(stderr, fmt.Errorf("xdg-open: %w", err))
-		}
-	}
-	res := calendarOpenResult{Vault: v.Name, Day: day, Path: notePath, URI: uri, DryRun: dryRun}
-	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) {
-		_, _ = fmt.Fprintf(w, "%s\n", res.URI)
-	})
-}
-
-func parseCalendarOpenArgs(args []string, stderr io.Writer) (day string, dryRun, ok bool) {
-	day = time.Now().Format("2006-01-02")
-	var positional []string
-	for _, a := range args {
-		if a == "--dry-run" {
-			dryRun = true
-			continue
-		}
-		if strings.HasPrefix(a, "-") {
-			_, _ = fmt.Fprintln(stderr, "Usage: kaiki calendar [--json] open [--dry-run] [YYYY-MM-DD]")
-			return "", false, false
-		}
-		positional = append(positional, a)
-	}
-	if len(positional) > 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki calendar [--json] open [--dry-run] [YYYY-MM-DD]")
-		return "", false, false
-	}
-	if len(positional) == 1 {
-		day = strings.TrimSpace(positional[0])
-	}
-	return day, dryRun, true
 }
 
 func printCalendarUsage(w io.Writer) {

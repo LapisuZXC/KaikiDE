@@ -18,7 +18,7 @@ func TestVaultDiscoveryFallbackAndPrivatePathProtection(t *testing.T) {
 	cleanHome := t.TempDir()
 	cleanSvc := calendar.New(calendar.Deps{HomeDir: cleanHome})
 	active, vaults, err := cleanSvc.ActiveVault()
-	if err != nil || len(vaults) != 1 || active.Name != "Local" || active.DailyFolder != "daily_notes" {
+	if err != nil || len(vaults) != 1 || active.Name != "Local" || active.Source != "local" || active.DailyFolder != "daily_notes" {
 		t.Fatalf("clean Arch ActiveVault = (%+v, %+v, %v), want Local fallback", active, vaults, err)
 	}
 
@@ -32,29 +32,6 @@ func TestVaultDiscoveryFallbackAndPrivatePathProtection(t *testing.T) {
 		if _, err := calendar.DailyNotePath(active, badDay); !errors.Is(err, calendar.ErrInvalidDate) {
 			t.Errorf("DailyNotePath(%q) err = %v, want ErrInvalidDate", badDay, err)
 		}
-	}
-}
-
-func TestObsidianVaultDiscoveryAndActiveSelection(t *testing.T) {
-	t.Parallel()
-
-	home := seedTwoObsidianVaults(t)
-	svc := calendar.New(calendar.Deps{HomeDir: home})
-	active, vaults, err := svc.ActiveVault()
-	if err != nil {
-		t.Fatalf("ActiveVault: %v", err)
-	}
-	if len(vaults) != 2 || active.Name != "beta-vault" || active.DailyFolder != "journal/daily" {
-		t.Fatalf("ActiveVault = (%+v, len=%d), want open beta-vault", active, len(vaults))
-	}
-
-	switched, err := svc.SetActiveVault("alpha-vault")
-	if err != nil || switched.Name != "alpha-vault" {
-		t.Fatalf("SetActiveVault = (%+v, %v)", switched, err)
-	}
-	active2, _, err := svc.ActiveVault()
-	if err != nil || active2.Name != "alpha-vault" {
-		t.Errorf("persisted ActiveVault = (%+v, %v), want alpha-vault", active2, err)
 	}
 }
 

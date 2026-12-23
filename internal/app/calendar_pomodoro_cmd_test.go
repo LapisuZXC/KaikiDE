@@ -149,7 +149,7 @@ func TestRunCLICalendarPomodoroWaybarRejectsBadArgs(t *testing.T) {
 	}
 
 	var out, errBuf bytes.Buffer
-	if code := app.RunDaemon(context.Background(), []string{"--bogus"}, &out, &errBuf); code != 2 {
+	if code := app.RunDaemon(context.Background(), []string{"--bogus"}, &out, &errBuf, app.Hardware{}); code != 2 {
 		t.Errorf("RunDaemon(--bogus) code = %d, want 2", code)
 	}
 }
@@ -174,28 +174,5 @@ func TestWaybarOfflineEmitsLocalFallback(t *testing.T) {
 		if code := <-wbDone; code != 0 {
 			t.Errorf("%s exit code = %d, want 0", tc.wantName, code)
 		}
-	}
-}
-
-func TestRunCLICalendarOpenDryRun(t *testing.T) {
-	setupIsolatedEnv(t)
-
-	var stdout, stderr bytes.Buffer
-	code := app.RunCLI(context.Background(), []string{"calendar", "--json", "open", "--dry-run", "2026-12-17"}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("calendar open --dry-run code=%d err=%q", code, stderr.String())
-	}
-	var res struct {
-		Vault  string `json:"vault"`
-		Day    string `json:"day"`
-		Path   string `json:"path"`
-		URI    string `json:"uri"`
-		DryRun bool   `json:"dry_run"`
-	}
-	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
-		t.Fatalf("unmarshal calendar open output %q: %v", stdout.String(), err)
-	}
-	if !res.DryRun || res.Day != "2026-12-17" || !strings.HasPrefix(res.URI, "obsidian://open?vault=") || !strings.Contains(res.URI, "2026-12-17") {
-		t.Errorf("unexpected calendar open result: %+v", res)
 	}
 }

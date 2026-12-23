@@ -65,7 +65,7 @@ Scope {
     property bool pluginLoaded: false
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" } })
     property var vaults: []
-    property var activeVault: ({ name: "", path: "", daily_folder: "" })
+    property var activeVault: ({ name: "", source: "", path: "", daily_folder: "" })
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
     property var notifyState: null
     // The System tab's report: failed units and .pacnew files.

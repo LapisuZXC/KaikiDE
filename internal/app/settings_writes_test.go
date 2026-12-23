@@ -373,7 +373,7 @@ func TestThemeSwitchReportsSettingsItCouldNotSync(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		var stdout, daemonLog bytes.Buffer
 		done := make(chan int, 1)
-		go func() { done <- app.RunDaemon(ctx, nil, &stdout, &daemonLog) }()
+		go func() { done <- app.RunDaemon(ctx, nil, &stdout, &daemonLog, app.Hardware{}) }()
 		client := dialTestDaemon(t, sockPath)
 		err := client.Call(context.Background(), protocol.MethodThemeSwitch, map[string]any{"target": "yomi", "no_notify": true}, nil)
 		_ = client.Close()

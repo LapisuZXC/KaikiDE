@@ -55,6 +55,7 @@ optdepends=(
   'pavucontrol: audio mixer on right click of the Waybar volume cell'
   'sound-theme-freedesktop: sounds the bundled theme lacks (bell, complete), for per-app notification rules'
   'pipewire: plays event and notification sounds (pw-play; paplay also works)'
+  'upower: charger and battery sounds'
   'mission-center: system monitor on click of the Waybar CPU, memory and temperature cells'
   'htop: process viewer on right click of the Waybar CPU, memory and temperature cells'
 )
