@@ -7,7 +7,6 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | Document | About |
 |---|---|
 | [`architecture.md`](architecture.md) | Two CGO-free binaries, Quickshell UI, deep modules, and seams |
-| [`roadmap.md`](roadmap.md) | Now / Next / Later plan toward `v0.1.0` and beyond, and core profiles (history is in `CHANGELOG.md`) |
 
 ## Decisions (ADR)
 
