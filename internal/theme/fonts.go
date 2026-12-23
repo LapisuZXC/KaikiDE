@@ -383,13 +383,7 @@ func clearRemovedFamily(ov *FontConfig, family string) bool {
 
 func (s *Service) applyFontTargets(ctx context.Context, resolved ResolvedTheme) error {
 	env := s.buildTargetEnv(resolved, s.LoadState())
-	targets := fontTargets()
-	builtIn := make(map[string]bool, len(allTargets()))
-	for _, tgt := range allTargets() {
-		builtIn[tgt.Name()] = true
-	}
-	targets = append(targets, loadDeclarativeTargets(env, builtIn)...)
-	results := runTargets(ctx, targets, resolved, env, false)
+	results := runTargets(ctx, userTargets(env, fontTargets()), resolved, env, false)
 	for _, r := range results {
 		if r.Status == "failed" {
 			return fmt.Errorf("%w: apply target %s: %s", ErrInvalidFont, r.Name, r.Error)

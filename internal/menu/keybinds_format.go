@@ -28,11 +28,12 @@ func describeLiveBind(dispatcher, arg string) string {
 }
 
 func describeKaikiCommand(cleaned string) string {
+	if isSettingsHubCommand(cleaned) {
+		return "Settings"
+	}
 	switch strings.ToLower(cleaned) {
 	case "kaiki ui theme", "kaiki tui theme", "kaiki theme switch":
 		return "Theme switcher"
-	case "kaiki ui wallpaper":
-		return "Wallpaper picker"
 	case "kaiki theme wallpaper next":
 		return "Next wallpaper"
 	case "kaiki theme wallpaper prev":
@@ -122,4 +123,10 @@ func describeMoveWorkspaceArg(arg string) string {
 		return formatScratchpadAction("Move window to scratchpad", name)
 	}
 	return "Move window to workspace " + arg
+}
+
+// isSettingsHubCommand reports a command that opens the settings hub: on a
+// section, or by `kaiki ui wallpaper`, its name in older keybind files.
+func isSettingsHubCommand(text string) bool {
+	return containsAny(strings.ToLower(text), "kaiki ui settings", "kaiki ui wallpaper")
 }

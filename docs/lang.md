@@ -3,6 +3,7 @@
 Waybar's language button shows the current input language and opens a dropdown of all of them on click.
 
 - **The button** (`custom/lang`) shows a short label: `EN`, `RU`, `JP`. Scroll switches to the next or previous language.
+- **The key** `SUPER + Space` switches to the next language (`kaiki lang next`), through the same list as the button. fcitx5's own `Ctrl + Space` keeps working, but only moves between fcitx5's methods.
 - **The dropdown** (`shell/LangMenu.qml`) opens under the cursor, just below the bar. It is keyboard-navigable: `↑`/`↓` (or `k`/`j`, `Tab`) move, `Enter` or `Space` picks, `1`–`9` pick a row directly, `Esc` or a click outside closes it.
 
 ```text

@@ -3,7 +3,7 @@
 #
 #   scripts/showcase/showcase.sh [shots|gif|all|page] [--out DIR] [--workspace N] [--password-file F]
 #
-#   shots  three screenshots per built-in theme: windows, the configuration hub with
+#   shots  three screenshots per built-in theme: windows, the settings hub with
 #          the notification center, and the theme selector
 #   gif    screen recordings through OBS: theme switches with window motion, and a
 #          tour of the panels
@@ -140,10 +140,10 @@ inner_shots() {
         shot "$t"
         close_all_windows
 
-        # The configuration hub with the notification center beside it.
+        # The settings hub with the notification center beside it.
         hub clear
         send_sample_notifications
-        panel open wallpaper
+        panel open settings
         sleep 1
         hub_aside
         hub open
@@ -212,7 +212,7 @@ inner_gif() {
     use_theme shiro notify; sleep 2.2
     use_theme kage notify; sleep 2
     panel close; sleep 0.8
-    panel open wallpaper; sleep 1
+    panel open settings; sleep 1
     hub_aside; sleep 1
     send_sample_notifications
     sleep 1.5
