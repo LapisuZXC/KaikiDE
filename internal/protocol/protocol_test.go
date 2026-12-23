@@ -61,6 +61,34 @@ func TestGoldenWireEncodingAndDecoding(t *testing.T) {
 	assertMatchesGolden(t, "event_pomodoro.golden.json", note)
 }
 
+// The settings writes take patches: a request names only the fields it
+// changes. These fixtures are the smallest such requests; internal/app sends
+// the same files to a running kaikid to pin what they do.
+func TestGoldenSettingsPatchRequests(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		golden string
+		id     int64
+		method string
+		params string
+	}{
+		{"request_anim_set_patch.golden.json", 8, protocol.MethodAnimSet, `{"blur_enabled":false,"no_apply":true}`},
+		{"request_overlay_set_patch.golden.json", 9, protocol.MethodOverlaySet, `{"clock":{"size":"L"}}`},
+	} {
+		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
+		if err != nil {
+			t.Fatalf("NewRequest(%s): %v", tc.method, err)
+		}
+		assertMatchesGolden(t, tc.golden, req)
+
+		decoded, rpcErr := protocol.DecodeRequest(readTestFile(t, filepath.Join("testdata", tc.golden)))
+		if rpcErr != nil || decoded.Method != tc.method || string(decoded.Params) != tc.params {
+			t.Errorf("DecodeRequest(%s) = (%+v, %v)", tc.golden, decoded, rpcErr)
+		}
+	}
+}
+
 func TestRPCErrorFormattingAndDataHandling(t *testing.T) {
 	t.Parallel()
 

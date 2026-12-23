@@ -2,10 +2,17 @@ import QtQuick
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-Item {
+// Settings hub tab: the active theme's fonts (fonts.json) and the font files
+// KaikiDE installed for the user.
+SettingsSection {
     id: root
 
-    property var kaiki: null
+    sectionId: "fonts"
+    title: "Fonts"
+    hint: "←↑↓→ · Enter · / search · I import · R default · Del"
+    capturesKeys: filterInput.activeFocus
+    entryItem: roleRow
+
     property string selectedRole: "ui"
     property string filterMode: "all"
     property string filterText: ""
@@ -16,14 +23,6 @@ Item {
     property var importedFiles: []
     property var filteredFamilies: []
 
-    readonly property bool searchActive: filterInput.activeFocus
-
-    signal statusMessage(string msg, bool isError)
-
-    function openImportDialog() {
-        fontFileDialog.open();
-    }
-
     function roleFamily(role) {
         if (!activeFonts) return "";
         if (role === "mono") return activeFonts.mono || "";
@@ -31,7 +30,9 @@ Item {
         return activeFonts.ui || "";
     }
 
-    function rebuildFilter() {
+    // A new filter starts at the top; a reload of the same list (a font was
+    // just applied) keeps the row the keyboard is on.
+    function rebuildFilter(keepRow) {
         var q = (root.filterText || "").toLowerCase().trim();
         var mode = root.filterMode || "all";
         var src = root.allFamilies || [];
@@ -44,7 +45,9 @@ Item {
             if (q !== "" && item.family.toLowerCase().indexOf(q) < 0) continue;
             out.push(item);
         }
+        var row = keepRow ? famList.currentIndex : 0;
         root.filteredFamilies = out;
+        famList.showRow(row);
     }
 
     function applyCatalog(res) {
@@ -54,12 +57,11 @@ Item {
         if (res.active) root.activeFonts = res.active;
         root.allFamilies = res.families || [];
         root.importedFiles = res.imported || [];
-        root.rebuildFilter();
+        root.rebuildFilter(true);
     }
 
     function loadFonts() {
-        if (!root.kaiki) return;
-        root.kaiki.call("v1/theme.fonts_list", {}, function(res, err) {
+        kaiki.call("v1/theme.fonts_list", {}, function(res, err) {
             if (err) {
                 root.statusMessage("Fonts error: " + err.message, true);
                 return;
@@ -69,12 +71,12 @@ Item {
     }
 
     function applyRoleFont(role, family) {
-        if (!root.kaiki || !family) return;
+        if (!family) return;
         var payload = {};
         payload[role] = family;
-        var themeTag = root.kaiki.themeShort || root.kaiki.themeId || "theme";
+        var themeTag = root.themeTag;
         root.statusMessage("Applying " + role.toUpperCase() + " font \"" + family + "\" for " + themeTag + "...", false);
-        root.kaiki.call("v1/theme.fonts_set", payload, function(res, err) {
+        kaiki.call("v1/theme.fonts_set", payload, function(res, err) {
             if (err) {
                 root.statusMessage("Font apply error: " + err.message, true);
                 return;
@@ -85,9 +87,8 @@ Item {
     }
 
     function applyFontSize(sz) {
-        if (!root.kaiki) return;
-        var themeTag = root.kaiki.themeShort || root.kaiki.themeId || "theme";
-        root.kaiki.call("v1/theme.fonts_set", { size: sz }, function(res, err) {
+        var themeTag = root.themeTag;
+        kaiki.call("v1/theme.fonts_set", { size: sz }, function(res, err) {
             if (err) {
                 root.statusMessage("Font size error: " + err.message, true);
                 return;
@@ -98,10 +99,9 @@ Item {
     }
 
     function resetThemeFonts() {
-        if (!root.kaiki) return;
-        var themeTag = root.kaiki.themeShort || root.kaiki.themeId || "theme";
+        var themeTag = root.themeTag;
         root.statusMessage("Resetting fonts for " + themeTag + " to theme default...", false);
-        root.kaiki.call("v1/theme.fonts_set", { reset_theme: true }, function(res, err) {
+        kaiki.call("v1/theme.fonts_set", { reset_theme: true }, function(res, err) {
             if (err) {
                 root.statusMessage("Font reset error: " + err.message, true);
                 return;
@@ -112,19 +112,10 @@ Item {
     }
 
     function importFontUrls(urls) {
-        if (!root.kaiki || !urls || urls.length === 0) return;
-        var paths = [];
-        for (var i = 0; i < urls.length; i++) {
-            var u = urls[i].toString();
-            if (u.indexOf("file://") === 0) {
-                paths.push(decodeURIComponent(u.slice(7)));
-            } else if (u.indexOf("/") === 0) {
-                paths.push(u);
-            }
-        }
+        var paths = localPaths(urls);
         if (paths.length === 0) return;
         root.statusMessage("Importing " + paths.length + " font file(s)...", false);
-        root.kaiki.call("v1/theme.fonts_import", { paths: paths }, function(res, err) {
+        kaiki.call("v1/theme.fonts_import", { paths: paths }, function(res, err) {
             if (err) {
                 root.statusMessage("Font import failed: " + err.message, true);
                 return;
@@ -139,9 +130,9 @@ Item {
     }
 
     function deleteManagedFont(fileName) {
-        if (!root.kaiki || !fileName) return;
+        if (!fileName) return;
         root.statusMessage("Removing font " + fileName + "...", false);
-        root.kaiki.call("v1/theme.fonts_delete", { name: fileName }, function(res, err) {
+        kaiki.call("v1/theme.fonts_delete", { name: fileName }, function(res, err) {
             if (err) {
                 root.statusMessage("Delete font failed: " + err.message, true);
                 return;
@@ -149,6 +140,31 @@ Item {
             root.statusMessage("Removed managed font: " + fileName, false);
             root.loadFonts();
         });
+    }
+
+    // Out of the search field, onto the list it filters.
+    function leaveSearch() {
+        if (famList.count > 0) famList.forceActiveFocus();
+        else filterInput.focus = false;
+    }
+
+    function handleKey(event) {
+        switch (event.key) {
+        case Qt.Key_Slash: filterInput.forceActiveFocus(); break;
+        case Qt.Key_I: fontFileDialog.open(); break;
+        case Qt.Key_R: resetThemeFonts(); break;
+        default: return false;
+        }
+        return true;
+    }
+
+    Component.onCompleted: loadFonts()
+
+    Connections {
+        target: root.kaiki
+        function onEventReceived(topic) {
+            if (topic === "theme" || topic === "assets") root.loadFonts();
+        }
     }
 
     FileDialog {
@@ -159,31 +175,13 @@ Item {
         onAccepted: root.importFontUrls(selectedFiles)
     }
 
-    onKaikiChanged: {
-        if (kaiki) loadFonts();
-    }
-
-    Connections {
-        target: root.kaiki
-        function onEventReceived(topic) {
-            if (topic === "theme" || topic === "assets") {
-                root.loadFonts();
-            }
-        }
-    }
-
     DropArea {
         id: fontDropArea
         anchors.fill: parent
         z: 5
-
-        onEntered: function(drag) {
-            drag.accept(Qt.CopyAction);
-        }
-
+        onEntered: function(drag) { drag.accept(Qt.CopyAction); }
         onDropped: function(drop) {
-            if (!drop.hasUrls) return;
-            root.importFontUrls(drop.urls);
+            if (drop.hasUrls) root.importFontUrls(drop.urls);
         }
     }
 
@@ -195,10 +193,10 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             height: 36
-            radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-            color: fontDropArea.containsDrag ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
+            radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+            color: fontDropArea.containsDrag ? kaiki.bg2 : kaiki.bg0
             border.width: fontDropArea.containsDrag ? 2 : 1
-            border.color: fontDropArea.containsDrag ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
+            border.color: fontDropArea.containsDrag ? kaiki.accent1 : kaiki.borderIn
 
             RowLayout {
                 anchors.fill: parent
@@ -209,53 +207,35 @@ Item {
                     text: fontDropArea.containsDrag
                         ? "Release font files (.ttf/.otf/.ttc) to install"
                         : "Drop .ttf/.otf/.ttc here or + Import · " + root.allFamilies.length + " families · " + root.importedFiles.length + " managed"
-                    color: fontDropArea.containsDrag ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.fg1 : "#a4a4ae")
-                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                    color: fontDropArea.containsDrag ? kaiki.accent1 : kaiki.fg1
+                    font.family: kaiki.fontUI
                     font.pixelSize: 11
                     font.bold: fontDropArea.containsDrag
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
 
-                Rectangle {
-                    implicitWidth: impLbl.implicitWidth + 16
-                    height: 22
+                SettingButton {
+                    kaiki: root.kaiki
+                    label: "+ Import"
+                    implicitHeight: 22
+                    padding: 8
                     radius: 6
-                    color: impM.containsMouse ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg2 : "#19191e")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                    border.width: 1
-                    border.color: kaiki ? kaiki.accent1 : "#dcdcde"
-                    Text {
-                        id: impLbl
-                        anchors.centerIn: parent
-                        text: "+ Import"
-                        color: impM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.accent1 : "#dcdcde")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                    MouseArea { id: impM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: fontFileDialog.open() }
+                    fill: kaiki.bg2
+                    on: hovered
+                    textColor: kaiki.accent1
+                    border.color: kaiki.accent1
+                    onClicked: fontFileDialog.open()
                 }
 
-                Rectangle {
-                    implicitWidth: rstLbl.implicitWidth + 16
-                    height: 22
+                SettingButton {
+                    kaiki: root.kaiki
+                    label: "Theme Default"
+                    implicitHeight: 22
+                    padding: 8
                     radius: 6
-                    color: rstM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                    border.width: 1
-                    border.color: kaiki ? kaiki.borderIn : "#27272e"
-                    Text {
-                        id: rstLbl
-                        anchors.centerIn: parent
-                        text: "Theme Default"
-                        color: kaiki ? kaiki.accent1 : "#dcdcde"
-                        font.family: kaiki ? kaiki.fontMono : "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                    MouseArea { id: rstM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.resetThemeFonts() }
+                    textColor: kaiki.accent1
+                    onClicked: root.resetThemeFonts()
                 }
             }
         }
@@ -266,47 +246,33 @@ Item {
             spacing: 8
 
             Text {
-                text: "Saved per theme (" + (kaiki ? kaiki.themeShort : root.themeID) + (root.hasOverride ? " · custom" : " · default") + ") — applied live on switch"
-                color: kaiki ? kaiki.muted : "#666670"
-                font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                text: "Saved per theme (" + kaiki.themeShort + (root.hasOverride ? " · custom" : " · default") + ") — applied live on switch"
+                color: kaiki.muted
+                font.family: kaiki.fontUI
                 font.pixelSize: 10
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
 
-            Text {
-                text: "Size:"
-                color: kaiki ? kaiki.fg1 : "#a4a4ae"
-                font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                font.pixelSize: 11
-            }
-
-            Repeater {
-                model: [9, 10, 11, 12, 13, 14]
-                delegate: Rectangle {
-                    required property int modelData
-                    property bool selected: root.activeFonts && root.activeFonts.size === modelData
-                    width: 28; height: 22; radius: 5
-                    color: selected ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                    border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData
-                        color: parent.selected ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
-                        font.bold: parent.selected
-                    }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.applyFontSize(modelData) }
-                }
+            SettingChoice {
+                kaiki: root.kaiki
+                caption: "Size:"
+                options: [9, 10, 11, 12, 13, 14]
+                value: String(root.activeFonts.size)
+                chipWidth: 28
+                chipHeight: 22
+                chipRadius: 5
+                textSize: 10
+                onPicked: function(id) { root.applyFontSize(parseInt(id)); }
             }
         }
 
         // Role selector cards (UI / Mono / CJK)
         RowLayout {
+            id: roleRow
             Layout.fillWidth: true
+            // The cards share the height of the tallest and take no more.
+            Layout.fillHeight: false
             spacing: 8
 
             Repeater {
@@ -315,38 +281,43 @@ Item {
                     { key: "mono", label: "Mono Font", scope: "Kitty · nvim · CLI · Code" },
                     { key: "cjk", label: "CJK Fallback", scope: "JP / CN / KR glyphs" }
                 ]
-                delegate: Rectangle {
+                delegate: SettingButton {
                     id: roleCard
                     required property var modelData
                     property bool active: root.selectedRole === modelData.key
                     property string curFamily: root.roleFamily(modelData.key)
+
+                    kaiki: root.kaiki
                     Layout.fillWidth: true
-                    height: 56
-                    radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-                    color: active ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+                    Layout.fillHeight: true
+                    // A UI font with tall lines needs more than the usual 56.
+                    implicitHeight: Math.max(56, roleText.implicitHeight + 12)
+                    radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+                    color: active ? kaiki.bg2 : kaiki.bg0
                     border.width: active ? 2 : 1
-                    border.color: active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
-                    Behavior on border.color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+                    border.color: active ? kaiki.accent1 : kaiki.borderIn
+                    Behavior on border.color { ColorAnimation { duration: kaiki.hoverMs } }
+                    onClicked: root.selectedRole = modelData.key
 
                     ColumnLayout {
+                        id: roleText
                         anchors.fill: parent
                         anchors.margins: 7
                         spacing: 1
 
                         Text {
                             text: modelData.label
-                            color: roleCard.active ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.muted : "#666670")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                            font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                            color: roleCard.active ? kaiki.accent1 : kaiki.muted
+                            Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
+                            font.family: kaiki.fontUI
                             font.pixelSize: 10
                             font.bold: true
                         }
                         Text {
                             Layout.fillWidth: true
                             text: roleCard.curFamily || "—"
-                            color: kaiki ? kaiki.fg0 : "#ededf0"
-                            font.family: roleCard.curFamily || (kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font")
+                            color: kaiki.fg0
+                            font.family: roleCard.curFamily || kaiki.fontUI
                             font.pixelSize: 11
                             font.bold: true
                             elide: Text.ElideRight
@@ -354,17 +325,11 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: modelData.scope
-                            color: kaiki ? kaiki.muted : "#666670"
-                            font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                            color: kaiki.muted
+                            font.family: kaiki.fontUI
                             font.pixelSize: 9
                             elide: Text.ElideRight
                         }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.selectedRole = modelData.key
                     }
                 }
             }
@@ -387,156 +352,94 @@ Item {
                     Layout.fillWidth: true
                     spacing: 6
 
-                    Rectangle {
+                    // A focus stop like any other: the arrows land on the
+                    // box, and only Enter, / or a click start the typing, so
+                    // h, j, k and l can still pass over it.
+                    FocusScope {
+                        id: searchBox
+                        property bool settingFocusable: true
                         Layout.fillWidth: true
-                        height: 28
-                        radius: 6
-                        color: kaiki ? kaiki.bg0 : "#09090b"
-                        border.width: 1
-                        border.color: filterInput.activeFocus ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
+                        implicitHeight: 28
+                        onActiveFocusChanged: if (!activeFocus) filterInput.focus = false
+                        Keys.onPressed: function(event) {
+                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                                filterInput.forceActiveFocus();
+                                event.accepted = true;
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 6
+                            color: kaiki.bg0
+                            border.width: 1
+                            border.color: searchBox.activeFocus ? kaiki.accent1 : kaiki.borderIn
+                        }
 
                         TextInput {
                             id: filterInput
                             anchors.fill: parent
                             anchors.margins: 6
-                            color: kaiki ? kaiki.fg0 : "#ededf0"
-                            font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                            color: kaiki.fg0
+                            font.family: kaiki.fontUI
                             font.pixelSize: 11
                             clip: true
                             onTextChanged: {
                                 root.filterText = text;
-                                root.rebuildFilter();
+                                root.rebuildFilter(false);
                             }
-                            Keys.onEscapePressed: function(event) {
-                                filterInput.focus = false;
-                                root.forceActiveFocus();
-                                event.accepted = true;
+                            // The window closes on an Escape shortcut, and a
+                            // shortcut wins over a key handler unless the
+                            // focused item claims the key first.
+                            Keys.onShortcutOverride: function(event) {
+                                event.accepted = event.key === Qt.Key_Escape;
                             }
+                            Keys.onEscapePressed: root.leaveSearch()
+                            Keys.onReturnPressed: root.leaveSearch()
+                            Keys.onEnterPressed: root.leaveSearch()
 
                             Text {
                                 anchors.fill: parent
                                 text: "Search installed fonts..."
-                                color: kaiki ? kaiki.muted : "#666670"
+                                color: kaiki.muted
                                 font: parent.font
                                 visible: parent.text === "" && !parent.activeFocus
                             }
                         }
                     }
 
-                    Repeater {
-                        model: [
-                            { key: "all", label: "All" },
-                            { key: "mono", label: "Mono" },
-                            { key: "imported", label: "User" }
+                    SettingChoice {
+                        kaiki: root.kaiki
+                        spacing: 6
+                        options: [
+                            { id: "all", label: "All" },
+                            { id: "mono", label: "Mono" },
+                            { id: "imported", label: "User" }
                         ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            property bool sel: root.filterMode === modelData.key
-                            width: flTxt.implicitWidth + 14; height: 28; radius: 6
-                            color: sel ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.bg0 : "#09090b")
-                            border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                            Text {
-                                id: flTxt
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                color: parent.sel ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                                font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
-                                font.bold: parent.sel
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.filterMode = modelData.key;
-                                    root.rebuildFilter();
-                                }
-                            }
+                        value: root.filterMode
+                        chipHeight: 28
+                        chipRadius: 6
+                        chipPadding: 7
+                        textSize: 10
+                        onPicked: function(id) {
+                            root.filterMode = id;
+                            root.rebuildFilter(false);
                         }
                     }
                 }
 
-                Rectangle {
+                SettingList {
+                    id: famList
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-                    color: kaiki ? kaiki.bg0 : "#09090b"
-                    border.width: 1
-                    border.color: kaiki ? kaiki.borderIn : "#27272e"
-                    clip: true
-
-                    ListView {
-                        id: famList
-                        anchors.fill: parent
-                        anchors.margins: 4
-                        spacing: 3
-                        model: root.filteredFamilies
-                        delegate: Rectangle {
-                            id: famRow
-                            required property var modelData
-                            property bool isCurrent: root.roleFamily(root.selectedRole) === modelData.family
-                            width: famList.width
-                            height: 28
-                            radius: 5
-                            color: isCurrent
-                                ? (kaiki ? kaiki.accent1 : "#dcdcde")
-                                : (famMouse.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : "transparent")
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 6
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.family
-                                    color: famRow.isCurrent ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0")
-                                    font.family: modelData.family
-                                    font.pixelSize: 11
-                                    font.bold: famRow.isCurrent
-                                    elide: Text.ElideRight
-                                }
-
-                                Text {
-                                    visible: !!modelData.mono
-                                    text: "MONO"
-                                    color: famRow.isCurrent ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670")
-                                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                }
-
-                                Text {
-                                    visible: !!modelData.managed
-                                    text: "USER"
-                                    color: famRow.isCurrent ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.accent2 : "#d4a6ad")
-                                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                }
-                            }
-
-                            MouseArea {
-                                id: famMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    filterInput.focus = false;
-                                    root.applyRoleFont(root.selectedRole, modelData.family);
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: root.filteredFamilies.length === 0
-                        text: "No matching font families"
-                        color: kaiki ? kaiki.muted : "#666670"
-                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                    kaiki: root.kaiki
+                    model: root.filteredFamilies
+                    emptyText: "No matching font families"
+                    onActivated: function(row) { root.applyRoleFont(root.selectedRole, row.family); }
+                    delegate: FontFamilyRow {
+                        kaiki: root.kaiki
+                        current: root.roleFamily(root.selectedRole) === modelData.family
+                        onClicked: root.applyRoleFont(root.selectedRole, modelData.family)
                     }
                 }
             }
@@ -550,116 +453,25 @@ Item {
 
                 Text {
                     text: "Managed Font Files (" + root.importedFiles.length + ")"
-                    color: kaiki ? kaiki.fg1 : "#a4a4ae"
-                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                    color: kaiki.fg1
+                    font.family: kaiki.fontUI
                     font.pixelSize: 11
                     font.bold: true
                 }
 
-                Rectangle {
+                SettingList {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-                    color: kaiki ? kaiki.bg0 : "#09090b"
-                    border.width: 1
-                    border.color: kaiki ? kaiki.borderIn : "#27272e"
-                    clip: true
-
-                    ListView {
-                        id: impList
-                        anchors.fill: parent
-                        anchors.margins: 4
-                        spacing: 4
-                        model: root.importedFiles
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: impList.width
-                            height: 40
-                            radius: 6
-                            color: impRowM.containsMouse ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg1 : "#111114")
-                            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                            border.width: 1
-                            border.color: kaiki ? kaiki.borderIn : "#27272e"
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 6
-                                spacing: 6
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 1
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.family ? modelData.family : modelData.name
-                                        color: kaiki ? kaiki.fg0 : "#ededf0"
-                                        font.family: modelData.family ? modelData.family : (kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font")
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        elide: Text.ElideRight
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.name + " · " + modelData.size_kb + " KB"
-                                        color: kaiki ? kaiki.muted : "#666670"
-                                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 9
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                Rectangle {
-                                    width: 22; height: 22; radius: 5
-                                    color: delFM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg0 : "#09090b")
-                                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                                    border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "✕"
-                                        color: delFM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670")
-                                        Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                    }
-                                    MouseArea {
-                                        id: delFM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.deleteManagedFont(modelData.name)
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                id: impRowM
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                anchors.right: parent.right
-                                anchors.rightMargin: 32
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (modelData.family) {
-                                        root.applyRoleFont(root.selectedRole, modelData.family);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: root.importedFiles.length === 0
-                        width: parent.width - 24
-                        wrapMode: Text.Wrap
-                        horizontalAlignment: Text.AlignHCenter
-                        text: "No imported fonts yet.\nDrop .ttf / .otf / .ttc files or click + Import."
-                        color: kaiki ? kaiki.muted : "#666670"
-                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                    kaiki: root.kaiki
+                    model: root.importedFiles
+                    spacing: 4
+                    emptyText: "No imported fonts yet.\nDrop .ttf / .otf / .ttc files or click + Import."
+                    onActivated: function(row) { root.applyRoleFont(root.selectedRole, row.family); }
+                    onRemoveRequested: function(row) { root.deleteManagedFont(row.name); }
+                    delegate: FontFileRow {
+                        kaiki: root.kaiki
+                        onClicked: root.applyRoleFont(root.selectedRole, modelData.family)
+                        onRemoveClicked: root.deleteManagedFont(modelData.name)
                     }
                 }
             }

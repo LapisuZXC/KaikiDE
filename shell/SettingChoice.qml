@@ -1,0 +1,57 @@
+import QtQuick
+
+// One setting with a fixed set of values, shown as a row of buttons with the
+// current value lit. Values are string ids: an option is either the id itself
+// or `{ id, label }`.
+Row {
+    id: choice
+
+    required property var kaiki
+    property var options: []
+    property string value: ""
+    // A label in front of the buttons, for a setting that shares its line.
+    property string caption: ""
+    property bool dim: false
+    // 0 sizes a button to its label.
+    property int chipWidth: 0
+    property int chipHeight: 30
+    property int chipRadius: 8
+    property int chipPadding: 11
+    property int textSize: 11
+
+    signal picked(string id)
+
+    spacing: 8
+
+    Text {
+        visible: choice.caption !== ""
+        height: choice.chipHeight
+        verticalAlignment: Text.AlignVCenter
+        text: choice.caption
+        color: choice.kaiki.fg1
+        font.family: choice.kaiki.fontUI
+        font.pixelSize: 12
+    }
+
+    Repeater {
+        model: choice.options
+        delegate: SettingButton {
+            id: chip
+            required property var modelData
+            readonly property bool labelled: typeof modelData === "object"
+            readonly property string optionId: labelled ? modelData.id : String(modelData)
+
+            kaiki: choice.kaiki
+            label: labelled ? modelData.label : optionId
+            on: choice.value === optionId
+            dim: choice.dim
+            bold: on
+            textSize: choice.textSize
+            padding: choice.chipPadding
+            radius: choice.chipRadius
+            implicitHeight: choice.chipHeight
+            width: choice.chipWidth > 0 ? choice.chipWidth : implicitWidth
+            onClicked: choice.picked(optionId)
+        }
+    }
+}

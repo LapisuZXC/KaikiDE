@@ -569,11 +569,9 @@ func TestPerThemePresetsOverrideSwitchAndReset(t *testing.T) {
 	}
 
 	// Customize kage to burn and verify yomi stays swarm while kage stays burn across switches.
-	customKage := rep.Config
-	customKage.WindowStyle = anim.StyleBurn
-	customKage.BlurEnabled = false
-	if err := svc.SaveConfigForTheme("kage", customKage); err != nil {
-		t.Fatalf("SaveConfigForTheme(kage): %v", err)
+	blurOff := false
+	if _, err := svc.UpdateConfigForTheme("kage", anim.ThemePreset{WindowStyle: anim.StyleBurn, BlurEnabled: &blurOff}); err != nil {
+		t.Fatalf("UpdateConfigForTheme(kage): %v", err)
 	}
 
 	rep, err = svc.ApplyThemePreset(context.Background(), "yomi", yomiPreset, anim.ApplyOptions{Quiet: true})

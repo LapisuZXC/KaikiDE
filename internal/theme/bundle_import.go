@@ -572,6 +572,12 @@ func (s *Service) installTrackedCursors(stageRoot string, rels, prevOwned []stri
 
 func (s *Service) clearThemeFontOverride(themeID string) error {
 	store, err := s.loadFontsStore()
+	if errors.Is(err, ErrInvalidFontsStore) {
+		// Import and delete call this as their last cleanup step. A store that
+		// cannot be parsed cannot be edited without losing its other entries,
+		// and it must not fail a theme that is otherwise installed or removed.
+		return nil
+	}
 	if err != nil || len(store.Themes) == 0 {
 		return err
 	}

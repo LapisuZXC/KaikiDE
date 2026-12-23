@@ -85,8 +85,11 @@ func TestManagerPersistenceAndToggle(t *testing.T) {
 			Lang:    overlay.LangEN,
 		},
 	}
-	if _, err := mgr.SetConfig(updated); err != nil {
-		t.Fatalf("SetConfig: %v", err)
+	if _, err := mgr.Update("", overlay.Patch{
+		Clock:         overlay.ClockPreset{Style: overlay.StyleCyber, Position: overlay.PosBottomLeft, Size: overlay.SizeL},
+		ActivateLinux: overlay.ActivatePatch{Enabled: boolPtr(true)},
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
 	}
 
 	reopened := overlay.NewManager(overlay.Deps{HomeDir: home})
@@ -147,13 +150,13 @@ func TestManagerApplyThemeClockDefaults(t *testing.T) {
 	}
 
 	// Once user persists overlay.json, theme defaults must not override it.
-	if _, err := mgr.SetConfig(cfg); err != nil {
-		t.Fatalf("SetConfig failed: %v", err)
+	if _, err := mgr.Update("", overlay.Patch{ActivateLinux: overlay.ActivatePatch{Lang: overlay.LangRU}}); err != nil {
+		t.Fatalf("Update failed: %v", err)
 	}
 	mgr.ApplyThemeClockDefaults(overlay.StyleJapanese, overlay.PosBottomRight, overlay.SizeL)
 	cfgAfter, err := mgr.Config()
 	if err != nil {
-		t.Fatalf("Config after SetConfig failed: %v", err)
+		t.Fatalf("Config after Update failed: %v", err)
 	}
 	if cfgAfter.Clock.Style != overlay.StyleOutline || cfgAfter.Clock.Position != overlay.PosTopLeft {
 		t.Errorf("persisted overlay.json was overridden by theme defaults: %+v", cfgAfter.Clock)
@@ -181,15 +184,9 @@ func TestManagerPerThemeClockSwitchOverrideAndReset(t *testing.T) {
 	}
 
 	// Customize kage to cyber/bottom-left/L without affecting yomi or shiro.
-	customKage, err := mgr.Config()
-	if err != nil {
-		t.Fatalf("Config: %v", err)
-	}
-	customKage.Clock.Style = overlay.StyleCyber
-	customKage.Clock.Position = overlay.PosBottomLeft
-	customKage.Clock.Size = overlay.SizeL
-	if _, err := mgr.SetConfigForTheme("kage", customKage); err != nil {
-		t.Fatalf("SetConfigForTheme(kage): %v", err)
+	customKage := overlay.ClockPreset{Style: overlay.StyleCyber, Position: overlay.PosBottomLeft, Size: overlay.SizeL}
+	if _, err := mgr.Update("kage", overlay.Patch{Clock: customKage}); err != nil {
+		t.Fatalf("Update(kage): %v", err)
 	}
 
 	if cfg, err := mgr.ApplyThemePreset("yomi", yomiPreset); err != nil || cfg.Clock.Style != overlay.StyleOutline {

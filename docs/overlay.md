@@ -3,6 +3,9 @@
 Desktop overlays (`desktop-clock` and the optional `activate-linux` watermark) split cleanly along the `kaiki.sock` seam ([ADR-0007](adr/0007-hyde-deploy-packs-lock-and-quickshell-overlays.md)):
 
 - **`internal/overlay` (`kaikid` + `kaiki overlay`):** owns validation, theme-derived clock defaults and per-theme overrides (`themes.<id>`) in `~/.config/kaiki/overlay.json` (a setting, so it survives clearing the cache), synced automatically on `kaiki theme switch` and resettable via `{ reset_theme: true }`, publishing `overlay` events over `$XDG_RUNTIME_DIR/kaiki.sock`.
+  - **Per theme:** the clock's look (`style`, `position`, `size`). Changing it saves an override under `themes.<id>` for the active theme.
+  - **Global:** whether the clock shows (`clock.enabled`) and the whole watermark (`activate_linux`). Changing them never creates a per-theme override, and a clock hidden with `kaiki overlay toggle clock` stays hidden across theme switches. An `enabled` left inside `themes.<id>` by an earlier version is ignored, and dropped the next time `kaikid` saves the file.
+  - **The file is reread before every read and write.** `overlay.json` is a file a user edits, so `kaikid` keeps no copy of it. A file that does not parse is reported and left untouched; a file that is deleted is forgotten at once, and the clock returns to the active theme's look with no overrides. A theme switch that cannot sync the clock or the animations because of a broken file still succeeds and says so on stderr (`kaikid`'s journal, or the terminal for `kaiki theme switch` without a daemon).
 - **Quickshell Qt6 QML (`shell/DesktopClockOverlay.qml`, `shell/ActivateLinuxOverlay.qml`):** renders click-through `PanelWindow` / `WlrLayershell` windows using system fonts (`JetBrainsMono Nerd Font`, `Noto Sans CJK JP`) and native Qt6 QML typography/Canvas.
 
 ## Wayland layer configuration (`shell/`)
@@ -21,7 +24,7 @@ kaiki overlay [--json] activate [--enabled=true|false] [--lang=ru|en]
 kaiki overlay [--json] toggle <clock|activate>
 ```
 
-`kaiki.sock` methods: `v1/overlay.status`, `v1/overlay.set`, `v1/overlay.toggle`; events are published on the `overlay` topic.
+`kaiki.sock` methods: `v1/overlay.status`, `v1/overlay.set`, `v1/overlay.toggle`; events are published on the `overlay` topic. `v1/overlay.set` takes a patch (`{"clock": {"size": "L"}}`), and `kaiki overlay clock|activate` send only the flags given; see [`protocol.md`](protocol.md#settings-writes-are-patches).
 
 ## Volume and brightness OSD (`internal/osd` and `shell/OsdOverlay.qml`)
 
