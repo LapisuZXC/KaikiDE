@@ -9,8 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/google/renameio/v2"
-
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
@@ -171,8 +170,5 @@ func checkSoundChange(ch sound.Change) error {
 // writeConfigFile replaces a settings file atomically, so kaikid watching
 // it never reads half a file.
 func writeConfigFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return renameio.WriteFile(path, data, 0o600)
+	return atomicfile.Write(path, data, 0o600)
 }

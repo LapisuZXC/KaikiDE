@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/google/renameio/v2"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 )
 
 // Domain sentinel errors for overlay configuration and state.
@@ -302,8 +302,5 @@ func saveConfigFile(path string, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("marshal overlay config: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create overlay config dir: %w", err)
-	}
-	return renameio.WriteFile(path, append(raw, '\n'), 0o600)
+	return atomicfile.Write(path, append(raw, '\n'), 0o600)
 }

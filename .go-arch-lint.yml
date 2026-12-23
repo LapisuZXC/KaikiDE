@@ -44,6 +44,10 @@ components:
   platformWriteGuard:
     in: platform/writeguard
 
+  # Replaces a user file in one step, through symbolic links: leaf package.
+  platformAtomicFile:
+    in: platform/atomicfile
+
   # Primary external IPC seam kaiki.sock (NDJSON JSON-RPC 2.0 + events): leaf package.
   protocol:
     in: protocol
@@ -163,6 +167,7 @@ deps:
       - protocol
   app:
     mayDependOn:
+      - platformAtomicFile
       - protocol
       - platformIPC
       - platformDBus
@@ -204,6 +209,7 @@ deps:
       - platformImgMeta
   theme:
     mayDependOn:
+      - platformAtomicFile
       - configsFiles
       - platformWCAG
       - platformHyprIPC
@@ -213,10 +219,12 @@ deps:
       - origin
   anim:
     mayDependOn:
+      - platformAtomicFile
       - platformHyprIPC
       - origin
   overlay:
     mayDependOn:
+      - platformAtomicFile
       - origin
   sound:
     mayDependOn:
@@ -247,12 +255,23 @@ deps:
       - layout
   desktop:
     mayDependOn:
+      - platformAtomicFile
       - platformHypridle
       - origin
   deploy:
     mayDependOn:
+      - platformAtomicFile
       - configsFiles
       - layout
       - plugin
       - platformWriteGuard
       - platformHypridle
+  calendar:
+    mayDependOn:
+      - platformAtomicFile
+  plugin:
+    mayDependOn:
+      - platformAtomicFile
+  platformWriteGuard:
+    mayDependOn:
+      - platformAtomicFile

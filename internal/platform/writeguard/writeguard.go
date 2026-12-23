@@ -23,7 +23,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/google/renameio/v2"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 )
 
 // BackupSuffix names the copy of a user's file kept before it is replaced:
@@ -217,10 +217,7 @@ func exists(path string) bool {
 }
 
 func writeFile(path string, data []byte, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create parent dir: %w", err)
-	}
-	if err := renameio.WriteFile(path, data, perm); err != nil {
+	if err := atomicfile.Write(path, data, perm); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

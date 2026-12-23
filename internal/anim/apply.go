@@ -9,18 +9,14 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/google/renameio/v2"
-
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 )
 
 var errPluginLoadFailed = errors.New("hyprimate plugin load failed")
 
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create parent dir: %w", err)
-	}
-	return renameio.WriteFile(path, data, perm)
+	return atomicfile.Write(path, data, perm)
 }
 
 var suppressMaximizeRe = regexp.MustCompile(`suppress_event\s*=\s*["']maximize["']`)
