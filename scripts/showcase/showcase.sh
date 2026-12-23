@@ -5,14 +5,14 @@
 #
 #   shots  three screenshots per built-in theme: windows, the settings hub with
 #          the notification center, and the theme selector
-#   gif    screen recordings through OBS: theme switches with window motion, and a
-#          tour of the panels
+#   gif    screen recordings through OBS: theme switches with window motion, a tour
+#          of the panels, and the hubs
 #   all    both
 #   page   the demo page (index.html plus WebP media) from what is already in --out
 #
 # Nothing of the running desktop gets into a frame: the script deploys KaikiDE into
 # a throwaway HOME and starts its own Hyprland as a window on an empty workspace,
-# with its own runtime dir, D-Bus session, kaikid, Quickshell, SwayNC and Waybar.
+# with its own runtime dir, D-Bus session, kaikid, Quickshell and Waybar.
 # Only the built-in themes exist there, with the theme repositories a clean install
 # imports (kaiki-theme-base: Yomi's wallpaper), and the only notifications are
 # the ones the script sends. It runs in its own user, PID and mount namespaces, so
@@ -90,7 +90,7 @@ panel_center() { # width height
     hyprctl dispatch "hl.dsp.window.move({ x = $x, y = $y })" >/dev/null
 }
 
-# Plausible notifications, sent into the nested SwayNC only.
+# Plausible notifications, sent into the nested kaikid only.
 send_sample_notifications() {
     notify-send -a "Pomodoro" "Focus block finished" "25 minutes done. Take a five-minute break."
     sleep 0.4
@@ -176,7 +176,9 @@ record_stop() { # name
     # OBS may still be finalizing the file when StopRecord returns.
     for _ in $(seq 20); do [[ -s "$video" ]] && break; sleep 0.5; done
     sleep 1
-    mv "$video" "$OUT/$1.${video##*.}"
+    # OBS records the microphone along with the screen by default: keep the picture only.
+    ffmpeg -loglevel error -y -i "$video" -map 0:v -c copy "$OUT/$1.${video##*.}"
+    rm -f "$video"
     echo "showcase: $OUT/$1.${video##*.}"
 }
 
@@ -220,6 +222,34 @@ inner_gif() {
     hub close; sleep 0.8
     panel close; sleep 1
     record_stop panels
+
+    # 3. The hubs: sections of the settings hub, notifications as talismans and in the
+    # paranormal hub, and the apps hub over open windows, each in another theme.
+    hub clear
+    use_theme yomi
+    sleep 2.5
+    write_ff_config
+    open_window "theme engine" "${win_code[@]}"
+    open_window "fastfetch" "${win_fetch[@]}"
+    sleep 1
+    record_start
+    panel open settings; sleep 0.5
+    panel_center 900 540; sleep 1.5
+    local section
+    for section in animations clock desktop sounds; do
+        panel toggleSection settings "$section"; sleep 1.8
+    done
+    panel close; sleep 1
+    send_sample_notifications
+    sleep 2
+    hub open; sleep 3.5
+    use_theme kage; sleep 3
+    hub close; sleep 1
+    qs -c kaiki ipc call apps open >/dev/null; sleep 3.5
+    use_theme shiro; sleep 3
+    qs -c kaiki ipc call apps close >/dev/null; sleep 1
+    record_stop hubs
+    close_all_windows
 }
 
 inner_main() {
@@ -237,7 +267,7 @@ inner_main() {
     trap inner_cleanup EXIT
     trap 'exit 130' INT TERM
 
-    # Services the private bus starts on demand (SwayNC when kaiki pings it, portals)
+    # Services the private bus starts on demand (portals)
     # must land in the nested session, never on the running desktop: point the bus at
     # the nested display before anything can trigger an activation. An empty runtime
     # dir gives the nested Hyprland the socket wayland-1; it is checked below.
@@ -340,6 +370,7 @@ for bin in kaiki hyprctl grim kitty waybar awww qs Hyprland unshare dbus-run-ses
 done
 [[ -x "$REPO_ROOT/bin/kaiki" && -x "$REPO_ROOT/bin/kaikid" ]] || { echo "showcase: run 'make build' first" >&2; exit 1; }
 if [[ "$mode" == gif || "$mode" == all ]]; then
+    command -v ffmpeg >/dev/null || { echo "showcase: ffmpeg not found" >&2; exit 1; }
     obs GetVersion >/dev/null || { echo "showcase: cannot reach OBS" >&2; exit 1; }
 fi
 
@@ -347,7 +378,10 @@ LIVE_RUNTIME="$XDG_RUNTIME_DIR"
 LIVE_SIG="$HYPRLAND_INSTANCE_SIGNATURE"
 LIVE_WAYLAND="$LIVE_RUNTIME/${WAYLAND_DISPLAY:-wayland-1}"
 orig_workspace="$(hyprctl -j activeworkspace | json_field '["id"]')"
-orig_dnd="$(qs -c kaiki ipc call notify bar 2>/dev/null | grep -q '"alt":"dnd"' && echo true || echo false)"
+# The bar module prints the current state first and then keeps running, hence the timeout.
+bar_state="$(timeout 3 kaiki waybar notify 2>/dev/null | head -n1 || true)"
+orig_dnd=false
+[[ "$bar_state" == *'"alt":"dnd"'* ]] && orig_dnd=true
 
 if [[ "$(hyprctl -j workspaces | python3 -I -c "import json,sys; print(sum(w['windows'] for w in json.load(sys.stdin) if w['id']==$WORKSPACE))")" != 0 ]]; then
     echo "showcase: workspace $WORKSPACE has windows; pick an empty one with --workspace" >&2
@@ -371,14 +405,21 @@ trap 'exit 130' INT TERM
 
 # --- the throwaway HOME ---
 H="$session_home"
-# GTK_A11Y=none: the private bus has no accessibility service, and SwayNC fails to
-# register itself while GTK waits for one.
+# GTK_A11Y=none: the private bus has no accessibility service, and GTK programs would
+# wait for one.
 base_env=(env -i PATH="$REPO_ROOT/bin:/usr/local/bin:/usr/bin" HOME="$H" XDG_RUNTIME_DIR="$session_run"
     LANG="${LANG:-C.UTF-8}" GTK_A11Y=none NO_AT_BRIDGE=1)
 mkdir -p "$H/.local/share/kaiki/wallpapers" "$H/.config/quickshell/kaiki" "$H/.config/nvim" "$H/.config/hypr"
 cp -r "$REPO_ROOT"/configs/wallpapers/*/ "$H/.local/share/kaiki/wallpapers/"
 cp "$REPO_ROOT"/shell/*.qml "$H/.config/quickshell/kaiki/"
 cp -r "$REPO_ROOT"/shell/shaders "$H/.config/quickshell/kaiki/"
+mkdir -p "$H/.local/share/sounds"
+cp -r "$REPO_ROOT"/configs/sounds/*/ "$H/.local/share/sounds/"
+# The apps hub looks a window's icon up by its class; the scene's windows are kitty.
+if [[ -f /usr/share/icons/hicolor/256x256/apps/kitty.png ]]; then
+    install -Dm644 /usr/share/icons/hicolor/256x256/apps/kitty.png \
+        "$H/.local/share/icons/hicolor/256x256/apps/kaiki-showcase.png"
+fi
 # hyprimate is a user-space build; borrow it read-only when this machine has one.
 if [[ -f "$HOME/.local/share/kaiki/hyprimate/hyprimate.so" ]]; then
     ln -s "$HOME/.local/share/kaiki/hyprimate" "$H/.local/share/kaiki/hyprimate"
