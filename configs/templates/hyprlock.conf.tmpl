@@ -12,7 +12,7 @@ general {
 
 background {
     monitor =
-    path = {{ if .Wallpaper }}{{ .Wallpaper }}{{ else }}screenshot{{ end }}
+    path = {{ if .Wallpaper }}{{ hyprlang .Wallpaper }}{{ else }}screenshot{{ end }}
     color = rgb({{ rgbCSV .Colors.BG0 }})
     blur_passes = 3
     blur_size = 7
@@ -27,7 +27,7 @@ label {
     text = cmd[update:1000] echo "$(date +"%H:%M")"
     color = rgb({{ rgbCSV .Colors.FG0 }})
     font_size = 86
-    font_family = {{ .Fonts.Mono }} Bold
+    font_family = {{ hyprlang .Fonts.Mono }} Bold
     position = 0, 120
     halign = center
     valign = center
@@ -38,7 +38,7 @@ label {
     text = cmd[update:60000] echo "$(date +"%A, %d %B")"
     color = rgb({{ rgbCSV .Colors.FG1 }})
     font_size = 18
-    font_family = {{ .Fonts.UI }}
+    font_family = {{ hyprlang .Fonts.UI }}
     position = 0, 40
     halign = center
     valign = center
@@ -71,7 +71,7 @@ label {
     text = $LAYOUT
     color = rgb({{ rgbCSV .Colors.Accent2 }})
     font_size = 13
-    font_family = {{ .Fonts.Mono }} Bold
+    font_family = {{ hyprlang .Fonts.Mono }} Bold
     position = 0, -148
     halign = center
     valign = center

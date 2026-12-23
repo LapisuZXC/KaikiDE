@@ -53,7 +53,20 @@ func userTargets(env targetEnv, builtIns []target) []target {
 		reserved[tgt.Name()] = true
 	}
 
-	out := make([]target, 0, len(builtIns)+len(file.Targets)+1)
+	out := switchBuiltins(file, builtIns)
+	if fileErr != nil {
+		return append(out, errorTarget{name: "targets.json", err: fileErr})
+	}
+	if unknown := unknownBuiltinNames(file.Builtin, reserved); len(unknown) > 0 {
+		out = append(out, errorTarget{name: "targets.json", err: fmt.Errorf(
+			"%w: unknown built-in target %s under \"builtin\"", ErrInvalidTarget, strings.Join(unknown, ", "))})
+	}
+	return append(out, declarativeTargets(env, file.Targets, reserved)...)
+}
+
+// switchBuiltins replaces the built-in targets that are off with an offTarget.
+func switchBuiltins(file targetsFile, builtIns []target) []target {
+	out := make([]target, 0, len(builtIns))
 	for _, tgt := range builtIns {
 		on, set := file.Builtin[tgt.Name()]
 		if !set {
@@ -64,14 +77,7 @@ func userTargets(env targetEnv, builtIns []target) []target {
 		}
 		out = append(out, tgt)
 	}
-	if fileErr != nil {
-		return append(out, errorTarget{name: "targets.json", err: fileErr})
-	}
-	if unknown := unknownBuiltinNames(file.Builtin, reserved); len(unknown) > 0 {
-		out = append(out, errorTarget{name: "targets.json", err: fmt.Errorf(
-			"%w: unknown built-in target %s under \"builtin\"", ErrInvalidTarget, strings.Join(unknown, ", "))})
-	}
-	return append(out, declarativeTargets(env, file.Targets, reserved)...)
+	return out
 }
 
 func unknownBuiltinNames(switches, known map[string]bool) []string {
