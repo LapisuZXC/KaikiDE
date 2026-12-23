@@ -80,6 +80,7 @@ Rectangle {
         }
 
         Text {
+            textFormat: Text.PlainText
             text: row.event.label
             color: row.on && !row.muted ? row.kaiki.fg0 : row.kaiki.fg1
             font.family: row.kaiki.fontUI
@@ -106,6 +107,7 @@ Rectangle {
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignRight
+            textFormat: Text.PlainText
             text: row.origin
             color: row.originWarns ? row.kaiki.warn : row.kaiki.muted
             font.family: row.kaiki.fontUI

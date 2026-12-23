@@ -184,6 +184,7 @@ ShellRoot {
                             Text {
                                 id: themeBadgeTxt
                                 anchors.centerIn: parent
+                                textFormat: Text.PlainText
                                 text: (kaiki.themeGlyph ? kaiki.themeGlyph + " " : "") + kaiki.themeLabel
                                 color: kaiki.accent1
                                 font.family: kaiki.fontUI

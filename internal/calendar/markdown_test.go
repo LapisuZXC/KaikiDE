@@ -75,7 +75,7 @@ func TestNonDestructiveMarkdownCRUDPreservesUTF8FrontmatterAndFences(t *testing.
 	added := mustAddAndToggleItem(t, svc, "2026-12-11", "Учить кандзи 漢字", "9:30")
 	assertRejectsNonCheckboxMutations(t, svc)
 
-	if err := svc.DeleteItem("2026-12-11", added.LineIdx); err != nil {
+	if err := svc.DeleteItem("2026-12-11", added.LineIdx, ""); err != nil {
 		t.Fatalf("DeleteItem: %v", err)
 	}
 	afterRaw, err := os.ReadFile(filepath.Clean(notePath))
@@ -90,7 +90,7 @@ func mustAddAndToggleItem(t *testing.T, svc *calendar.Service, day, title, rawTi
 	if err != nil || added.Kind != "event" || added.TimeStr != "09:30" {
 		t.Fatalf("AddItem = (%+v, %v)", added, err)
 	}
-	toggled, err := svc.ToggleItem(day, added.LineIdx)
+	toggled, err := svc.ToggleItem(day, added.LineIdx, added.Line)
 	if err != nil || !toggled.Done {
 		t.Fatalf("ToggleItem = (%+v, %v), want Done=true", toggled, err)
 	}
@@ -134,10 +134,10 @@ func seedRichDailyNote(t *testing.T) (*calendar.Service, string, string) {
 
 func assertRejectsNonCheckboxMutations(t *testing.T, svc *calendar.Service) {
 	t.Helper()
-	if _, err := svc.ToggleItem("2026-12-11", 0); !errors.Is(err, calendar.ErrInvalidLine) {
+	if _, err := svc.ToggleItem("2026-12-11", 0, ""); !errors.Is(err, calendar.ErrInvalidLine) {
 		t.Errorf("ToggleItem frontmatter err = %v, want ErrInvalidLine", err)
 	}
-	if err := svc.DeleteItem("2026-12-11", 12); !errors.Is(err, calendar.ErrInvalidLine) {
+	if err := svc.DeleteItem("2026-12-11", 12, ""); !errors.Is(err, calendar.ErrInvalidLine) {
 		t.Errorf("DeleteItem inside code fence err = %v, want ErrInvalidLine", err)
 	}
 }

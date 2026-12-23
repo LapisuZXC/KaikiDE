@@ -18,6 +18,7 @@ flowchart LR
 ## `internal/calendar` invariants
 
 - **Non-destructive Markdown:** `AddItem`, `ToggleItem`, and `DeleteItem` change only checkbox lines outside fenced code blocks (` ``` ` / `~~~`), leaving YAML frontmatter, wikilinks `[[...]]`, RU/EN/JP UTF-8 text, and other sections byte-for-byte intact.
+- **A task is changed only as it was shown.** Every listed item carries its whole line (`line`). A toggle or delete sends that back beside `line_idx`, and is refused with `ErrNoteChanged`, before anything is written, when the note holds something else on that line by now (an edit in Obsidian, a sync, a second client). The panel and the TUI then read the day again. `kaiki calendar toggle` and `delete` take it as `--line=<text>` (the `line` of `kaiki calendar --json day`); without it only the line number is checked, so scripts should pass it.
 - **Private notes protection:** any path with a `_private` segment and any path traversal outside the vault root is rejected (`ErrUnsafePath`).
 - **Obsidian is opt-in.** Notes live in the `Local` vault (`~/.local/share/kaiki/calendar/daily_notes`) until the user picks an Obsidian vault; see [Where the notes live](#where-the-notes-live).
 - **Pomodoro and reminders:** the timer runs on an injected clock `Now()`, resets `sessions_today` automatically when the day changes, and is stored atomically in `~/.local/state/kaiki/pomodoro.json` (`$XDG_STATE_HOME`), next to `calendar.json` with the active vault. Reminders fire ahead of an event (`normal`; 10 minutes by default, see [Settings](#settings)) and at its start (`-1..0` minutes, `critical`), with deduplication and retry when D-Bus is temporarily unavailable.
@@ -31,9 +32,26 @@ Having Obsidian installed is not a request to have notes written into a vault, s
 ```
 
 - **`local` (the default, also without the file):** notes go to the `Local` vault. Obsidian's vault list (`~/.config/obsidian/obsidian.json`) is read only to offer the vaults as choices; no vault is watched, read or written.
-- **`obsidian`:** notes go to the Obsidian vault picked last (its name is state: `~/.local/state/kaiki/calendar.json`), into the folder its Daily Notes plugin uses. A vault that is no longer there falls back to `Local`, never to another vault. Written by hand with no vault picked yet, it means the vault open in Obsidian.
+- **`obsidian`:** notes go to the Obsidian vault picked last (its name is state: `~/.local/state/kaiki/calendar.json`), into the folder its Daily Notes plugin uses and under the names it gives them ([below](#names-of-an-obsidian-vaults-notes)). A vault that is no longer there falls back to `Local`, never to another vault. Written by hand with no vault picked yet, it means the vault open in Obsidian.
 
 The panel's "Vault:" row lists `Local` and one "Obsidian: <name>" entry per vault. Picking an entry there, or with `kaiki calendar set-vault <name>`, is the consent: it writes `source` and remembers the name. `Local` always names the built-in vault, so an Obsidian vault of that name cannot be picked. `kaikid` rereads both files on every call; its file watcher follows a hand edit after the next pick or restart.
+
+### Names of an Obsidian vault's notes
+
+The folder and the date format come from the vault's `.obsidian/daily-notes.json`, which kaiki only reads. The format is Obsidian's (Moment.js); a `/` in it makes subfolders, and `[text]` in brackets stays as it is written: `YYYY/MM/YYYY-MM-DD`, `DD.MM.YYYY`, `[Daily] YYYY-MM-DD dddd`.
+
+| | Tokens kaiki follows |
+|---|---|
+| Year | `YYYY`, `YY`, `Y`; `GGGG` (of the ISO week) |
+| Quarter, month | `Q`; `M`, `MM`, `MMM`, `MMMM` |
+| ISO week | `W`, `WW` |
+| Day | `D`, `DD`, `Do`; `DDD`, `DDDD` (of the year); `d`, `E`, `dd`, `ddd`, `dddd` (of the week) |
+
+- **Names of months and days are the English ones.** The vault does not say which language Obsidian runs in, so with another language a format that has `MMM`, `MMMM`, `dd`, `ddd`, `dddd` or `Do` gives other names than Obsidian's: kaiki does not find those notes and starts its own.
+- **A format kaiki cannot follow is not guessed at:** the notes are then named `YYYY-MM-DD.md` in the daily folder, as without a format. That is a format with any other token (a time of day, the weeks `w`, `gggg` and `e`, whose start depends on the language) or a backslash, one that gives several days the same note (`YYYY-MM`), and one that leads out of the folder.
+- **A `YYYY-MM-DD.md` note that is already in the daily folder keeps its day,** whatever the format. Earlier versions of kaiki named every note so, and those stay in use. When Obsidian has a note of its own for that day, move the tasks over and delete the `YYYY-MM-DD.md` one to switch the day to it.
+- **The file watcher looks at the daily folder itself.** With a format that makes subfolders, an edit made in Obsidian shows the next time the day is read, for example when the panel opens.
+- The daily note template is not applied to a note kaiki creates.
 
 **Upgrading from 0.4 or earlier.** There the vault open in Obsidian was used without asking. A vault picked by name back then (the state file names a vault Obsidian still lists) stays selected, and `"source": "obsidian"` is written on first use. Everyone else starts on `Local`; notes already written into a vault stay there and show again once that vault is picked.
 

@@ -49,6 +49,7 @@ Rectangle {
         id: text
         anchors.verticalCenter: parent.verticalCenter
         x: btn.alignLeft ? btn.padding : (btn.width - width) / 2
+        textFormat: Text.PlainText
         text: btn.label
         color: btn.on ? btn.kaiki.accent1Fg : btn.textColor
         Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }

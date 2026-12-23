@@ -58,6 +58,7 @@ Item {
         verticalAlignment: Text.AlignBottom
         bottomPadding: 4
         leftPadding: 4
+        textFormat: Text.PlainText
         text: row.modelData.groupTitle || ""
         color: row.kaiki.accent1
         font.family: row.kaiki.fontUI
@@ -96,6 +97,7 @@ Item {
             anchors.leftMargin: 10
             anchors.rightMargin: 10
             verticalAlignment: Text.AlignVCenter
+            textFormat: Text.PlainText
             text: (row.modelData.open ? "▼  " : "▶  ") + (row.modelData.title || "") + " (" + (row.modelData.count || 0) + ")"
             color: row.kaiki.fg1
             font.family: row.kaiki.fontUI
@@ -118,6 +120,7 @@ Item {
                 spacing: 10
 
                 Text {
+                    textFormat: Text.PlainText
                     text: row.modelData.label || row.modelData.id || ""
                     color: row.absent ? row.kaiki.fg1 : row.kaiki.fg0
                     font.family: row.kaiki.fontUI
@@ -127,6 +130,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignRight
+                    textFormat: Text.PlainText
                     text: row.stateText
                     color: row.stateColor
                     font.family: row.kaiki.fontUI
@@ -140,6 +144,7 @@ Item {
                 spacing: 8
 
                 Text {
+                    textFormat: Text.PlainText
                     text: row.modelData.id || ""
                     color: row.kaiki.muted
                     font.family: row.kaiki.fontMono
@@ -147,6 +152,7 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
+                    textFormat: Text.PlainText
                     text: row.modelData.purpose || ""
                     color: row.kaiki.muted
                     font.family: row.kaiki.fontUI

@@ -86,8 +86,8 @@ type Backend interface {
 
 	CalendarDay(ctx context.Context, day string) ([]calendar.DayItem, error)
 	CalendarAdd(ctx context.Context, day, title, timeRange string) (calendar.DayItem, error)
-	CalendarToggle(ctx context.Context, day string, lineIdx int) (calendar.DayItem, error)
-	CalendarDelete(ctx context.Context, day string, lineIdx int) error
+	CalendarToggle(ctx context.Context, day string, item calendar.DayItem) (calendar.DayItem, error)
+	CalendarDelete(ctx context.Context, day string, item calendar.DayItem) error
 
 	PomodoroStatus(ctx context.Context) (calendar.PomodoroState, error)
 	PomodoroToggle(ctx context.Context) (calendar.PomodoroState, error)

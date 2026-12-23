@@ -35,7 +35,7 @@ func LoadVaultDayItems(v Vault, day string) ([]DayItem, error) {
 	return ParseDayItems(string(raw)), nil
 }
 
-// MonthMarkers scans YYYY-MM-DD.md notes in the active vault for the given month.
+// MonthMarkers counts the entries of every note the active vault has for the given month.
 func (s *Service) MonthMarkers(year, month int) (map[int]DayMarker, error) {
 	if year < 1970 || year > 9999 || month < 1 || month > 12 {
 		return nil, fmt.Errorf("%w: %04d-%02d", ErrInvalidDate, year, month)
@@ -48,39 +48,24 @@ func (s *Service) MonthMarkers(year, month int) (map[int]DayMarker, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanMonthDir(v, dir, year, month)
-}
-
-func scanMonthDir(v Vault, dir string, year, month int) (map[int]DayMarker, error) {
-	markers := make(map[int]DayMarker)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return markers, nil
-		}
+	// A folder that cannot be read is an error, not a month without notes.
+	if _, err := os.ReadDir(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read daily dir: %w", err)
 	}
-	prefix := fmt.Sprintf("%04d-%02d-", year, month)
-	for _, e := range entries {
-		if dayNum, ok := parseDailyNoteFilename(e, prefix); ok {
-			if items, lErr := LoadVaultDayItems(v, strings.TrimSuffix(e.Name(), ".md")); lErr == nil && len(items) > 0 {
-				markers[dayNum] = summarizeMarkers(items)
-			}
-		}
-	}
-	return markers, nil
+	return monthMarkers(v, year, time.Month(month)), nil
 }
 
-func parseDailyNoteFilename(e os.DirEntry, prefix string) (int, bool) {
-	name := e.Name()
-	if e.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".md") || len(name) != 13 {
-		return 0, false
+// monthMarkers asks for each day's note instead of listing the folder: a daily
+// note format can spread a month over subfolders, and only the way from a day
+// to its file is known for every format. A note that cannot be read has no marker.
+func monthMarkers(v Vault, year int, month time.Month) map[int]DayMarker {
+	markers := make(map[int]DayMarker)
+	for d := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC); d.Month() == month; d = d.AddDate(0, 0, 1) {
+		if items, err := LoadVaultDayItems(v, d.Format("2006-01-02")); err == nil && len(items) > 0 {
+			markers[d.Day()] = summarizeMarkers(items)
+		}
 	}
-	dt, err := parseISODate(strings.TrimSuffix(name, ".md"))
-	if err != nil {
-		return 0, false
-	}
-	return dt.Day(), true
+	return markers
 }
 
 func summarizeMarkers(items []DayItem) DayMarker {
@@ -142,7 +127,11 @@ func (s *Service) AddItem(day, title, timeRaw string) (DayItem, error) {
 }
 
 // ToggleItem toggles a checkbox [ ] <-> [x], ensuring the line is a real checkbox outside code blocks.
-func (s *Service) ToggleItem(day string, lineIdx int) (DayItem, error) {
+// seen is the DayItem.Line the caller was shown: when the note holds something
+// else on that line by now, the note stays as it is and the error is
+// ErrNoteChanged. An empty seen skips that check, for a caller that has only
+// the line number.
+func (s *Service) ToggleItem(day string, lineIdx int, seen string) (DayItem, error) {
 	s.noteMu.Lock()
 	defer s.noteMu.Unlock()
 
@@ -158,7 +147,7 @@ func (s *Service) ToggleItem(day string, lineIdx int) (DayItem, error) {
 	if err != nil {
 		return DayItem{}, err
 	}
-	if err := ensureCheckboxAt(lines, lineIdx); err != nil {
+	if err := ensureSeenLineAt(lines, lineIdx, seen); err != nil {
 		return DayItem{}, err
 	}
 	m := checkboxRe.FindStringSubmatch(lines[lineIdx])
@@ -175,7 +164,8 @@ func (s *Service) ToggleItem(day string, lineIdx int) (DayItem, error) {
 }
 
 // DeleteItem deletes a checkbox line from a daily note while protecting prose and headings from accidental removal.
-func (s *Service) DeleteItem(day string, lineIdx int) error {
+// seen guards the line as it does for ToggleItem.
+func (s *Service) DeleteItem(day string, lineIdx int, seen string) error {
 	s.noteMu.Lock()
 	defer s.noteMu.Unlock()
 
@@ -191,7 +181,7 @@ func (s *Service) DeleteItem(day string, lineIdx int) error {
 	if err != nil {
 		return err
 	}
-	if err := ensureCheckboxAt(lines, lineIdx); err != nil {
+	if err := ensureSeenLineAt(lines, lineIdx, seen); err != nil {
 		return err
 	}
 	lines = slices.Delete(lines, lineIdx, lineIdx+1)
@@ -260,6 +250,17 @@ func findPlanSection(lines []string, defaultHeading string) int {
 		}
 	}
 	return -1
+}
+
+func ensureSeenLineAt(lines []string, lineIdx int, seen string) error {
+	err := ensureCheckboxAt(lines, lineIdx)
+	if seen == "" {
+		return err
+	}
+	if err != nil || lineText(lines[lineIdx]) != seen {
+		return fmt.Errorf("%w: line %d is not that task any more", ErrNoteChanged, lineIdx)
+	}
+	return nil
 }
 
 func ensureCheckboxAt(lines []string, lineIdx int) error {

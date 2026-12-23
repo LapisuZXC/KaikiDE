@@ -120,6 +120,7 @@ func parseCheckboxLine(idx int, line string) (DayItem, bool) {
 				EndMin:   &en,
 				TimeStr:  tstr,
 				Title:    strings.TrimSpace(tm[5]),
+				Line:     lineText(line),
 			}, true
 		}
 	}
@@ -128,7 +129,14 @@ func parseCheckboxLine(idx int, line string) (DayItem, bool) {
 		Done:    done,
 		Kind:    "task",
 		Title:   body,
+		Line:    lineText(line),
 	}, true
+}
+
+// lineText is a line as clients see it. JSON cannot carry bytes that are not
+// UTF-8, so a line that has some is compared the way it is sent.
+func lineText(line string) string {
+	return strings.ToValidUTF8(line, "\uFFFD")
 }
 
 func resolveEventEndAndLabel(st int, endH, endM string) (int, string) {

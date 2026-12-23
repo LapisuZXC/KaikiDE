@@ -14,6 +14,7 @@ var (
 	ErrInvalidDate   = errors.New("invalid calendar date")
 	ErrInvalidTime   = errors.New("invalid time range")
 	ErrInvalidLine   = errors.New("invalid task line index")
+	ErrNoteChanged   = errors.New("the note changed since it was shown")
 	ErrInvalidVault  = errors.New("invalid vault")
 	ErrInvalidPreset = errors.New("invalid pomodoro preset")
 	ErrInvalidState  = errors.New("invalid state file")
@@ -28,6 +29,9 @@ type Vault struct {
 	Source      string `json:"source"`
 	Path        string `json:"path"`
 	DailyFolder string `json:"daily_folder"`
+	// DailyFormat is the Moment.js format that names the notes, as set in
+	// Obsidian; empty means YYYY-MM-DD.
+	DailyFormat string `json:"daily_format,omitempty"`
 	IsOpen      bool   `json:"is_open"`
 }
 
@@ -40,6 +44,9 @@ type DayItem struct {
 	EndMin   *int   `json:"end_min,omitempty"`
 	TimeStr  string `json:"time_str,omitempty"`
 	Title    string `json:"title"`
+	// Line is the whole line as it stood in the note. A client sends it back
+	// with LineIdx to change the item (see ToggleItem).
+	Line string `json:"line"`
 }
 
 // DayMarker aggregates entry counts for one calendar day.

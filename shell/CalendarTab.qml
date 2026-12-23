@@ -111,6 +111,7 @@ SettingsSection {
                 Layout.fillWidth: true
                 visible: !tab.kaiki.connected || tab.loadError !== "" || tab.leadProblem !== ""
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
                 text: !tab.kaiki.connected
                     ? "kaikid is not running: nothing can be read or changed here."
                     : tab.loadError !== ""
@@ -147,6 +148,7 @@ SettingsSection {
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
                 text: tab.kaiki.vaults.length > 1
                     ? "Picking an Obsidian vault is the permission to read and write its Daily Notes folder. Only checkbox lines are changed. Until then no vault is touched."
                     : "Notes are plain Markdown files in KaikiDE's own Local vault. Obsidian vaults are offered here once Obsidian has some."

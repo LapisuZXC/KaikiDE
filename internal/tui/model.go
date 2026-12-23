@@ -89,7 +89,10 @@ type Model struct {
 	clips    []menu.ClipEntry
 	themes   []theme.Summary
 	calItems []calendar.DayItem
-	pomo     calendar.PomodoroState
+	// calItemsDay is the day calItems belong to. It trails calDay while the next
+	// day loads, and a key pressed meanwhile acts on the rows on screen.
+	calItemsDay string
+	pomo        calendar.PomodoroState
 }
 
 // NewModel creates a deterministic tea.Model for the given mode and Backend without starting a TTY.
@@ -256,7 +259,7 @@ func (m Model) applyModeLoaded(msg modeLoadedMsg) Model {
 	case ModeTheme:
 		m.themes = msg.themes
 	case ModeCalendar:
-		m.calItems = msg.calItems
+		m.calItems, m.calItemsDay = msg.calItems, msg.calDay
 	case ModePomodoro:
 		m.pomo = msg.pomo
 	}
@@ -274,7 +277,13 @@ func (m Model) isStaleLoad(msg modeLoadedMsg) bool {
 func (m Model) applyActionResult(msg actionResultMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.errText = msg.err.Error()
-		return m, nil
+		if !msg.reload {
+			return m, nil
+		}
+		// The load that follows clears errText; the status line keeps the reason.
+		m.status = m.errText
+		m.loadSeq++
+		return m, m.loadModeCmd(m.mode, m.loadSeq)
 	}
 	m.errText = ""
 	if msg.status != "" {

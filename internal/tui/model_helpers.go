@@ -78,9 +78,9 @@ func (m Model) deleteSelectedCalendarTask() (tea.Model, tea.Cmd) {
 	if len(rows) == 0 || m.cursor >= len(rows) || rows[m.cursor].calItem == nil {
 		return m, nil
 	}
-	ctx, backend, day, lineIdx := m.ctx, m.backend, m.formatCalDay(), rows[m.cursor].calItem.LineIdx
-	return m, runCheckedAction(backend, "Deleted task", true, func(b Backend) error {
-		return b.CalendarDelete(ctx, day, lineIdx)
+	ctx, day, item := m.ctx, m.calItemsDay, *rows[m.cursor].calItem
+	return m, runSeenTaskAction(m.backend, "Deleted task", func(b Backend) error {
+		return b.CalendarDelete(ctx, day, item)
 	})
 }
 

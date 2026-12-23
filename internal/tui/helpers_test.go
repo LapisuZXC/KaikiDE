@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ type fakeBackend struct {
 	clipCalls  []string
 	calByDay   map[string][]calendar.DayItem
 	calCalls   []string
+	calErr     error
 	pomo       calendar.PomodoroState
 	pomoCalls  []string
 	eventsCh   <-chan protocol.Event
@@ -211,12 +213,15 @@ func (f *fakeBackend) CalendarAdd(_ context.Context, day, title, timeRange strin
 	return item, nil
 }
 
-func (f *fakeBackend) CalendarToggle(_ context.Context, day string, lineIdx int) (calendar.DayItem, error) {
+func (f *fakeBackend) CalendarToggle(_ context.Context, day string, item calendar.DayItem) (calendar.DayItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calCalls = append(f.calCalls, "toggle:"+day)
+	if f.calErr != nil {
+		return calendar.DayItem{}, f.calErr
+	}
 	for i := range f.calByDay[day] {
-		if f.calByDay[day][i].LineIdx == lineIdx {
+		if f.calByDay[day][i].LineIdx == item.LineIdx {
 			f.calByDay[day][i].Done = !f.calByDay[day][i].Done
 			return f.calByDay[day][i], nil
 		}
@@ -224,11 +229,11 @@ func (f *fakeBackend) CalendarToggle(_ context.Context, day string, lineIdx int)
 	return calendar.DayItem{}, nil
 }
 
-func (f *fakeBackend) CalendarDelete(_ context.Context, day string, _ int) error {
+func (f *fakeBackend) CalendarDelete(_ context.Context, day string, item calendar.DayItem) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calCalls = append(f.calCalls, "delete:"+day)
-	return nil
+	f.calCalls = append(f.calCalls, strings.TrimSuffix("delete:"+day+":"+item.Line, ":"))
+	return f.calErr
 }
 
 func (f *fakeBackend) PomodoroStatus(_ context.Context) (calendar.PomodoroState, error) {

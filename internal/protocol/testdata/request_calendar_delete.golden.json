@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":14,"method":"v1/calendar.delete","params":{"day":"2026-12-11","line_idx":7,"line":"- [ ] 14:00-15:30 Review"}}

@@ -76,6 +76,7 @@ SettingsSection {
                 spacing: 10
 
                 Text {
+                    textFormat: Text.PlainText
                     text: "Theme: " + kaiki.themeShort + " · Active: " + kaiki.animEffective + " · Plugin: " + (kaiki.pluginLoaded ? "yes" : "no")
                     color: kaiki.accent1
                     font.family: kaiki.fontUI
@@ -84,6 +85,7 @@ SettingsSection {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     text: kaiki.animFallbackReason !== "" ? "(" + kaiki.animFallbackReason + ")" : ""
                     color: kaiki.warn
                     font.family: kaiki.fontUI

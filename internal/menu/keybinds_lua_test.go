@@ -113,6 +113,7 @@ func TestKeybindsDescriptionWins(t *testing.T) {
 		{"SUPER+K", "Krita", "apps"},
 		{"SUPER+SHIFT+T", "Pick a theme", "configuration"},
 		{"SUPER+E", "Files (thunar)", "apps"},
+		{"SUPER+M", "Power menu", "apps"},
 		{"SUPER+Q", "Kill window", "windows"},
 		{"SUPER+B", "Web browser", "apps"},
 	}
@@ -123,9 +124,6 @@ func TestKeybindsDescriptionWins(t *testing.T) {
 	}
 	if e := byKeys["SUPER+B"]; e.Command != "firefox" {
 		t.Errorf("SUPER+B command = %q, want firefox", e.Command)
-	}
-	if e, ok := byKeys["SUPER+M"]; ok {
-		t.Errorf("power bind must stay excluded by its description: %+v", e)
 	}
 }
 

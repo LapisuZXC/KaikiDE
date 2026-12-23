@@ -179,6 +179,7 @@ Column {
         visible: sys.kaiki.connected && sys.ready && !!sys.status.file_error
         width: sys.width
         wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         text: sys.ready && sys.status.file_error ? "Not in effect, the defaults are used: " + sys.status.file_error : ""
         color: sys.kaiki.err
         font.family: sys.kaiki.fontUI
@@ -193,6 +194,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, sys.width - openButton.width - 12)
             elide: Text.ElideMiddle
+            textFormat: Text.PlainText
             text: "Managed by your " + sys.managedBy + ". KaikiDE does not change it."
             color: sys.kaiki.warn
             font.family: sys.kaiki.fontUI

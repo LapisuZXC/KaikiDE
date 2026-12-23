@@ -78,6 +78,9 @@ type calendarAddParams struct {
 type calendarLineParams struct {
 	Day     string `json:"day"`
 	LineIdx *int   `json:"line_idx"`
+	// Line is the "line" of the item the client was shown. Without it only the
+	// number is checked: a client written for the earlier contract does not send it.
+	Line string `json:"line,omitempty"`
 }
 
 type calendarDeleteResult struct {
@@ -266,7 +269,7 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
 	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore,
+	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore,
 		desktop.ErrInvalidFile, desktop.ErrUserManaged):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	case errorsIsAny(err,

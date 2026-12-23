@@ -157,6 +157,7 @@ SettingsSection {
         Text {
             Layout.fillWidth: true
             leftPadding: 2
+            textFormat: Text.PlainText
             text: "The files behind these settings. Click one, or press Enter, to open it in " + (root.opensWith || "your editor") + "."
             color: kaiki.fg1
             font.family: kaiki.fontUI

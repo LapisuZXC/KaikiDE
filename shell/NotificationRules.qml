@@ -95,6 +95,7 @@ Flickable {
                             font.pixelSize: 16
                         }
                         Text {
+                            textFormat: Text.PlainText
                             text: rules.nameOf(row.modelData)
                             color: rules.kaiki.fg0
                             font.family: rules.kaiki.fontUI

@@ -43,6 +43,15 @@ type notifyReplyParams struct {
 	Text string  `json:"text"`
 }
 
+type notifyOpenParams struct {
+	// Link is a file:// link from a notification's body_html.
+	Link string `json:"link"`
+}
+
+type notifyOpenResult struct {
+	Path string `json:"path"`
+}
+
 type notifyModeParams struct {
 	Mode string `json:"mode"`
 }
@@ -59,7 +68,7 @@ func mapNotifyError(err error) *protocol.RPCError {
 	switch {
 	case errors.Is(err, notify.ErrNotFound):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, notify.ErrNoSuchAction, notify.ErrNoReply, notify.ErrBadMode):
+	case errorsIsAny(err, notify.ErrNoSuchAction, notify.ErrNoReply, notify.ErrBadMode, notify.ErrBadLink):
 		return invalidParams(err.Error())
 	default:
 		return mapDomainRPCError(err)
@@ -131,6 +140,22 @@ func (d *daemonRuntime) registerNotifyActionHandlers() {
 		}
 		return notifyAck(), nil
 	})
+	d.srv.Handle(protocol.MethodNotifyOpen, d.handleNotifyOpen)
+}
+
+func (d *daemonRuntime) handleNotifyOpen(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p notifyOpenParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	path, err := notify.LinkedFile(p.Link)
+	if err != nil {
+		return nil, mapNotifyError(err)
+	}
+	if err := startDetached(d.stderr, []string{"xdg-open", path}); err != nil {
+		return nil, mapNotifyError(err)
+	}
+	return notifyOpenResult{Path: path}, nil
 }
 
 func (d *daemonRuntime) registerNotifyModeHandlers() {

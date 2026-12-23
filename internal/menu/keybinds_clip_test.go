@@ -55,7 +55,7 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 		// Incompatible live overrides must NOT keep stale catalog action or category.
 		{Modmask: 64, Key: "f", Dispatcher: "exec", Arg: "firefox"},
 		{Modmask: 64, Key: "e", Dispatcher: "exec", Arg: "obsidian"},
-		// Excluded live override removes stale catalog entry too.
+		// A media command on an ordinary key is a bind like any other.
 		{Modmask: 64, Key: "space", Dispatcher: "exec", Arg: "playerctl play-pause"},
 		// Configuration (theme/wallpaper/clock) and cleaned ~/.local/bin/ labels.
 		{Modmask: 65, Key: "w", Dispatcher: "exec", Arg: "~/.local/bin/kaiki ui settings"},
@@ -67,7 +67,7 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 		{Modmask: 64, Key: "left", Dispatcher: "movefocus", Arg: "left"},
 		{Modmask: 64, Key: "s", Dispatcher: "togglespecialworkspace", Arg: "magic"},
 		{Modmask: 65, Key: "s", Dispatcher: "movetoworkspace", Arg: "special:magic"},
-		// Excluded media and tools binds.
+		// Hardware keys are left out; kaiki's own tools are not.
 		{Modmask: 0, Key: "XF86AudioRaiseVolume", Dispatcher: "exec", Arg: "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"},
 		{Modmask: 0, Key: "XF86MonBrightnessUp", Dispatcher: "exec", Arg: "brightnessctl s 10%+"},
 		{Modmask: 64, Key: "m", Dispatcher: "exec", Arg: "~/.local/bin/kaiki menu power"},
@@ -137,6 +137,15 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 		t.Errorf("SUPER+SHIFT+S = %+v, want windows Move window to scratchpad (magic)", e)
 	}
 
+	for keys, action := range map[string]string{
+		"SUPER+SPACE": "playerctl play-pause", "SUPER+M": "kaiki menu power", "SUPER+SHIFT+V": "kaiki ui clip",
+		"SUPER+SLASH": "kaiki ui keybinds", "SUPER+SHIFT+P": "screenshot-edit",
+	} {
+		if e := byKeys[keys]; e.Action != action {
+			t.Errorf("%s = %+v, want action %q", keys, e, action)
+		}
+	}
+
 	// Collapsed workspace ranges.
 	if e := byKeys["SUPER+1-0"]; e.Category != "windows" || e.Action != "Switch workspace (1-10)" {
 		t.Errorf("SUPER+1-0 = %+v, want collapsed Switch workspace (1-10)", e)
@@ -146,8 +155,7 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 	}
 	for _, shouldBeAbsent := range []string{
 		"SUPER+1", "SUPER+0", "SUPER+SHIFT+1", "SUPER+SHIFT+0",
-		"SUPER+SPACE", "XF86AUDIORAISEVOLUME", "XF86MONBRIGHTNESSUP",
-		"SUPER+M", "SUPER+SHIFT+V", "SUPER+SLASH", "SUPER+SHIFT+P",
+		"XF86AUDIORAISEVOLUME", "XF86MONBRIGHTNESSUP",
 	} {
 		if e, exists := byKeys[shouldBeAbsent]; exists {
 			t.Errorf("unexpected bind %s present: %+v", shouldBeAbsent, e)

@@ -142,14 +142,14 @@ func runCalendarAdd(ctx context.Context, svc *calendar.Service, args []string, a
 }
 
 func runCalendarToggle(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	day, idx, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] toggle <YYYY-MM-DD> <line-idx>", stderr)
+	p, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] toggle [--line=<text>] <YYYY-MM-DD> <line-idx>", stderr)
 	if !ok {
 		return 2
 	}
 	var item calendar.DayItem
-	used, err := tryDaemonCall(ctx, protocol.MethodCalendarToggle, calendarLineParams{Day: day, LineIdx: &idx}, &item)
+	used, err := tryDaemonCall(ctx, protocol.MethodCalendarToggle, p, &item)
 	if !used {
-		item, err = svc.ToggleItem(day, idx)
+		item, err = svc.ToggleItem(p.Day, *p.LineIdx, p.Line)
 	}
 	if err != nil {
 		return calendarError(stderr, err)
@@ -158,20 +158,20 @@ func runCalendarToggle(ctx context.Context, svc *calendar.Service, args []string
 }
 
 func runCalendarDelete(ctx context.Context, svc *calendar.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	day, idx, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] delete <YYYY-MM-DD> <line-idx>", stderr)
+	p, ok := parseDayLineArgs(args, "Usage: kaiki calendar [--json] delete [--line=<text>] <YYYY-MM-DD> <line-idx>", stderr)
 	if !ok {
 		return 2
 	}
-	res := calendarDeleteResult{Deleted: true, Day: day, LineIdx: idx}
-	used, err := tryDaemonCall(ctx, protocol.MethodCalendarDelete, calendarLineParams{Day: day, LineIdx: &idx}, &res)
+	res := calendarDeleteResult{Deleted: true, Day: p.Day, LineIdx: *p.LineIdx}
+	used, err := tryDaemonCall(ctx, protocol.MethodCalendarDelete, p, &res)
 	if !used {
-		err = svc.DeleteItem(day, idx)
+		err = svc.DeleteItem(p.Day, *p.LineIdx, p.Line)
 	}
 	if err != nil {
 		return calendarError(stderr, err)
 	}
 	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) {
-		_, _ = fmt.Fprintf(w, "deleted %s line %d\n", day, idx)
+		_, _ = fmt.Fprintf(w, "deleted %s line %d\n", p.Day, *p.LineIdx)
 	})
 }
 
@@ -228,17 +228,33 @@ func parseCalendarAddArgs(args []string, stderr io.Writer) (calendarAddParams, b
 	return p, true
 }
 
-func parseDayLineArgs(args []string, usage string, stderr io.Writer) (string, int, bool) {
-	if len(args) != 2 {
+func parseDayLineArgs(args []string, usage string, stderr io.Writer) (calendarLineParams, bool) {
+	var p calendarLineParams
+	var positional []string
+	for _, a := range args {
+		line, isLine := strings.CutPrefix(a, "--line=")
+		switch {
+		// An empty text, say from an unset variable, must not switch the check off.
+		case isLine && line == "":
+			_, _ = fmt.Fprintln(stderr, "kaiki calendar: --line cannot be empty")
+			return p, false
+		case isLine:
+			p.Line = line
+		default:
+			positional = append(positional, a)
+		}
+	}
+	if len(positional) != 2 {
 		_, _ = fmt.Fprintln(stderr, usage)
-		return "", 0, false
+		return p, false
 	}
-	idx, err := strconv.Atoi(args[1])
+	idx, err := strconv.Atoi(positional[1])
 	if err != nil || idx < 0 {
-		_, _ = fmt.Fprintf(stderr, "kaiki calendar: invalid line index %q\n", args[1])
-		return "", 0, false
+		_, _ = fmt.Fprintf(stderr, "kaiki calendar: invalid line index %q\n", positional[1])
+		return p, false
 	}
-	return args[0], idx, true
+	p.Day, p.LineIdx = positional[0], &idx
+	return p, true
 }
 
 func formatCalendarVaults(w io.Writer, res calendarVaultsResult) {
@@ -289,7 +305,7 @@ func printCalendarUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  settings [--dry-run] [--reminder-lead=<0-120|default>]")
 	_, _ = fmt.Fprintln(w, "  day [YYYY-MM-DD] | month [YYYY-MM]")
 	_, _ = fmt.Fprintln(w, "  add [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>")
-	_, _ = fmt.Fprintln(w, "  toggle <YYYY-MM-DD> <line-idx> | delete <YYYY-MM-DD> <line-idx>")
+	_, _ = fmt.Fprintln(w, "  toggle | delete [--line=<text>] <YYYY-MM-DD> <line-idx>")
 	_, _ = fmt.Fprintln(w, "  open [--dry-run] [YYYY-MM-DD]")
 }
 

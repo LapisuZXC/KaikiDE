@@ -85,12 +85,16 @@ type Incoming struct {
 
 // Notification is one notification as the shell draws it.
 type Notification struct {
-	ID               uint32    `json:"id"`
-	App              string    `json:"app"`
-	AppName          string    `json:"app_name"`
-	AppIcon          string    `json:"app_icon"`
-	Summary          string    `json:"summary"`
-	Body             string    `json:"body"`
+	ID      uint32 `json:"id"`
+	App     string `json:"app"`
+	AppName string `json:"app_name"`
+	AppIcon string `json:"app_icon"`
+	Summary string `json:"summary"`
+	// Body is the body as the sender wrote it, markup and all: not for display.
+	Body string `json:"body"`
+	// BodyHTML is the body as rich text that is safe to show (see BodyHTML the
+	// function). Empty means Body is plain text, to be shown as it is.
+	BodyHTML         string    `json:"body_html,omitempty"`
 	Image            string    `json:"image"`
 	Urgency          Urgency   `json:"urgency"`
 	ExpireMS         int32     `json:"expire_ms"`

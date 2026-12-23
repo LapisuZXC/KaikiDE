@@ -300,7 +300,7 @@ func (d *daemonRuntime) rpcCalendarToggle(_ context.Context, raw json.RawMessage
 	if p.LineIdx == nil {
 		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "line_idx is required"}
 	}
-	item, err := d.calSvc.ToggleItem(p.Day, *p.LineIdx)
+	item, err := d.calSvc.ToggleItem(p.Day, *p.LineIdx, p.Line)
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
@@ -316,7 +316,7 @@ func (d *daemonRuntime) rpcCalendarDelete(_ context.Context, raw json.RawMessage
 	if p.LineIdx == nil {
 		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "line_idx is required"}
 	}
-	if err := d.calSvc.DeleteItem(p.Day, *p.LineIdx); err != nil {
+	if err := d.calSvc.DeleteItem(p.Day, *p.LineIdx, p.Line); err != nil {
 		return nil, mapDomainRPCError(err)
 	}
 	res := calendarDeleteResult{Deleted: true, Day: p.Day, LineIdx: *p.LineIdx}

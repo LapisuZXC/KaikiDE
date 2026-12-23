@@ -102,6 +102,7 @@ func (s *Store) Notify(in Incoming) Arrival {
 		Time:             s.now(),
 		Read:             s.hubOpen,
 	}
+	n.BodyHTML = BodyHTML(n.Body)
 	if n.Urgency == "" {
 		n.Urgency = UrgencyNormal
 	}

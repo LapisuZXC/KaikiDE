@@ -68,36 +68,39 @@ func (s *Service) readObsidianVaults() []Vault {
 		if entry.Path == "" || statErr != nil || !info.IsDir() {
 			continue
 		}
+		folder, format := readDailyNotesSettings(vp)
 		out = append(out, Vault{
 			Name:        filepath.Base(vp),
 			Source:      SourceObsidian,
 			Path:        vp,
-			DailyFolder: readDailyNotesFolder(vp),
+			DailyFolder: folder,
+			DailyFormat: format,
 			IsOpen:      entry.Open,
 		})
 	}
 	return out
 }
 
-func readDailyNotesFolder(vaultPath string) string {
+// readDailyNotesSettings reads where the vault's Daily Notes plugin keeps its
+// notes and how it names them.
+func readDailyNotesSettings(vaultPath string) (folder, format string) {
 	raw, err := os.ReadFile(filepath.Clean(filepath.Join(vaultPath, ".obsidian", "daily-notes.json")))
 	if err != nil {
-		return "daily_notes"
+		return "daily_notes", ""
 	}
 	var dn struct {
 		Folder string `json:"folder"`
+		Format any    `json:"format"`
 	}
 	if err := json.Unmarshal(raw, &dn); err != nil {
-		return "daily_notes"
+		return "daily_notes", ""
 	}
-	folder := strings.Trim(strings.TrimSpace(dn.Folder), "/")
-	if folder == "" {
-		return ""
+	format, _ = dn.Format.(string)
+	folder = strings.Trim(strings.TrimSpace(dn.Folder), "/")
+	if folder != "" && !isSafeRelativeFolder(folder) {
+		folder = "daily_notes"
 	}
-	if !isSafeRelativeFolder(folder) {
-		return "daily_notes"
-	}
-	return folder
+	return folder, format
 }
 
 // ActiveVault returns the vault the notes live in alongside all available vaults.
@@ -210,15 +213,36 @@ func DailyFolderPath(v Vault) (string, error) {
 }
 
 // DailyNotePath validates YYYY-MM-DD and returns a safe file path within the vault (including symlink checks).
+//
+// The note is named as the vault's DailyFormat says, or YYYY-MM-DD without a
+// format kaiki can follow. A YYYY-MM-DD note that is already there keeps the
+// day whatever the format: kaiki made such notes before it read the format,
+// and their tasks must not vanish.
 func DailyNotePath(v Vault, day string) (string, error) {
-	if _, err := parseISODate(day); err != nil {
+	date, err := parseISODate(day)
+	if err != nil {
 		return "", err
 	}
 	dir, err := DailyFolderPath(v)
 	if err != nil {
 		return "", err
 	}
-	full := filepath.Join(dir, day+".md")
+	isoPath, err := safeNotePath(v, dir, day)
+	if err != nil {
+		return "", err
+	}
+	name, ok := dailyNoteName(v.DailyFormat, date)
+	if !ok {
+		return isoPath, nil
+	}
+	if _, err := os.Stat(isoPath); err == nil {
+		return isoPath, nil
+	}
+	return safeNotePath(v, dir, name)
+}
+
+func safeNotePath(v Vault, dir, name string) (string, error) {
+	full := filepath.Join(dir, name+".md")
 	if err := verifySafeContainedPath(filepath.Clean(v.Path), full); err != nil {
 		return "", err
 	}

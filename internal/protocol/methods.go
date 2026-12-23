@@ -73,6 +73,7 @@ const (
 	MethodNotifyRelease  = "v1/notify.release"
 	MethodNotifyInvoke   = "v1/notify.invoke"
 	MethodNotifyReply    = "v1/notify.reply"
+	MethodNotifyOpen     = "v1/notify.open"
 	MethodNotifyDND      = "v1/notify.dnd"
 	MethodNotifyHub      = "v1/notify.hub"
 	MethodNotifyRule     = "v1/notify.rule"

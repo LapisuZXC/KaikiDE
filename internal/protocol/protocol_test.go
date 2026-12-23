@@ -81,6 +81,10 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 		{"request_config_open.golden.json", 11, protocol.MethodConfigOpen, `{"id":"hypr/user.lua"}`},
 		{"request_theme_ui_set_patch.golden.json", 12, protocol.MethodThemeUISet, `{"radius":8}`},
 		{"request_desktop_set_patch.golden.json", 13, protocol.MethodDesktopSet, `{"osd":{"volume_step":2}}`},
+		// A task is named by its line number and the line the client was shown.
+		{"request_calendar_delete.golden.json", 14, protocol.MethodCalendarDelete, `{"day":"2026-12-11","line_idx":7,"line":"- [ ] 14:00-15:30 Review"}`},
+		// kaikid opens a file link: it decides whether the file may be opened.
+		{"request_notify_open.golden.json", 15, protocol.MethodNotifyOpen, `{"link":"file:///tmp/shot.png"}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {

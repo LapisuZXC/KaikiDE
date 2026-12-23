@@ -128,6 +128,7 @@ ColumnLayout {
 
                 Text {
                     visible: !!modelData.is_image
+                    textFormat: Text.PlainText
                     text: "[IMG " + (modelData.dims || modelData.format || "") + "]"
                     color: kaiki ? kaiki.accent2 : "#8e9099"
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
@@ -136,6 +137,7 @@ ColumnLayout {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     text: modelData.preview || ""
                     color: kaiki ? kaiki.fg0 : "#ededf0"
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"

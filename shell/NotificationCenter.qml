@@ -139,7 +139,7 @@ Scope {
     // Stands in for an entry that already left the history while its view is
     // still animating out, so the views need not know the entry's fields.
     function blankEntry(nid, app) {
-        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", transient: false, muted: false };
+        return { nid: nid, app: app, appName: "", appIcon: "", kanji: "札", summary: "", body: "", bodyHtml: "", image: "", urgency: "normal", expire: -1, time: new Date(), read: true, actions: [], hasReply: false, replyPlaceholder: "", transient: false, muted: false };
     }
 
     // One notification as kaikid sends it, in the shape the views use.
@@ -152,6 +152,7 @@ Scope {
             kanji: kanjiFor(n.app),
             summary: n.summary || "",
             body: n.body || "",
+            bodyHtml: n.body_html || "",
             image: n.image || "",
             urgency: n.urgency || "normal",
             // Seconds, as the popups count; -1 is "the server's default".
@@ -259,6 +260,12 @@ Scope {
 
     function rpc(method, params) {
         kaiki.call(method, params, null);
+    }
+
+    function openFile(link) {
+        kaiki.call("v1/notify.open", { link: link }, (res, err) => {
+            if (err) console.warn("notification link: " + err.message);
+        });
     }
 
     // A transient notification pops up but is never kept: it lives here, out
