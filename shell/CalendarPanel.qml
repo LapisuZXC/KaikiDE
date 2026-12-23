@@ -13,6 +13,9 @@ ColumnLayout {
     property string selectedDay: formatDateISO(today)
     property var monthMarkers: ({})
     property var dayItems: []
+    // The day dayItems belong to: it trails selectedDay while the next day loads,
+    // and a click meanwhile must reach the note whose rows are on screen.
+    property string dayItemsDay: ""
     property var gridCells: []
     property string statusMsg: ""
 
@@ -69,11 +72,28 @@ ColumnLayout {
 
     function loadDay() {
         if (!kaiki) return;
-        kaiki.call("v1/calendar.day", { day: selectedDay }, function(res) {
+        var day = selectedDay;
+        kaiki.call("v1/calendar.day", { day: day }, function(res) {
+            if (day !== selectedDay) return;
+            dayItemsDay = day;
             if (res && res.items) dayItems = res.items;
             else dayItems = [];
         });
     }
+
+    // Changes one listed task. The line goes back as it was listed, so kaikid
+    // refuses when the note holds something else there by now; either way the
+    // rows are read again.
+    function changeItem(method, item) {
+        if (!kaiki) return;
+        kaiki.call(method, { day: dayItemsDay, line_idx: item.line_idx, line: item.line }, function(res, err) {
+            statusMsg = err ? (err.message || "The note was not changed") : "";
+            loadDay();
+            loadMonth();
+        });
+    }
+
+    onSelectedDayChanged: statusMsg = ""
 
     function shiftMonth(delta) {
         var m = viewMonth + delta;
@@ -367,7 +387,15 @@ ColumnLayout {
                 model: panel.dayItems
 
                 delegate: Rectangle {
+                    id: itemRow
                     required property var modelData
+                    // One change per row: the rows are made anew once the note is read again.
+                    property bool sent: false
+                    function change(method) {
+                        if (sent) return;
+                        sent = true;
+                        panel.changeItem(method, modelData);
+                    }
                     width: itemsList.width
                     height: 38
                     radius: 8
@@ -387,13 +415,7 @@ ColumnLayout {
                             Text { anchors.centerIn: parent; text: modelData.done ? "✓" : ""; color: kaiki ? kaiki.accent1Fg : "#09090b"; font.bold: true; font.pixelSize: 11 }
                             MouseArea {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!kaiki) return;
-                                    kaiki.call("v1/calendar.toggle", { day: panel.selectedDay, line_idx: modelData.line_idx }, function() {
-                                        panel.loadDay();
-                                        panel.loadMonth();
-                                    });
-                                }
+                                onClicked: itemRow.change("v1/calendar.toggle")
                             }
                         }
 
@@ -423,17 +445,22 @@ ColumnLayout {
                             Text { anchors.centerIn: parent; text: "✕"; color: delM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
                             MouseArea {
                                 id: delM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!kaiki) return;
-                                    kaiki.call("v1/calendar.delete", { day: panel.selectedDay, line_idx: modelData.line_idx }, function() {
-                                        panel.loadDay();
-                                        panel.loadMonth();
-                                    });
-                                }
+                                onClicked: itemRow.change("v1/calendar.delete")
                             }
                         }
                     }
                 }
+            }
+
+            Text {
+                visible: panel.statusMsg !== ""
+                text: panel.statusMsg
+                textFormat: Text.PlainText
+                color: kaiki ? kaiki.warn : "#cfc096"
+                font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
             }
 
             // Quick add row

@@ -114,35 +114,40 @@ func (b *LiveBackend) CalendarAdd(ctx context.Context, day, title, timeRange str
 	return b.deps.Calendar.AddItem(day, title, timeRange)
 }
 
-// CalendarToggle toggles completion of a task line.
-func (b *LiveBackend) CalendarToggle(ctx context.Context, day string, lineIdx int) (calendar.DayItem, error) {
+type calendarLineParams struct {
+	Day     string `json:"day"`
+	LineIdx int    `json:"line_idx"`
+	Line    string `json:"line,omitempty"`
+}
+
+func seenLineParams(day string, seen calendar.DayItem) calendarLineParams {
+	return calendarLineParams{Day: day, LineIdx: seen.LineIdx, Line: seen.Line}
+}
+
+// CalendarToggle toggles completion of a task as it was shown; a note that
+// holds something else on its line by now is left alone.
+func (b *LiveBackend) CalendarToggle(ctx context.Context, day string, seen calendar.DayItem) (calendar.DayItem, error) {
 	var item calendar.DayItem
-	params := struct {
-		Day     string `json:"day"`
-		LineIdx int    `json:"line_idx"`
-	}{Day: day, LineIdx: lineIdx}
+	params := seenLineParams(day, seen)
 	if used, err := b.rpcCall(ctx, protocol.MethodCalendarToggle, params, &item); used {
 		return item, err
 	}
 	if b.deps.Calendar == nil {
 		return calendar.DayItem{}, fmt.Errorf("%w: calendar service unavailable", ErrNoBackend)
 	}
-	return b.deps.Calendar.ToggleItem(day, lineIdx)
+	return b.deps.Calendar.ToggleItem(day, seen.LineIdx, seen.Line)
 }
 
-// CalendarDelete deletes a task line from a daily note.
-func (b *LiveBackend) CalendarDelete(ctx context.Context, day string, lineIdx int) error {
-	params := struct {
-		Day     string `json:"day"`
-		LineIdx int    `json:"line_idx"`
-	}{Day: day, LineIdx: lineIdx}
+// CalendarDelete deletes a task as it was shown, guarded as CalendarToggle is.
+func (b *LiveBackend) CalendarDelete(ctx context.Context, day string, seen calendar.DayItem) error {
+	params := seenLineParams(day, seen)
 	if used, err := b.rpcCall(ctx, protocol.MethodCalendarDelete, params, nil); used {
 		return err
 	}
 	if b.deps.Calendar == nil {
 		return fmt.Errorf("%w: calendar service unavailable", ErrNoBackend)
 	}
-	return b.deps.Calendar.DeleteItem(day, lineIdx)
+	return b.deps.Calendar.DeleteItem(day, seen.LineIdx, seen.Line)
 }
 
 // PomodoroStatus returns the current Pomodoro timer state.

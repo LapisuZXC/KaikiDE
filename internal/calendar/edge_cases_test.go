@@ -65,7 +65,7 @@ func TestMarkdownEdgeCasesFencesCRLFCustomHeadingAndWhitespace(t *testing.T) {
 	}
 	assertLateEventBounds(t, items[0])
 
-	if _, err := svc.ToggleItem("2026-12-11", items[0].LineIdx); err != nil {
+	if _, err := svc.ToggleItem("2026-12-11", items[0].LineIdx, items[0].Line); err != nil {
 		t.Fatalf("ToggleItem: %v", err)
 	}
 	if _, err := svc.AddItem("2026-12-11", "Second agenda item", ""); err != nil {
@@ -209,7 +209,7 @@ func TestRemindersBoundariesDayRolloverDoneAndCanceledCtx(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddItem doneEv: %v", err)
 	}
-	if _, err := svc.ToggleItem("2026-12-11", doneEv.LineIdx); err != nil {
+	if _, err := svc.ToggleItem("2026-12-11", doneEv.LineIdx, doneEv.Line); err != nil {
 		t.Fatalf("ToggleItem doneEv: %v", err)
 	}
 	if _, err := svc.AddItem("2026-12-11", "Standup", "14:00"); err != nil {

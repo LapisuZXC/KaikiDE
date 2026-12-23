@@ -142,7 +142,11 @@ func (s *Service) AddItem(day, title, timeRaw string) (DayItem, error) {
 }
 
 // ToggleItem toggles a checkbox [ ] <-> [x], ensuring the line is a real checkbox outside code blocks.
-func (s *Service) ToggleItem(day string, lineIdx int) (DayItem, error) {
+// seen is the DayItem.Line the caller was shown: when the note holds something
+// else on that line by now, the note stays as it is and the error is
+// ErrNoteChanged. An empty seen skips that check, for a caller that has only
+// the line number.
+func (s *Service) ToggleItem(day string, lineIdx int, seen string) (DayItem, error) {
 	s.noteMu.Lock()
 	defer s.noteMu.Unlock()
 
@@ -158,7 +162,7 @@ func (s *Service) ToggleItem(day string, lineIdx int) (DayItem, error) {
 	if err != nil {
 		return DayItem{}, err
 	}
-	if err := ensureCheckboxAt(lines, lineIdx); err != nil {
+	if err := ensureSeenLineAt(lines, lineIdx, seen); err != nil {
 		return DayItem{}, err
 	}
 	m := checkboxRe.FindStringSubmatch(lines[lineIdx])
@@ -175,7 +179,8 @@ func (s *Service) ToggleItem(day string, lineIdx int) (DayItem, error) {
 }
 
 // DeleteItem deletes a checkbox line from a daily note while protecting prose and headings from accidental removal.
-func (s *Service) DeleteItem(day string, lineIdx int) error {
+// seen guards the line as it does for ToggleItem.
+func (s *Service) DeleteItem(day string, lineIdx int, seen string) error {
 	s.noteMu.Lock()
 	defer s.noteMu.Unlock()
 
@@ -191,7 +196,7 @@ func (s *Service) DeleteItem(day string, lineIdx int) error {
 	if err != nil {
 		return err
 	}
-	if err := ensureCheckboxAt(lines, lineIdx); err != nil {
+	if err := ensureSeenLineAt(lines, lineIdx, seen); err != nil {
 		return err
 	}
 	lines = slices.Delete(lines, lineIdx, lineIdx+1)
@@ -260,6 +265,17 @@ func findPlanSection(lines []string, defaultHeading string) int {
 		}
 	}
 	return -1
+}
+
+func ensureSeenLineAt(lines []string, lineIdx int, seen string) error {
+	err := ensureCheckboxAt(lines, lineIdx)
+	if seen == "" {
+		return err
+	}
+	if err != nil || lineText(lines[lineIdx]) != seen {
+		return fmt.Errorf("%w: line %d is not that task any more", ErrNoteChanged, lineIdx)
+	}
+	return nil
 }
 
 func ensureCheckboxAt(lines []string, lineIdx int) error {

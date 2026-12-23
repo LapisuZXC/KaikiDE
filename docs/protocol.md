@@ -55,6 +55,20 @@ sequenceDiagram
 
 The requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
 
+## Changing a listed task
+
+`v1/calendar.day` lists a note's tasks with `line_idx` and `line`, the whole line as it stands in the note. `v1/calendar.toggle` and `v1/calendar.delete` take both back:
+
+```json
+{"jsonrpc":"2.0","id":14,"method":"v1/calendar.delete","params":{"day":"2026-12-11","line_idx":7,"line":"- [ ] 14:00-15:30 Review"}}
+```
+
+- **The number says where, the text says what.** When the line no longer reads as sent, the answer is `validation_failed` (`-32002`) and the note stays as it is: read the day again and let the user choose anew. Send `line` unchanged; it is not a title.
+- **`line` is optional.** A client written for the earlier contract sends only `day` and `line_idx` and keeps working, with the old check alone: the line has to be a task. The same goes for a new client that got its items from an older `kaikid`, without `line`. New clients must send it.
+- The replies of `toggle` and `v1/calendar.add` carry the new `line`.
+
+`internal/protocol/testdata/request_calendar_delete.golden.json` pins the request.
+
 ## Cursor previews
 
 `v1/theme.cursors` takes no parameters and lists the installed cursor themes with PNGs of their cursors, for a picker ([`theme.md`](theme.md#cursor-previews)):

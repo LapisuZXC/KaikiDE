@@ -128,6 +128,34 @@ func TestModelDropsStaleOutOfOrderCalendarLoad(t *testing.T) {
 	}
 }
 
+func TestModelCalendarActsOnTheRowShown(t *testing.T) {
+	t.Parallel()
+
+	fb := newFakeBackend()
+	fb.calByDay["2026-12-11"] = []calendar.DayItem{{LineIdx: 1, Title: "Old task", Kind: "task", Line: "- [ ] Old task"}}
+	fb.calErr = calendar.ErrNoteChanged
+	m := tui.NewModel(context.Background(), tui.Config{Mode: tui.ModeCalendar, Backend: fb, Now: fixedNow})
+	m = runCmds(m, m.Init())
+
+	// The next day is asked for but not loaded: the rows are still day 11's.
+	next, _ := m.Update(keyMsg("l"))
+	_, cmd := next.(tui.Model).Update(keyMsg("d"))
+	_ = cmd()
+	if !slices.Equal(fb.calCalls, []string{"delete:2026-12-11:- [ ] Old task"}) {
+		t.Errorf("calCalls = %q, want the row's own day and line", fb.calCalls)
+	}
+
+	// A refusal reloads the rows and stays readable after the reload.
+	fb.calByDay["2026-12-11"] = []calendar.DayItem{{LineIdx: 1, Title: "New task", Kind: "task", Line: "- [ ] New task"}}
+	m = stepModel(m, keyMsg("d"))
+	if !strings.Contains(m.View(), "New task") || strings.Contains(m.View(), "Old task") {
+		t.Errorf("rows not reloaded after a refusal:\n%s", m.View())
+	}
+	if !strings.Contains(m.Status(), "the note changed since it was shown") {
+		t.Errorf("Status = %q, want the refusal", m.Status())
+	}
+}
+
 func TestModelNilBackendDoesNotPanic(t *testing.T) {
 	t.Parallel()
 

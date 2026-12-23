@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -47,7 +48,28 @@ func TestRunCLICalendarFallbackCRUDAndMonth(t *testing.T) {
 	}
 
 	assertCalendarDayAndMonth(t, added)
+	assertCalendarRefusesAStaleLine(t, added)
 	assertCalendarToggleAndDelete(t, added.LineIdx)
+}
+
+func assertCalendarRefusesAStaleLine(t *testing.T, added calendar.DayItem) {
+	t.Helper()
+	idx := strconv.Itoa(added.LineIdx)
+	for _, sub := range []string{"toggle", "delete"} {
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), []string{"calendar", sub, "--line=- [ ] other", "2026-12-11", idx}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "the note changed since it was shown") {
+			t.Errorf("calendar %s of a stale line: code=%d err=%q", sub, code, stderr.String())
+		}
+		if code := app.RunCLI(context.Background(), []string{"calendar", sub, "--line=", "2026-12-11", idx}, &stdout, &stderr); code != 2 {
+			t.Errorf("calendar %s with an empty --line: code=%d, want 2", sub, code)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	for _, line := range []string{"- [ ] 14:00-15:00 ML sync", "- [x] 14:00-15:00 ML sync"} {
+		if code := app.RunCLI(context.Background(), []string{"calendar", "toggle", "--line=" + line, "2026-12-11", idx}, &stdout, &stderr); code != 0 {
+			t.Errorf("calendar toggle --line=%q: code=%d err=%q", line, code, stderr.String())
+		}
+	}
 }
 
 func assertCalendarDayAndMonth(t *testing.T, added calendar.DayItem) {

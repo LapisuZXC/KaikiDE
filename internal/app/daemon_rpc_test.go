@@ -71,6 +71,7 @@ func assertCalendarRPCFullCRUDAndValidation(t *testing.T, client *ipc.Client) {
 	}
 
 	assertCalendarRPCInvalidParams(t, client)
+	assertCalendarRPCRefusesAStaleLine(t, client, added)
 	assertCalendarRPCToggleReadDelete(t, client, added.LineIdx)
 }
 
@@ -81,6 +82,28 @@ func assertCalendarRPCInvalidParams(t *testing.T, client *ipc.Client) {
 	assertRPCErrorCode(t, client.Call(context.Background(), protocol.MethodCalendarToggle, map[string]any{"day": "2026-12-15"}, nil), protocol.CodeInvalidParams)
 	// Partially zero month ({year:2026, month:0}) must error instead of substituting the current month.
 	assertRPCErrorCode(t, client.Call(context.Background(), protocol.MethodCalendarMonth, map[string]any{"year": 2026, "month": 0}, nil), protocol.CodeInvalidParams)
+}
+
+// The line a client was shown guards its request; a request without one, from a
+// client written for the earlier contract, is checked by number alone.
+func assertCalendarRPCRefusesAStaleLine(t *testing.T, client *ipc.Client, added calendar.DayItem) {
+	t.Helper()
+	if added.Line != "- [ ] 11:00 Review PR" {
+		t.Fatalf("added.Line = %q", added.Line)
+	}
+	stale := map[string]any{"day": "2026-12-15", "line_idx": added.LineIdx, "line": "- [ ] 10:00 Standup"}
+	assertRPCErrorCode(t, client.Call(context.Background(), protocol.MethodCalendarDelete, stale, nil), protocol.CodeValidationFailed)
+	assertRPCErrorCode(t, client.Call(context.Background(), protocol.MethodCalendarToggle, stale, nil), protocol.CodeValidationFailed)
+
+	seen := map[string]any{"day": "2026-12-15", "line_idx": added.LineIdx, "line": added.Line}
+	var toggled calendar.DayItem
+	if err := client.Call(context.Background(), protocol.MethodCalendarToggle, seen, &toggled); err != nil || !toggled.Done {
+		t.Fatalf("toggle of the line shown = (%+v, %v)", toggled, err)
+	}
+	seen["line"] = toggled.Line
+	if err := client.Call(context.Background(), protocol.MethodCalendarToggle, seen, &toggled); err != nil || toggled.Done {
+		t.Fatalf("toggle back = (%+v, %v)", toggled, err)
+	}
 }
 
 func assertCalendarRPCToggleReadDelete(t *testing.T, client *ipc.Client, lineIdx int) {

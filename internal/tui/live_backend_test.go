@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
@@ -32,7 +33,7 @@ func TestLiveBackendThemeRPCs(t *testing.T) {
 func TestLiveBackendCalendarRPCs(t *testing.T) {
 	t.Parallel()
 
-	sock, _, gotToggleLineIdx := startCalendarThemeRPCServer(t)
+	sock, _, gotLines := startCalendarThemeRPCServer(t)
 	lb := tui.NewLiveBackend(tui.LiveDeps{SocketPath: sock})
 	ctx := context.Background()
 
@@ -42,19 +43,24 @@ func TestLiveBackendCalendarRPCs(t *testing.T) {
 	if _, err := lb.CalendarAdd(ctx, "2026-12-11", "Added", "10:00-11:00"); err != nil {
 		t.Fatalf("CalendarAdd: %v", err)
 	}
-	if _, err := lb.CalendarToggle(ctx, "2026-12-11", 0); err != nil || *gotToggleLineIdx == nil || **gotToggleLineIdx != 0 {
-		t.Fatalf("CalendarToggle(0) = (%v, idx=%v)", err, *gotToggleLineIdx)
+	seen := calendar.DayItem{LineIdx: 0, Title: "Zero-idx task", Line: "- [ ] Zero-idx task"}
+	if _, err := lb.CalendarToggle(ctx, "2026-12-11", seen); err != nil {
+		t.Fatalf("CalendarToggle: %v", err)
 	}
-	if err := lb.CalendarDelete(ctx, "2026-12-11", 0); err != nil {
+	if err := lb.CalendarDelete(ctx, "2026-12-11", seen); err != nil {
 		t.Fatalf("CalendarDelete: %v", err)
+	}
+	want := `{"day":"2026-12-11","line_idx":0,"line":"- [ ] Zero-idx task"}`
+	if !slices.Equal(*gotLines, []string{want, want}) {
+		t.Errorf("toggle and delete params = %q, want %q twice", *gotLines, want)
 	}
 }
 
-func startCalendarThemeRPCServer(t *testing.T) (string, *string, **int) {
+func startCalendarThemeRPCServer(t *testing.T) (string, *string, *[]string) {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "kaiki.sock")
 	srv := ipc.NewServer(sock)
-	var gotToggleLineIdx *int
+	var gotLines []string
 	var gotSwitched string
 
 	srv.Handle(protocol.MethodThemeCurrent, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
@@ -75,14 +81,11 @@ func startCalendarThemeRPCServer(t *testing.T) (string, *string, **int) {
 		return calendar.DayItem{LineIdx: 2, Title: "Added", TimeStr: "10:00-11:00"}, nil
 	})
 	srv.Handle(protocol.MethodCalendarToggle, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
-		var p struct {
-			LineIdx *int `json:"line_idx"`
-		}
-		_ = json.Unmarshal(raw, &p)
-		gotToggleLineIdx = p.LineIdx
+		gotLines = append(gotLines, string(raw))
 		return calendar.DayItem{LineIdx: 0, Done: true}, nil
 	})
-	srv.Handle(protocol.MethodCalendarDelete, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	srv.Handle(protocol.MethodCalendarDelete, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		gotLines = append(gotLines, string(raw))
 		return map[string]any{"deleted": true}, nil
 	})
 
@@ -98,7 +101,7 @@ func startCalendarThemeRPCServer(t *testing.T) (string, *string, **int) {
 		_ = srv.Shutdown(context.Background())
 		<-done
 	})
-	return sock, &gotSwitched, &gotToggleLineIdx
+	return sock, &gotSwitched, &gotLines
 }
 
 func TestLiveBackendCanceledCtxSkipsLocalFallback(t *testing.T) {

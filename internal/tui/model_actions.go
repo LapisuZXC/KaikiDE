@@ -315,11 +315,22 @@ func (m Model) execCalendarToggleRow(row listRow) (tea.Model, tea.Cmd) {
 	if row.calItem == nil {
 		return m, nil
 	}
-	ctx, backend, day, lineIdx := m.ctx, m.backend, m.formatCalDay(), row.calItem.LineIdx
-	return m, runCheckedAction(backend, "Updated task", true, func(b Backend) error {
-		_, err := b.CalendarToggle(ctx, day, lineIdx)
+	ctx, day, item := m.ctx, m.calItemsDay, *row.calItem
+	return m, runSeenTaskAction(m.backend, "Updated task", func(b Backend) error {
+		_, err := b.CalendarToggle(ctx, day, item)
 		return err
 	})
+}
+
+// runSeenTaskAction reloads the day after a refusal too: the usual reason for
+// one is that the rows on screen are out of date.
+func runSeenTaskAction(backend Backend, status string, fn func(Backend) error) tea.Cmd {
+	return func() tea.Msg {
+		if backend == nil {
+			return actionResultMsg{err: ErrNoBackend}
+		}
+		return actionResultMsg{status: status, reload: true, err: fn(backend)}
+	}
 }
 
 func (m Model) executeConfirmedCmd(p pendingConfirm) tea.Cmd {
