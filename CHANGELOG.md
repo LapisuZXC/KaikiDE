@@ -41,6 +41,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ### Fixes
 - **Security:** a wallpaper's file name can no longer add settings to `hyprlock.conf`. A line break in the name of a file inside a theme or wallpaper pack let `kaiki theme import` put a command on the lock screen. Names with control characters are now refused, and files that already have them are skipped.
 - A first install from a TTY or over ssh no longer starts kaikid before there is a desktop. It stayed without Hyprland for the whole first session: an empty window list in the apps hub, and themes that did not apply live. A session started without UWSM restarts a kaikid left over from an earlier one.
+- A config file that is a symbolic link, for example into a dotfiles repository, stays a link: KaikiDE writes the file it points to. Before, settings, theme switches and `kaiki deploy apply` replaced the link with a copy. Files a pack puts under `~/.config` still never go through a link.
 - Changing the wallpaper leaves `hyprlock.conf`, rofi's theme and the login screen alone when their targets are off in `targets.json`.
 - The screen turns off when idle again: `hypridle.conf` called `hyprctl dispatch dpms` in the syntax from before Hyprland's Lua config, which fails. `kaiki deploy apply` updates a generated file.
 - A `#` in a wallpaper's path no longer cuts it short on the lock screen.

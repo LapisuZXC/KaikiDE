@@ -18,6 +18,7 @@ import (
 	"github.com/google/renameio/v2"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
@@ -90,10 +91,7 @@ func (s *Service) save(p Patch) error {
 	if err != nil {
 		return fmt.Errorf("marshal desktop settings: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(s.file()), 0o700); err != nil {
-		return fmt.Errorf("create settings dir: %w", err)
-	}
-	return renameio.WriteFile(s.file(), append(raw, '\n'), 0o600)
+	return atomicfile.Write(s.file(), append(raw, '\n'), 0o600)
 }
 
 // Settings returns the values in effect. With a broken desktop.json they are
@@ -254,10 +252,7 @@ func (s *Service) writeHypridle(before Idle, conf []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return backup, fmt.Errorf("create %s: %w", filepath.Dir(path), err)
-	}
-	if err := renameio.WriteFile(path, conf, 0o600); err != nil {
+	if err := atomicfile.Write(path, conf, 0o600); err != nil {
 		return backup, fmt.Errorf("write %s: %w", path, err)
 	}
 	return backup, nil

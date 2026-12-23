@@ -13,15 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/renameio/v2"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 )
 
 func writeAtomic(path string, data []byte, perm os.FileMode) error {
-	clean := filepath.Clean(path)
-	if err := os.MkdirAll(filepath.Dir(clean), 0o700); err != nil {
-		return fmt.Errorf("create dir for %s: %w", clean, err)
-	}
-	return renameio.WriteFile(clean, data, perm)
+	return atomicfile.Write(path, data, perm)
 }
 
 func (s *Service) now() time.Time {
