@@ -58,6 +58,13 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - Checking off or deleting a calendar task never changes a different line. When the note changed since it was listed (an edit in Obsidian, a sync), kaiki leaves it alone, says so and reads the day again. `kaiki calendar toggle` and `delete` take `--line=<text>` for the same check in scripts.
 - Notes in an Obsidian vault follow the date format of its Daily Notes plugin (`DD.MM.YYYY`, `YYYY/MM/YYYY-MM-DD`, `[Daily] YYYY-MM-DD`) instead of making `YYYY-MM-DD.md` files next to Obsidian's own. `YYYY-MM-DD.md` notes kaiki already made stay in use; `docs/calendar.md` lists the supported tokens.
 - The keybinds reference lists every bind except the `XF86` hardware keys and those marked `[Hidden]`. Screenshots, the power menu, the clipboard history and the reference itself were missing, and so was any bind of yours with a word like "clip" or "audio" in it.
+- When kaikid restarts, an open panel no longer stays stuck on "Applying…". It says that kaikid went away and reads its data again once kaikid is back; a notification whose dismissal was lost shows again.
+- After a burst of notifications the hub no longer shows an old list until the next one: kaikid tells a client that fell behind to read the state again (a `resync` event on `kaiki.sock`).
+- A panel closed with the window-close keybind opens again at the first `kaiki ui <panel>` or key press.
+- The notification hub and its settings always agree on the layout.
+- Wallpapers with `#`, `?` or `%` in their name have a thumbnail.
+- In the theme selector, `Esc` takes back the "Del?" question instead of closing the panel, and a double click on ✕ no longer deletes a theme.
+- The desktop clock wakes once a minute in the styles without seconds, and only the notification layout in use is kept in memory.
 - Changing the wallpaper leaves `hyprlock.conf`, rofi's theme and the login screen alone when their targets are off in `targets.json`.
 - The screen turns off when idle again: `hypridle.conf` called `hyprctl dispatch dpms` in the syntax from before Hyprland's Lua config, which fails. `kaiki deploy apply` updates a generated file.
 - A `#` in a wallpaper's path no longer cuts it short on the lock screen.
