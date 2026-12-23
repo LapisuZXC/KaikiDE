@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Keybinds
+- Toggle split direction moved from `SUPER + J` to `SUPER + SHIFT + Space`, next to `SUPER + Space` (input language), which frees `SUPER + J` for add-on packs (the Japanese pack's screen OCR). An existing `keybinds/windows.lua` is yours and keeps its bind.
+
 ### Editor
 - Neovim is KaikiDE's editor (ADR-0011). `neovim` is now a required package, and `kaiki deploy apply` writes `~/.config/environment.d/50-kaiki-editor.conf` with `EDITOR=nvim` and `VISUAL=nvim`, in effect from the next login. The file is yours once you delete its first line: a file without that line is never overwritten or removed, and it is not written at all when another file in `environment.d` already sets `EDITOR` or `VISUAL`. `kaiki deploy rollback` removes the generated one. To use another editor, set both variables in a later file such as `environment.d/60-editor.conf`.
 - `kaiki deploy apply --with-shell`: the `~/.bashrc` block exports `EDITOR` and `VISUAL` as `nvim` when neither is set.

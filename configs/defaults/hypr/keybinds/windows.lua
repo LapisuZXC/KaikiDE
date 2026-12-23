@@ -7,7 +7,7 @@ hl.bind(k.mod .. " + Q", hl.dsp.window.close(), { description = "[Windows] Close
 hl.bind(k.mod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "[Windows] Toggle floating window" })
 hl.bind(k.mod .. " + F", hl.dsp.window.fullscreen(), { description = "[Windows] Toggle fullscreen" })
 hl.bind(k.mod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized" }), { description = "[Windows] Toggle maximize" })
-hl.bind(k.mod .. " + J", hl.dsp.layout("togglesplit"), { description = "[Windows] Toggle split direction" })
+hl.bind(k.mod .. " + SHIFT + space", hl.dsp.layout("togglesplit"), { description = "[Windows] Toggle split direction" })
 
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
 	hl.bind(k.mod .. " + " .. dir, hl.dsp.focus({ direction = dir }), { description = "[Windows|Focus] Focus " .. dir })
