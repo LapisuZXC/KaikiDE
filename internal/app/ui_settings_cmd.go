@@ -43,6 +43,9 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme ui status",
 			"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<n>]",
 			"kaiki theme ui reset [field...]",
+			"kaiki desktop status",
+			"kaiki desktop set [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>]",
+			"kaiki desktop reset [field...]",
 		}},
 	}
 }

@@ -1,0 +1,337 @@
+package desktop_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/LapisuZXC/KaikiDE/internal/desktop"
+)
+
+type fakeRunner struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (r *fakeRunner) Run(_ context.Context, name string, args ...string) (string, string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, strings.Join(append([]string{name}, args...), " "))
+	return "", "", nil
+}
+
+type env struct {
+	svc      *desktop.Service
+	runner   *fakeRunner
+	file     string
+	hypridle string
+	cfgDir   string
+}
+
+func newEnv(t *testing.T, live bool) env {
+	t.Helper()
+	cfgDir := t.TempDir()
+	runner := &fakeRunner{}
+	return env{
+		svc:      desktop.New(desktop.Deps{ConfigDir: cfgDir, Runner: runner, Live: live}),
+		runner:   runner,
+		file:     filepath.Join(cfgDir, "kaiki", "desktop.json"),
+		hypridle: filepath.Join(cfgDir, "hypr", "hypridle.conf"),
+		cfgDir:   cfgDir,
+	}
+}
+
+func intPtr(v int) *int { return &v }
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return string(raw)
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStatusWithoutAFileIsTheDefaults(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+
+	st := e.svc.Status()
+	want := desktop.Settings{
+		Idle: desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
+		OSD:  desktop.OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+	}
+	if st.Values != want || st.Defaults != want || len(st.Overridden) != 0 || st.FileError != "" || st.File != e.file {
+		t.Errorf("status = %+v, want the defaults from %s", st, e.file)
+	}
+	if st.Hypridle.Path != e.hypridle || st.Hypridle.ManagedBy != "" {
+		t.Errorf("hypridle = %+v, want KaikiDE's file at %s", st.Hypridle, e.hypridle)
+	}
+	if st.Limits.Idle != (desktop.Range{Min: 30, Max: 86400}) || st.Limits.Step != (desktop.Range{Min: 1, Max: 50}) || st.Limits.TimeoutMS != (desktop.Range{Min: 300, Max: 10000}) {
+		t.Errorf("limits = %+v", st.Limits)
+	}
+}
+
+// One field per request; the file holds only what differs from the defaults.
+func TestSetMergesPatchesAndWritesHypridle(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, true)
+	ctx := context.Background()
+
+	if _, err := e.svc.Set(ctx, desktop.Patch{OSD: desktop.OSDPatch{VolumeStep: intPtr(5)}}, nil); err != nil {
+		t.Fatalf("Set the default: %v", err)
+	}
+	if _, err := os.Stat(e.file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a patch that changes nothing wrote desktop.json (stat err = %v)", err)
+	}
+	if _, err := os.Stat(e.hypridle); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an OSD change wrote hypridle.conf (stat err = %v)", err)
+	}
+
+	mustSet := func(p desktop.Patch, reset ...string) desktop.Status {
+		t.Helper()
+		st, err := e.svc.Set(ctx, p, reset)
+		if err != nil {
+			t.Fatalf("Set(%+v, %v): %v", p, reset, err)
+		}
+		return st
+	}
+	mustSet(desktop.Patch{OSD: desktop.OSDPatch{VolumeStep: intPtr(2)}})
+	mustSet(desktop.Patch{OSD: desktop.OSDPatch{TimeoutMS: intPtr(3000)}})
+	if len(e.runner.calls) != 0 {
+		t.Errorf("an OSD change restarted something: %v", e.runner.calls)
+	}
+	mustSet(desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}})
+	st := mustSet(desktop.Patch{Idle: desktop.IdlePatch{Suspend: intPtr(0)}})
+	want := desktop.Settings{
+		Idle: desktop.Idle{Lock: 600, DPMS: 330, Suspend: 0},
+		OSD:  desktop.OSD{VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
+	}
+	if st.Values != want || !slices.Equal(st.Overridden, []string{"idle.lock", "idle.suspend", "osd.volume_step", "osd.timeout_ms"}) {
+		t.Errorf("after four patches = %+v (overridden %v), want %+v", st.Values, st.Overridden, want)
+	}
+	conf := read(t, e.hypridle)
+	if !strings.Contains(conf, "timeout = 600\n    on-timeout = loginctl lock-session") || !strings.Contains(conf, "timeout = 330\n") || strings.Contains(conf, "systemctl suspend") {
+		t.Errorf("hypridle.conf does not follow the settings:\n%s", conf)
+	}
+	// hypridle reads its config once, at start.
+	if !slices.Equal(e.runner.calls, []string{"systemctl --user try-restart hypridle.service", "systemctl --user try-restart hypridle.service"}) {
+		t.Errorf("runner calls = %v, want one hypridle restart per idle change", e.runner.calls)
+	}
+
+	st = mustSet(desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(300)}}, "osd.volume_step")
+	if st.Values.Idle.Lock != 300 || st.Values.OSD.VolumeStep != 5 || !slices.Equal(st.Overridden, []string{"idle.suspend", "osd.timeout_ms"}) {
+		t.Errorf("after a default and a reset = %+v (overridden %v)", st.Values, st.Overridden)
+	}
+	if raw := read(t, e.file); strings.Contains(raw, "lock") || strings.Contains(raw, "volume_step") || !strings.Contains(raw, `"suspend": 0`) {
+		t.Errorf("desktop.json keeps a default or lost the suspend switch:\n%s", raw)
+	}
+	st = mustSet(desktop.Patch{}, "idle.suspend", "osd.timeout_ms")
+	if st.Values != st.Defaults {
+		t.Errorf("after resetting the rest = %+v", st.Values)
+	}
+}
+
+func TestSetRejectsBadValuesBeforeWriting(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	ctx := context.Background()
+
+	for name, tc := range map[string]struct {
+		patch desktop.Patch
+		reset []string
+	}{
+		"lock under 30 s":      {patch: desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(5)}}},
+		"negative suspend":     {patch: desktop.Patch{Idle: desktop.IdlePatch{Suspend: intPtr(-1)}}},
+		"screen off after 2 d": {patch: desktop.Patch{Idle: desktop.IdlePatch{DPMS: intPtr(172800)}}},
+		"volume step 0":        {patch: desktop.Patch{OSD: desktop.OSDPatch{VolumeStep: intPtr(0)}}},
+		"brightness step 80":   {patch: desktop.Patch{OSD: desktop.OSDPatch{BrightnessStep: intPtr(80)}}},
+		"osd for 50 ms":        {patch: desktop.Patch{OSD: desktop.OSDPatch{TimeoutMS: intPtr(50)}}},
+		"unknown reset":        {reset: []string{"idle.hibernate"}},
+		"good step, bad lock":  {patch: desktop.Patch{OSD: desktop.OSDPatch{VolumeStep: intPtr(2)}, Idle: desktop.IdlePatch{Lock: intPtr(5)}}},
+	} {
+		if _, err := e.svc.Set(ctx, tc.patch, tc.reset); !errors.Is(err, desktop.ErrInvalidValue) {
+			t.Errorf("%s: err = %v, want ErrInvalidValue", name, err)
+		}
+	}
+	if _, err := os.Stat(e.file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused patch wrote desktop.json (stat err = %v)", err)
+	}
+}
+
+// A file that does not parse or holds a value out of range is an error, stays
+// as the user left it, and the desktop runs on the defaults meanwhile.
+func TestBrokenFileIsAnErrorAndIsNotOverwritten(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	ctx := context.Background()
+
+	for _, broken := range []string{
+		`{"idle": {"lock": 600},}`,
+		``,
+		`{"osd": {"volume_step": 900}}`,
+		`{"idle": {"lock": "soon"}}`,
+	} {
+		write(t, e.file, broken)
+		_, err := e.svc.Set(ctx, desktop.Patch{OSD: desktop.OSDPatch{BrightnessStep: intPtr(5)}}, nil)
+		if !errors.Is(err, desktop.ErrInvalidFile) || !strings.Contains(err.Error(), "desktop.json") {
+			t.Errorf("Set over %q: err = %v, want ErrInvalidFile naming the file", broken, err)
+		}
+		if got := read(t, e.file); got != broken {
+			t.Errorf("broken desktop.json was rewritten: %q -> %q", broken, got)
+		}
+		st := e.svc.Status()
+		if st.Values != st.Defaults || !strings.Contains(st.FileError, "desktop.json") {
+			t.Errorf("Status over %q = %+v, want the defaults and the file's error", broken, st)
+		}
+		if got, err := e.svc.Settings(); got != st.Defaults || err == nil {
+			t.Errorf("Settings over %q = (%+v, %v), want the defaults and an error", broken, got, err)
+		}
+	}
+}
+
+// A hypridle.conf the user wrote is theirs: the idle rows are read-only and
+// the file is never touched. The OSD half still works.
+func TestUserWrittenHypridleIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, true)
+	ctx := context.Background()
+	const own = "listener {\n    timeout = 42\n    on-timeout = mylock\n}\n"
+	write(t, e.hypridle, own)
+
+	if st := e.svc.Status(); st.Hypridle.ManagedBy != e.hypridle {
+		t.Errorf("hypridle = %+v, want managed by the user's %s", st.Hypridle, e.hypridle)
+	}
+	_, err := e.svc.Set(ctx, desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}, OSD: desktop.OSDPatch{VolumeStep: intPtr(2)}}, nil)
+	if !errors.Is(err, desktop.ErrUserManaged) || !strings.Contains(err.Error(), e.hypridle) {
+		t.Errorf("idle change over a user's hypridle.conf: err = %v, want ErrUserManaged naming it", err)
+	}
+	if _, err := e.svc.Set(ctx, desktop.Patch{}, []string{"idle.lock"}); !errors.Is(err, desktop.ErrUserManaged) {
+		t.Errorf("idle reset over a user's hypridle.conf: err = %v, want ErrUserManaged", err)
+	}
+	if _, statErr := os.Stat(e.file); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("a refused idle change saved its OSD half (stat err = %v)", statErr)
+	}
+	if _, err := e.svc.Set(ctx, desktop.Patch{OSD: desktop.OSDPatch{VolumeStep: intPtr(2)}}, nil); err != nil {
+		t.Errorf("OSD change beside a user's hypridle.conf: %v", err)
+	}
+	if got := read(t, e.hypridle); got != own || len(e.runner.calls) != 0 {
+		t.Errorf("the user's hypridle.conf was touched (%q) or hypridle restarted (%v)", got, e.runner.calls)
+	}
+}
+
+// Before desktop.json the only way to change a timeout was to edit the
+// generated file. Such an edit is kept as a backup before the first rewrite.
+func TestHandEditedGeneratedHypridleIsBackedUpOnce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	ctx := context.Background()
+	const edited = "# Auto-generated by kaiki deploy. Safe to edit or override via ~/.config/kaiki/templates/hypridle.conf.tmpl.\n\nlistener {\n    timeout = 1234\n}\n"
+	write(t, e.hypridle, edited)
+
+	st, err := e.svc.Set(ctx, desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}}, nil)
+	if err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	backup := e.hypridle + ".kaiki-backup"
+	if st.Hypridle.Backup != backup || read(t, backup) != edited {
+		t.Errorf("backup = %q, want the edited file kept at %s", st.Hypridle.Backup, backup)
+	}
+	if conf := read(t, e.hypridle); !strings.Contains(conf, "timeout = 600\n") || strings.Contains(conf, "1234") {
+		t.Errorf("hypridle.conf after the change:\n%s", conf)
+	}
+	// The file is now what KaikiDE wrote: the next change needs no backup.
+	st, err = e.svc.Set(ctx, desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(900)}}, nil)
+	if err != nil || st.Hypridle.Backup != "" {
+		t.Errorf("second change = (backup %q, %v), want none", st.Hypridle.Backup, err)
+	}
+	if _, err := os.Stat(backup + ".1"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a second backup was made (stat err = %v)", err)
+	}
+}
+
+// Without a session there is no hypridle to restart: the file is written and
+// read at the next login.
+func TestSetOutsideASessionDoesNotRestartHypridle(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	if _, err := e.svc.Set(context.Background(), desktop.Patch{Idle: desktop.IdlePatch{DPMS: intPtr(60)}}, nil); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if len(e.runner.calls) != 0 {
+		t.Errorf("runner calls = %v, want none", e.runner.calls)
+	}
+	if conf := read(t, e.hypridle); !strings.Contains(conf, "timeout = 60\n    on-timeout = hyprctl dispatch dpms off") {
+		t.Errorf("hypridle.conf:\n%s", conf)
+	}
+}
+
+// The file an earlier release generated, with its old header and nobody's
+// edits, is KaikiDE's own: replacing it needs no backup.
+func TestUneditedFileOfAnEarlierReleaseNeedsNoBackup(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	const legacy = `# Auto-generated by kaiki deploy. Safe to edit or override via ~/.config/kaiki/templates/hypridle.conf.tmpl.
+
+general {
+    lock_cmd = pidof hyprlock || hyprlock
+    before_sleep_cmd = loginctl lock-session
+    after_sleep_cmd = hyprctl dispatch dpms on
+    inhibit_sleep = 2
+}
+
+listener {
+    timeout = 300
+    on-timeout = loginctl lock-session
+}
+
+listener {
+    timeout = 330
+    on-timeout = hyprctl dispatch dpms off
+    on-resume = hyprctl dispatch dpms on
+}
+
+listener {
+    timeout = 900
+    on-timeout = systemctl suspend
+}
+`
+	write(t, e.hypridle, legacy)
+	st, err := e.svc.Set(context.Background(), desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}}, nil)
+	if err != nil || st.Hypridle.Backup != "" {
+		t.Errorf("Set over an unedited legacy file = (backup %q, %v), want no backup", st.Hypridle.Backup, err)
+	}
+	if _, err := os.Stat(e.hypridle + ".kaiki-backup"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a backup of KaikiDE's own file was made (stat err = %v)", err)
+	}
+}
+
+// A template of the user's that does not render refuses the change whole:
+// desktop.json must not say 600 while hypridle still runs on 300.
+func TestBrokenTemplateRefusesTheIdleChange(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	write(t, filepath.Join(e.cfgDir, "kaiki", "templates", "hypridle.conf.tmpl"), "listener { timeout = {{ .Idle.Nope }} }\n")
+	_, err := e.svc.Set(context.Background(), desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "hypridle.conf.tmpl") {
+		t.Errorf("Set with a broken template: err = %v, want one naming the template", err)
+	}
+	if _, statErr := os.Stat(e.file); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("a refused idle change was saved (stat err = %v)", statErr)
+	}
+}

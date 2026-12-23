@@ -86,6 +86,7 @@ func cliCommands(in Input) []cliCommand {
 		{"lang", "Input languages: list and switch layouts and fcitx5 methods", runLang},
 		{"caffeine", "Keep the screen awake: no idle lock or blanking", runCaffeine},
 		{"osd", "Change volume or brightness and show the level", runOSD},
+		{"desktop", "Idle lock, screen-off and suspend times; volume and brightness steps", runDesktop},
 		{"notify", "Notification hub and Do Not Disturb", runNotify},
 		{"sound", "Sounds for desktop events: switches, theme, volume", runSound},
 		{"assets", "List and import bundled art with its license", runAssets},

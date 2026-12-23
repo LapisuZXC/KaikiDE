@@ -28,7 +28,7 @@ sequenceDiagram
 
 ## Settings writes are patches
 
-`v1/anim.set`, `v1/overlay.set`, `v1/theme.fonts_set` and `v1/theme.ui_set` take a patch: the request names only the fields it changes, and `kaikid` merges them into the file on disk under its own lock. A client never sends back a config it read earlier, so two changes made in a row both land, whichever view of the rest each client had.
+`v1/anim.set`, `v1/overlay.set`, `v1/theme.fonts_set`, `v1/theme.ui_set` and `v1/desktop.set` take a patch: the request names only the fields it changes, and `kaikid` merges them into the file on disk under its own lock. A client never sends back a config it read earlier, so two changes made in a row both land, whichever view of the rest each client had.
 
 ```json
 {"jsonrpc":"2.0","id":8,"method":"v1/anim.set","params":{"blur_enabled":false,"no_apply":true}}
@@ -46,5 +46,6 @@ sequenceDiagram
 - **The event follows the file, not the apply step.** If `v1/anim.set` saved `anim.json` and applying it then failed, the call returns the error and `anim` / `updated` is still published with the saved config.
 
 - **`v1/theme.ui_set`** patches one theme's look in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)): `radius`, `border_width`, `glow_intensity`, `layout`, `cursor`, `cursor_size`, for `theme_id` or, without it, the active theme. `reset: ["radius", ...]` returns single fields to the theme's own value and `reset_theme: true` the whole entry. A value equal to the theme's own is not stored. A bad value answers `invalid_params` (`-32602`) and nothing of the request lands; a broken `ui.json` answers `validation_failed` (`-32002`). The reply, like that of `v1/theme.ui_status`, carries the values in effect (`values`), the theme's own (`defaults`), the changed fields (`overridden`), the ranges (`limits`), the layouts and the installed cursor themes; a change to the active theme is followed by a `theme` / `ui_updated` event.
+- **`v1/desktop.set`** patches `desktop.json` ([`desktop.md`](desktop.md)): `idle` (`lock`, `dpms`, `suspend`, seconds, 0 for never) and `osd` (`volume_step`, `brightness_step`, `timeout_ms`); `reset: ["idle.lock", ...]` returns fields to their defaults. It answers with what `v1/desktop.status` reports (`values`, `defaults`, `overridden`, `limits`, `hypridle`, `file`, `file_error`) and publishes `desktop` / `updated` with the same. A value out of range is `invalid_params`; a broken `desktop.json`, or an idle change while `hypridle.conf` is the user's own file, is `validation_failed`, and nothing of the request is applied. Golden fixture: `request_desktop_set_patch.golden.json`.
 
 The three requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.

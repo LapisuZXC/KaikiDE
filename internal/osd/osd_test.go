@@ -188,3 +188,32 @@ func TestShowArgs(t *testing.T) {
 		t.Errorf("ShowArgs = %q, want %q", got, want)
 	}
 }
+
+// The size of a key press is a desktop setting; a step that is not set is the default.
+func TestStepsSetTheSizeOfAKeyPress(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		kind, action string
+		steps        osd.Steps
+		apply        string
+	}{
+		{"volume", "up", osd.Steps{Volume: 2, Brightness: 25}, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+"},
+		{"volume", "down", osd.Steps{Volume: 2}, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"},
+		{"brightness", "up", osd.Steps{Volume: 2, Brightness: 25}, "brightnessctl -m s 25%+"},
+		{"brightness", "down", osd.Steps{Volume: 2}, "brightnessctl -m s 10%-"},
+		{"volume", "up", osd.Steps{}, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"},
+	} {
+		apply, _, err := osd.CommandsWith(osd.Kind(tc.kind), osd.Action(tc.action), tc.steps)
+		if err != nil || strings.Join(apply, " ") != tc.apply {
+			t.Errorf("CommandsWith(%s, %s, %+v) = (%q, %v), want %q", tc.kind, tc.action, tc.steps, strings.Join(apply, " "), err, tc.apply)
+		}
+	}
+
+	r := &fakeRunner{out: map[string]string{"wpctl get-volume @DEFAULT_AUDIO_SINK@": "Volume: 0.42"}}
+	if _, err := (osd.Service{Runner: r, Steps: osd.Steps{Volume: 2}}).Apply(context.Background(), "volume", "up"); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if !slices.Contains(r.calls, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+") {
+		t.Errorf("calls = %v, want a 2%% step", r.calls)
+	}
+}

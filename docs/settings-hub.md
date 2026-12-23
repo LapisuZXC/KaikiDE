@@ -1,8 +1,10 @@
 # Settings hub (`shell/SettingsHub.qml`, `shell/Setting*.qml`, `shell/*Tab.qml`, `shell/Font*Row.qml`)
 
-`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, and the desktop's look. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md) and [`overlay.md`](overlay.md).
+`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, and the desktop's look. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md) and [`desktop.md`](desktop.md).
 
 The Desktop section holds the look of the active theme: corner radius, border width, glow, card layout, cursor theme and cursor size, saved per theme in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)). A changed row shows the theme's own value beside it. Steps are sent a moment after the last one, as one patch, because each change reloads Hyprland.
+
+Below it are the settings that belong to no theme, saved in `desktop.json` ([`desktop.md`](desktop.md)): the idle times before the session locks, the screens switch off and the machine suspends, the size of a volume and a brightness key press, and how long the on-screen display stays. When `hypridle.conf` is your own file, the idle rows are read-only and an **Open** button opens it.
 
 ## Opening it
 

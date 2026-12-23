@@ -60,6 +60,7 @@ type daemonRuntime struct {
 	themeMu       sync.Mutex
 	assetsMu      sync.Mutex
 	animMu        sync.Mutex
+	desktopMu     sync.Mutex
 	pomoWakeCh    chan struct{}
 	watchResetCh  chan struct{}
 }

@@ -37,12 +37,32 @@ const (
 	Mute       Action = "mute"
 )
 
-// The steps match the keybinds KaikiDE shipped before the OSD, so the keys feel the same.
-const (
-	sink           = "@DEFAULT_AUDIO_SINK@"
-	volumeStep     = "5%"
-	brightnessStep = "10%"
-)
+const sink = "@DEFAULT_AUDIO_SINK@"
+
+// Steps is how far one key press moves the level, in percent. A step of 0
+// is the default.
+type Steps struct {
+	Volume     int
+	Brightness int
+}
+
+// DefaultSteps match the keybinds KaikiDE shipped before the OSD, so the keys feel the same.
+func DefaultSteps() Steps { return Steps{Volume: 5, Brightness: 10} }
+
+func (s Steps) volume() string {
+	return strconv.Itoa(orDefault(s.Volume, DefaultSteps().Volume)) + "%"
+}
+
+func (s Steps) brightness() string {
+	return strconv.Itoa(orDefault(s.Brightness, DefaultSteps().Brightness)) + "%"
+}
+
+func orDefault(v, def int) int {
+	if v > 0 {
+		return v
+	}
+	return def
+}
 
 // Level is what the OSD shows after a key press.
 type Level struct {
@@ -56,25 +76,31 @@ type CommandRunner interface {
 	Run(ctx context.Context, name string, args ...string) (stdout, stderr string, err error)
 }
 
-// Service applies key presses through Runner.
+// Service applies key presses through Runner, in steps of Steps.
 type Service struct {
 	Runner CommandRunner
+	Steps  Steps
 }
 
-// Commands returns the argv that applies action to kind and the argv that reads
-// the new level. read is nil when apply already prints the level (brightnessctl -m).
+// Commands is CommandsWith at the default steps.
 func Commands(kind Kind, action Action) (apply, read []string, err error) {
+	return CommandsWith(kind, action, DefaultSteps())
+}
+
+// CommandsWith returns the argv that applies action to kind and the argv that reads
+// the new level. read is nil when apply already prints the level (brightnessctl -m).
+func CommandsWith(kind Kind, action Action, steps Steps) (apply, read []string, err error) {
 	switch kind {
 	case Volume:
-		return volumeCommands(action)
+		return volumeCommands(action, steps.volume())
 	case Brightness:
-		return brightnessCommands(action)
+		return brightnessCommands(action, steps.brightness())
 	default:
 		return nil, nil, fmt.Errorf("%w: kind %q", ErrUnknown, kind)
 	}
 }
 
-func volumeCommands(action Action) (apply, read []string, err error) {
+func volumeCommands(action Action, volumeStep string) (apply, read []string, err error) {
 	read = []string{"wpctl", "get-volume", sink}
 	switch action {
 	case Up:
@@ -88,7 +114,7 @@ func volumeCommands(action Action) (apply, read []string, err error) {
 	}
 }
 
-func brightnessCommands(action Action) (apply, read []string, err error) {
+func brightnessCommands(action Action, brightnessStep string) (apply, read []string, err error) {
 	switch action {
 	case Up:
 		return []string{"brightnessctl", "-m", "s", brightnessStep + "+"}, nil, nil
@@ -101,7 +127,7 @@ func brightnessCommands(action Action) (apply, read []string, err error) {
 
 // Apply performs action on kind and returns the resulting level.
 func (s Service) Apply(ctx context.Context, kind Kind, action Action) (Level, error) {
-	apply, read, err := Commands(kind, action)
+	apply, read, err := CommandsWith(kind, action, s.Steps)
 	if err != nil {
 		return Level{}, err
 	}

@@ -38,6 +38,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`notifications.md`](notifications.md) — kaikid as the notification daemon and the shell that draws it: talisman popups, the hub, Do Not Disturb, `kaiki notify` and the Waybar bell
 - [`sound.md`](sound.md) — sound feedback: the events and their switches, USB and battery events (`platform/uevent`, UPower over `platform/dbus`), the freedesktop sound theme lookup, `kaiki sound`, and the bundled Shrine theme rendered by `tools/soundgen`
 - [`settings-hub.md`](settings-hub.md) — the settings hub (`SUPER + SHIFT + W`, `kaiki ui settings [section]`): its sections, the shared `Setting*` components and the keyboard map
+- [`desktop.md`](desktop.md) — desktop settings that belong to no theme (`desktop.json`): idle lock, screen-off and suspend times rendered into `hypridle.conf`, volume and brightness key steps, `kaiki desktop`
 - [`overlay.md`](overlay.md) — Quickshell click-through overlays (`desktop-clock`, the volume and brightness OSD), `internal/overlay` config/RPC and `kaiki osd`
 - [`menu.md`](menu.md) — system menus domain (`power`, `wifi`, `keybinds`, `clip`) and the `dmenu` adapter (`fuzzel`/`rofi`/`wofi`)
 - [`tui.md`](tui.md) — keyboard TUI (`fast` mode) over `kaiki.sock` and the `--picker=tui` picker
