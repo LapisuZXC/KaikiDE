@@ -92,16 +92,26 @@ func TestDaemonNotifyRPCAndTopic(t *testing.T) {
 	}
 }
 
+// assertNotifyStateEvent takes the next `state` event of the notify topic and
+// checks it. The topic carries other events too: kaikid's first system check
+// reports whatever the machine running the test has (a failed unit, a .pacnew
+// file) as `system`, at a moment of its own, so those are passed over.
 func assertNotifyStateEvent(t *testing.T, sub *ipc.Subscription, ok func(notify.State) bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ev, err := sub.Next(ctx)
-	if err != nil {
-		t.Fatalf("waiting for a notify event: %v", err)
-	}
-	var st notify.State
-	if ev.Topic != protocol.TopicNotify || ev.Type != "state" || json.Unmarshal(ev.Data, &st) != nil || !ok(st) {
-		t.Errorf("event = %s/%s %s", ev.Topic, ev.Type, ev.Data)
+	for {
+		ev, err := sub.Next(ctx)
+		if err != nil {
+			t.Fatalf("waiting for a notify state event: %v", err)
+		}
+		if ev.Topic == protocol.TopicNotify && ev.Type != "state" {
+			continue
+		}
+		var st notify.State
+		if ev.Topic != protocol.TopicNotify || json.Unmarshal(ev.Data, &st) != nil || !ok(st) {
+			t.Errorf("event = %s/%s %s", ev.Topic, ev.Type, ev.Data)
+		}
+		return
 	}
 }
