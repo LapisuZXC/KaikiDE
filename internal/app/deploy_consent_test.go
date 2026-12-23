@@ -88,3 +88,12 @@ func TestDeployApplyWithAutostartFlag(t *testing.T) {
 		t.Errorf("--with-autostart alone created .bashrc (err=%v)", err)
 	}
 }
+
+func TestDeployApplyPlanSaysBashProfileIsCreated(t *testing.T) {
+	setupDeployConsentEnv(t)
+
+	_, stderr := runDeployWithInput(t, "n\n", true, "--with-autostart")
+	if !strings.Contains(stderr, ".bash_profile (new file") {
+		t.Errorf("plan does not say .bash_profile is a new file:\n%s", stderr)
+	}
+}

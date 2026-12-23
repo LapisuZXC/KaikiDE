@@ -14,7 +14,8 @@ Usage: ./scripts/update.sh [options]
 Pull the new commits of this checkout and reinstall KaikiDE from them.
 
 Options:
-  --check      Only say whether an update is available (exit 0: up to date, 10: update available)
+  --check      Only say whether an update is available (exit 0: up to date, 10: update
+               available, or an earlier one did not finish)
   --dry-run    Show the incoming commits and the planned steps; change nothing
   --yes        Do not ask for confirmation (passes --yes to install.sh)
   --rebuild    Reinstall even when there is nothing new
@@ -76,7 +77,27 @@ main() {
         echo "update.sh: $branch has $ahead local commit(s) not on $upstream; update it by hand (git pull --rebase)." >&2
         return 1
     fi
-    if [[ "$behind" -eq 0 ]]; then
+    # The checkout alone does not say what is installed: an earlier run can have
+    # pulled and then failed to build, or the user declined a question. The marker
+    # covers the steps after the package. Without the package (a make install
+    # copy) there is no version to compare.
+    local pending installed resume=0
+    pending="$(g rev-parse --absolute-git-dir)/kaiki-update-pending"
+    installed="$(pacman -Q kaiki-de 2>/dev/null || true)"
+    installed="${installed#kaiki-de }"
+    installed="${installed%-*}"
+    if [[ -n "$installed" && "$(vercmp "$installed" "$old")" -lt 0 ]]; then
+        resume=1
+    elif [[ -e "$pending" ]]; then
+        resume=1
+    fi
+
+    if [[ "$behind" -eq 0 && "$resume" -eq 1 ]]; then
+        echo "KaikiDE $old is pulled, but its install is not finished (installed package: ${installed:-none})."
+        if [[ "$check" -eq 1 ]]; then
+            return 10
+        fi
+    elif [[ "$behind" -eq 0 ]]; then
         echo "KaikiDE $old is up to date ($upstream)."
         if [[ "$check" -eq 1 || "$rebuild" -eq 0 ]]; then
             return 0
@@ -99,7 +120,9 @@ main() {
         install_args+=(--yes)
     fi
     if [[ "$dry_run" -eq 1 ]]; then
-        echo "[dry-run] git -C $repo merge --ff-only $upstream"
+        if [[ "$behind" -gt 0 ]]; then
+            echo "[dry-run] git -C $repo merge --ff-only $upstream"
+        fi
         echo "[dry-run] $repo/scripts/install.sh ${install_args[*]}"
         echo "[dry-run] kaiki theme switch   # regenerate the active theme"
         return 0
@@ -113,11 +136,13 @@ main() {
         fi
     fi
 
+    : >"$pending"
     if [[ "$behind" -gt 0 ]]; then
         g merge --quiet --ff-only "$upstream"
     fi
     # The pulled install.sh runs, so new install steps take effect at once.
     "$repo/scripts/install.sh" "${install_args[@]}"
+    rm -f "$pending"
 
     local kaiki_bin
     kaiki_bin="$(command -v kaiki || true)"
@@ -134,7 +159,7 @@ main() {
         echo "update.sh: theme regeneration failed; run: kaiki theme switch" >&2
     fi
 
-    echo "KaikiDE updated: $old -> $("$repo/scripts/version.sh" "$repo")"
+    echo "KaikiDE updated: ${installed:-$old} -> $("$repo/scripts/version.sh" "$repo")"
 }
 
 main "$@"; exit $?

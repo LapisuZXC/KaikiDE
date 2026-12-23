@@ -48,6 +48,8 @@ var (
 	ErrInvalidHome = errors.New("home and config directories are required")
 	// ErrMissingGit is returned when oh-my-bash must be cloned without git installed.
 	ErrMissingGit = errors.New("git binary not found")
+	// ErrDamagedFence is returned when an rc file has one marker of a KaikiDE block without the other.
+	ErrDamagedFence = errors.New("damaged KaikiDE block")
 	// ErrInvalidPack is returned when a config pack path is invalid or contains unsafe symlinks.
 	ErrInvalidPack = errors.New("invalid config pack path")
 	// ErrPluginSymlink is returned when the place a pack's plugin goes is a
@@ -99,6 +101,9 @@ type ApplyOptions struct {
 type RollbackOptions struct {
 	SnapshotID string
 	DryRun     bool
+	// All undoes every recorded run, back to before the first one, and keeps
+	// the files the user changed since. SnapshotID is ignored then.
+	All bool
 }
 
 // PackOptions controls idempotent config pack application.
@@ -241,12 +246,16 @@ type ApplyReport struct {
 
 // RollbackReport summarizes a deploy rollback run.
 type RollbackReport struct {
-	SnapshotID string         `json:"snapshot_id"`
-	DryRun     bool           `json:"dry_run"`
-	Restored   int            `json:"restored"`
-	Removed    int            `json:"removed"`
-	OMBRemoved bool           `json:"omb_removed"`
-	Actions    []ActionResult `json:"actions"`
+	SnapshotID string `json:"snapshot_id"`
+	DryRun     bool   `json:"dry_run"`
+	Restored   int    `json:"restored"`
+	Removed    int    `json:"removed"`
+	OMBRemoved bool   `json:"omb_removed"`
+	// Snapshots is how many runs a rollback of all of them undid, and Kept how
+	// many files a rollback left because they are the user's by now.
+	Snapshots int            `json:"snapshots,omitempty"`
+	Kept      int            `json:"kept,omitempty"`
+	Actions   []ActionResult `json:"actions"`
 }
 
 // StatusReport summarizes the current deployment and environment readiness.
@@ -267,6 +276,9 @@ type BackupEntry struct {
 	BackupRelPath string `json:"backup_rel_path,omitempty"`
 	Existed       bool   `json:"existed"`
 	Mode          uint32 `json:"mode,omitempty"`
+	// WrittenSHA256 is the content the run left in the file, when it changed
+	// it; a file with another hash was changed since. Older snapshots have none.
+	WrittenSHA256 string `json:"written_sha256,omitempty"`
 }
 
 // SnapshotManifest stores the reversible state captured before a deploy apply run.

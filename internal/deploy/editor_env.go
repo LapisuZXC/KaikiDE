@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/layout"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
 // editorEnvContent names Neovim as the session's editor (ADR-0011). systemd
@@ -36,11 +37,24 @@ func editorEnvGenerated(path string) bool {
 	return err == nil && strings.Contains(string(raw), layout.EditorEnvMarker)
 }
 
-// userTookOver reports a snapshot target that is the user's by now: the
-// editor file they removed the marker from after the apply. A rollback that
-// replayed the snapshot would delete or overwrite their file.
-func (s *Service) userTookOver(path string) bool {
-	return path == s.editorEnvPath() && !editorEnvGenerated(path)
+// userTookOver reports a snapshot target that is the user's by now: a file
+// they removed the marker from after the apply. A rollback that replayed the
+// snapshot would delete or overwrite their file. A hypridle.conf from a pack or
+// from the user's own template may have no marker and still be KaikiDE's
+// output, which the snapshot and the write ledger tell.
+func (s *Service) userTookOver(entry BackupEntry) bool {
+	switch entry.TargetPath {
+	case s.editorEnvPath():
+		return !editorEnvGenerated(entry.TargetPath)
+	case s.hypridlePath():
+		if hypridle.Generated(entry.TargetPath) || s.packWriteGuard().Owns(entry.TargetPath) {
+			return false
+		}
+		now, err := readVersion(entry.TargetPath)
+		return err != nil || sha256Hex(now.data) != entry.WrittenSHA256
+	default:
+		return false
+	}
 }
 
 // editorNamedElsewhere returns the name of another file in the user's

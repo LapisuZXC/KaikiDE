@@ -1,11 +1,8 @@
 package deploy
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
@@ -44,14 +41,49 @@ end
 `
 }
 
+// bashProfileHandover starts a ~/.bash_profile that KaikiDE creates. bash reads
+// only the first of ~/.bash_profile, ~/.bash_login and ~/.profile, so the new
+// file would hide the user's login settings. It stands outside the fenced block:
+// the user may build on the file, and the lines must outlive the block then.
+const bashProfileHandover = `# Created by kaiki deploy. bash reads this file instead of ~/.bash_login and
+# ~/.profile, so it goes on to the one bash would have read.
+if [[ -r ~/.bash_login ]]; then
+    . ~/.bash_login
+elif [[ -r ~/.profile ]]; then
+    . ~/.profile
+elif [[ -r ~/.bashrc ]]; then
+    . ~/.bashrc
+fi
+`
+
 func (s *Service) applyBashProfile(dryRun bool, rep *ApplyReport) error {
-	profilePath := filepath.Join(s.deps.HomeDir, ".bash_profile")
-	raw, err := os.ReadFile(filepath.Clean(profilePath))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", profilePath, err)
+	f := s.bashProfileFence()
+	content, exists, err := f.read()
+	if err != nil {
+		return err
 	}
-	updated := upsertFencedBlock(string(raw), uwsmBeginMark, uwsmEndMark, kaikiUWSMBlock())
-	return writeOrDryRun("bash-profile", profilePath, []byte(updated), dryRun, rep)
+	rest, err := f.strip(content)
+	if err != nil {
+		return err
+	}
+	detail := ""
+	if !exists {
+		detail = "new file; it goes on to your ~/.bash_login, ~/.profile or ~/.bashrc"
+	}
+	// An older KaikiDE created the file with the block alone; repair such a file.
+	blockAlone := rest != content && strings.TrimSpace(rest) == ""
+	if !exists || blockAlone {
+		content = f.created
+	}
+	updated, err := f.upsert(content, kaikiUWSMBlock())
+	if err != nil {
+		return err
+	}
+	if err := writeOrDryRun("bash-profile", f.path, []byte(updated), dryRun, rep); err != nil {
+		return err
+	}
+	rep.Actions[len(rep.Actions)-1].Detail = detail
+	return nil
 }
 
 func (s *Service) hypridlePath() string {

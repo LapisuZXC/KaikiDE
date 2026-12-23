@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +76,9 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	if err != nil {
 		return ApplyReport{}, err
 	}
+	if err := s.checkFences(opts); err != nil {
+		return ApplyReport{}, err
+	}
 	rep := ApplyReport{Profiles: profiles, DryRun: opts.DryRun}
 	if !opts.DryRun {
 		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, s.managedTargetPaths(opts))
@@ -86,17 +88,23 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 		rep.SnapshotID = snapID
 	}
 
-	if err := s.applyShell(ctx, opts, &rep); err != nil {
-		return rep, err
-	}
-	if err := s.applyGeneratedFiles(profiles, opts.DryRun, &rep); err != nil {
-		return rep, err
-	}
-	if err := s.applyDefaultBundle(opts.DryRun, &rep); err != nil {
+	err = s.applyFiles(ctx, profiles, opts, &rep)
+	// Also after a failure: the files written before it are KaikiDE's.
+	if err = errors.Join(err, s.RecordWritten(rep.SnapshotID)); err != nil {
 		return rep, err
 	}
 	s.applyHooksAndUnits(ctx, opts, &rep)
 	return rep, nil
+}
+
+func (s *Service) applyFiles(ctx context.Context, profiles []string, opts ApplyOptions, rep *ApplyReport) error {
+	if err := s.applyShell(ctx, opts, rep); err != nil {
+		return err
+	}
+	if err := s.applyGeneratedFiles(profiles, opts.DryRun, rep); err != nil {
+		return err
+	}
+	return s.applyDefaultBundle(opts.DryRun, rep)
 }
 
 func (s *Service) applyShell(ctx context.Context, opts ApplyOptions, rep *ApplyReport) error {
@@ -141,21 +149,16 @@ func (s *Service) applyBash(ctx context.Context, opts ApplyOptions, rep *ApplyRe
 }
 
 func (s *Service) applyBashrc(dryRun bool, rep *ApplyReport) error {
-	bashrcPath := filepath.Join(s.deps.HomeDir, ".bashrc")
-	raw, err := os.ReadFile(filepath.Clean(bashrcPath))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", bashrcPath, err)
-	}
-	updated := upsertFencedBlock(string(raw), shellBeginMark, shellEndMark, kaikiShellBlock())
-	if dryRun {
-		rep.Actions = append(rep.Actions, ActionResult{Name: "bashrc", Status: "dry-run", Path: bashrcPath})
-		return nil
-	}
-	if err := writeAtomic(bashrcPath, []byte(updated), 0o644); err != nil {
+	f := s.bashrcFence()
+	content, _, err := f.read()
+	if err != nil {
 		return err
 	}
-	rep.Actions = append(rep.Actions, ActionResult{Name: "bashrc", Status: "applied", Path: bashrcPath})
-	return nil
+	updated, err := f.upsert(content, kaikiShellBlock())
+	if err != nil {
+		return err
+	}
+	return writeOrDryRun("bashrc", f.path, []byte(updated), dryRun, rep)
 }
 
 func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *ApplyReport) error {
@@ -336,9 +339,13 @@ func (s *Service) targetSystemdUnits() []string {
 }
 
 // Rollback restores backed-up user files from the specified or latest snapshot.
-func (s *Service) Rollback(_ context.Context, opts RollbackOptions) (RollbackReport, error) {
+// With opts.All it undoes every run instead; see rollbackAll.
+func (s *Service) Rollback(ctx context.Context, opts RollbackOptions) (RollbackReport, error) {
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return RollbackReport{}, ErrInvalidHome
+	}
+	if opts.All {
+		return s.rollbackAll(ctx, opts.DryRun)
 	}
 	snapID := strings.TrimSpace(opts.SnapshotID)
 	if snapID == "" {

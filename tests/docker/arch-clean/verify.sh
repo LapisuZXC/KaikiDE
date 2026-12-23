@@ -4,7 +4,7 @@ set -euo pipefail
 SRC_COPY="/tmp/kaiki-src"
 rm -rf "$SRC_COPY"
 cp -a /src "$SRC_COPY"
-trap 'rm -rf "$SRC_COPY" /tmp/case-a /tmp/case-b /tmp/case-c-src /tmp/case-c-dst /tmp/case-c-sample.kaiki-pack.tar.gz' EXIT
+trap 'rm -rf "$SRC_COPY" /tmp/case-a /tmp/case-b /tmp/case-c-src /tmp/case-c-dst /tmp/case-c-sample.kaiki-pack.tar.gz /tmp/case-h' EXIT
 
 echo "==> [1/7] Building and installing kaiki-de via makepkg"
 (
@@ -296,6 +296,42 @@ if [[ "$(sha256sum "$CASE_F/.bashrc" "$CASE_F/.bash_profile")" != "$rc_sums_befo
     exit 1
 fi
 
+echo "==> [extra] Case H: rollback --all undoes an install that was updated and got a pack"
+CASE_H="/tmp/case-h"
+rm -rf "$CASE_H"
+mkdir -p "$CASE_H"
+printf '# user bashrc\n' > "$CASE_H/.bashrc"
+printf 'export FROM_PROFILE=yes\n' > "$CASE_H/.profile"
+export HOME="$CASE_H"
+export XDG_CONFIG_HOME="$CASE_H/.config"
+export XDG_DATA_HOME="$CASE_H/.local/share"
+export XDG_CACHE_HOME="$CASE_H/.cache"
+export XDG_STATE_HOME="$CASE_H/.local/state"
+kaiki deploy apply --yes --with-shell --with-autostart --skip-systemd
+[[ "$(bash --norc -c '. ~/.bash_profile; echo "$FROM_PROFILE"')" == yes ]]
+bash -ic true 2>/dev/null
+kaiki deploy apply --yes --skip-systemd
+kaiki pack apply --yes "$CASE_C_PACK"
+printf '# mine\n' >> "$XDG_CONFIG_HOME/kitty/kitty.conf"
+if kaiki deploy rollback --all </dev/null; then
+    echo "clean-arch: Case H undid everything without consent" >&2
+    exit 1
+fi
+kaiki deploy rollback --all --dry-run
+test -f "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+all_out="$(kaiki deploy rollback --all --yes)"
+echo "$all_out"
+grep -q "kept.*kitty/kitty.conf" <<<"$all_out"
+test -f "$XDG_CONFIG_HOME/kitty/kitty.conf"
+[[ "$(cat "$CASE_H/.bashrc")" == '# user bashrc' ]]
+for gone in "$CASE_H/.bash_profile" "$CASE_H/.oh-my-bash" "$XDG_CONFIG_HOME/hypr/hyprland.lua" \
+    "$XDG_CONFIG_HOME/hypr/user.lua" "$XDG_CONFIG_HOME/kaiki/generated" "$XDG_CONFIG_HOME/kaiki/themes/casec.json"; do
+    if [[ -e "$gone" ]]; then
+        echo "clean-arch: Case H survived rollback --all: $gone" >&2
+        exit 1
+    fi
+done
+
 echo "==> [extra] Case G: kaiki login refuses without SDDM, then sets it up and undoes it"
 if login_out="$(kaiki login enable --dry-run 2>&1)" || ! grep -q 'pacman -S --needed sddm' <<<"$login_out"; then
     echo "clean-arch: Case G expected a refusal that names the sddm package, got: $login_out" >&2
@@ -372,7 +408,7 @@ if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
 fi
 
 if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
-    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C, F and G, plus hyprimate Cases D-E)"
+    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C and F-H, plus hyprimate Cases D-E)"
 else
-    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C, F and G verified)"
+    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C and F-H verified)"
 fi
