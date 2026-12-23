@@ -66,6 +66,29 @@ RowLayout {
         }
     }
 
+    // The settings hub's Notifications section: layout, popup times, history.
+    Rectangle {
+        width: 26; height: 26
+        radius: Math.max(4, Math.min(header.kaiki.uiRadius, 8))
+        color: settingsHover.containsMouse ? header.kaiki.accent1 : header.kaiki.bg2
+        border.width: 1
+        border.color: header.kaiki.borderIn
+        Text {
+            anchors.centerIn: parent
+            text: "󰒓"
+            color: settingsHover.containsMouse ? header.kaiki.accent1Fg : header.kaiki.fg1
+            font.family: header.kaiki.fontUI
+            font.pixelSize: 13
+        }
+        MouseArea {
+            id: settingsHover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: header.center.openSettings()
+        }
+    }
+
     Rectangle {
         implicitWidth: clearTxt.implicitWidth + 18
         implicitHeight: 26
