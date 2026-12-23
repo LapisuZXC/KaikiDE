@@ -157,11 +157,11 @@ func overlayError(stderr io.Writer, err error) int {
 
 func (d *daemonRuntime) registerOverlayHandlers() {
 	d.srv.Handle(protocol.MethodOverlayStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		cfg, err := d.overlayMgr.Config()
+		st, err := overlayStatusWithSources(d.overlayMgr, d.themeSvc)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
-		return cfg, nil
+		return st, nil
 	})
 	d.srv.Handle(protocol.MethodOverlaySet, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		return d.handleOverlaySet(raw)

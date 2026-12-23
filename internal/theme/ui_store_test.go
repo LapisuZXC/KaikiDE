@@ -5,10 +5,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -345,5 +348,103 @@ func TestThemeExportBakesUIOverrideAndImportDropsStaleEntry(t *testing.T) {
 	}
 	if raw := readFileStr(t, env.uiFile); strings.Contains(raw, "kage-copy") || !strings.Contains(raw, `"kage"`) {
 		t.Errorf("ui.json after re-import:\n%s", raw)
+	}
+}
+
+// The status says where each value comes from, in the words of
+// `kaiki config explain`: the theme until the user overrides the field.
+func TestUIStatusNamesTheSourceOfEveryField(t *testing.T) {
+	t.Parallel()
+	env := newUIEnv(t)
+
+	st, err := env.svc.UIStatus("")
+	if err != nil {
+		t.Fatalf("UIStatus: %v", err)
+	}
+	fromKage := origin.Source{Layer: origin.Theme, Theme: "kage"}
+	want := origin.Sources{
+		"radius": fromKage, "border_width": fromKage, "glow_intensity": fromKage, "layout": fromKage,
+		"cursor": fromKage, "cursor_size": fromKage,
+	}
+	if !reflect.DeepEqual(st.Sources, want) {
+		t.Errorf("sources = %+v, want %+v", st.Sources, want)
+	}
+
+	st, err = env.svc.ApplyUI(context.Background(), "", theme.UIOverride{Radius: intPtr(8), Cursor: "UserCursor"}, theme.UIReset{})
+	if err != nil {
+		t.Fatalf("ApplyUI: %v", err)
+	}
+	mine := origin.Source{Layer: origin.UserTheme, Theme: "kage", File: env.uiFile}
+	if st.Sources["radius"] != mine || st.Sources["cursor"] != mine || st.Sources["layout"] != fromKage {
+		t.Errorf("sources after the override = %+v", st.Sources)
+	}
+
+	// A theme file that names a cursor is its source.
+	userTheme := filepath.Join(env.cfgDir, "kaiki", "themes", "mine.json")
+	if err := os.MkdirAll(filepath.Dir(userTheme), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userTheme, []byte(`{"extends":"kage","cursor":"UserCursor","cursor_size":32}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err = env.svc.UIStatus("mine")
+	if err != nil {
+		t.Fatalf("UIStatus mine: %v", err)
+	}
+	fromMine := origin.Source{Layer: origin.Theme, Theme: "mine", File: userTheme}
+	if st.Sources["cursor"] != fromMine || st.Sources["cursor_size"] != fromMine || st.Sources["radius"] != fromKage {
+		t.Errorf("sources of a theme with its own cursor = %+v", st.Sources)
+	}
+}
+
+// What `kaiki config files` asks: a ui.json with a value out of range is broken.
+func TestCheckUIStore(t *testing.T) {
+	t.Parallel()
+	env := newUIEnv(t)
+	if err := env.svc.CheckUIStore(); err != nil {
+		t.Errorf("no file: %v", err)
+	}
+	if err := os.WriteFile(env.uiFile, []byte(`{"themes":{"kage":{"radius":99}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.CheckUIStore(); !errors.Is(err, theme.ErrInvalidUIStore) || !strings.Contains(err.Error(), "radius 99") {
+		t.Errorf("radius 99: %v", err)
+	}
+}
+
+// Two programs write ui.json: kaikid for the hub, and `kaiki theme ui` or a
+// theme delete when they run on their own. Each reads, changes and writes the
+// whole file, so without one lock the slower writer drops the other's entry.
+func TestConcurrentUIWritersKeepEachOthersEntries(t *testing.T) {
+	t.Parallel()
+	env := newUIEnv(t)
+	const writers = 8
+	themesDir := filepath.Join(env.cfgDir, "kaiki", "themes")
+	if err := os.MkdirAll(themesDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, writers)
+	for i := range ids {
+		ids[i] = "mine" + strconv.Itoa(i)
+		if err := os.WriteFile(filepath.Join(themesDir, ids[i]+".json"), []byte(`{"extends":"kage"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	errs := make(chan error, writers)
+	for _, id := range ids {
+		go func() {
+			_, err := env.svc.ApplyUI(context.Background(), id, theme.UIOverride{Radius: intPtr(3)}, theme.UIReset{})
+			errs <- err
+		}()
+	}
+	for range ids {
+		if err := <-errs; err != nil {
+			t.Fatalf("ApplyUI: %v", err)
+		}
+	}
+	for _, id := range ids {
+		if st, err := env.svc.UIStatus(id); err != nil || !slices.Equal(st.Overridden, []string{"radius"}) {
+			t.Errorf("%s: overridden = %v (%v), want its radius kept", id, st.Overridden, err)
+		}
 	}
 }

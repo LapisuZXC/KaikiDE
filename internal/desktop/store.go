@@ -208,10 +208,10 @@ func (s *Service) keepHandEdits(path string, before Idle) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
-	// Compared without the header line, whose wording changed between
+	// Compared without the header, whose wording and length changed between
 	// releases: a file an earlier release generated and nobody edited is no
 	// hand edit.
-	if ours, renderErr := hypridle.Render(s.deps.ConfigDir, before.timeouts()); renderErr == nil && bytes.Equal(afterFirstLine(existing), afterFirstLine(ours)) {
+	if ours, renderErr := hypridle.Render(s.deps.ConfigDir, before.timeouts()); renderErr == nil && bytes.Equal(afterHeader(existing), afterHeader(ours)) {
 		return "", nil
 	}
 	backup := nextBackupName(path)
@@ -221,9 +221,12 @@ func (s *Service) keepHandEdits(path string, before Idle) (string, error) {
 	return backup, nil
 }
 
-func afterFirstLine(b []byte) []byte {
-	_, rest, _ := bytes.Cut(b, []byte("\n"))
-	return rest
+// afterHeader drops the comment lines a hypridle.conf starts with.
+func afterHeader(b []byte) []byte {
+	for bytes.HasPrefix(b, []byte("#")) {
+		_, b, _ = bytes.Cut(b, []byte("\n"))
+	}
+	return b
 }
 
 // nextBackupName follows the names the theme write guard uses: the first

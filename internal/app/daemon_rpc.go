@@ -34,6 +34,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerSoundHandlers()
 	d.registerDesktopHandlers()
 	d.registerAppsHandlers()
+	d.registerConfigHandlers()
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
@@ -170,7 +171,7 @@ func applyThemeClockDefaults(mgr *overlay.Manager, resolved theme.ResolvedTheme)
 
 func (d *daemonRuntime) registerAnimHandlers() {
 	d.srv.Handle(protocol.MethodAnimStatus, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
-		st, err := d.animSvc.Status(ctx)
+		st, err := animStatusWithSources(ctx, d.animSvc, d.themeSvc)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}

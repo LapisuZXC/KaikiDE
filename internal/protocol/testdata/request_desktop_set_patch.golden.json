@@ -1,1 +1,1 @@
-{"jsonrpc":"2.0","id":12,"method":"v1/desktop.set","params":{"osd":{"volume_step":2}}}
+{"jsonrpc":"2.0","id":13,"method":"v1/desktop.set","params":{"osd":{"volume_step":2}}}

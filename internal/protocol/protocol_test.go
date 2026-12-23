@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
@@ -76,8 +77,10 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 		{"request_anim_set_patch.golden.json", 8, protocol.MethodAnimSet, `{"blur_enabled":false,"no_apply":true}`},
 		{"request_overlay_set_patch.golden.json", 9, protocol.MethodOverlaySet, `{"clock":{"size":"L"}}`},
 		{"request_notify_settings_patch.golden.json", 10, protocol.MethodNotifySettings, `{"popup":{"max":2}}`},
-		{"request_theme_ui_set_patch.golden.json", 11, protocol.MethodThemeUISet, `{"radius":8}`},
-		{"request_desktop_set_patch.golden.json", 12, protocol.MethodDesktopSet, `{"osd":{"volume_step":2}}`},
+		// A listed file is opened by its id; the request has no path.
+		{"request_config_open.golden.json", 11, protocol.MethodConfigOpen, `{"id":"hypr/user.lua"}`},
+		{"request_theme_ui_set_patch.golden.json", 12, protocol.MethodThemeUISet, `{"radius":8}`},
+		{"request_desktop_set_patch.golden.json", 13, protocol.MethodDesktopSet, `{"osd":{"volume_step":2}}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {
@@ -105,6 +108,34 @@ func TestRPCErrorFormattingAndDataHandling(t *testing.T) {
 	if err != nil || !strings.Contains(string(encoded), `"data":{"id":"orchid"}`) {
 		t.Errorf("error with data = (%q, %v)", string(encoded), err)
 	}
+}
+
+// The `sources` object of the status replies: field name to layer and file.
+// The hub and other clients read it, so its shape is pinned here.
+func TestStatusSourcesGolden(t *testing.T) {
+	t.Parallel()
+
+	type clock struct {
+		Enabled bool   `json:"enabled"`
+		Style   string `json:"style"`
+	}
+	const file = "/home/u/.config/kaiki/overlay.json"
+	resp, err := protocol.NewResultResponse(json.RawMessage("3"), struct {
+		Clock   clock          `json:"clock"`
+		Sources origin.Sources `json:"sources"`
+	}{
+		Clock: clock{Style: "cyber"},
+		Sources: origin.Sources{
+			"clock.enabled":  {Layer: origin.User, File: file},
+			"clock.position": {Layer: origin.Default},
+			"clock.size":     {Layer: origin.Theme, File: "/home/u/.config/kaiki/themes/kage.json", Theme: "kage", ShadowsBuiltin: true},
+			"clock.style":    {Layer: origin.UserTheme, File: file, Theme: "kage"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewResultResponse: %v", err)
+	}
+	assertMatchesGolden(t, "response_status_sources.golden.json", resp)
 }
 
 func TestDecodeRequestValidationErrors(t *testing.T) {
