@@ -33,6 +33,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerNotifySystemHandlers()
 	d.registerSoundHandlers()
 	d.registerAppsHandlers()
+	d.registerConfigHandlers()
 }
 
 func (d *daemonRuntime) rpcPing(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {

@@ -138,6 +138,13 @@ FocusScope {
                     onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
                     onRulesRequested: panel.shellRoot.openNotificationRules()
                 }
+                FilesTab {
+                    anchors.fill: parent
+                    visible: panel.currentSection === sectionId
+                    kaiki: panel.kaiki
+                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
+                    onSectionRequested: function(id) { panel.shellRoot.settingsSection = id; }
+                }
             }
         }
 

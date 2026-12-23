@@ -45,6 +45,11 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki notify rules",
 			"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",
 		}},
+		{"files", []string{
+			"kaiki config files",
+			"kaiki config edit <id>",
+			"kaiki config explain [domain[.field]]",
+		}},
 	}
 }
 
