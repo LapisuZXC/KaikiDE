@@ -203,8 +203,7 @@ func repoPackRoot(rootReal, name string) (string, error) {
 
 // requirePackChoice refuses a shared repository applied as a whole. Without
 // it such a source would pass as an empty legacy pack and "apply" nothing,
-// which reads as success. The hint names the full command because the legacy
-// kaiki deploy pack reaches here too and has no --pack.
+// which reads as success.
 func requirePackChoice(rootReal string) error {
 	repo, err := scanRepoPacks(rootReal)
 	if err != nil || len(repo.packs) == 0 {
