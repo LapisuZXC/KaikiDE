@@ -16,8 +16,10 @@ type overlayToggleParams struct {
 	Target string `json:"target"`
 }
 
+// overlaySetParams is a patch: only the fields a client names change. A
+// "themes" key is not part of it; the per-theme map is the daemon's to keep.
 type overlaySetParams struct {
-	overlay.Config
+	overlay.Patch
 	ResetTheme bool `json:"reset_theme,omitempty"`
 }
 
@@ -75,23 +77,17 @@ func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string
 	if !requireNoArgs(fs.Args(), "Usage: kaiki overlay [--json] clock [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]", stderr) {
 		return 2
 	}
-	cfg, err := fetchOverlayConfig(ctx, mgr)
-	if err != nil {
-		return overlayError(stderr, err)
-	}
-	if !applyOptionalBool(*enabled, "enabled", &cfg.Clock.Enabled, stderr) {
+	on, ok := optionalBoolFlag(*enabled, "kaiki overlay clock", "enabled", stderr)
+	if !ok {
 		return 2
 	}
-	if *style != "" {
-		cfg.Clock.Style = overlay.ClockStyle(*style)
-	}
-	if *position != "" {
-		cfg.Clock.Position = overlay.ClockPosition(*position)
-	}
-	if *size != "" {
-		cfg.Clock.Size = overlay.ClockSize(*size)
-	}
-	return saveAndPrintOverlayConfig(ctx, mgr, cfg, asJSON, stdout, stderr)
+	patch := overlay.Patch{Clock: overlay.ClockPreset{
+		Enabled:  on,
+		Style:    overlay.ClockStyle(*style),
+		Position: overlay.ClockPosition(*position),
+		Size:     overlay.ClockSize(*size),
+	}}
+	return saveAndPrintOverlayConfig(ctx, mgr, patch, asJSON, stdout, stderr)
 }
 
 func runOverlayActivateSet(ctx context.Context, mgr *overlay.Manager, args []string, asJSON bool, stdout, stderr io.Writer) int {
@@ -105,17 +101,12 @@ func runOverlayActivateSet(ctx context.Context, mgr *overlay.Manager, args []str
 	if !requireNoArgs(fs.Args(), "Usage: kaiki overlay [--json] activate [--enabled=true|false] [--lang=ru|en]", stderr) {
 		return 2
 	}
-	cfg, err := fetchOverlayConfig(ctx, mgr)
-	if err != nil {
-		return overlayError(stderr, err)
-	}
-	if !applyOptionalBool(*enabled, "enabled", &cfg.ActivateLinux.Enabled, stderr) {
+	on, ok := optionalBoolFlag(*enabled, "kaiki overlay activate", "enabled", stderr)
+	if !ok {
 		return 2
 	}
-	if *lang != "" {
-		cfg.ActivateLinux.Lang = overlay.WatermarkLang(*lang)
-	}
-	return saveAndPrintOverlayConfig(ctx, mgr, cfg, asJSON, stdout, stderr)
+	patch := overlay.Patch{ActivateLinux: overlay.ActivatePatch{Enabled: on, Lang: overlay.WatermarkLang(*lang)}}
+	return saveAndPrintOverlayConfig(ctx, mgr, patch, asJSON, stdout, stderr)
 }
 
 func runOverlayToggle(ctx context.Context, mgr *overlay.Manager, args []string, asJSON bool, stdout, stderr io.Writer) int {
@@ -143,12 +134,14 @@ func fetchOverlayConfig(ctx context.Context, mgr *overlay.Manager) (overlay.Conf
 	return cfg, err
 }
 
-func saveAndPrintOverlayConfig(ctx context.Context, mgr *overlay.Manager, cfg overlay.Config, asJSON bool, stdout, stderr io.Writer) int {
+// saveAndPrintOverlayConfig sends only the flags that were given. Reading the
+// config first and sending it back whole would undo a change made in between.
+func saveAndPrintOverlayConfig(ctx context.Context, mgr *overlay.Manager, patch overlay.Patch, asJSON bool, stdout, stderr io.Writer) int {
 	var saved overlay.Config
-	used, err := tryDaemonCall(ctx, protocol.MethodOverlaySet, cfg, &saved)
+	used, err := tryDaemonCall(ctx, protocol.MethodOverlaySet, overlaySetParams{Patch: patch}, &saved)
 	if !used {
 		curThemeID, _ := buildThemeService().CurrentID()
-		saved, err = mgr.SetConfigForTheme(curThemeID, cfg)
+		saved, err = mgr.Update(curThemeID, patch)
 	}
 	if err != nil {
 		return overlayError(stderr, err)
@@ -202,6 +195,10 @@ func (d *daemonRuntime) handleOverlaySet(raw json.RawMessage) (any, *protocol.RP
 	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 		return nil, rpcErr
 	}
+	// Under themeMu, so a theme switch cannot change the active theme between
+	// reading its id and saving the clock look under it.
+	d.themeMu.Lock()
+	defer d.themeMu.Unlock()
 	curThemeID, _ := d.themeSvc.CurrentID()
 	saved, err := d.saveOverlayConfig(curThemeID, p)
 	if err != nil {
@@ -213,7 +210,7 @@ func (d *daemonRuntime) handleOverlaySet(raw json.RawMessage) (any, *protocol.RP
 
 func (d *daemonRuntime) saveOverlayConfig(curThemeID string, p overlaySetParams) (overlay.Config, error) {
 	if !p.ResetTheme {
-		return d.overlayMgr.SetConfigForTheme(curThemeID, p.Config)
+		return d.overlayMgr.Update(curThemeID, p.Patch)
 	}
 	var preset overlay.ClockPreset
 	if curThemeID != "" {

@@ -77,7 +77,11 @@ type ClockConfig struct {
 	Size     ClockSize     `json:"size"`
 }
 
-// ClockPreset holds optional per-theme desktop-clock defaults or saved user overrides.
+// ClockPreset holds optional clock fields: a theme's defaults, a saved per-theme
+// override, or the clock part of a Patch. An empty field means "not set".
+//
+// Enabled is only meaningful in a Patch. Whether the clock shows is one global
+// choice, so a per-theme preset never carries it (see ClockConfig.ToPreset).
 type ClockPreset struct {
 	Enabled  *bool         `json:"enabled,omitempty"`
 	Style    ClockStyle    `json:"style,omitempty"`
@@ -89,6 +93,31 @@ type ClockPreset struct {
 type ActivateConfig struct {
 	Enabled bool          `json:"enabled"`
 	Lang    WatermarkLang `json:"lang"`
+}
+
+// ActivatePatch names the watermark fields a Patch changes; an empty field is left as it is.
+type ActivatePatch struct {
+	Enabled *bool         `json:"enabled,omitempty"`
+	Lang    WatermarkLang `json:"lang,omitempty"`
+}
+
+// Patch names the overlay fields to change. Everything it leaves empty keeps
+// the value on disk, so a client never has to send back a copy of the config
+// it read earlier.
+type Patch struct {
+	Clock         ClockPreset   `json:"clock"`
+	ActivateLinux ActivatePatch `json:"activate_linux"`
+}
+
+// Validate checks the fields a Patch sets.
+func (p Patch) Validate() error {
+	if err := p.Clock.Validate(); err != nil {
+		return err
+	}
+	if lang := p.ActivateLinux.Lang; lang != "" && !isValidLang(lang) {
+		return fmt.Errorf("%w: %q", ErrInvalidLang, lang)
+	}
+	return nil
 }
 
 // Config stores persistent overlay configuration (~/.config/kaiki/overlay.json).
@@ -184,7 +213,7 @@ func ValidateConfig(cfg Config) error {
 	if !isValidSize(cfg.Clock.Size) {
 		return fmt.Errorf("%w: %q", ErrInvalidSize, cfg.Clock.Size)
 	}
-	if cfg.ActivateLinux.Lang != LangRU && cfg.ActivateLinux.Lang != LangEN {
+	if !isValidLang(cfg.ActivateLinux.Lang) {
 		return fmt.Errorf("%w: %q", ErrInvalidLang, cfg.ActivateLinux.Lang)
 	}
 	for id, preset := range cfg.Themes {
@@ -209,11 +238,12 @@ func (p ClockPreset) Validate() error {
 	return nil
 }
 
-// ToPreset captures the active clock configuration as a ClockPreset.
+// ToPreset captures the clock's look as a per-theme preset. Enabled is left
+// out on purpose: the look follows the theme, but hiding the clock is one
+// choice for the whole desktop, and a saved copy of it would switch the clock
+// back on at the next theme switch.
 func (c ClockConfig) ToPreset() ClockPreset {
-	enabled := c.Enabled
 	return ClockPreset{
-		Enabled:  &enabled,
 		Style:    c.Style,
 		Position: c.Position,
 		Size:     c.Size,
@@ -260,6 +290,20 @@ func isValidSize(s ClockSize) bool {
 	return s == SizeS || s == SizeM || s == SizeL
 }
 
+func isValidLang(l WatermarkLang) bool {
+	return l == LangRU || l == LangEN
+}
+
+func (a ActivateConfig) withPatch(p ActivatePatch) ActivateConfig {
+	if p.Enabled != nil {
+		a.Enabled = *p.Enabled
+	}
+	if p.Lang != "" {
+		a.Lang = p.Lang
+	}
+	return a
+}
+
 func loadConfigFile(path string) (Config, error) {
 	cfg := DefaultConfig()
 	if path == "" {
@@ -280,7 +324,16 @@ func loadConfigFile(path string) (Config, error) {
 		return Config{}, fmt.Errorf("%w: parse %s: %w", ErrInvalidState, path, err)
 	}
 	if err := ValidateConfig(cfg); err != nil {
-		return Config{}, fmt.Errorf("%w: %w", ErrInvalidState, err)
+		return Config{}, fmt.Errorf("%w: %s: %w", ErrInvalidState, path, err)
+	}
+	// Whether the clock shows was once saved per theme. Those entries do
+	// nothing now; dropping them here keeps them out of every later save, so
+	// the file stops showing a switch that is not one.
+	for id, preset := range cfg.Themes {
+		if preset.Enabled != nil {
+			preset.Enabled = nil
+			cfg.Themes[id] = preset
+		}
 	}
 	return cfg, nil
 }

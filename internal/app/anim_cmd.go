@@ -112,29 +112,39 @@ func applyAnimWithDaemonFallback(ctx context.Context, svc *anim.Service, opts an
 }
 
 func runAnimSet(ctx context.Context, svc *anim.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	cfg, err := svc.LoadConfig()
-	if err != nil {
-		return animError(stderr, err)
-	}
-	updated, noApply, ok := parseAnimSetFlags(cfg, args, stderr)
+	p, ok := parseAnimSetFlags(args, stderr)
 	if !ok {
 		return 2
 	}
-	curThemeID, _ := buildThemeService().CurrentID()
-	if err := svc.SaveConfigForTheme(curThemeID, updated); err != nil {
-		return animError(stderr, err)
-	}
-	if noApply {
-		return writeOutput(stdout, stderr, asJSON, updated, func(w io.Writer) { formatAnimConfig(w, updated) })
-	}
-	rep, err := applyAnimWithDaemonFallback(ctx, svc, anim.ApplyOptions{})
+	res, err := setAnimWithDaemonFallback(ctx, svc, p)
 	if err != nil {
 		return animError(stderr, err)
 	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatAnimApply(w, rep) })
+	if p.NoApply {
+		return writeOutput(stdout, stderr, asJSON, res.Config, func(w io.Writer) { formatAnimConfig(w, res.Config) })
+	}
+	return writeOutput(stdout, stderr, asJSON, res.Apply, func(w io.Writer) { formatAnimApply(w, res.Apply) })
 }
 
-func parseAnimSetFlags(cfg anim.Config, args []string, stderr io.Writer) (anim.Config, bool, bool) {
+// setAnimWithDaemonFallback sends the flags to kaikid as a patch. The daemon
+// serializes writers of anim.json and tells the shell about the change; the
+// CLI writes the file itself only when no daemon runs.
+func setAnimWithDaemonFallback(ctx context.Context, svc *anim.Service, p animSetParams) (animSetResult, error) {
+	var res animSetResult
+	used, err := tryDaemonCall(ctx, protocol.MethodAnimSet, p, &res)
+	if used {
+		return res, err
+	}
+	curThemeID, _ := buildThemeService().CurrentID()
+	res.Config, err = svc.UpdateConfigForTheme(curThemeID, p.ThemePreset)
+	if err != nil || p.NoApply {
+		return res, err
+	}
+	res.Apply, err = svc.Apply(ctx, anim.ApplyOptions{})
+	return res, err
+}
+
+func parseAnimSetFlags(args []string, stderr io.Writer) (animSetParams, bool) {
 	fs := flag.NewFlagSet("set", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	engine := fs.String("engine", "", "auto|hyprimate|native")
@@ -145,43 +155,34 @@ func parseAnimSetFlags(cfg anim.Config, args []string, stderr io.Writer) (anim.C
 	blur := fs.String("blur", "", "true|false")
 	noApply := fs.Bool("no-apply", false, "save anim.json without applying")
 	if err := fs.Parse(args); err != nil {
-		return anim.Config{}, false, false
+		return animSetParams{}, false
 	}
 	if !requireNoArgs(fs.Args(), "Usage: kaiki anim [--json] set [--engine=...] [--style=...] [--intensity=...] [--speed=...] [--drag=true|false] [--blur=true|false] [--no-apply]", stderr) {
-		return anim.Config{}, false, false
+		return animSetParams{}, false
 	}
-	if *engine != "" {
-		cfg.Engine = anim.Engine(*engine)
-	}
-	if *style != "" {
-		cfg.WindowStyle = anim.WindowStyle(*style)
-	}
-	if *intensity != "" {
-		cfg.Intensity = anim.Intensity(*intensity)
-	}
-	if *speed != "" {
-		cfg.Speed = anim.Speed(*speed)
-	}
-	if ok := applyOptionalBool(*drag, "drag", &cfg.DragEnabled, stderr); !ok {
-		return anim.Config{}, false, false
-	}
-	if ok := applyOptionalBool(*blur, "blur", &cfg.BlurEnabled, stderr); !ok {
-		return anim.Config{}, false, false
-	}
-	return cfg, *noApply, true
+	p := animSetParams{NoApply: *noApply}
+	p.Engine = anim.Engine(*engine)
+	p.WindowStyle = anim.WindowStyle(*style)
+	p.Intensity = anim.Intensity(*intensity)
+	p.Speed = anim.Speed(*speed)
+	var dragOK, blurOK bool
+	p.DragEnabled, dragOK = optionalBoolFlag(*drag, "kaiki anim set", "drag", stderr)
+	p.BlurEnabled, blurOK = optionalBoolFlag(*blur, "kaiki anim set", "blur", stderr)
+	return p, dragOK && blurOK
 }
 
-func applyOptionalBool(raw, flagName string, dst *bool, stderr io.Writer) bool {
+// optionalBoolFlag parses a true|false flag that may be absent: nil means the
+// flag was not given, so the setting it names is left as it is.
+func optionalBoolFlag(raw, cmd, flagName string, stderr io.Writer) (*bool, bool) {
 	if raw == "" {
-		return true
+		return nil, true
 	}
 	v, err := strconv.ParseBool(raw)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "kaiki anim set: invalid boolean for --%s: %q\n", flagName, raw)
-		return false
+		_, _ = fmt.Fprintf(stderr, "%s: invalid boolean for --%s: %q\n", cmd, flagName, raw)
+		return nil, false
 	}
-	*dst = v
-	return true
+	return &v, true
 }
 
 func runAnimBuild(ctx context.Context, svc *anim.Service, args []string, rebuild, asJSON bool, stdout, stderr io.Writer) int {
