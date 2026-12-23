@@ -41,7 +41,7 @@ flowchart LR
 
 ## Per-theme look (`ui.json`)
 
-A theme sets its corner radius, border width, glow, card layout (`ui`) and its cursor (`cursor`, `cursor_size`). `~/.config/kaiki/ui.json` holds what you changed, per theme, and nothing else:
+A theme sets its corner radius, border width, glow, notification card shape (`ui`) and its cursor (`cursor`, `cursor_size`). `~/.config/kaiki/ui.json` holds what you changed, per theme, and nothing else:
 
 ```json
 {
@@ -51,7 +51,7 @@ A theme sets its corner radius, border width, glow, card layout (`ui`) and its c
 }
 ```
 
-- **Fields and ranges:** `radius` 0–48, `border_width` 0–8, `glow_intensity` 0–1, `layout` `glass` / `ledger` / `shrine`, `cursor` (the name of a cursor theme in `~/.local/share/icons`, `~/.icons` or `/usr/share/icons`), `cursor_size` 16–128. A field left out keeps the theme's own value.
+- **Fields and ranges:** `radius` 0–48, `border_width` 0–8, `glow_intensity` 0–1, `layout` `glass` / `ledger` / `shrine` (the shape of a notification card in the `stacks` layout, see [`notifications.md`](notifications.md#layout); talismans ignore it), `cursor` (the name of a cursor theme in `~/.local/share/icons`, `~/.icons` or `/usr/share/icons`), `cursor_size` 16–128. A field left out keeps the theme's own value.
 - **Where it applies.** `theme.Load` puts the entry on top of the theme after the font override, so every consumer sees one resolved theme: the `hyprland`, `hyprlock`, `rofi` and `gtk` targets render the radius, the border and the cursor, and the shell's panels read them from `v1/theme.current`. A change to the active theme re-renders those four targets (Hyprland reloads and the live cursor is set); a change to another theme waits for the switch to it. Because the entry belongs to a theme, it survives switching away and back.
 - **One owner for window geometry.** The generated `~/.config/hypr/theme.lua` returns the theme's table and also sets `general.border_size` and `decoration.rounding` itself, so a `hyprland.lua` that only loads the file follows the theme and `ui.json`. `animations.lua` sets neither (it loads later and would win); it keeps only `rounding_power`, the curve of the corner, which is a constant of the look and not a size. An `hl.config` of your own that comes after `theme.lua` still overrides both, so a hard-coded `border_size` or `rounding` in your `hyprland.lua` makes the Desktop section's radius and border stop at the panels.
 - **The shell frames its own window.** The panel window (title `KaikiDE · …`) draws its card with the theme's radius and border in QML. The `float-kaiki-shell` rule in `theme.lua` therefore gives it `rounding = 0`, `border_size = 0`, `no_shadow` and `no_blur`: Hyprland's frame has another corner curve (`rounding_power`) than Qt's circular one and showed through at the corners, and its shadow and blur fill the square window, not the rounded card. Layer-shell panels (apps hub, notifications, OSD) were never framed by Hyprland.

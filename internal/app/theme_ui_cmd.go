@@ -17,7 +17,7 @@ const themeUIUsage = `Usage: kaiki theme [--json] ui [status] [--theme=<id>]
                                    [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<16-128>]
        kaiki theme [--json] ui reset [--theme=<id>] [field...]
 
-The look of a theme: corner radius, border width, glow, card layout, cursor
+The look of a theme: corner radius, border width, glow, notification card shape, cursor
 theme and cursor size. Changes are saved per theme in ~/.config/kaiki/ui.json;
 without --theme they apply to the active theme. "reset" with no field returns
 the whole theme to its own look. Fields: radius, border_width, glow_intensity,

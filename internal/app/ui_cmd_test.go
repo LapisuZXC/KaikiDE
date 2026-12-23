@@ -142,6 +142,30 @@ func TestRunCLIUISettingsFastModePrintsTheCommands(t *testing.T) {
 	}
 }
 
+// The card shape (`ui.json` field `layout`) shapes only notification cards, so
+// its command is listed with the notifications, not with the desktop's look.
+func TestRunCLIUISettingsFastModeListsTheCardShapeWithNotifications(t *testing.T) {
+	bin := t.TempDir()
+	fakeBin(t, bin, "notify-send", filepath.Join(bin, "log"), "")
+	t.Setenv("PATH", bin)
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"ui", "--mode=fast", "settings", "notifications"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if out := stdout.String(); !strings.Contains(out, "kaiki theme ui set [--layout=glass|ledger|shrine]") {
+		t.Errorf("notifications lack the card shape command:\n%s", out)
+	}
+
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"ui", "--mode=fast", "settings", "desktop"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if out := stdout.String(); !strings.Contains(out, "kaiki theme ui set [--radius=<n>]") || strings.Contains(out, "--layout") {
+		t.Errorf("desktop must list the look without the card shape:\n%s", out)
+	}
+}
+
 // Without Quickshell the hub cannot open: the reason and the commands are
 // shown, and the exit code says the panel did not open.
 func TestRunCLIUISettingsWithoutQuickshell(t *testing.T) {

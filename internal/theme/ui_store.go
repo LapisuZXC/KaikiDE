@@ -40,7 +40,8 @@ const (
 	uiFieldCursorSize  = "cursor_size"
 )
 
-// UILayouts lists the card layouts the shell draws.
+// UILayouts lists the shapes the shell draws a notification card in (the
+// stacks layout; talismans have one shape).
 func UILayouts() []string { return []string{"glass", "ledger", "shrine"} }
 
 // UIFields lists the look fields a user can override per theme.

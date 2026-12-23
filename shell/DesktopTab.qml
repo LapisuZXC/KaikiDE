@@ -1,7 +1,7 @@
 import QtQuick
 
 // Settings hub tab: the desktop itself. The look of the active theme (radius,
-// border, glow, card layout, cursor) is saved per theme in ui.json; the idle
+// border, glow, cursor) is saved per theme in ui.json; the idle
 // times and the volume and brightness keys belong to no theme (desktop.json).
 SettingsSection {
     id: tab

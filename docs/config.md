@@ -131,7 +131,7 @@ Font choices per theme ([`theme.md`](theme.md)). Set by the hub's Fonts section 
 
 ## `ui.json`
 
-The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, card layout and cursor. Set by the hub's Desktop section and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
+The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, the notification card shape and cursor. Set by the hub's Desktop section (the card shape: by its Notifications section) and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
@@ -139,7 +139,7 @@ The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, bord
 | `radius` | `0` to `48`: the corner radius, in px | the theme's `ui.radius`, else `12` | hub, `--radius` |
 | `border_width` | `0` to `8`, in px | the theme's `ui.border_width`, else `1` | hub, `--border-width` |
 | `glow_intensity` | `0` to `1` | the theme's `ui.glow_intensity`, else `0.16` (`0` for a light theme) | hub, `--glow` |
-| `layout` | `glass`, `ledger`, `shrine`: how the panels' cards are drawn | the theme's `ui.layout`, else `glass` (`ledger` for a light theme) | hub, `--layout` |
+| `layout` | `glass`, `ledger`, `shrine`: the shape of a notification card in the `stacks` layout ([`notifications.md`](notifications.md#layout)); talismans ignore it | the theme's `ui.layout`, else `glass` (`ledger` for a light theme) | hub, `--layout` |
 | `cursor` | an installed cursor theme | the theme's `cursor`, else `Bibata-Modern-Classic` | hub, `--cursor` |
 | `cursor_size` | `16` to `128` | the theme's `cursor_size`, else `24` | hub, `--cursor-size` |
 

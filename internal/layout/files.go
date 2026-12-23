@@ -145,7 +145,7 @@ func settingsFiles() []File {
 		{ID: "anim.json", Label: "Animations", Purpose: "Window animations: engine, style, intensity, speed", Section: "animations"},
 		{ID: "fonts.json", Label: "Fonts per theme", Purpose: "Font choices per theme", Section: "fonts"},
 		{ID: "overlay.json", Label: "Desktop clock", Purpose: "The desktop clock: shown or hidden, style, position, size", Section: "clock"},
-		{ID: "ui.json", Label: "Look per theme", Purpose: "The look per theme: corner radius, border, glow, card layout, cursor", Section: "desktop"},
+		{ID: "ui.json", Label: "Look per theme", Purpose: "The look per theme: corner radius, border, glow, notification card shape, cursor", Section: "desktop"},
 		{ID: "desktop.json", Label: "Idle times and media keys", Purpose: "Idle lock, screen-off and suspend times; volume and brightness key steps", Section: "desktop"},
 		{ID: "notifications.json", Label: "Notifications", Purpose: "Notification layout, history, popups and per-app rules", Section: "notifications"},
 		{ID: "sounds.json", Label: "Event sounds", Purpose: "Event sounds: master switch, sound theme, volume, per-event switches", Section: "sounds"},
