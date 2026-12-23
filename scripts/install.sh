@@ -10,6 +10,7 @@ DRY_RUN=0
 SKIP_PKG=0
 SKIP_AUR=0
 ONLY_PACKAGES=0
+SKIP_USER_PKGS=0
 PROFILE="base"
 PKG_LIST=""
 # Theme repositories imported after deploy. Their art cannot ship in KaikiDE
@@ -39,6 +40,7 @@ Options:
   --skip-pkg          Skip building/installing packaging/PKGBUILD via makepkg
   --skip-aur          Skip installing AUR packages from the package lists
   --only-packages     Install the package lists and stop: no build, no deploy
+  --skip-user-packages  Do not install the package lists (update.sh passes this)
   --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Yomi's wallpaper)
   --theme-repo=URL    Also import this theme repository, e.g.
                       https://github.com/LapisuZXC/kaiki-theme-extra (fan themes)
@@ -59,6 +61,7 @@ while [[ $# -gt 0 ]]; do
         --skip-pkg)     SKIP_PKG=1 ;;
         --skip-aur)     SKIP_AUR=1 ;;
         --only-packages) ONLY_PACKAGES=1 ;;
+        --skip-user-packages) SKIP_USER_PKGS=1 ;;
         --skip-theme-repos) THEME_REPOS=() ;;
         --theme-repo=*) THEME_REPOS+=("${1#*=}") ;;
         --with-shell)   SHELL_SETUP="yes" ;;
@@ -172,7 +175,7 @@ if [[ -n "$PKG_LIST" ]]; then
         exit 1
     fi
     PKG_LISTS=("$PKG_LIST")
-else
+elif [[ "$SKIP_USER_PKGS" -eq 0 ]]; then
     for list in "$KAIKI_CONFIG_DIR/pkg_user.lst" "$KAIKI_CONFIG_DIR/pkg_aur.lst"; do
         if [[ -f "$list" ]]; then
             PKG_LISTS+=("$list")
@@ -210,8 +213,12 @@ if [[ ${#PKG_LISTS[@]} -gt 0 ]]; then
         fi
     done
 
+    # These are extras: one that fails to install (a name gone from the AUR,
+    # no network) must not stop the install before deploy. --only-packages has
+    # nothing else to do, so there the failure is the exit status.
+    extras_failed=0
     if [[ ${#repo_pkgs[@]} -gt 0 ]]; then
-        run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" "${repo_pkgs[@]}"
+        run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" "${repo_pkgs[@]}" || extras_failed=1
     fi
     if [[ ${#aur_pkgs[@]} -gt 0 && "$SKIP_AUR" -eq 0 ]]; then
         helper="$(detect_aur_helper)"
@@ -220,7 +227,7 @@ if [[ ${#PKG_LISTS[@]} -gt 0 ]]; then
                 bootstrap_paru
                 helper="paru"
             else
-                read -r -p "Install paru AUR helper for (${aur_pkgs[*]})? [y/N] " ans
+                read -r -p "Install paru AUR helper for (${aur_pkgs[*]})? [y/N] " ans || ans=""
                 if [[ "$ans" =~ ^[Yy]$ ]]; then
                     bootstrap_paru
                     helper="paru"
@@ -228,9 +235,15 @@ if [[ ${#PKG_LISTS[@]} -gt 0 ]]; then
             fi
         fi
         if [[ -n "${helper:-}" ]]; then
-            run_cmd "$helper" -S "${PACMAN_FLAGS[@]}" "${aur_pkgs[@]}"
+            run_cmd "$helper" -S "${PACMAN_FLAGS[@]}" "${aur_pkgs[@]}" || extras_failed=1
         else
             echo "kaiki-install: skipping AUR packages (${aur_pkgs[*]}) without paru/yay." >&2
+        fi
+    fi
+    if [[ "$extras_failed" -eq 1 ]]; then
+        echo "kaiki-install: some packages of ${PKG_LISTS[*]} were not installed; fix the list and run: ./scripts/install.sh --only-packages" >&2
+        if [[ "$ONLY_PACKAGES" -eq 1 ]]; then
+            exit 1
         fi
     fi
 fi

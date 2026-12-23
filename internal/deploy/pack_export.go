@@ -102,9 +102,9 @@ func (s *Service) collectExportModuleEntries(modules []string, name, desc string
 			entries = append(entries, s.exportAppsEntries()...)
 		case PackModulePackages:
 			entries = appendIfFileExists(entries, "packages/pkg_user.lst", filepath.Join(s.deps.ConfigDir, "kaiki", "pkg_user.lst"))
-			withAUR := appendIfFileExists(entries, pkgAURListRel, filepath.Join(s.deps.ConfigDir, "kaiki", "pkg_aur.lst"))
-			if len(withAUR) > len(entries) {
-				entries, version = withAUR, 2
+			if aur := s.exportAURList(); aur != nil {
+				entries = append(entries, packExportEntry{relPath: pkgAURListRel, data: aur})
+				version = 2
 			}
 		case PackModulePlugins:
 			plugins := s.exportPluginEntries()

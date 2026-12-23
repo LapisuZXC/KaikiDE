@@ -125,7 +125,7 @@ git -C "$co" checkout -q -- scripts/version.sh
 
 out="$(upd --yes)"
 expect "--yes pulls" "$(git -C "$up" rev-parse HEAD)" "$(git -C "$co" rev-parse HEAD)"
-expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --yes" "$(sed -n 1p "$UPDATE_LOG")"
+expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --skip-user-packages --yes" "$(sed -n 1p "$UPDATE_LOG")"
 expect "the active theme is regenerated" "kaiki theme switch" "$(sed -n 2p "$UPDATE_LOG")"
 expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$out"
 
@@ -166,6 +166,8 @@ if [[ -f /etc/arch-release ]]; then
     out="$(inst --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate)"
     expect "a full install reads the default lists too" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|[dry-run] paru -S --needed mcomix yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
     expect_match "and goes on to deploy" 'stub kaiki deploy apply --profile=base --dry-run' "$out"
+
+    expect "--skip-user-packages leaves the lists alone (update.sh)" "" "$(lines 'pacman -S|paru -S|installing the packages' "$(inst --skip-user-packages --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate)")"
 
     printf 'fd\n' >"$tmp/mine.lst"
     out="$(inst --only-packages "$tmp/mine.lst")"

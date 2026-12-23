@@ -158,14 +158,58 @@ func (s *Service) planAURList(rootReal, strategyOverride string, rep *PackReport
 	}}, nil
 }
 
+// exportAURList is ~/.config/kaiki/pkg_aur.lst as a pack may carry it: the
+// lines that name a package, minus the names pkg_user.lst holds too. Two
+// packs, or a package that moved from the AUR to the repos, can leave a name
+// in both files, and a pack with such a name is refused on apply. Nil when no
+// name is left, so a list of comments does not make the export version 2.
+func (s *Service) exportAURList() []byte {
+	dir := filepath.Join(s.deps.ConfigDir, "kaiki")
+	raw, err := os.ReadFile(filepath.Clean(filepath.Join(dir, "pkg_aur.lst")))
+	if err != nil {
+		return nil
+	}
+	inRepoList := make(map[string]bool)
+	// Without a pkg_user.lst no name can be in both.
+	user, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, "pkg_user.lst")))
+	for line := range strings.SplitSeq(string(user), "\n") {
+		inRepoList[packageLineName(line)] = true
+	}
+	var kept []string
+	names := 0
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		name := packageLineName(line)
+		if name == "" {
+			if strings.TrimSpace(line) != "" {
+				kept = append(kept, line) // a comment
+			}
+			continue
+		}
+		if isArchPackageName(name) && !inRepoList[name] {
+			kept = append(kept, line)
+			names++
+		}
+	}
+	if names == 0 {
+		return nil
+	}
+	return []byte(strings.Join(kept, "\n") + "\n")
+}
+
+// packageLineName is the package a list line names, "" for a blank line or
+// a comment.
+func packageLineName(line string) string {
+	if i := strings.IndexByte(line, '#'); i >= 0 {
+		line = line[:i]
+	}
+	return strings.TrimSpace(line)
+}
+
 func parsePackageList(raw, rel string) ([]string, error) {
 	seen := make(map[string]bool)
 	var pkgs []string
 	for line := range strings.SplitSeq(raw, "\n") {
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		name := strings.TrimSpace(line)
+		name := packageLineName(line)
 		if name == "" || seen[name] {
 			continue
 		}

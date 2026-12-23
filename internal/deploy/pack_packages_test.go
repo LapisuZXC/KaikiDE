@@ -87,3 +87,36 @@ func TestPackExportCarriesAURList(t *testing.T) {
 		t.Errorf("pkg_aur.lst on the other machine = %q", got)
 	}
 }
+
+// Two packs, or a package that moved from the AUR to the repos, can leave one
+// name in both lists. The export keeps it in pkg_user.lst only, so the pack it
+// writes still applies; a list with no name left is not exported at all and
+// does not make the pack version 2.
+func TestPackExportDropsAURNamesAlreadyInTheRepoList(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "pkg_user.lst"), "foliate # reader\n")
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "pkg_aur.lst"), "# readers\nfoliate\nmcomix # manga\nnot a name\n")
+	out := filepath.Join(t.TempDir(), "exported")
+	if _, err := svc.ExportPack(context.Background(), deploy.PackExportOptions{Output: out, Name: "mine"}); err != nil {
+		t.Fatalf("ExportPack: %v", err)
+	}
+	if got := readStr(t, filepath.Join(out, "packages", "pkg_aur.lst")); got != "# readers\nmcomix # manga\n" {
+		t.Errorf("exported pkg_aur.lst = %q", got)
+	}
+	other, _ := packV2Home(t)
+	if rep := applyPack(t, other, deploy.PackOptions{Path: out, DryRun: true}); !slices.Equal(rep.AURPackages, []string{"mcomix"}) {
+		t.Errorf("AURPackages = %v", rep.AURPackages)
+	}
+
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "pkg_aur.lst"), "# nothing yet\nfoliate\n")
+	empty := filepath.Join(t.TempDir(), "exported")
+	if _, err := svc.ExportPack(context.Background(), deploy.PackExportOptions{Output: empty, Name: "mine"}); err != nil {
+		t.Fatalf("ExportPack: %v", err)
+	}
+	assertMissing(t, filepath.Join(empty, "packages", "pkg_aur.lst"))
+	var manifest deploy.PackManifest
+	if err := json.Unmarshal([]byte(readStr(t, filepath.Join(empty, "pack.json"))), &manifest); err != nil || manifest.Version != 1 {
+		t.Errorf("pack.json version = %d (err=%v), want 1", manifest.Version, err)
+	}
+}

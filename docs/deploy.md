@@ -107,7 +107,7 @@ user = "greeter"
 ## Commands
 
 ```sh
-./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--skip-theme-repos] [--theme-repo=URL] [--skip-aur] [--only-packages] [pkg_user.lst]
+./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--skip-theme-repos] [--theme-repo=URL] [--skip-aur] [--only-packages|--skip-user-packages] [pkg_user.lst]
 ./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
@@ -127,6 +127,8 @@ KAIKI_DOCKER_HYPRIMATE=1 ./tests/docker/arch-clean/run.sh   # also builds hyprim
 - **Which lists.** With no list on the command line it reads `~/.config/kaiki/pkg_user.lst` and `~/.config/kaiki/pkg_aur.lst` when they exist (`$XDG_CONFIG_HOME` is honoured) and says so. They hold the names you wrote there and the ones config packs recorded. A list given as an argument is installed instead of them.
 - **Repo or AUR.** A name `pacman -Si` or `pacman -Sg` (a group, like `fcitx5-im`) knows goes to `sudo pacman -S --needed`, whichever file it is in; the rest go to `paru` or `yay` (`paru-bin` is offered when neither is installed). `--skip-aur` leaves those out.
 - **Only names.** A line that is not a package name is skipped with a message, so nothing in a list can reach `pacman` as an option.
+- **Extras never block the install.** When `pacman` or the AUR helper fails on these lists (a name gone from the AUR, no network), `install.sh` says so and goes on to deploy; with `--only-packages` the failure is the exit status.
+- **Updates leave them alone.** `scripts/update.sh` passes `--skip-user-packages`: an update rebuilds KaikiDE and does not install the lists.
 - **After a pack.** `./scripts/install.sh --only-packages` installs the lists and stops: no build, no deploy. With `--dry-run` it prints the commands.
 
 ## Pack format
@@ -172,7 +174,7 @@ plugins/<name>/plugin.json # version 2: a plugin (bar buttons), to ~/.config/kai
 | `notes` | no | Up to 5 short lines for the user, each up to 200 characters; see "Notes from the pack" below. |
 | `modules` | no | Per-module `enabled` and `strategy` (`replace` or `additive`); every module is on by default. `config` and `plugins` exist only in version 2, and their `strategy` is not read: for `config` only `--replace-config` replaces, and a plugin of the same name is always replaced. |
 
-The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `notes` are held to a stricter rule, below. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. It writes `"version": 1` when you have no plugins and no `pkg_aur.lst`: such an export holds only what version 1 carries (it cannot tell which of your `~/.config` directories belong in a pack), so an older KaikiDE can still apply it. With plugins installed it writes them to `plugins/` and `"version": 2`; with a `~/.config/kaiki/pkg_aur.lst` it writes `packages/pkg_aur.lst` and `"version": 2` as well.
+The text fields may not contain control characters: a pack can come from any repository, and its text is printed in the plan the user agrees to. `notes` are held to a stricter rule, below. `kaiki pack export --name --desc` writes a `pack.json` with `version`, `name`, `description` and `modules`. It writes `"version": 1` when you have no plugins and no `pkg_aur.lst`: such an export holds only what version 1 carries (it cannot tell which of your `~/.config` directories belong in a pack), so an older KaikiDE can still apply it. With plugins installed it writes them to `plugins/` and `"version": 2`; with names in `~/.config/kaiki/pkg_aur.lst` it writes `packages/pkg_aur.lst` and `"version": 2` as well, leaving out a name that `pkg_user.lst` also holds (a pack with a name in both lists is refused).
 
 ### Format versions
 

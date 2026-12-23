@@ -92,7 +92,9 @@ main() {
         fi
     fi
 
-    local install_args=(--skip-shell --skip-autostart --skip-hyprimate)
+    # An update rebuilds KaikiDE; the extra packages of ~/.config/kaiki are
+    # installed by install.sh on request (--only-packages), not on every update.
+    local install_args=(--skip-shell --skip-autostart --skip-hyprimate --skip-user-packages)
     if [[ "$yes" -eq 1 ]]; then
         install_args+=(--yes)
     fi
