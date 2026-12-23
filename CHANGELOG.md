@@ -74,6 +74,16 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - `update.sh --rebuild` and a second build of an edited checkout install the new package; pacman skipped it as the same version.
 - A click on the CPU, memory or temperature cell of the bar opens htop when Mission Center is not installed; it did nothing before. `htop` is now installed with KaikiDE. An existing Waybar config is left as it is.
 - The starter `kitty.conf` opens its control socket in your runtime directory instead of `/tmp`. An existing `kitty.conf` keeps working, and KaikiDE only talks to sockets you own.
+- A long history of large notifications no longer breaks the notification state or makes `kaiki notify show` claim that kaikid is not running; the oldest texts are shortened instead.
+- After a kaikid restart, an app can no longer replace or close another app's notification by an old id.
+- A notification that arrives or is dismissed while kaikid stops is no longer lost or brought back.
+- A client that stalls while reading from kaikid gets a closed connection to reopen, not a garbled reply.
+- The Wi-Fi menu recognises saved networks whose NetworkManager profile has another name ("Home 1"), and can disconnect from them.
+- The password of a new Wi-Fi network is no longer visible to other users in the process list, and a wrong one is reported as such.
+- `kaiki diag logs waybar|swaync|fcitx5|kaikid` shows that program's own log, oldest line first, instead of any line that mentions its name.
+- Changing a task leaves the rest of the daily note untouched: mixed line endings stay, and no final newline is added.
+- kaikid keeps following its settings and the daily notes after their folder is deleted, restored or replaced.
+- The volume key stops at 100%. A volume set higher elsewhere can still be stepped down.
 - Changing the wallpaper leaves `hyprlock.conf`, rofi's theme and the login screen alone when their targets are off in `targets.json`.
 - The screen turns off when idle again: `hypridle.conf` called `hyprctl dispatch dpms` in the syntax from before Hyprland's Lua config, which fails. `kaiki deploy apply` updates a generated file.
 - A `#` in a wallpaper's path no longer cuts it short on the lock screen.
@@ -147,6 +157,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - A plain look for the hub: `kaiki notify layout stacks` swaps the talisman board for a narrow drawer with one pile of cards per app that fans out on click, and the popups for plain cards. The card's shape follows the theme: rounded in Kage, chamfered in Yomi, a ledger strip in Shiro. `kaiki notify layout talismans` switches back. The choice is saved in `~/.config/kaiki/notifications.json` and applies at once.
 
 ### Config
+- `kaiki calendar add`, `toggle`, `delete` and `set-vault`, `kaiki desktop set` and `reset`, and `kaiki overlay clock` take `--dry-run`: they print the change and where it would be written, and write nothing.
 - `SUPER + Space` switches to the next input language (`kaiki lang next`): xkb layouts and, with fcitx5, its input methods, in the order of the bar's language menu. A config written before this release gets the bind by adding the line from `configs/defaults/hypr/keybinds/system.lua` to `~/.config/hypr/keybinds/system.lua`.
 - The 0.1 copies that 0.2 kept after moving your files (`state.json`, `pomodoro.json`, `calendar.json` and `overlay.json` in `~/.cache/kaiki/`, `written.json` in `~/.local/share/kaiki/`) are removed on the first `kaiki` or `kaikid` run, once the new file is in place. Your `targets.yaml` and `local.yaml` in `~/.config/kaiki/` are left alone. A downgrade to 0.1 no longer finds its state.
 - Packs exported by 0.1 no longer apply: `kaiki pack apply` refuses a pack with `pack.yaml`, `local.yaml` or `targets.yaml` and names the file to convert to JSON.
