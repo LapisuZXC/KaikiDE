@@ -12,32 +12,18 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
-const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [talismans|stacks]|rules|rule <app> ...>"
-
-// The hub layouts: the paranormal talismans (the default) and the plain stacks.
-const (
-	notifyLayoutTalismans = "talismans"
-	notifyLayoutStacks    = "stacks"
-)
+const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [talismans|stacks]|settings [...]|rules|rule <app> ...>"
 
 // kaikid owns the notifications (ADR-0010), so every subcommand is one call
 // to it: the keybind, the Waybar bell and a terminal all drive one state, and
 // the shell follows it.
 func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if isHelpArgs(args) {
-		_, _ = fmt.Fprintln(stdout, notifyUsage)
-		_, _ = fmt.Fprintln(stdout, "\nOpens or closes the notification hub, clears its history, and turns Do Not")
-		_, _ = fmt.Fprintln(stdout, "Disturb on or off (critical notifications still pop up). SUPER + N and the")
-		_, _ = fmt.Fprintln(stdout, "Waybar bell call it; kaikid keeps the notifications. `layout` shows or sets")
-		_, _ = fmt.Fprintln(stdout, "the hub's look: talismans (the paranormal board) or stacks (plain cards in")
-		_, _ = fmt.Fprintln(stdout, "one pile per app), saved in ~/.config/kaiki/notifications.json; the shell")
-		_, _ = fmt.Fprintln(stdout, "follows the file at once.")
-		_, _ = fmt.Fprintln(stdout, "\n`rules` lists the per-app rules; `rule <app> ...` changes one (also on the")
-		_, _ = fmt.Fprintln(stdout, "hub's Rules tab). Critical notifications break through every rule.")
-		_, _ = fmt.Fprintln(stdout, notifyRulesUsage)
+		printNotifyHelp(stdout)
 		return 0
 	}
 	fs := flag.NewFlagSet("notify", flag.ContinueOnError)
@@ -47,7 +33,7 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
 	}
-	if code, ok := runNotifyFileCmd(fs.Args(), *dryRun, stdout, stderr); ok {
+	if code, ok := runNotifyFileCmd(ctx, fs.Args(), *dryRun, stdout, stderr); ok {
 		return code
 	}
 	if code, ok := runNotifySystemCmd(ctx, fs.Args(), stdout, stderr); ok {
@@ -78,15 +64,34 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	return 0
 }
 
+func printNotifyHelp(stdout io.Writer) {
+	_, _ = fmt.Fprintln(stdout, notifyUsage)
+	_, _ = fmt.Fprintln(stdout, "\nOpens or closes the notification hub, clears its history, and turns Do Not")
+	_, _ = fmt.Fprintln(stdout, "Disturb on or off (critical notifications still pop up). SUPER + N and the")
+	_, _ = fmt.Fprintln(stdout, "Waybar bell call it; kaikid keeps the notifications. `layout` shows or sets")
+	_, _ = fmt.Fprintln(stdout, "the hub's look: talismans (the paranormal board) or stacks (plain cards in")
+	_, _ = fmt.Fprintln(stdout, "one pile per app), saved in ~/.config/kaiki/notifications.json; the shell")
+	_, _ = fmt.Fprintln(stdout, "follows the file at once.")
+	_, _ = fmt.Fprintln(stdout, "\n`settings` prints the settings of the same file, or changes the ones its")
+	_, _ = fmt.Fprintln(stdout, "flags name: the layout, whether the history is kept on disk, how long a low")
+	_, _ = fmt.Fprintln(stdout, "and a normal popup stay (1000 to 60000 ms) and how many show at once (1 to 6).")
+	_, _ = fmt.Fprintln(stdout, notifySettingsUsage)
+	_, _ = fmt.Fprintln(stdout, "\n`rules` lists the per-app rules; `rule <app> ...` changes one (also on the")
+	_, _ = fmt.Fprintln(stdout, "hub's Rules tab). Critical notifications break through every rule.")
+	_, _ = fmt.Fprintln(stdout, notifyRulesUsage)
+}
+
 // runNotifyFileCmd runs the subcommands that edit notifications.json and so
 // need no kaikid; ok is false for any other.
-func runNotifyFileCmd(args []string, dryRun bool, stdout, stderr io.Writer) (int, bool) {
+func runNotifyFileCmd(ctx context.Context, args []string, dryRun bool, stdout, stderr io.Writer) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
 	switch args[0] {
 	case "layout":
 		return runNotifyLayout(args[1:], dryRun, stdout, stderr), true
+	case "settings":
+		return runNotifySettings(ctx, args[1:], dryRun, stdout, stderr), true
 	case "rule":
 		return runNotifyRule(args[1:], dryRun, stdout, stderr), true
 	case "rules":
@@ -140,8 +145,6 @@ func notifySettingsPath() string {
 	return filepath.Join(kaikiDirs().Config, "notifications.json")
 }
 
-var errNotifySettingsNotObject = errors.New("not a JSON object")
-
 // readNotifySettings returns the settings as raw keys, so a write keeps every
 // key it does not know. A missing file
 // is empty settings; a broken one is an error, never silently replaced.
@@ -155,25 +158,27 @@ func readNotifySettings(path string) (map[string]json.RawMessage, error) {
 	}
 	var settings map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &settings); err != nil {
-		return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
+		return nil, fmt.Errorf("%w: %s is not valid JSON: %w", notify.ErrBadSettings, path, err)
 	}
 	// JSON null decodes to a nil map without an error.
 	if settings == nil {
-		return nil, fmt.Errorf("%s: %w", path, errNotifySettingsNotObject)
+		return nil, fmt.Errorf("%w: %s is not a JSON object", notify.ErrBadSettings, path)
 	}
 	return settings, nil
 }
 
+// notifyLayoutOf reads the layout alone, not through ParseSettings: a broken
+// "popup" is not `kaiki notify layout`'s business.
 func notifyLayoutOf(settings map[string]json.RawMessage) string {
 	var layout string
-	if err := json.Unmarshal(settings["layout"], &layout); err == nil && layout == notifyLayoutStacks {
-		return notifyLayoutStacks
+	if json.Unmarshal(settings["layout"], &layout) == nil && layout == notify.LayoutStacks {
+		return notify.LayoutStacks
 	}
-	return notifyLayoutTalismans
+	return notify.LayoutTalismans
 }
 
 func runNotifyLayout(args []string, dryRun bool, stdout, stderr io.Writer) int {
-	if len(args) > 1 || (len(args) == 1 && args[0] != notifyLayoutTalismans && args[0] != notifyLayoutStacks) {
+	if len(args) > 1 || (len(args) == 1 && args[0] != notify.LayoutTalismans && args[0] != notify.LayoutStacks) {
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
 	}

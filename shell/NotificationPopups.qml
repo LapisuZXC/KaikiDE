@@ -3,8 +3,9 @@ import Quickshell
 import Quickshell.Wayland
 
 // Popup talismans in the top-right corner. Each one stays for its urgency's
-// time (low 4 s, normal 7 s, critical until dismissed, or the sender's own
-// timeout) and pauses while the pointer is over it. A popup that times out
+// time (low and normal as notifications.json's "popup" says, critical until
+// dismissed, or the sender's own timeout) and pauses while the pointer is
+// over it. A popup that times out
 // leaves the screen, not the history: the hub still has it.
 Scope {
     id: popups
@@ -12,7 +13,15 @@ Scope {
     required property var center
     required property var kaiki
 
-    readonly property int maxShown: 4
+    // kaikid sends the settings already held to their ranges.
+    readonly property var settings: kaiki.notifySettings.popup
+    readonly property int maxShown: settings.max
+    // A lower limit applies to what is on screen too.
+    onMaxShownChanged: trim()
+
+    function trim() {
+        while (shown.count > maxShown) drop(shown.get(shown.count - 1).nid);
+    }
 
     ListModel {
         id: shown
@@ -23,7 +32,7 @@ Scope {
     function timeoutFor(entry) {
         if (entry.expire > 0) return Math.round(entry.expire * 1000);
         if (entry.expire === 0 || entry.urgency === "critical") return 0;
-        return entry.urgency === "low" ? 4000 : 7000;
+        return entry.urgency === "low" ? settings.low_ms : settings.normal_ms;
     }
 
     function indexOf(nid) {
@@ -56,7 +65,7 @@ Scope {
                 return;
             }
             shown.insert(0, { nid: entry.nid });
-            while (shown.count > popups.maxShown) popups.drop(shown.get(shown.count - 1).nid);
+            popups.trim();
         }
 
         function onRetracted(nid) {

@@ -18,6 +18,7 @@ func (p notifyPublisher) Changed(st notify.State) {
 	p.d.publishEvent(protocol.TopicNotify, "state", st)
 	p.d.refreshWaybarNotify(st)
 	p.d.requestNotifySave()
+	p.d.saveNotifyDND(st.DND)
 }
 
 func (p notifyPublisher) Popup(n notify.Notification) {
@@ -164,7 +165,9 @@ func (d *daemonRuntime) registerNotifyRuleHandlers() {
 		if rpcErr := decodeRequiredParams(raw, &ch); rpcErr != nil {
 			return nil, rpcErr
 		}
+		d.notifyFileMu.Lock()
 		rules, err := editNotifyRule(ch, false)
+		d.notifyFileMu.Unlock()
 		if err != nil {
 			if errors.Is(err, notify.ErrBadRule) {
 				return nil, invalidParams(err.Error())

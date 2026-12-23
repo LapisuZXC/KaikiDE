@@ -70,6 +70,14 @@ ShellRoot {
     NotificationCenter {
         id: notifications
         kaiki: root.kaikiClient
+        onSettingsRequested: root.openPanel("settings", "notifications")
+    }
+
+    // The settings hub's link to the per-app rules, which stay in the
+    // notification hub. The drawer takes the keyboard, so the panel closes.
+    function openNotificationRules() {
+        activePanel = "";
+        notifications.showTab("rules");
     }
 
     AppsHub {
