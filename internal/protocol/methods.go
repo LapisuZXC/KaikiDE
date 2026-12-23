@@ -38,6 +38,7 @@ const (
 
 	MethodCalendarVaults   = "v1/calendar.vaults"
 	MethodCalendarSetVault = "v1/calendar.set_vault"
+	MethodCalendarSettings = "v1/calendar.settings"
 	MethodCalendarDay      = "v1/calendar.day"
 	MethodCalendarMonth    = "v1/calendar.month"
 	MethodCalendarAdd      = "v1/calendar.add"

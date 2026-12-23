@@ -1,12 +1,12 @@
 # Settings hub (`shell/SettingsHub.qml`, `shell/Setting*.qml`, `shell/*Tab.qml`, `shell/Font*Row.qml`, `shell/FileRow.qml`)
 
-`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, notifications, and the list of files you can edit. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md) and [`notifications.md`](notifications.md#settings).
+`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, notifications, the calendar, and the list of files you can edit. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md), [`notifications.md`](notifications.md#settings) and [`calendar.md`](calendar.md#settings).
 
 ## Opening it
 
 ```sh
 kaiki ui settings              # toggle the hub; it opens on the section last used
-kaiki ui settings animations   # open on a section: wallpapers, animations, clock, fonts, notifications, files
+kaiki ui settings animations   # open on a section: wallpapers, animations, clock, fonts, notifications, calendar, files
 kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers`
 ```
 
@@ -20,7 +20,9 @@ kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers
 
 - **`SettingsHub.qml`:** the column of sections, the status line and nothing about any one section. Its sections are the children of one item; each names itself with a string `sectionId`, and the column, the digit keys and `Tab` are derived from that list. Adding a section is one new file, one entry here and its name in `uiSettingsSections()` (`internal/app/ui_settings_cmd.go`), which a test compares, in order, with the sections this file lists. The section that shows is `settingsSection` of `shell.qml`, not the hub's own state: the hub is unloaded when it closes. In the status line the last action's result comes first: a long message, an error above all, is shown whole and the key hint is cut short instead.
 - **`SettingsSection.qml`:** what every section is built on. It owns the keyboard navigation (below) and gives a section its `hint` for the status line, `capturesKeys` for a text field, `handleKey()` for the tab's own keys and the `statusMessage` signal.
-- **`WallpapersTab.qml`, `AnimationsTab.qml`, `ClockTab.qml`, `FontsTab.qml`, `NotificationsTab.qml`:** one section each, with its RPC calls. Notifications reads its values, their ranges and the defaults from `v1/notify.settings` each time it shows, so an edit of the file by hand is there on reopening; a number is changed with a `−` and a `+` button. Its link to the per-app rules closes the hub and opens the notification hub on Rules, whose header has a gear that leads back.
+- **`WallpapersTab.qml`, `AnimationsTab.qml`, `ClockTab.qml`, `FontsTab.qml`, `NotificationsTab.qml`:** one section each, with its RPC calls. Notifications reads its values, their ranges and the defaults from `v1/notify.settings` each time it shows, so an edit of the file by hand is there on reopening. Its link to the per-app rules closes the hub and opens the notification hub on Rules, whose header has a gear that leads back.
+- **`CalendarTab.qml`:** the Calendar section: where the notes live (picking an Obsidian vault here is the consent [`calendar.md`](calendar.md#where-the-notes-live) describes), the reminder lead and the pomodoro lengths. It reads `v1/calendar.settings` each time it shows, so a hand edit of `calendar.json` appears on reopening; a reminder lead the file gets wrong is named above the rows and that row is off, and while the file does not parse every number row is off and the status line names the error.
+- **`SettingStepper.qml`:** a number setting, in Notifications and Calendar. It is one focus stop that steps its value, and it reports a change once the stepping pauses, so holding a key is one write.
 - **`SettingButton.qml`:** the one button: a section, a choice, an action. **`SettingChoice.qml`** is a setting with a fixed set of values, a row of buttons whose values are string ids. **`SettingToggle.qml`** is an on/off setting. **`SettingHeading.qml`** is a setting's title with a note. **`SettingList.qml`** is a list that is one focus stop and moves its own current row. **`SettingFocusRing.qml`** is the focus mark the buttons and list rows share. **`SettingSourceDot.qml`** is the mark of a setting the user changed.
 - **`FontFamilyRow.qml`, `FontFileRow.qml`, `FileRow.qml`:** the rows of the Fonts section's two lists and of the Files list.
 - **`FilesTab.qml`:** the Files section. It changes no setting: it lists the files of `v1/config.files` by group with their state, shows the focused file's path and what to know about it (the parse error of a broken file, what to change instead of a generated one), and asks kaikid to open a file with `v1/config.open`, which takes the file's id and never a path ([`config.md`](config.md#files-you-can-edit)). The list is read again each time the section shows.
@@ -49,6 +51,7 @@ Every control works without a mouse.
 | `R` | Theme Default, in Animations, Clock & Overlay and Fonts; the defaults, in Notifications; reload the list, in Files |
 | `Y` | in Files, copy the focused file's path |
 | `G` | in Files, go to the section that edits the focused file (Animations, Clock & Overlay, Fonts, Notifications) |
+| `←` `→` or `h` `l` on a number | step it; with `Shift` in larger steps; `R` puts the focused number back to its default |
 | `I` | import, in Wallpapers and Fonts |
 | `[`, `]` | previous and next wallpaper |
 | `/` | type in the font search; `Enter` or `Esc` leaves the field for the list, `↑` and `↓` move the focus off it |

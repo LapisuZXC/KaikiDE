@@ -45,6 +45,12 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki notify rules",
 			"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",
 		}},
+		{"calendar", []string{
+			"kaiki calendar vaults",
+			"kaiki calendar set-vault <name>",
+			"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
+			"kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>",
+		}},
 		{"files", []string{
 			"kaiki config files",
 			"kaiki config edit <id>",

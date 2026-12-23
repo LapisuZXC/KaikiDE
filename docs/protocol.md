@@ -46,6 +46,8 @@ sequenceDiagram
 - **A bad value in the request** is refused before anything is read: `v1/overlay.set` answers `invalid_params` (`-32602`), `v1/anim.set` answers `validation_failed` (`-32002`). The codes differ for historical reasons; treat either as "the request was not applied".
 - **The event follows the file, not the apply step.** If `v1/anim.set` saved `anim.json` and applying it then failed, the call returns the error and `anim` / `updated` is still published with the saved config.
 
+`v1/calendar.settings` and `v1/pomodoro.preset` follow the same rules for the fields they take, with one addition: a bad `reminder_lead_min` in `calendar.json` does not fail the read, which answers the default with a `problem` beside it ([`calendar.md`](calendar.md#settings)).
+
 The requests above are golden fixtures (`internal/protocol/testdata/request_*_patch.golden.json`), and `internal/app` sends them to a running `kaikid` to pin their effect.
 
 ## Where a value comes from
