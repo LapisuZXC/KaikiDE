@@ -12,7 +12,7 @@ flowchart LR
   WATCH["platform/watch\n(fsnotify, CGO-free)"] -->|"debounced dir events"| OBS
 ```
 
-- `github.com/godbus/dbus/v5` is allowed only inside `internal/platform/dbus` (`depguard`): notifications go directly through `org.freedesktop.Notifications.Notify` without fork/exec of `notify-send`, and do-not-disturb is controlled through SwayNC's D-Bus API (`GetDnd`/`SetDnd`).
+- `github.com/godbus/dbus/v5` is allowed only inside `internal/platform/dbus` (`depguard`): notifications go directly through `org.freedesktop.Notifications.Notify` without fork/exec of `notify-send`.
 - `github.com/fsnotify/fsnotify` is allowed only inside `internal/platform/watch` (`depguard`): it watches **directories** rather than single files, to survive atomic renames on save by Obsidian and `renameio/v2`, with a trailing-edge debounce.
 
 ## `internal/calendar` invariants
