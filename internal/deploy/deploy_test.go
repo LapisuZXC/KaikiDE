@@ -484,7 +484,7 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry-run ApplyPack failed: %v", err)
 	}
-	if !dryRep.DryRun || dryRep.Replaced != 7 || dryRep.Added != 4 || dryRep.SnapshotID != "" {
+	if !dryRep.DryRun || dryRep.Replaced != 6 || dryRep.Added != 4 || dryRep.SnapshotID != "" {
 		t.Fatalf("unexpected dry-run PackReport: %+v", dryRep)
 	}
 	if got := readStr(t, filepath.Join(cfgDir, "waybar", "config.jsonc")); got != origWaybar {
@@ -495,7 +495,7 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ApplyPack failed: %v", err)
 	}
-	if rep.DryRun || rep.SnapshotID == "" || rep.Replaced != 7 || rep.Added != 4 {
+	if rep.DryRun || rep.SnapshotID == "" || rep.Replaced != 6 || rep.Added != 4 {
 		t.Fatalf("unexpected PackReport: %+v", rep)
 	}
 	if got := readStr(t, filepath.Join(cfgDir, "waybar", "config.jsonc")); got != `{"height": 30}`+"\n" {
@@ -510,8 +510,9 @@ func TestApplyPackReplaceAdditiveIdempotentAndRollback(t *testing.T) {
 	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "anim.json")); got != `{"engine":"hyprimate"}`+"\n" {
 		t.Errorf("anim.json not replaced: %q", got)
 	}
-	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "local.json")); got != `{"vault":"obsidian"}`+"\n" {
-		t.Errorf("local.json not applied: %q", got)
+	// local.json is machine-local: no pack writes it, with a manifest or without.
+	if _, err := os.Stat(filepath.Join(cfgDir, "kaiki", "local.json")); !os.IsNotExist(err) {
+		t.Errorf("a pack's local.json was applied (err=%v)", err)
 	}
 	if got := readStr(t, filepath.Join(cfgDir, "kaiki", "overlay.json")); got != `{"clock":{"enabled":true}}`+"\n" {
 		t.Errorf("overlay.json not applied to the config dir: %q", got)

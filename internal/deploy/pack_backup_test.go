@@ -31,7 +31,7 @@ func TestPackApplyKeepsUserFileAsBackup(t *testing.T) {
 	mustWriteFile(t, filepath.Join(pack, "themes", "p.json"), `{"id":"p"}`+"\n")
 	apply := func(dry bool) deploy.PackReport {
 		t.Helper()
-		rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, DryRun: dry, ExcludeLocal: true})
+		rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, DryRun: dry})
 		if err != nil {
 			t.Fatalf("ApplyPack(dry=%v): %v", dry, err)
 		}

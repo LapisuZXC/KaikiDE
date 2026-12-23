@@ -53,7 +53,7 @@ The requests above are golden fixtures (`internal/protocol/testdata/request_*_pa
 
 ## Where a value comes from
 
-The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/theme.ui_status`, `v1/sound.status` and `v1/notify.settings` carry `sources`: for each field, the layer that set the value in force and the file to edit. It is what `kaiki config explain` prints and what the settings hub marks; the layers and the rules are in [`config.md`](config.md#layers).
+The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`, `v1/theme.ui_status`, `v1/sound.status` and `v1/notify.settings` carry `sources`: for each field, the layer that set the value in force and the file to edit. It is what `kaiki config explain` prints and what the settings hub marks ([`settings-hub.md`](settings-hub.md#where-a-value-comes-from)); the layers and the rules are in [`config.md`](config.md#layers).
 
 ```json
 {"clock":{"enabled":false,"style":"cyber"},"sources":{"clock.enabled":{"layer":"user","file":"/home/u/.config/kaiki/overlay.json"},"clock.style":{"layer":"user-theme","file":"/home/u/.config/kaiki/overlay.json","theme":"kage"}}}

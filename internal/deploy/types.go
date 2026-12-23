@@ -96,14 +96,9 @@ type PackOptions struct {
 	Source string
 	// Pack, when set, selects packs/<Pack>/ of a shared repository at Path
 	// instead of a pack at its root.
-	Pack         string
-	DryRun       bool
-	Modules      []string
-	ExcludeLocal bool
-	// LegacyOnly refuses a version 2 pack. kaiki deploy pack sets it: that
-	// command writes without showing a plan or asking, which a pack that
-	// brings app config and Hyprland files must never get.
-	LegacyOnly bool
+	Pack    string
+	DryRun  bool
+	Modules []string
 	// ReplaceConfig names the config/<dir> directories the pack may write
 	// although the user has files of their own there.
 	ReplaceConfig []string

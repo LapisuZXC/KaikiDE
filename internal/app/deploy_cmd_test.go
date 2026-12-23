@@ -53,6 +53,8 @@ func TestRunCLIDeployStatusDryRunAndInvalidProfile(t *testing.T) {
 		t.Errorf("invalid profile code = %d, want 2", code)
 	}
 
+	// kaiki deploy pack applied a pack without showing a plan or asking, so it
+	// is gone, with any arguments, and names the command that asks first.
 	packDir := filepath.Join(tmp, "pack")
 	if err := os.MkdirAll(filepath.Join(packDir, "hypr"), 0o700); err != nil {
 		t.Fatal(err)
@@ -60,20 +62,28 @@ func TestRunCLIDeployStatusDryRunAndInvalidProfile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(packDir, "hypr", "user.lua"), []byte("-- user override\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	for _, args := range [][]string{
+		{"deploy", "pack", packDir},
+		{"deploy", "--json", "pack", "--dry-run", packDir},
+		{"deploy", "pack", "--only=wm", packDir},
+		{"deploy", "pack"},
+		{"deploy", "pack", "--help"},
+	} {
+		stdout.Reset()
+		stderr.Reset()
+		code := app.RunCLI(context.Background(), args, &stdout, &stderr)
+		want := "`kaiki deploy pack` was removed; use `kaiki pack apply <path>`"
+		if code != 2 || !strings.Contains(stderr.String(), want) || stdout.Len() != 0 {
+			t.Errorf("%v = (%d, %q, %q), want exit 2 and %q on stderr", args, code, stdout.String(), stderr.String(), want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "config", "hypr")); !os.IsNotExist(err) {
+		t.Errorf("deploy pack wrote the pack (err=%v)", err)
+	}
 
 	stdout.Reset()
 	stderr.Reset()
-	if code := app.RunCLI(context.Background(), []string{"deploy", "--json", "pack", "--dry-run", packDir}, &stdout, &stderr); code != 0 {
-		t.Fatalf("deploy pack --dry-run failed (%d): %q", code, stderr.String())
-	}
-	var packRep deploy.PackReport
-	if err := json.Unmarshal(stdout.Bytes(), &packRep); err != nil || !packRep.DryRun || packRep.Replaced != 1 {
-		t.Errorf("unexpected pack dry-run = (%+v, %v)", packRep, err)
-	}
-
-	stdout.Reset()
-	stderr.Reset()
-	if code := app.RunCLI(context.Background(), []string{"deploy", "pack", filepath.Join(tmp, "missing-pack")}, &stdout, &stderr); code != 2 {
-		t.Errorf("missing pack code = %d, want 2", code)
+	if code := app.RunCLI(context.Background(), []string{"deploy", "bogus"}, &stdout, &stderr); code != 2 || strings.Contains(stderr.String(), "|pack|") {
+		t.Errorf("usage still offers pack: (%d, %q)", code, stderr.String())
 	}
 }
