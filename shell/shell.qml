@@ -21,23 +21,34 @@ ShellRoot {
     // unloaded when it closes: it reopens on the section last used.
     property string settingsSection: "wallpapers"
 
-    // With a section this is what a section's keybind runs, so it also closes
-    // the hub when that section is already showing.
+    // Panel names the IPC took before: the settings hub was `wallpaper`, and
+    // keybinds, bar configs and scripts that call it by that name keep working.
+    readonly property var panelAliases: ({
+        wallpaper: { panel: "settings", section: "wallpapers" }
+    })
+
     function openPanel(panel, section) {
-        if (!panelMeta[panel]) return;
-        if (panel === "settings" && section) {
-            if (activePanel === panel && settingsSection === section) {
-                activePanel = "";
-                return;
-            }
-            settingsSection = section;
+        var alias = panelAliases[panel];
+        if (alias) {
+            panel = alias.panel;
+            section = alias.section;
         }
+        if (!panelMeta[panel]) return;
+        if (panel === "settings" && section) settingsSection = section;
         activePanel = panel;
     }
 
-    function togglePanel(panel) {
-        if (!panelMeta[panel]) return;
-        activePanel = (activePanel === panel) ? "" : panel;
+    // With a section this is what a section's keybind runs: it closes the hub
+    // only when that section is the one showing, and switches to it otherwise.
+    function togglePanel(panel, section) {
+        var alias = panelAliases[panel];
+        if (alias) {
+            panel = alias.panel;
+            section = alias.section;
+        }
+        var showing = activePanel === panel && (!section || panel !== "settings" || settingsSection === section);
+        if (showing) activePanel = "";
+        else openPanel(panel, section);
     }
 
     KaikiClient {
@@ -74,12 +85,18 @@ ShellRoot {
         target: "kaiki"
 
         function toggle(panel: string): void {
-            root.togglePanel(panel);
+            root.togglePanel(panel, "");
         }
 
-        // `section` is a section of the settings hub, or empty.
-        function open(panel: string, section: string): void {
-            root.openPanel(panel, section);
+        function open(panel: string): void {
+            root.openPanel(panel, "");
+        }
+
+        // A separate function, not a second argument of the two above: a call
+        // with the wrong number of arguments is refused, and theirs is fixed
+        // by every keybind and script written so far.
+        function toggleSection(panel: string, section: string): void {
+            root.togglePanel(panel, section);
         }
 
         function close(): void {

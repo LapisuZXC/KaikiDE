@@ -76,9 +76,9 @@ func TestRunCLIUISettingsCallsTheShell(t *testing.T) {
 		want string
 	}{
 		{[]string{"ui", "settings"}, "qs ipc -c kaiki call kaiki toggle settings\n"},
-		{[]string{"ui", "settings", "fonts"}, "qs ipc -c kaiki call kaiki open settings fonts\n"},
-		{[]string{"ui", "--mode=pretty", "settings", "clock"}, "qs ipc -c kaiki call kaiki open settings clock\n"},
-		{[]string{"ui", "wallpaper"}, "qs ipc -c kaiki call kaiki open settings wallpapers\n"},
+		{[]string{"ui", "settings", "fonts"}, "qs ipc -c kaiki call kaiki toggleSection settings fonts\n"},
+		{[]string{"ui", "--mode=pretty", "settings", "clock"}, "qs ipc -c kaiki call kaiki toggleSection settings clock\n"},
+		{[]string{"ui", "wallpaper"}, "qs ipc -c kaiki call kaiki toggleSection settings wallpapers\n"},
 		{[]string{"ui", "theme"}, "qs ipc -c kaiki call kaiki toggle theme\n"},
 	} {
 		bin := t.TempDir()
@@ -157,30 +157,55 @@ func TestRunCLIUISettingsWithoutQuickshell(t *testing.T) {
 	}
 }
 
-// The section names the CLI accepts are the hub's own: each is the `sectionId`
-// of one tab file, so a section added to the shell alone fails here.
+// Output piped into a pager is still read by someone: with a terminal on
+// either stream the reason is on screen and no notification is sent.
+func TestRunCLIUISettingsFastModeAtATerminalSendsNoNotification(t *testing.T) {
+	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("no pseudo-terminal here: %v", err)
+	}
+	defer func() { _ = tty.Close() }()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	fakeBin(t, bin, "notify-send", log, "")
+	t.Setenv("PATH", bin)
+
+	var stdout bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"ui", "--mode=fast", "settings"}, &stdout, tty); code != 0 {
+		t.Fatalf("code=%d", code)
+	}
+	if !strings.Contains(stdout.String(), "kaiki anim set") {
+		t.Errorf("stdout lacks the commands:\n%s", stdout.String())
+	}
+	if raw, _ := os.ReadFile(log); len(raw) != 0 { //nolint:gosec // G304: the path is the test's own temp file.
+		t.Errorf("notify-send ran with a terminal on stderr: %q", raw)
+	}
+}
+
+// The section names the CLI accepts are the hub's own, in the order of its
+// column: the hub lists its sections as `<Name>Tab { ... }` and each tab file
+// names its `sectionId`, so a section added to the shell alone fails here.
 func TestUISettingsSectionsMatchTheShell(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "shell", "*Tab.qml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no tab files: %v", err)
+	shellDir := filepath.Join("..", "..", "shell")
+	hub, err := os.ReadFile(filepath.Join(shellDir, "SettingsHub.qml")) //nolint:gosec // G304: a file of this repository.
+	if err != nil {
+		t.Fatal(err)
 	}
 	idRe := regexp.MustCompile(`(?m)^\s*sectionId:\s*"([a-z]+)"`)
 	var shell []string
-	for _, f := range files {
+	for _, m := range regexp.MustCompile(`(?m)^\s*(\w+Tab)\s*\{`).FindAllSubmatch(hub, -1) {
+		f := filepath.Join(shellDir, string(m[1])+".qml")
 		raw, err := os.ReadFile(f) //nolint:gosec // G304: files of this repository.
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := idRe.FindSubmatch(raw)
-		if m == nil {
+		id := idRe.FindSubmatch(raw)
+		if id == nil {
 			t.Fatalf("%s names no sectionId", f)
 		}
-		shell = append(shell, string(m[1]))
+		shell = append(shell, string(id[1]))
 	}
-	slices.Sort(shell)
-	cli := app.UISettingsSections()
-	slices.Sort(cli)
-	if !slices.Equal(cli, shell) {
+	if cli := app.UISettingsSections(); len(shell) == 0 || !slices.Equal(cli, shell) {
 		t.Errorf("CLI sections %v, shell sections %v", cli, shell)
 	}
 }

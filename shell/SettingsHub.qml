@@ -73,9 +73,10 @@ FocusScope {
             Layout.fillHeight: true
             spacing: 12
 
-            // The sections; the digit is the key that jumps to one.
+            // The sections; the digit is the key that jumps to one. The
+            // column is as wide as its longest name needs in the UI font.
             ColumnLayout {
-                Layout.preferredWidth: 150
+                Layout.minimumWidth: 150
                 Layout.fillWidth: false
                 Layout.fillHeight: true
                 spacing: 6
