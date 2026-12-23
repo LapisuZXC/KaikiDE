@@ -241,7 +241,7 @@ func TestRunDaemonVersion(t *testing.T) {
 	t.Parallel()
 
 	var stdout, stderr bytes.Buffer
-	code := app.RunDaemon(context.Background(), []string{"version"}, &stdout, &stderr)
+	code := app.RunDaemon(context.Background(), []string{"version"}, &stdout, &stderr, app.Hardware{})
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0 (stderr=%q)", code, stderr.String())
 	}

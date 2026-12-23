@@ -47,6 +47,8 @@ type daemonRuntime struct {
 	overlayMgr    *overlay.Manager
 	notifySvc     *notify.Service
 	soundSvc      *sound.Service
+	hardware      Hardware
+	deviceGate    *sound.DeviceGate
 	notifyBus     notifyBusRelay
 	notifySaveCh  chan struct{}
 	system        systemWatch
@@ -63,7 +65,8 @@ type daemonRuntime struct {
 }
 
 // RunDaemon runs the 24/7 kaikid daemon (IPC server, adaptive Pomodoro ticker, reminders, and fsnotify watcher).
-func RunDaemon(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// hw is where it hears about devices and power: HostHardware for the real machine.
+func RunDaemon(ctx context.Context, args []string, stdout, stderr io.Writer, hw Hardware) int {
 	// Several loops log at once; serialise writes so lines do not interleave.
 	stderr = &lockedWriter{w: stderr}
 	if handleDaemonMetaArgs(args, stdout) {
@@ -82,7 +85,7 @@ func RunDaemon(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		}
 	}
 	migrateLayout(nil, stderr)
-	return serveDaemon(ctx, sockPath, stderr)
+	return serveDaemon(ctx, sockPath, stderr, hw)
 }
 
 func handleDaemonMetaArgs(args []string, stdout io.Writer) bool {
@@ -102,11 +105,14 @@ func handleDaemonMetaArgs(args []string, stdout io.Writer) bool {
 	}
 }
 
-func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer) int {
+func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hardware) int {
 	dbusClient, closeDBus := connectOptionalDBus()
 	defer closeDBus()
 
 	d := newDaemonRuntime(sockPath, dbusClient, stderr)
+	d.hardware = hw
+	// Its quiet period starts here, with the daemon.
+	d.deviceGate = sound.NewDeviceGate(hw.Now)
 	d.registerHandlers()
 
 	serveErrCh := make(chan error, 1)
@@ -155,6 +161,8 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runSettingsWatcher,
 		d.runVaultWatcher,
 		d.runSystemWatch,
+		d.runDeviceWatch,
+		d.runPowerWatch,
 	} {
 		wg.Go(func() { loop(ctx) })
 	}
