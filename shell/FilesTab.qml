@@ -2,22 +2,56 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// Settings hub section: the files a user may edit, by group, each with its
-// state. It only reads: Enter asks kaikid to open the file in the editor,
-// and kaikid opens nothing but a file of this list (v1/config.open takes an
-// id, never a path).
+// Settings hub section: the files a user may edit, by group, each with what
+// it controls and its state in words. It only reads: a click or Enter asks
+// kaikid to open the file in the editor, and kaikid opens nothing but a file
+// of this list (v1/config.open takes an id, never a path).
 SettingsSection {
     id: root
 
     sectionId: "files"
     title: "Files"
-    hint: "↑↓ · Enter open · Y copy path · " + (root.currentFile && root.currentFile.section ? "G its section · " : "") + "R reload"
+    hint: "↑↓ · " + (!root.currentRow ? "" : root.currentRow.fold ? (root.currentRow.open ? "Enter fold · " : "Enter unfold · ") : "Enter open · Y copy path · " + (root.currentRow.section ? "G its section · " : "")) + "R reload"
     entryItem: fileList
 
-    // The rows, in kaikid's order; the first of each group carries its title.
+    // kaikid's list, as it came.
     property var files: []
+    property var groupTitles: ({})
     property string opensWith: ""
-    readonly property var currentFile: files.length > 0 && fileList.currentIndex >= 0 ? files[fileList.currentIndex] : null
+    // The groups of files that are not on disk start folded: nothing in
+    // them can be opened, and together they are half of the list.
+    property var unfolded: ({})
+    readonly property var folds: [
+        { id: "built-in", title: "Built-in templates — not changed" },
+        { id: "missing", title: "Not created — defaults apply" }
+    ]
+    // What the list shows: the broken files first, then the files on disk by
+    // group (the first of a group carries its title), then the folded groups.
+    readonly property var rows: {
+        var broken = [], present = [], folded = {};
+        root.files.forEach(function(f) {
+            if (f.state === "broken") broken.push(f);
+            else if (f.state === "missing" || f.state === "built-in") (folded[f.state] = folded[f.state] || []).push(f);
+            else present.push(f);
+        });
+        var out = [];
+        broken.forEach(function(f, i) { out.push(Object.assign({}, f, { groupTitle: i === 0 ? "Needs fixing" : "" })); });
+        var last = "";
+        present.forEach(function(f) {
+            out.push(Object.assign({}, f, { groupTitle: f.group !== last ? (root.groupTitles[f.group] || f.group) : "" }));
+            last = f.group;
+        });
+        root.folds.forEach(function(fold) {
+            var inside = folded[fold.id] || [];
+            if (inside.length === 0) return;
+            var open = root.unfolded[fold.id] === true;
+            out.push({ fold: true, foldId: fold.id, title: fold.title, count: inside.length, open: open });
+            if (open) out = out.concat(inside);
+        });
+        return out;
+    }
+    readonly property var currentRow: rows.length > 0 && fileList.currentIndex >= 0 ? (rows[fileList.currentIndex] || null) : null
+    readonly property var currentFile: currentRow && !currentRow.fold ? currentRow : null
     readonly property string home: Quickshell.env("HOME") || ""
 
     // Asks the hub to show another section.
@@ -35,28 +69,60 @@ SettingsSection {
             }
             var titles = {};
             (res.groups || []).forEach(function(g) { titles[g.id] = g.title; });
-            var rows = [];
-            var last = "";
-            (res.files || []).forEach(function(f) {
-                f.groupTitle = f.group !== last ? (titles[f.group] || f.group) : "";
-                last = f.group;
-                rows.push(f);
-            });
-            var keep = fileList.currentIndex;
+            root.groupTitles = titles;
             root.opensWith = res.opens_with || "";
-            root.files = rows;
-            fileList.showRow(Math.max(0, keep));
+            root.setRows(function() { root.files = res.files || []; });
         });
     }
 
-    function open(file) {
-        if (!file) return;
-        kaiki.call("v1/config.open", { id: file.id }, function(res, err) {
+    // Changes what the rows are made of and keeps the keyboard's row: a
+    // new model would put the list back on its first one.
+    function setRows(change) {
+        var keep = fileList.currentIndex;
+        change();
+        fileList.showRow(Math.max(0, keep));
+    }
+
+    // Why a file cannot be opened, or "" when it can.
+    function cannotOpen(file) {
+        if (file.state === "missing") return file.id + " is not created yet, so the defaults apply. Create " + root.shortPath(file.path) + " to change them.";
+        if (file.state === "built-in") return "Built in. `kaiki config edit --override " + file.id.replace("templates/", "") + "` makes your own copy.";
+        if (root.opensWith === "") return "Nothing to open it with: install neovim, or set $EDITOR for kaikid.";
+        return "";
+    }
+
+    // What to know about a file that did open.
+    function openedNote(file) {
+        if (file.error) return " It does not parse: " + file.error;
+        if (file.instead) return " Edits do not last: " + file.instead + ".";
+        return "";
+    }
+
+    // A click or Enter on a row: unfold a group, open a file, or say why
+    // the file cannot be opened.
+    function activate(row) {
+        if (!row) return;
+        if (row.fold) {
+            root.setRows(function() {
+                var next = Object.assign({}, root.unfolded);
+                next[row.foldId] = !row.open;
+                root.unfolded = next;
+            });
+            // The files of the group follow its header: bring them into view.
+            if (!row.open) fileList.showRowAtTop(fileList.currentIndex);
+            return;
+        }
+        var reason = root.cannotOpen(row);
+        if (reason !== "") {
+            root.statusMessage(reason, false);
+            return;
+        }
+        kaiki.call("v1/config.open", { id: row.id }, function(res, err) {
             if (err) {
                 root.statusMessage(err.message, true);
                 return;
             }
-            root.statusMessage("Opened " + file.id + " with " + res.opens_with, false);
+            root.statusMessage("Opened " + row.id + " with " + res.opens_with + "." + root.openedNote(row), !!row.error);
         });
     }
 
@@ -64,14 +130,6 @@ SettingsSection {
         if (!file) return;
         Quickshell.clipboardText = file.path;
         root.statusMessage("Copied " + root.shortPath(file.path), false);
-    }
-
-    // What Enter does on the row, or why it does nothing.
-    function openNote(file) {
-        if (file.state === "missing") return "Not there yet: the defaults apply. Create the file to change them.";
-        if (file.state === "built-in") return "Built in. `kaiki config edit --override " + file.id.replace("templates/", "") + "` makes your own copy.";
-        if (root.opensWith === "") return "Nothing to open it with: install neovim, or set $EDITOR for kaikid.";
-        return "Enter opens it with " + root.opensWith + ".";
     }
 
     function handleKey(event) {
@@ -96,6 +154,16 @@ SettingsSection {
         anchors.fill: parent
         spacing: 8
 
+        Text {
+            Layout.fillWidth: true
+            leftPadding: 2
+            text: "The files behind these settings. Click one, or press Enter, to open it in " + (root.opensWith || "your editor") + "."
+            color: kaiki.fg1
+            font.family: kaiki.fontUI
+            font.pixelSize: 11
+            elide: Text.ElideRight
+        }
+
         SettingList {
             id: fileList
             // The list is the section's one control: the keys work on it
@@ -104,70 +172,19 @@ SettingsSection {
             Layout.fillWidth: true
             Layout.fillHeight: true
             kaiki: root.kaiki
-            model: root.files
+            model: root.rows
             emptyText: "No files listed: kaikid is not answering."
-            onActivated: function(file) { root.open(file); }
+            onActivated: function(row) { root.activate(row); }
             delegate: FileRow {
+                required property int index
+
                 kaiki: root.kaiki
                 onClicked: {
                     fileList.currentIndex = index;
                     fileList.forceActiveFocus();
+                    root.activate(modelData);
                 }
-                required property int index
-            }
-        }
-
-        // The row the keyboard is on, in full: where it is and what to know.
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: detail.implicitHeight + 14
-            radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
-            color: kaiki.bg0
-            border.width: 1
-            border.color: root.currentFile && root.currentFile.state === "broken" ? kaiki.err : kaiki.borderIn
-
-            ColumnLayout {
-                id: detail
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.margins: 10
-                spacing: 2
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.currentFile ? root.shortPath(root.currentFile.path) : ""
-                    color: kaiki.fg0
-                    font.family: kaiki.fontMono
-                    font.pixelSize: 11
-                    elide: Text.ElideMiddle
-                }
-                Text {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: {
-                        var f = root.currentFile;
-                        if (!f) return "";
-                        if (f.error) return "Does not parse: " + f.error;
-                        if (f.instead) return "Edits do not last: " + f.instead + ".";
-                        if (f.shadows_builtin) return "Replaces the built-in theme of the same id.";
-                        return "";
-                    }
-                    color: root.currentFile && root.currentFile.error ? kaiki.err : kaiki.warn
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 10
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: root.currentFile ? root.openNote(root.currentFile) : ""
-                    color: kaiki.muted
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
-                }
+                onSectionClicked: root.sectionRequested(modelData.section)
             }
         }
     }
