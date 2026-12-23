@@ -12,10 +12,15 @@ fi
 
 TMP_ROOT="$(mktemp -d)"
 DAEMON_PID=""
+BUS_PID=""
 cleanup() {
     if [[ -n "$DAEMON_PID" ]]; then
         kill -TERM "$DAEMON_PID" 2>/dev/null || true
         wait "$DAEMON_PID" 2>/dev/null || true
+    fi
+    if [[ -n "$BUS_PID" ]]; then
+        kill -TERM "$BUS_PID" 2>/dev/null || true
+        wait "$BUS_PID" 2>/dev/null || true
     fi
     rm -rf "$TMP_ROOT"
 }
@@ -32,6 +37,10 @@ export XDG_DATA_HOME="$TMP_ROOT/data"
 export XDG_DATA_DIRS="$TMP_ROOT/share"
 PLAY_LOG="$TMP_ROOT/play.log"
 unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+# A bus of its own: on the session's bus kaikid would ask for
+# org.freedesktop.Notifications. Set rather than unset, because without an
+# address the D-Bus library starts a dbus-launch daemon that outlives the test.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
 mkdir -p -m 0700 "$HOME" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME"
 mkdir -p "$TMP_ROOT/stubs" "$XDG_DATA_HOME/sounds"
@@ -68,6 +77,28 @@ keybinds_out="$("$KAIKI" menu keybinds --list)"
 if [[ -z "$keybinds_out" ]]; then
     echo "smoke: empty output from kaiki menu keybinds --list" >&2
     exit 1
+fi
+
+# With no dbus-daemon installed kaikid runs without a bus, as it has to anyway.
+# The config names no service directories, so nothing can be activated.
+if command -v dbus-daemon >/dev/null 2>&1; then
+    cat >"$TMP_ROOT/bus.conf" <<EOF
+<busconfig>
+  <type>session</type>
+  <listen>$DBUS_SESSION_BUS_ADDRESS</listen>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+EOF
+    dbus-daemon --config-file="$TMP_ROOT/bus.conf" --nofork --nopidfile >"$TMP_ROOT/bus.log" 2>&1 &
+    BUS_PID=$!
+    for _ in $(seq 1 60); do
+        [[ -S "$XDG_RUNTIME_DIR/bus" ]] && break
+        sleep 0.05
+    done
 fi
 
 "$KAIKID" >"$TMP_ROOT/kaikid.log" 2>&1 &

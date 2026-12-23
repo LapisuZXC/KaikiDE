@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh and
-# the package lists of install.sh): each case builds a throwaway git repo or
+# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh,
+# smoke.sh and the package lists of install.sh): each case builds a throwaway git repo or
 # HOME, so nothing here touches this checkout or the real home. At
 # the end, read-only checks that the shell shaders were rebuilt and that the
 # bundled sound theme matches its manifest.
@@ -230,6 +230,18 @@ if [[ -f /etc/arch-release ]]; then
 else
     echo "skip install.sh package lists: not an Arch machine"
 fi
+
+# --- smoke.sh ---
+# The gate runs inside a developer's session: kaikid must not reach its bus,
+# where it would ask for org.freedesktop.Notifications.
+sb="$tmp/smoke-bin"
+mkdir -p "$sb"
+printf '#!/usr/bin/env bash\necho "$DBUS_SESSION_BUS_ADDRESS" >"%s"\nexit 1\n' "$tmp/smoke-bus" >"$sb/kaiki"
+cp "$sb/kaiki" "$sb/kaikid"
+chmod +x "$sb/kaiki" "$sb/kaikid"
+DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/live/bus" "$SCRIPTS/smoke.sh" "$sb" >/dev/null 2>&1 || true
+expect_match "smoke.sh uses a bus of its own" '^unix:path=/.*/run/bus$' "$(cat "$tmp/smoke-bus")"
+expect "smoke.sh leaves the session's bus alone" "" "$(grep -F /run/user/live "$tmp/smoke-bus" || true)"
 
 # The compiled shaders must be rebuilt with their sources: make shaders
 # records each source's hash in sources.sha256 when it compiles them. A hash
