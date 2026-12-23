@@ -354,3 +354,6 @@ if want "$HYPRIMATE" "Build hyprimate physics animations? Downloads ~130 MB, use
 else
     echo "kaiki-install: hyprimate skipped; build it any time with: kaiki anim build-hyprimate"
 fi
+
+# Never run from here, whatever the flags: it changes how the system starts.
+echo "kaiki-install: optional: a graphical login screen in your theme instead of the text login: kaiki login enable --dry-run"

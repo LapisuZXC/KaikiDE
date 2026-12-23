@@ -215,9 +215,12 @@ type Deps struct {
 	StateFile      string
 	ProcDir        string
 	WaylandDisplay string
-	Hypr           HyprReloader
-	Runner         CommandRunner
-	Signaler       SignalSender
-	Kitty          KittyBroadcaster
-	LookPath       func(file string) (string, error)
+	// LoginDir returns where the login screen reads its theme, or "" when it is
+	// off. A function, because it is turned on while kaikid runs.
+	LoginDir func() string
+	Hypr     HyprReloader
+	Runner   CommandRunner
+	Signaler SignalSender
+	Kitty    KittyBroadcaster
+	LookPath func(file string) (string, error)
 }

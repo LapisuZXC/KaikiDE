@@ -22,6 +22,8 @@ for required in \
     /usr/share/sounds/kaiki-shrine/index.theme \
     /usr/share/sounds/kaiki-shrine/stereo/message-new-instant.wav \
     /usr/share/sounds/kaiki-shrine/stereo/screen-capture.wav \
+    /usr/share/sddm/themes/kaiki/Main.qml \
+    /usr/share/kaiki/sddm.conf \
     /usr/lib/systemd/user/kaikid.service \
     /usr/lib/systemd/user/kaiki-shell.service; do
     if [[ ! -e "$required" ]]; then
@@ -294,6 +296,43 @@ if [[ "$(sha256sum "$CASE_F/.bashrc" "$CASE_F/.bash_profile")" != "$rc_sums_befo
     exit 1
 fi
 
+echo "==> [extra] Case G: kaiki login refuses without SDDM, then sets it up and undoes it"
+if login_out="$(kaiki login enable --dry-run 2>&1)" || ! grep -q 'pacman -S --needed sddm' <<<"$login_out"; then
+    echo "clean-arch: Case G expected a refusal that names the sddm package, got: $login_out" >&2
+    exit 1
+fi
+sudo pacman -S --noconfirm --needed sddm
+if kaiki login enable </dev/null; then
+    echo "clean-arch: Case G enabled the login screen without consent" >&2
+    exit 1
+fi
+kaiki login enable --dry-run
+test ! -e /etc/sddm.conf.d/kaiki.conf
+kaiki login enable --yes
+[[ "$(basename "$(readlink /etc/systemd/system/display-manager.service)")" == sddm.service ]]
+grep -q '^Current=kaiki$' /etc/sddm.conf.d/kaiki.conf
+grep -q 'theme (kage' /var/lib/kaiki/login/theme.conf
+kaiki theme switch shiro >/dev/null
+# Through the packaged symlink and as the greeter's own user.
+sudo -u sddm grep -q 'theme (shiro' /usr/share/sddm/themes/kaiki/theme.conf.user
+sudo -u sddm test -r /var/lib/kaiki/login/background
+# A QML error makes the greeter log it and show its embedded theme (qrc:/theme), so a Qt
+# update that breaks the theme is caught here and not at someone's login.
+greeter_log="$(QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen timeout 8 sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/kaiki 2>&1 || true)"
+echo "$greeter_log" | tail -n 5
+grep -q 'Loading file:///usr/share/sddm/themes/kaiki/Main.qml' <<<"$greeter_log"
+if grep -E 'themes/kaiki/[A-Za-z]+\.qml:[0-9]+|qrc:/theme' <<<"$greeter_log"; then
+    echo "clean-arch: Case G the SDDM theme has QML errors" >&2
+    exit 1
+fi
+kaiki login disable --yes
+for gone in /etc/systemd/system/display-manager.service /etc/sddm.conf.d/kaiki.conf /var/lib/kaiki/login; do
+    if [[ -e "$gone" || -L "$gone" ]]; then
+        echo "clean-arch: Case G left behind: $gone" >&2
+        exit 1
+    fi
+done
+
 # The hyprimate build downloads ~130 MB and compiles C++ for several minutes, so it is opt-in
 # (KAIKI_DOCKER_HYPRIMATE=1) rather than part of every CI run.
 if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
@@ -333,7 +372,7 @@ if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
 fi
 
 if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
-    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C and F, plus hyprimate Cases D-E)"
+    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C, F and G, plus hyprimate Cases D-E)"
 else
-    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C and F verified)"
+    echo "==> [7/7] clean-arch-docker: PASS (Cases A-C, F and G verified)"
 fi

@@ -82,7 +82,7 @@ The script runs as one function called on its last line, because the pull may re
 
 ## Uninstall and what stays behind
 
-`kaiki deploy rollback` restores the files of the latest snapshot and removes the starter configs, the generated `environment.d/50-kaiki-editor.conf`, fenced shell blocks and `~/.oh-my-bash` that deploy created. It puts back whole files as they were at the snapshot, so edits you made to them after the install are lost: `kaiki deploy rollback --dry-run` lists the files first. Then disable the user units, remove the package and delete `~/.config/kaiki`, `~/.local/state/kaiki`, `~/.local/share/kaiki` and `~/.cache/kaiki` (README, "Uninstall"). What is left is what theme targets wrote into app configs, because a theme switch is not a deploy and has no snapshot:
+`kaiki deploy rollback` restores the files of the latest snapshot and removes the starter configs, the generated `environment.d/50-kaiki-editor.conf`, fenced shell blocks and `~/.oh-my-bash` that deploy created. It puts back whole files as they were at the snapshot, so edits you made to them after the install are lost: `kaiki deploy rollback --dry-run` lists the files first. If you use the login screen, run `kaiki login disable` before you remove the package. Then disable the user units, remove the package and delete `~/.config/kaiki`, `~/.local/state/kaiki`, `~/.local/share/kaiki` and `~/.cache/kaiki` (README, "Uninstall"). What is left is what theme targets wrote into app configs, because a theme switch is not a deploy and has no snapshot:
 
 - theme files of the apps: `~/.config/hypr/theme.lua`, `waybar/theme.css`, `kitty/theme.conf`, `rofi/theme.rasi`, `swaync/theme.css`, `nvim/colors/kaiki.lua`, `starship.toml`, `fastfetch/config.jsonc`, `hyprlock.conf`, the GTK, Qt/KDE, zathura, swayimg and mpv configs;
 - `~/.config/fontconfig/conf.d/99-kaiki-theme.conf`, which keeps remapping fonts until it is deleted;
@@ -91,18 +91,9 @@ The script runs as one function called on its last line, because the pull may re
 
 `sudo pacman -R kaiki-de` keeps the dependencies; `sudo pacman -Rns kaiki-de` also removes those nothing else needs.
 
-## Opt-in `greetd` (`tuigreet`) setup
+## Graphical login screen
 
-`kaiki deploy` never modifies `/etc`. To boot directly into UWSM-managed Hyprland via `greetd`, install `greetd` + `greetd-tuigreet` + `uwsm` and configure `/etc/greetd/config.toml`:
-
-```toml
-[terminal]
-vt = 1
-
-[default_session]
-command = "tuigreet --time --remember --cmd 'uwsm start hyprland-uwsm.desktop'"
-user = "greeter"
-```
+`kaiki deploy` never modifies `/etc`. `kaiki login enable`, a separate command, sets up an SDDM login screen in your theme and `kaiki login disable` undoes it: [`login.md`](login.md). Any other display manager works too; it lists the session as "Hyprland (uwsm-managed)".
 
 ## Commands
 

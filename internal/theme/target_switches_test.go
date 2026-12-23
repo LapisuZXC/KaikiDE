@@ -50,8 +50,8 @@ func TestOptInAppTargetsAreOffWithoutTargetsFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
-	if rep.Failed != 0 || rep.Skipped != 3 || rep.Applied != 15 {
-		t.Fatalf("ApplyReport = %+v, want 15 applied, 3 skipped, 0 failed", rep)
+	if rep.Failed != 0 || rep.Skipped != 4 || rep.Applied != 15 {
+		t.Fatalf("ApplyReport = %+v, want 15 applied, 4 skipped, 0 failed", rep)
 	}
 	for _, name := range []string{"obsidian", "telegram", "chromium"} {
 		if r := resultByName(t, rep, name); r.Status != "skipped" || r.Detail != "off in targets.json" {
@@ -89,8 +89,8 @@ func TestBuiltinSwitchesTurnTargetsOnAndOff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
-	if rep.Failed != 0 || rep.Skipped != 3 || rep.Applied != 15 {
-		t.Fatalf("ApplyReport = %+v, want 15 applied, 3 skipped, 0 failed", rep)
+	if rep.Failed != 0 || rep.Skipped != 4 || rep.Applied != 15 {
+		t.Fatalf("ApplyReport = %+v, want 15 applied, 4 skipped, 0 failed", rep)
 	}
 	want := map[string]string{
 		"telegram": "applied",
@@ -204,8 +204,8 @@ func TestExampleTargetsFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
-	if rep.Failed != 0 || rep.Skipped != 0 || rep.Applied != 19 {
-		t.Fatalf("ApplyReport = %+v, want 18 built-in and 1 declared target applied", rep)
+	if rep.Failed != 0 || rep.Skipped != 1 || rep.Applied != 19 {
+		t.Fatalf("ApplyReport = %+v, want 18 built-in and 1 declared target applied, and login skipped", rep)
 	}
 	if got := readFileStr(t, filepath.Join(home, ".config", "btop", "themes", "kaiki.theme")); got != "theme[main_bg]=\"#0e0d12\"\n" {
 		t.Errorf("btop theme = %q", got)

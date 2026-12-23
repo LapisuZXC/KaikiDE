@@ -4,6 +4,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Login screen
+- `kaiki login enable` sets up a graphical login screen (SDDM) that follows your theme, wallpaper and fonts, instead of the text login on TTY1. It shows every `sudo` command first, refuses next to another display manager, never logs in without a password and does not touch the bootloader; `kaiki login disable` undoes it. Off by default, needs the `sddm` package ([`docs/login.md`](docs/login.md)).
+- The TTY1 autostart block in `~/.bash_profile` does nothing inside a session started by a display manager. `kaiki deploy apply --with-autostart` updates an existing block.
+
 ### Install
 - `install.sh --yes` no longer edits `~/.bashrc` and `~/.bash_profile`. An unattended install that wants bash set up or Hyprland started on TTY1 login now needs `--with-shell` and `--with-autostart`; the installer names the flags it left out. An existing setup is not touched.
 - The README, ADR-0008 and `docs/deploy.md` say what `kaiki deploy rollback` really does: it restores the files deploy wrote, whole, and does not undo everything.

@@ -59,6 +59,9 @@ install-pkg: build
 		install -Dm644 "$$dir"* $(DESTDIR)/usr/share/kaiki/wallpapers/$$theme/; \
 	done
 	$(call install_sounds,$(DESTDIR)/usr/share)
+	install -Dm644 packaging/sddm/kaiki/* -t $(DESTDIR)/usr/share/sddm/themes/kaiki/
+	ln -sfn /var/lib/kaiki/login/theme.conf $(DESTDIR)/usr/share/sddm/themes/kaiki/theme.conf.user
+	install -Dm644 packaging/sddm/kaiki.conf $(DESTDIR)/usr/share/kaiki/sddm.conf
 	install -Dm644 packaging/systemd/kaikid.service $(DESTDIR)/usr/lib/systemd/user/kaikid.service
 	install -Dm644 packaging/systemd/kaiki-shell.service $(DESTDIR)/usr/lib/systemd/user/kaiki-shell.service
 
