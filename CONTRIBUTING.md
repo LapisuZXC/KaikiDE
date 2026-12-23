@@ -16,7 +16,7 @@ Two guarantees are never traded away:
   - No `sudo` for user configuration.
   - Defaults are installed only where no file exists.
   - A snapshot is taken before any existing file is written.
-  - Every mutating command supports `--dry-run`.
+  - Every command that deploys, applies or removes something, or that changes notes or a settings file under `~/.config/kaiki`, supports `--dry-run`. `kaiki theme fonts`, `theme ui`, `theme wallpaper` and `assets import` do not have it yet. A momentary action, seen at once and taken back by the opposite one (the Pomodoro timer, caffeine, showing or hiding the clock, Wi-Fi, dismissing a notification), needs none.
   - Shell rc files and session autostart change only when the user asks for that step; `--yes` is not such a request.
   - The bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
   - A feature that changes the system outside the home directory is its own command: it shows its plan first, no installer runs it, and one command undoes it.

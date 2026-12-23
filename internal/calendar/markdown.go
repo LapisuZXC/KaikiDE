@@ -118,7 +118,7 @@ func (s *Service) AddItem(day, title, timeRaw string) (DayItem, error) {
 		return DayItem{}, err
 	}
 	insIdx := insertUnderPlanSection(&note, newLine, s.deps.DefaultHeading)
-	if err := writeFileAtomic(path, []byte(note.String())); err != nil {
+	if err := s.write(path, []byte(note.String())); err != nil {
 		return DayItem{}, fmt.Errorf("write daily note: %w", err)
 	}
 	it, _ := parseCheckboxLine(insIdx, newLine)
@@ -155,7 +155,7 @@ func (s *Service) ToggleItem(day string, lineIdx int, seen string) (DayItem, err
 		mark = " "
 	}
 	note.lines[lineIdx] = fmt.Sprintf("%s[%s]%s%s", m[1], mark, m[3], m[4])
-	if err := writeFileAtomic(path, []byte(note.String())); err != nil {
+	if err := s.write(path, []byte(note.String())); err != nil {
 		return DayItem{}, fmt.Errorf("write daily note: %w", err)
 	}
 	it, _ := parseCheckboxLine(lineIdx, note.lines[lineIdx])
@@ -184,7 +184,7 @@ func (s *Service) DeleteItem(day string, lineIdx int, seen string) error {
 		return err
 	}
 	note.remove(lineIdx)
-	return writeFileAtomic(path, []byte(note.String()))
+	return s.write(path, []byte(note.String()))
 }
 
 func readOrInitDailyNote(path, day string, wd time.Weekday, heading string) (noteText, error) {

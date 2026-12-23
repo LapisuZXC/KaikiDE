@@ -22,6 +22,7 @@ Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop
 kaiki desktop status                               # values, defaults, whose hypridle.conf it is
 kaiki desktop set --idle-lock=600 --idle-suspend=off
 kaiki desktop set --osd-volume-step=2 --osd-timeout=3000
+kaiki desktop set --dry-run --idle-lock=600        # the result and the files it would write
 kaiki desktop reset idle.lock osd.volume_step      # single fields
 kaiki desktop reset                                # everything
 kaiki desktop --json status

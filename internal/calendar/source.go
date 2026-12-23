@@ -127,7 +127,7 @@ func (s *Service) saveSetting(key string, value json.RawMessage) error {
 	if err != nil {
 		return fmt.Errorf("marshal calendar settings: %w", err)
 	}
-	return writeFileAtomic(path, append(raw, '\n'))
+	return s.write(path, append(raw, '\n'))
 }
 
 // calendarPrefs is the state file: the name of the vault last picked.
@@ -167,5 +167,5 @@ func (s *Service) savePrefs(p calendarPrefs) error {
 	if err != nil {
 		return fmt.Errorf("marshal calendar prefs: %w", err)
 	}
-	return writeFileAtomic(path, append(raw, '\n'))
+	return s.write(path, append(raw, '\n'))
 }

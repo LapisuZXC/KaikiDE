@@ -17,9 +17,9 @@ import (
 )
 
 const desktopUsage = `Usage: kaiki desktop [--json] status
-       kaiki desktop [--json] set [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
+       kaiki desktop [--json] set [--dry-run] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
                                   [--osd-volume-step=<1-50>] [--osd-brightness-step=<1-50>] [--osd-timeout=<ms>]
-       kaiki desktop [--json] reset [field...]
+       kaiki desktop [--json] reset [--dry-run] [field...]
 
 Settings of the desktop that belong to no theme, saved in
 ~/.config/kaiki/desktop.json: when the idle session locks, the screens switch
@@ -84,6 +84,10 @@ func runDesktop(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return 0
 	}
 	sub, args := args[0], args[1:]
+	dryRun := false
+	if sub != "status" {
+		dryRun, args = peelDryRun(args)
+	}
 	var p desktopSetParams
 	var ok bool
 	switch sub {
@@ -99,6 +103,9 @@ func runDesktop(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if !ok {
 		return 2
 	}
+	if dryRun {
+		return previewDesktop(p, asJSON, stdout, stderr)
+	}
 	// Through kaikid when it runs: it serializes the writers of desktop.json
 	// and tells the shell, so the OSD and an open hub follow the change.
 	var st desktop.Status
@@ -111,6 +118,22 @@ func runDesktop(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return 1
 	}
 	return writeOutput(stdout, stderr, asJSON, st, func(w io.Writer) { formatDesktopStatus(w, st) })
+}
+
+func previewDesktop(p desktopSetParams, asJSON bool, stdout, stderr io.Writer) int {
+	st, writes, err := buildDesktopService().Preview(p.Patch, p.Reset)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki desktop: %v\n", err)
+		return 1
+	}
+	return writeOutput(stdout, stderr, asJSON, st, func(w io.Writer) {
+		if len(writes) == 0 {
+			_, _ = fmt.Fprintf(w, "nothing to change in %s\n", st.File)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "would write to %s:\n", strings.Join(writes, " and "))
+		formatDesktopValues(w, st)
+	})
 }
 
 func runDesktopStatus(ctx context.Context, args []string, asJSON bool, stdout, stderr io.Writer) int {
@@ -195,7 +218,7 @@ func idleText(sec int) string {
 	}
 }
 
-func formatDesktopStatus(w io.Writer, st desktop.Status) {
+func formatDesktopValues(w io.Writer, st desktop.Status) {
 	percent := func(v int) string { return strconv.Itoa(v) + "%" }
 	millis := func(v int) string { return strconv.Itoa(v) + " ms" }
 	rows := []struct {
@@ -217,6 +240,10 @@ func formatDesktopStatus(w io.Writer, st desktop.Status) {
 		}
 		_, _ = fmt.Fprintf(w, "  %-20s %s%s\n", r.field, r.text(r.val), note)
 	}
+}
+
+func formatDesktopStatus(w io.Writer, st desktop.Status) {
+	formatDesktopValues(w, st)
 	if st.Hypridle.ManagedBy != "" {
 		_, _ = fmt.Fprintf(w, "The idle times are managed by your %s and are not applied from here.\n", st.Hypridle.ManagedBy)
 	}

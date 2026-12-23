@@ -111,6 +111,9 @@ type Deps struct {
 	DefaultHeading string
 	Notifier       Notifier
 	Now            func() time.Time
+	// DryRun makes every change stop short of the disk: it is checked and
+	// answered as usual, and nothing is written.
+	DryRun bool
 }
 
 // Service manages Daily Notes vaults, tasks/events, Pomodoro, and reminders.

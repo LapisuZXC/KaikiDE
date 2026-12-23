@@ -119,14 +119,18 @@ func (n dbusCalendarNotifier) Notify(ctx context.Context, summary, body, urgency
 }
 
 func buildCalendarService(notifier calendar.Notifier) *calendar.Service {
+	return calendar.New(calendarDeps(notifier))
+}
+
+func calendarDeps(notifier calendar.Notifier) calendar.Deps {
 	home, _ := os.UserHomeDir()
-	return calendar.New(calendar.Deps{
+	return calendar.Deps{
 		HomeDir:   home,
 		ConfigDir: kaikiConfigRoot(),
 		StateDir:  kaikiStateDir(),
 		DataDir:   kaikiDataDir(),
 		Notifier:  notifier,
-	})
+	}
 }
 
 func pomodoroWaybarPayload(st calendar.PomodoroState) protocol.WaybarPayload {
@@ -178,6 +182,15 @@ func tryDaemonCall(ctx context.Context, method string, params, dst any) (bool, e
 	}
 	defer func() { _ = client.Close() }()
 	return true, client.Call(ctx, method, params, dst)
+}
+
+// tryDaemonChange is tryDaemonCall for a command that has a --dry-run: that
+// one is worked out here, since kaikid would make the change.
+func tryDaemonChange(ctx context.Context, dryRun bool, method string, params, dst any) (bool, error) {
+	if dryRun {
+		return false, nil
+	}
+	return tryDaemonCall(ctx, method, params, dst)
 }
 
 func ensureDir(dir string) error {

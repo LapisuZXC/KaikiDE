@@ -46,7 +46,7 @@ Two guarantees are not traded against the values:
 
 | Guarantee | Requirement |
 |---|---|
-| **Safe and reversible** | <ul><li>No `sudo` for user configuration.</li><li>Defaults are installed only where no file exists yet.</li><li>A snapshot is taken before any existing file is written.</li><li>Every mutating command supports `--dry-run`.</li><li>Shell rc files and session autostart change only with explicit consent: a yes to that question or its own flag, never `--yes`.</li><li>A broken optional component (plugin, theme target) never breaks the session.</li></ul> |
+| **Safe and reversible** | <ul><li>No `sudo` for user configuration.</li><li>Defaults are installed only where no file exists yet.</li><li>A snapshot is taken before any existing file is written.</li><li>Every command that deploys, applies or removes something, or that changes notes or a settings file under `~/.config/kaiki`, supports `--dry-run`. `kaiki theme fonts`, `theme ui`, `theme wallpaper` and `assets import` do not have it yet. A momentary action, seen at once and taken back by the opposite one (the Pomodoro timer, caffeine, showing or hiding the clock, Wi-Fi, dismissing a notification), needs none.</li><li>Shell rc files and session autostart change only with explicit consent: a yes to that question or its own flag, never `--yes`.</li><li>A broken optional component (plugin, theme target) never breaks the session.</li></ul> |
 | **Responsive** | <ul><li>Interactive surfaces open without visible delay and never stutter.</li><li>Memory and CPU have per-component ceilings set from measurements. They are ceilings to stay under, not targets to minimize.</li></ul> |
 
 Maintainability follows the guarantees: prefer established tools and libraries to custom code.

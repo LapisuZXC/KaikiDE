@@ -19,7 +19,7 @@ The desktop overlay (`desktop-clock`) splits cleanly along the `kaiki.sock` seam
 
 ```bash
 kaiki overlay [--json] status
-kaiki overlay [--json] clock [--enabled=true|false] [--style=stacked|outline|editorial|cyber|analog|japanese] [--position=top-left|top-center|top-right|center|bottom-left|bottom-right] [--size=S|M|L]
+kaiki overlay [--json] clock [--dry-run] [--enabled=true|false] [--style=stacked|outline|editorial|cyber|analog|japanese] [--position=top-left|top-center|top-right|center|bottom-left|bottom-right] [--size=S|M|L]
 kaiki overlay [--json] toggle clock
 ```
 
