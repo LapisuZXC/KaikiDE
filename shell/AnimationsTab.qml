@@ -57,6 +57,9 @@ SettingsSection {
         return true;
     }
 
+    // The gaps are sized for the whole tab to show in the hub's window with
+    // no scrolling; the pane still scrolls, and follows the focus, when a
+    // taller font makes the column longer than the window.
     Flickable {
         anchors.fill: parent
         contentHeight: animCol.implicitHeight
@@ -65,7 +68,7 @@ SettingsSection {
         ColumnLayout {
             id: animCol
             width: parent.width
-            spacing: 12
+            spacing: 6
 
             RowLayout {
                 Layout.fillWidth: true

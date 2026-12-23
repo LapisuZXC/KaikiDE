@@ -11,7 +11,7 @@ FocusScope {
     // The stable name of the tab; the hub selects tabs by it.
     property string sectionId: ""
     property string title: ""
-    // The tab's keys, shown in the hub's header.
+    // The tab's keys, shown in the hub's status line.
     property string hint: ""
     // A text field has the keyboard: the hub keeps Tab and the digits off.
     property bool capturesKeys: false
@@ -112,15 +112,22 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        if (handleKey(event)) {
+        // The keys are plain letters: Ctrl + R is not Theme Default.
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
+        // What reaches here from a text field is what the field did not
+        // take: Up and Down leave it, the cursor keys at either end of the
+        // text do not.
+        var typing = section.capturesKeys;
+        if (!typing && handleKey(event)) {
             event.accepted = true;
             return;
         }
         var dx = 0, dy = 0;
-        if (event.key === Qt.Key_Left || event.key === Qt.Key_H) dx = -1;
-        else if (event.key === Qt.Key_Right || event.key === Qt.Key_L) dx = 1;
-        else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) dy = -1;
+        if (event.key === Qt.Key_Up || event.key === Qt.Key_K) dy = -1;
         else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) dy = 1;
+        else if (typing) return;
+        else if (event.key === Qt.Key_Left || event.key === Qt.Key_H) dx = -1;
+        else if (event.key === Qt.Key_Right || event.key === Qt.Key_L) dx = 1;
         else return;
         moveFocus(dx, dy);
         event.accepted = true;

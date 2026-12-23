@@ -271,6 +271,8 @@ SettingsSection {
         RowLayout {
             id: roleRow
             Layout.fillWidth: true
+            // The cards share the height of the tallest and take no more.
+            Layout.fillHeight: false
             spacing: 8
 
             Repeater {
@@ -287,7 +289,9 @@ SettingsSection {
 
                     kaiki: root.kaiki
                     Layout.fillWidth: true
-                    implicitHeight: 56
+                    Layout.fillHeight: true
+                    // A UI font with tall lines needs more than the usual 56.
+                    implicitHeight: Math.max(56, roleText.implicitHeight + 12)
                     radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
                     color: active ? kaiki.bg2 : kaiki.bg0
                     border.width: active ? 2 : 1
@@ -296,6 +300,7 @@ SettingsSection {
                     onClicked: root.selectedRole = modelData.key
 
                     ColumnLayout {
+                        id: roleText
                         anchors.fill: parent
                         anchors.margins: 7
                         spacing: 1

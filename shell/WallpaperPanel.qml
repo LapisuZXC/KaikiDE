@@ -132,8 +132,10 @@ FocusScope {
                 anchors.rightMargin: 10
                 spacing: 12
 
+                // A long message, an error above all, is read whole: the key
+                // hint gets what is left of the line.
                 Text {
-                    Layout.fillWidth: true
+                    Layout.maximumWidth: parent.width
                     text: panel.statusMsg !== "" ? panel.statusMsg : "Ready"
                     color: panel.statusIsError ? kaiki.err : (panel.statusMsg !== "" ? kaiki.ok : kaiki.muted)
                     font.family: kaiki.fontUI
@@ -142,10 +144,13 @@ FocusScope {
                 }
 
                 Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
                     text: "1-" + panel.sections.length + "/Tab · " + (panel.current ? panel.current.hint : "") + " · Esc"
                     color: kaiki.muted
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
+                    elide: Text.ElideRight
                 }
             }
         }

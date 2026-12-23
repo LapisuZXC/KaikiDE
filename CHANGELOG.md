@@ -5,7 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 ### Fixes
-- Every control in the configuration hub (SUPER + SHIFT + W) works from the keyboard: the arrows or `hjkl` move a focus ring over the buttons, switches and font lists, `Enter` or `Space` applies, `R` restores the theme default, `/` searches fonts and `Delete` removes a managed font file. Before, Animations, Clock & Overlay and Fonts needed the mouse, and the last row of Animations could not be reached at all. The keys of the open tab are shown in the status line. See `docs/settings-hub.md`.
+- Every control in the configuration hub (SUPER + SHIFT + W) works from the keyboard: the arrows or `hjkl` move a focus ring over the buttons, switches and font lists, `Enter` or `Space` applies, `R` restores the theme default, `/` searches fonts and `Delete` removes a managed font file. Before, Animations, Clock & Overlay and Fonts needed the mouse, and the last row of Animations sat below the fold with no way to reach it; the tab now shows whole. The keys of the open tab are shown in the status line. See `docs/settings-hub.md`.
 - `Esc` in the hub's font search leaves the search field; it used to close the whole hub and drop the filter.
 - Two quick clicks in the configuration hub's Animations or Clock tab no longer lose the first one: the hub sends only the setting you changed, and `v1/anim.set` and `v1/overlay.set` merge it into the file instead of replacing the whole config (a request with every field still works).
 - A `fonts.json` with a typo is reported as an error and left alone; before, the next font change replaced it with one theme's entry and the overrides of every other theme were lost. `anim.json` and `overlay.json` are treated the same way.
