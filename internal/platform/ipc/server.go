@@ -218,21 +218,25 @@ func (s *Server) serveConn(ctx context.Context, sess *connSession) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		s.handleLine(ctx, sess, line)
+		// A response that did not go out whole leaves half a line behind, so
+		// nothing may follow it: the client reconnects to a clean stream.
+		if err := s.handleLine(ctx, sess, line); err != nil {
+			return
+		}
 	}
 }
 
-func (s *Server) handleLine(ctx context.Context, sess *connSession, line []byte) {
+// handleLine answers one request line; its error is a failed write.
+func (s *Server) handleLine(ctx context.Context, sess *connSession, line []byte) error {
 	req, rpcErr := protocol.DecodeRequest(line)
 	if rpcErr != nil {
-		_ = sess.writeResponse(protocol.NewErrorResponse(req.ID, rpcErr.Code, rpcErr.Message, nil))
-		return
+		return sess.writeResponse(protocol.NewErrorResponse(req.ID, rpcErr.Code, rpcErr.Message, nil))
 	}
 	resp := s.dispatchRequest(ctx, sess, req)
 	if len(req.ID) == 0 {
-		return
+		return nil
 	}
-	_ = sess.writeResponse(resp)
+	return sess.writeResponse(resp)
 }
 
 func (s *Server) dispatchRequest(ctx context.Context, sess *connSession, req protocol.Request) protocol.Response {
