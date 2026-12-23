@@ -1,0 +1,182 @@
+import QtQuick
+import QtQuick.Layouts
+
+// Settings hub tab: the active theme's animation preset (anim.json).
+SettingsSection {
+    id: tab
+
+    sectionId: "animations"
+    title: "Animations"
+    hint: "←↑↓→/hjkl · Enter · R theme default"
+    entryItem: engineChoice
+
+    readonly property var cfg: kaiki.animConfig || ({})
+    readonly property bool isNative: kaiki.animEffective === "native"
+    readonly property string intensity: cfg.intensity || "full"
+
+    // Sends only the changed field. kaikid merges it into the file on disk, so
+    // a second click made before the first one's event arrives cannot undo it.
+    function send(patch) {
+        var themeTag = tab.themeTag;
+        tab.statusMessage("Applying animations for " + themeTag + "...", false);
+        kaiki.call("v1/anim.set", patch, function(res, err) {
+            if (err) {
+                tab.statusMessage("Anim error: " + err.message, true);
+                return;
+            }
+            var cfg = (res && res.config) ? res.config : (kaiki.animConfig || {});
+            // The reply is the merged config; showing it now keeps the buttons
+            // true while the anim event and its status round trip are in flight.
+            if (res && res.config) kaiki.animConfig = res.config;
+            var applyRes = (res && res.apply) ? res.apply : null;
+            var reloaded = !!(applyRes && applyRes.reloaded);
+            var eff = (applyRes && applyRes.resolution && applyRes.resolution.effective_engine)
+                ? applyRes.resolution.effective_engine
+                : (kaiki.animEffective || cfg.engine || "auto");
+            var stateText = reloaded ? ("Applied for " + themeTag + " (Hyprland reloaded)") : ("Saved for " + themeTag);
+            tab.statusMessage(stateText + " · " + eff + " · " + cfg.window_style + " · blur " + (cfg.blur_enabled ? "ON" : "OFF"), false);
+        });
+    }
+
+    function resetToThemeDefault() {
+        var themeTag = tab.themeTag;
+        tab.statusMessage("Resetting animations for " + themeTag + " to theme default...", false);
+        kaiki.call("v1/anim.set", { reset_theme: true }, function(res, err) {
+            if (err) {
+                tab.statusMessage("Reset error: " + err.message, true);
+                return;
+            }
+            var styleName = (res && res.config && res.config.window_style) || "default";
+            tab.statusMessage("Restored theme default for " + themeTag + " · " + styleName, false);
+        });
+    }
+
+    function handleKey(event) {
+        if (event.key !== Qt.Key_R) return false;
+        resetToThemeDefault();
+        return true;
+    }
+
+    Flickable {
+        anchors.fill: parent
+        contentHeight: animCol.implicitHeight
+        clip: true
+
+        ColumnLayout {
+            id: animCol
+            width: parent.width
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Text {
+                    text: "Theme: " + kaiki.themeShort + " · Active: " + kaiki.animEffective + " · Plugin: " + (kaiki.pluginLoaded ? "yes" : "no")
+                    color: kaiki.accent1
+                    font.family: kaiki.fontUI
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+
+                Text {
+                    text: kaiki.animFallbackReason !== "" ? "(" + kaiki.animFallbackReason + ")" : ""
+                    color: kaiki.warn
+                    font.family: kaiki.fontUI
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                SettingButton {
+                    kaiki: tab.kaiki
+                    label: "Theme Default"
+                    implicitHeight: 28
+                    padding: 10
+                    textColor: kaiki.accent1
+                    onClicked: tab.resetToThemeDefault()
+                }
+            }
+
+            Text {
+                text: "Saved per theme — switching themes restores each theme's animation preset."
+                color: kaiki.muted
+                font.family: kaiki.fontUI
+                font.pixelSize: 10
+            }
+
+            SettingHeading { kaiki: tab.kaiki; title: "Engine" }
+            SettingChoice {
+                id: engineChoice
+                kaiki: tab.kaiki
+                options: ["auto", "hyprimate", "native"]
+                value: tab.cfg.engine || ""
+                onPicked: function(id) { tab.send({ engine: id }); }
+            }
+
+            SettingHeading {
+                kaiki: tab.kaiki
+                title: "Window Style"
+                note: tab.isNative ? "(hyprimate only — switch Engine from native)" : "(hyprimate physics shader)"
+                warn: tab.isNative
+            }
+            SettingChoice {
+                kaiki: tab.kaiki
+                options: ["liquid", "cloth", "paper", "bubble", "smoke", "swarm", "construction", "burn"]
+                value: tab.cfg.window_style || ""
+                dim: tab.isNative
+                onPicked: function(id) { tab.send({ window_style: id }); }
+            }
+
+            SettingHeading {
+                kaiki: tab.kaiki
+                title: "Intensity"
+                note: "(full: physics + shimmer · reduced: softer · minimal: fastest; notifications follow it)"
+            }
+            SettingChoice {
+                kaiki: tab.kaiki
+                options: ["full", "reduced", "minimal"]
+                value: tab.intensity
+                onPicked: function(id) { tab.send({ intensity: id }); }
+            }
+
+            SettingHeading {
+                kaiki: tab.kaiki
+                title: "Speed"
+                note: "(Hyprland workspace, window & layer curve speed; notification motion too)"
+            }
+            SettingChoice {
+                kaiki: tab.kaiki
+                options: ["fast", "normal", "smooth"]
+                value: tab.cfg.speed || ""
+                onPicked: function(id) { tab.send({ speed: id }); }
+            }
+
+            SettingHeading { kaiki: tab.kaiki; title: "Effects & Physics" }
+            Row {
+                spacing: 10
+
+                SettingToggle {
+                    kaiki: tab.kaiki
+                    title: "Drag Physics"
+                    checked: !!tab.cfg.drag_enabled
+                    note: tab.intensity === "minimal" ? "off in minimal" : ""
+                    onToggled: function(checked) { tab.send({ drag_enabled: checked }); }
+                }
+                SettingToggle {
+                    kaiki: tab.kaiki
+                    title: "Blur (Kitty & Layers)"
+                    checked: !!tab.cfg.blur_enabled
+                    onToggled: function(checked) { tab.send({ blur_enabled: checked }); }
+                }
+                SettingToggle {
+                    kaiki: tab.kaiki
+                    title: "Border Shimmer"
+                    checked: !!tab.cfg.border_shimmer
+                    note: tab.intensity !== "full" ? "full only" : ""
+                    onToggled: function(checked) { tab.send({ border_shimmer: checked }); }
+                }
+            }
+        }
+    }
+}
