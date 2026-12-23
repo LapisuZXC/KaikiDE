@@ -144,6 +144,11 @@ type SubscribeResult struct {
 	Topics []Topic `json:"topics"`
 }
 
+// EventTypeResync tells a subscriber that events of the topic were dropped
+// because it read too slowly. It carries no data: the subscriber reads the
+// topic's state again. Any topic can send it.
+const EventTypeResync = "resync"
+
 // Event describes the payload of a `v1/event` server push notification.
 type Event struct {
 	Topic     Topic           `json:"topic"`

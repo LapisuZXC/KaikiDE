@@ -139,6 +139,66 @@ func TestSlowSubscriberDropsWithoutBlocking(t *testing.T) {
 	}
 }
 
+// A subscriber that lost events is told so once it caught up: the topics that
+// lost any, after everything that was still queued.
+func TestLaggingSubscriberIsToldToReadAgain(t *testing.T) {
+	t.Parallel()
+
+	sock := filepath.Join(t.TempDir(), "kaiki.sock")
+	srv := startTestServer(t, sock, nil)
+
+	slowConn := openSlowSubscriber(t, sock, "pomodoro", "notify")
+	defer func() { _ = slowConn.Close() }()
+
+	if err := srv.Publish("pomodoro", "burst", nil); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	bigPayload := map[string]string{"pad": strings.Repeat("x", 16384)}
+	for range 80 {
+		if err := srv.Publish("notify", "burst", bigPayload); err != nil {
+			t.Fatalf("Publish burst: %v", err)
+		}
+	}
+	dropped := int(srv.DroppedEvents())
+	if dropped == 0 {
+		t.Fatal("no event was dropped: the test shows nothing")
+	}
+
+	reader := bufio.NewReader(slowConn)
+	for i := range 1 + 80 - dropped {
+		if ev := readRawEvent(t, slowConn, reader); ev.Type != "burst" {
+			t.Fatalf("event[%d] = %s/%s, want a burst", i, ev.Topic, ev.Type)
+		}
+	}
+	if ev := readRawEvent(t, slowConn, reader); ev.Topic != "notify" || ev.Type != "resync" || len(ev.Data) != 0 {
+		t.Fatalf("after the queue: %s/%s with data %q, want notify/resync without data", ev.Topic, ev.Type, ev.Data)
+	}
+
+	// Told once: what follows is ordinary events.
+	if err := srv.Publish("notify", "state", nil); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	if ev := readRawEvent(t, slowConn, reader); ev.Topic != "notify" || ev.Type != "state" {
+		t.Fatalf("after the resync: %s/%s, want notify/state", ev.Topic, ev.Type)
+	}
+}
+
+func readRawEvent(t *testing.T, conn net.Conn, reader *bufio.Reader) protocol.Event {
+	t.Helper()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, err := reader.ReadBytes('\n')
+	if err != nil {
+		t.Fatalf("read event: %v", err)
+	}
+	var note struct {
+		Params protocol.Event `json:"params"`
+	}
+	if err := json.Unmarshal(line, &note); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+	return note.Params
+}
+
 func TestConcurrentRPCCallsAndUnsubscribe(t *testing.T) {
 	t.Parallel()
 
@@ -176,14 +236,14 @@ func TestConcurrentRPCCallsAndUnsubscribe(t *testing.T) {
 	wg.Wait()
 }
 
-func openSlowSubscriber(t *testing.T, sock string, topic protocol.Topic) net.Conn {
+func openSlowSubscriber(t *testing.T, sock string, topics ...string) net.Conn {
 	t.Helper()
 	var d net.Dialer
 	conn, err := d.DialContext(context.Background(), "unix", sock)
 	if err != nil {
 		t.Fatalf("dial slow conn: %v", err)
 	}
-	subLine := `{"jsonrpc":"2.0","id":1,"method":"v1/subscribe","params":{"topics":["` + string(topic) + `"]}}` + "\n"
+	subLine := `{"jsonrpc":"2.0","id":1,"method":"v1/subscribe","params":{"topics":["` + strings.Join(topics, `","`) + `"]}}` + "\n"
 	if _, err := conn.Write([]byte(subLine)); err != nil {
 		t.Fatalf("write slow subscribe: %v", err)
 	}
