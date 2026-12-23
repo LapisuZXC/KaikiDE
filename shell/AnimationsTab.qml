@@ -7,8 +7,9 @@ SettingsSection {
 
     sectionId: "animations"
     title: "Animations"
-    hint: "←↑↓→/hjkl · Enter · R theme default"
+    hint: sourceHint !== "" ? sourceHint : "←↑↓→/hjkl · Enter · R theme default"
     entryItem: engineChoice
+    sources: kaiki.animSources
 
     readonly property var cfg: kaiki.animConfig || ({})
     readonly property bool isNative: kaiki.animEffective === "native"
@@ -108,18 +109,20 @@ SettingsSection {
                 font.pixelSize: 10
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Engine" }
+            SettingHeading { kaiki: tab.kaiki; title: "Engine"; overridden: tab.overridden("engine") }
             SettingChoice {
                 id: engineChoice
                 kaiki: tab.kaiki
                 options: ["auto", "hyprimate", "native"]
                 value: tab.cfg.engine || ""
+                sourceKey: "engine"
                 onPicked: function(id) { tab.send({ engine: id }); }
             }
 
             SettingHeading {
                 kaiki: tab.kaiki
                 title: "Window Style"
+                overridden: tab.overridden("window_style")
                 note: tab.isNative ? "(hyprimate only — switch Engine from native)" : "(hyprimate physics shader)"
                 warn: tab.isNative
             }
@@ -127,6 +130,7 @@ SettingsSection {
                 kaiki: tab.kaiki
                 options: ["liquid", "cloth", "paper", "bubble", "smoke", "swarm", "construction", "burn"]
                 value: tab.cfg.window_style || ""
+                sourceKey: "window_style"
                 dim: tab.isNative
                 onPicked: function(id) { tab.send({ window_style: id }); }
             }
@@ -134,24 +138,28 @@ SettingsSection {
             SettingHeading {
                 kaiki: tab.kaiki
                 title: "Intensity"
+                overridden: tab.overridden("intensity")
                 note: "(full: physics + shimmer · reduced: softer · minimal: fastest; notifications follow it)"
             }
             SettingChoice {
                 kaiki: tab.kaiki
                 options: ["full", "reduced", "minimal"]
                 value: tab.intensity
+                sourceKey: "intensity"
                 onPicked: function(id) { tab.send({ intensity: id }); }
             }
 
             SettingHeading {
                 kaiki: tab.kaiki
                 title: "Speed"
+                overridden: tab.overridden("speed")
                 note: "(Hyprland workspace, window & layer curve speed; notification motion too)"
             }
             SettingChoice {
                 kaiki: tab.kaiki
                 options: ["fast", "normal", "smooth"]
                 value: tab.cfg.speed || ""
+                sourceKey: "speed"
                 onPicked: function(id) { tab.send({ speed: id }); }
             }
 
@@ -163,6 +171,8 @@ SettingsSection {
                     kaiki: tab.kaiki
                     title: "Drag Physics"
                     checked: !!tab.cfg.drag_enabled
+                    sourceKey: "drag_enabled"
+                    overridden: tab.overridden("drag_enabled")
                     note: tab.intensity === "minimal" ? "off in minimal" : ""
                     onToggled: function(checked) { tab.send({ drag_enabled: checked }); }
                 }
@@ -170,12 +180,16 @@ SettingsSection {
                     kaiki: tab.kaiki
                     title: "Blur (Kitty & Layers)"
                     checked: !!tab.cfg.blur_enabled
+                    sourceKey: "blur_enabled"
+                    overridden: tab.overridden("blur_enabled")
                     onToggled: function(checked) { tab.send({ blur_enabled: checked }); }
                 }
                 SettingToggle {
                     kaiki: tab.kaiki
                     title: "Border Shimmer"
                     checked: !!tab.cfg.border_shimmer
+                    sourceKey: "border_shimmer"
+                    overridden: tab.overridden("border_shimmer")
                     note: tab.intensity !== "full" ? "full only" : ""
                     onToggled: function(checked) { tab.send({ border_shimmer: checked }); }
                 }

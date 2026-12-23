@@ -73,6 +73,9 @@ func cliCommands(in Input) []cliCommand {
 	pack := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runPack(ctx, args, in, stdout, stderr)
 	}
+	config := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+		return runConfig(ctx, args, in, stdout, stderr)
+	}
 	return []cliCommand{
 		{"theme", "Switch, list, import and export themes; wallpapers and fonts", runTheme},
 		{"anim", "Window animations: hyprimate physics or native fallback", runAnim},
@@ -92,6 +95,7 @@ func cliCommands(in Input) []cliCommand {
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
 		{"pack", "Export or apply a config pack: a directory, archive or git URL", pack},
 		{"plugin", "Bar buttons installed by config packs: list, enable, disable", runPlugin},
+		{"config", "Where each setting comes from, and the files you can edit", config},
 		{"diag", "Session health, config validation and logs", runDiag},
 		{"version", "Print the version", nil},
 		{"help", "Show this help", nil},

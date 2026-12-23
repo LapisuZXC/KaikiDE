@@ -179,21 +179,21 @@ func runPluginRun(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if err != nil {
 		return pluginError(stderr, err)
 	}
-	if err := startDetached(ctx, argv, stdout, stderr); err != nil {
+	if err := startPluginProgram(ctx, argv, stdout, stderr); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki plugin: %s: %v\n", plugin.CommandLine(argv), err)
 		return 1
 	}
 	return 0
 }
 
-// startDetached starts a button's program and lets go of it. Waybar sends
+// startPluginProgram starts a button's program and lets go of it. Waybar sends
 // SIGTERM to the process group of every click it started when it reloads its
 // config or exits, and kaiki reloads the bar itself after each plugin
 // change; a window or a recorder a button opened must not close with that.
 // So the program gets a session of its own, is not tied to this process's
 // context (the same SIGTERM cancels it) and is not waited for. It starts in
 // the home directory: the bar's own directory depends on how it was started.
-func startDetached(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
+func startPluginProgram(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
 	//nolint:gosec // G204: this is the feature. The argument list is the one the user agreed to in the plan of kaiki pack apply, validated by plugin.Parse, and no shell reads it.
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

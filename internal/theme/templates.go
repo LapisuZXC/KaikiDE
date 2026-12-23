@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -218,3 +219,32 @@ func quoteValue(s string) string {
 	b.WriteByte('"')
 	return b.String()
 }
+
+// TemplateNames lists the built-in templates, sorted: the names a file in
+// ~/.config/kaiki/templates/ can replace.
+func TemplateNames() []string {
+	entries, err := fs.ReadDir(configs.Templates, "templates")
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// BuiltinTemplate returns the source of a built-in template, the starting
+// point for a user's own version of it.
+func BuiltinTemplate(name string) ([]byte, error) {
+	if !slices.Contains(TemplateNames(), name) {
+		return nil, fmt.Errorf("%w: no built-in template %q", ErrNotFound, name)
+	}
+	return configs.Templates.ReadFile("templates/" + name)
+}
+
+// IsBuiltin reports whether a theme with this id ships in the binary; a
+// user theme file of the same id replaces it.
+func IsBuiltin(id string) bool { return isBuiltinTheme(id) }

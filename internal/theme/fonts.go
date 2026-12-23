@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 const maxFontFileBytes int64 = 64 << 20
@@ -41,12 +43,14 @@ type ManagedFontFile struct {
 
 // FontsCatalog holds the active theme font selection and available font families/files.
 type FontsCatalog struct {
-	ThemeID     string            `json:"theme_id"`
-	Active      ResolvedFonts     `json:"active"`
-	HasOverride bool              `json:"has_override"`
-	Families    []FontFamilyInfo  `json:"families"`
-	Imported    []ManagedFontFile `json:"imported"`
-	FontsDir    string            `json:"fonts_dir"`
+	ThemeID     string        `json:"theme_id"`
+	Active      ResolvedFonts `json:"active"`
+	HasOverride bool          `json:"has_override"`
+	// Sources names the layer each field of Active comes from.
+	Sources  origin.Sources    `json:"sources,omitempty"`
+	Families []FontFamilyInfo  `json:"families"`
+	Imported []ManagedFontFile `json:"imported"`
+	FontsDir string            `json:"fonts_dir"`
 }
 
 // FontImportError describes a single failed font import item.
@@ -114,20 +118,44 @@ func (s *Service) loadFontOverride(themeID string) (FontConfig, bool) {
 	return ov, ok
 }
 
-func applyFontOverride(base ResolvedFonts, ov FontConfig) ResolvedFonts {
+// fontOverrideFields lists the fields ov replaces. applyFontOverride and
+// fontSources both read it, so the layer a font is reported from is the one
+// the merge used.
+func fontOverrideFields(ov FontConfig) map[string]bool {
+	set := map[string]bool{}
 	if ov.UI != "" {
-		base.UI = ov.UI
+		set["ui"] = true
 	}
 	if ov.Mono != "" {
-		base.Mono = ov.Mono
+		set["mono"] = true
 	}
 	if ov.CJK != "" {
-		base.CJK = ov.CJK
+		set["cjk"] = true
 	}
 	if ov.Size != nil && *ov.Size >= 6 && *ov.Size <= 32 {
-		base.Size = *ov.Size
+		set["size"] = true
 	}
 	if len(ov.Fallback) > 0 {
+		set["fallback"] = true
+	}
+	return set
+}
+
+func applyFontOverride(base ResolvedFonts, ov FontConfig) ResolvedFonts {
+	set := fontOverrideFields(ov)
+	if set["ui"] {
+		base.UI = ov.UI
+	}
+	if set["mono"] {
+		base.Mono = ov.Mono
+	}
+	if set["cjk"] {
+		base.CJK = ov.CJK
+	}
+	if set["size"] {
+		base.Size = *ov.Size
+	}
+	if set["fallback"] {
 		base.Fallback = slices.Clone(ov.Fallback)
 	}
 	return base
@@ -143,7 +171,11 @@ func (s *Service) ListFonts(ctx context.Context) (FontsCatalog, error) {
 	if err != nil {
 		return FontsCatalog{}, err
 	}
-	_, hasOv := s.loadFontOverride(id)
+	ov, hasOv := s.loadFontOverride(id)
+	sources, err := s.fontSources(id, ov)
+	if err != nil {
+		return FontsCatalog{}, err
+	}
 	families, fileMeta := s.scanFontconfig(ctx)
 	imported, err := s.scanManagedFontFiles(fileMeta)
 	if err != nil {
@@ -154,6 +186,7 @@ func (s *Service) ListFonts(ctx context.Context) (FontsCatalog, error) {
 		ThemeID:     id,
 		Active:      resolved.Fonts,
 		HasOverride: hasOv,
+		Sources:     sources,
 		Families:    families,
 		Imported:    imported,
 		FontsDir:    s.deps.UserFontsDir,
