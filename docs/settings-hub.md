@@ -1,12 +1,12 @@
-# Settings hub (`shell/SettingsHub.qml`, `shell/Setting*.qml`, `shell/*Tab.qml`, `shell/Font*Row.qml`)
+# Settings hub (`shell/SettingsHub.qml`, `shell/Setting*.qml`, `shell/*Tab.qml`, `shell/Font*Row.qml`, `shell/FileRow.qml`)
 
-`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, and notifications. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md) and [`notifications.md`](notifications.md#settings).
+`SUPER + SHIFT + W` (`kaiki ui settings`) opens the hub: wallpapers, animations, the desktop clock, fonts, notifications, and the list of files you can edit. It only shows what kaikid reports and sends each change as a patch over `kaiki.sock` (see [`protocol.md`](protocol.md#settings-writes-are-patches)); the files it changes are described in [`theme.md`](theme.md), [`anim.md`](anim.md), [`overlay.md`](overlay.md) and [`notifications.md`](notifications.md#settings).
 
 ## Opening it
 
 ```sh
 kaiki ui settings              # toggle the hub; it opens on the section last used
-kaiki ui settings animations   # open on a section: wallpapers, animations, clock, fonts, notifications
+kaiki ui settings animations   # open on a section: wallpapers, animations, clock, fonts, notifications, files
 kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers`
 ```
 
@@ -22,7 +22,8 @@ kaiki ui wallpaper             # the older name of `kaiki ui settings wallpapers
 - **`SettingsSection.qml`:** what every section is built on. It owns the keyboard navigation (below) and gives a section its `hint` for the status line, `capturesKeys` for a text field, `handleKey()` for the tab's own keys and the `statusMessage` signal.
 - **`WallpapersTab.qml`, `AnimationsTab.qml`, `ClockTab.qml`, `FontsTab.qml`, `NotificationsTab.qml`:** one section each, with its RPC calls. Notifications reads its values, their ranges and the defaults from `v1/notify.settings` each time it shows, so an edit of the file by hand is there on reopening; a number is changed with a `−` and a `+` button. Its link to the per-app rules closes the hub and opens the notification hub on Rules, whose header has a gear that leads back.
 - **`SettingButton.qml`:** the one button: a section, a choice, an action. **`SettingChoice.qml`** is a setting with a fixed set of values, a row of buttons whose values are string ids. **`SettingToggle.qml`** is an on/off setting. **`SettingHeading.qml`** is a setting's title with a note. **`SettingList.qml`** is a list that is one focus stop and moves its own current row. **`SettingFocusRing.qml`** is the focus mark the buttons and list rows share.
-- **`FontFamilyRow.qml`, `FontFileRow.qml`:** the rows of the Fonts section's two lists.
+- **`FilesTab.qml`:** the Files section. It changes no setting: it lists the files of `v1/config.files` by group with their state, shows the focused file's path and what to know about it (the parse error of a broken file, what to change instead of a generated one), and asks kaikid to open a file with `v1/config.open`, which takes the file's id and never a path ([`config.md`](config.md#files-you-can-edit)). The list is read again each time the section shows.
+- **`FontFamilyRow.qml`, `FontFileRow.qml`, `FileRow.qml`:** the rows of the Fonts section's two lists and of the Files list.
 
 Every colour and font comes from the theme through the `kaiki` client, which the shell passes when it creates the panel; the components declare it `required` and carry no fallback values.
 
@@ -34,8 +35,10 @@ Every control works without a mouse.
 |---|---|
 | `1`–`9`, `Tab`, `Shift + Tab` | switch sections: a digit jumps to the section with that number in the column |
 | arrows or `h` `j` `k` `l` | move the focus ring; in Wallpapers, move the selection in the grid |
-| `Enter`, `Space` | press the focused button, apply the focused font or the selected wallpaper |
-| `R` | Theme Default, in Animations, Clock & Overlay and Fonts; the defaults, in Notifications |
+| `Enter`, `Space` | press the focused button, apply the focused font or the selected wallpaper; `Enter` opens the focused file in the editor |
+| `R` | Theme Default, in Animations, Clock & Overlay and Fonts; the defaults, in Notifications; reload the list, in Files |
+| `Y` | in Files, copy the focused file's path |
+| `G` | in Files, go to the section that edits the focused file (Animations, Clock & Overlay, Fonts, Notifications) |
 | `I` | import, in Wallpapers and Fonts |
 | `[`, `]` | previous and next wallpaper |
 | `/` | type in the font search; `Enter` or `Esc` leaves the field for the list, `↑` and `↓` move the focus off it |
