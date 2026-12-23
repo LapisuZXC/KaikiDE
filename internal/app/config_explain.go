@@ -48,6 +48,9 @@ func explainDomains() []explainDomain {
 		{name: "fonts", method: protocol.MethodThemeFontsList, values: "active", local: func(ctx context.Context) (any, error) {
 			return buildThemeService().ListFonts(ctx)
 		}},
+		{name: "ui", method: protocol.MethodThemeUIStatus, values: "values", local: func(context.Context) (any, error) {
+			return buildThemeService().UIStatus("")
+		}},
 		{name: "sound", method: protocol.MethodSoundStatus, local: func(context.Context) (any, error) {
 			// A broken value keeps its default and the rest still applies,
 			// as in kaikid; `kaiki sound status` is where the error shows.

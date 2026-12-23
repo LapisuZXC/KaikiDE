@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
 
 // UIRange is the inclusive range of a numeric look field.
@@ -32,10 +34,12 @@ type UIStatus struct {
 	Values     UISettings `json:"values"`
 	Defaults   UISettings `json:"defaults"`
 	Overridden []string   `json:"overridden"`
-	Limits     UILimits   `json:"limits"`
-	Layouts    []string   `json:"layouts"`
-	Cursors    []string   `json:"cursors"`
-	File       string     `json:"file"`
+	// Sources names the layer each field of Values comes from.
+	Sources origin.Sources `json:"sources,omitempty"`
+	Limits  UILimits       `json:"limits"`
+	Layouts []string       `json:"layouts"`
+	Cursors []string       `json:"cursors"`
+	File    string         `json:"file"`
 	// FileError says why ui.json is not in effect; Values are then the theme's own.
 	FileError string `json:"file_error,omitempty"`
 }
@@ -79,6 +83,9 @@ func (s *Service) UIStatus(themeID string) (UIStatus, error) {
 	ov := store.Themes[id]
 	st.Values = uiSettingsOf(applyUIOverride(base, ov))
 	st.Overridden = ov.fields()
+	if st.Sources, err = s.uiSources(id, ov); err != nil {
+		return UIStatus{}, err
+	}
 	st.Cursors = s.listCursorThemes(st.Values.Cursor, st.Defaults.Cursor)
 	return st, nil
 }
@@ -144,19 +151,20 @@ func (s *Service) updateUIStore(base ResolvedTheme, patch UIOverride, reset UIRe
 	if err := s.checkUIRequest(base, patch, reset); err != nil {
 		return false, err
 	}
+	if s.deps.UIFile == "" {
+		return false, nil
+	}
+	unlock, err := s.lockUIStore()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	store, err := s.loadUIStore()
 	if err != nil {
 		return false, err
 	}
 	cur, had := store.Themes[base.ID]
-	next := UIOverride{}
-	if !reset.Theme {
-		next = mergeUIOverride(cur, patch)
-		for _, f := range reset.Fields {
-			next.drop(f)
-		}
-		next = dropThemeOwnValues(next, uiSettingsOf(base))
-	}
+	next := nextUIOverride(cur, base, patch, reset)
 	if uiOverridesEqual(cur, next) && had == !next.empty() {
 		return false, nil
 	}
@@ -169,6 +177,18 @@ func (s *Service) updateUIStore(base ResolvedTheme, patch UIOverride, reset UIRe
 		store.Themes[base.ID] = next
 	}
 	return true, s.saveUIStore(store)
+}
+
+// nextUIOverride is the theme's entry after the request.
+func nextUIOverride(cur UIOverride, base ResolvedTheme, patch UIOverride, reset UIReset) UIOverride {
+	if reset.Theme {
+		return UIOverride{}
+	}
+	next := mergeUIOverride(cur, patch)
+	for _, f := range reset.Fields {
+		next.drop(f)
+	}
+	return dropThemeOwnValues(next, uiSettingsOf(base))
 }
 
 func mergeUIOverride(cur, patch UIOverride) UIOverride {

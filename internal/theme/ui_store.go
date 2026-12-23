@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // ErrInvalidUI reports a look value outside what KaikiDE accepts: a radius out
@@ -152,6 +153,13 @@ func (s *Service) loadUIStore() (uiOverrideStore, error) {
 	return st, nil
 }
 
+// CheckUIStore reports why ui.json is not in effect: it does not parse, or
+// holds a value out of range. A missing file is fine.
+func (s *Service) CheckUIStore() error {
+	_, err := s.loadUIStore()
+	return err
+}
+
 func (s *Service) saveUIStore(st uiOverrideStore) error {
 	if s.deps.UIFile == "" {
 		return nil
@@ -161,6 +169,35 @@ func (s *Service) saveUIStore(st uiOverrideStore) error {
 		return fmt.Errorf("marshal ui store: %w", err)
 	}
 	return writeFileAtomic(s.deps.UIFile, append(raw, '\n'))
+}
+
+// lockUIStore holds the one lock every writer of ui.json takes for its
+// read-change-write: kaikid for the hub, and `kaiki theme ui`, a theme delete
+// or an import run without it. Each writes the whole file, so without the
+// lock the slower of two writers puts back the file it read and the other's
+// entry is lost. The lock is on the directory, as for notifications.json, so
+// no lock file is left beside the settings. An editor does not take it.
+func (s *Service) lockUIStore() (func(), error) {
+	dir := filepath.Dir(s.deps.UIFile)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("create parent dir: %w", err)
+	}
+	f, err := os.Open(filepath.Clean(dir))
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("lock %s: %w", dir, err)
+	}
+	// Closing the directory drops the lock.
+	return func() { _ = f.Close() }, nil
 }
 
 // loadUIOverride treats a store it cannot read as "no override": a theme must
@@ -236,6 +273,15 @@ func uiErrorDetail(err error) string {
 // clearThemeUIOverride drops a theme's entry when the theme is deleted or
 // replaced by an import.
 func (s *Service) clearThemeUIOverride(themeID string) error {
+	// Without the file there is no entry, and nothing to lock or create.
+	if _, err := os.Stat(s.deps.UIFile); err != nil {
+		return nil
+	}
+	unlock, err := s.lockUIStore()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	store, err := s.loadUIStore()
 	if errors.Is(err, ErrInvalidUIStore) {
 		// The last cleanup step of import and delete. A store that cannot be

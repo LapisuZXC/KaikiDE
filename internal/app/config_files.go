@@ -78,6 +78,7 @@ func configFileChecks() map[string]func() error {
 			_, err := buildOverlayManager().Config()
 			return err
 		},
+		"ui.json": func() error { return buildThemeService().CheckUIStore() },
 		"sounds.json": func() error {
 			_, errConfig, _ := loadSoundFiles()
 			return errConfig
