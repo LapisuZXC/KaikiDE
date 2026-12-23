@@ -24,6 +24,9 @@ const (
 	// PackModuleConfig selects app config directories (config/<dir>/ to
 	// ~/.config/<dir>/); only a version 2 pack carries it.
 	PackModuleConfig = "config"
+	// PackModulePlugins selects plugins (plugins/<name>/plugin.json to
+	// ~/.config/kaiki/plugins/<name>/); only a version 2 pack carries it.
+	PackModulePlugins = "plugins"
 
 	defaultOMBRepo = "https://github.com/ohmybash/oh-my-bash.git"
 	shellBeginMark = "# >>> kaiki shell >>>"
@@ -45,6 +48,9 @@ var (
 	ErrMissingGit = errors.New("git binary not found")
 	// ErrInvalidPack is returned when a config pack path is invalid or contains unsafe symlinks.
 	ErrInvalidPack = errors.New("invalid config pack path")
+	// ErrPluginSymlink is returned when the place a pack's plugin goes is a
+	// symlink on this machine: a pack does not write through one.
+	ErrPluginSymlink = errors.New("a pack does not install a plugin through a symlink")
 )
 
 // Runner executes external commands needed during deploy or status checks.
@@ -123,6 +129,9 @@ type PackReport struct {
 	AURPackages []string `json:"aur_packages,omitempty"`
 	// ConfigSkipped are the config/<dir> directories the pack left alone.
 	ConfigSkipped []ConfigSkip `json:"config_skipped,omitempty"`
+	// Plugins are the plugins the pack installs, with the commands their bar
+	// buttons run.
+	Plugins []PluginPlan `json:"plugins,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
 	Notes []string `json:"notes,omitempty"`
 	// Backups are the copies of user files kept as <file>.kaiki-backup before

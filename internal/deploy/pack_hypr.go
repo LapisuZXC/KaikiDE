@@ -73,7 +73,7 @@ func v1LeftoverNotes(rootReal string) []string {
 	for _, part := range []struct {
 		rel string
 		dir bool
-	}{{packConfigDir, true}, {hyprUserDirRel, true}, {pkgAURListRel, false}} {
+	}{{packConfigDir, true}, {hyprUserDirRel, true}, {pkgAURListRel, false}, {packPluginsDir, true}} {
 		info, err := os.Lstat(filepath.Join(rootReal, filepath.FromSlash(part.rel)))
 		if err != nil || info.IsDir() != part.dir {
 			continue

@@ -1,0 +1,410 @@
+package deploy_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LapisuZXC/KaikiDE/internal/deploy"
+)
+
+const ocrPlugin = `{"api": 1, "name": "Japanese OCR", "description": "Screen OCR to clipboard",
+ "bar": [{"id": "ocr", "icon": "J", "tooltip": "OCR a region", "run": ["kaiki-ocr", "--region"]},
+         {"id": "full", "icon": "F", "run": ["sh", "-c", "grim - | tesseract - -"]}]}`
+
+// The plan of a pack with a plugin names every command a button would run,
+// and writes nothing; the apply installs the manifest and the bar file, and
+// rollback takes both back.
+func TestPackPluginPlanApplyRollback(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	pack := v2Pack(t, "kaiki-jp", map[string]string{"plugins/jp-ocr/plugin.json": ocrPlugin})
+	dst := filepath.Join(cfg, "kaiki", "plugins", "jp-ocr", "plugin.json")
+	barFile := filepath.Join(cfg, "kaiki", "generated", "waybar-plugins.jsonc")
+
+	plan := applyPack(t, svc, deploy.PackOptions{Path: pack, DryRun: true})
+	if len(plan.Plugins) != 1 {
+		t.Fatalf("plan plugins = %+v", plan.Plugins)
+	}
+	p := plan.Plugins[0]
+	if p.Name != "jp-ocr" || p.Title != "Japanese OCR" || p.Description != "Screen OCR to clipboard" || p.Replaces || p.Disabled || len(p.Bar) != 2 {
+		t.Fatalf("plan plugin = %+v", p)
+	}
+	if strings.Join(p.Bar[0].Run, "|") != "kaiki-ocr|--region" || strings.Join(p.Bar[1].Run, "|") != "sh|-c|grim - | tesseract - -" {
+		t.Errorf("plan commands = %+v", p.Bar)
+	}
+	if !strings.Contains(strings.Join(plan.Modules, ","), "plugins") {
+		t.Errorf("plan modules = %v", plan.Modules)
+	}
+	var planned []string
+	for _, a := range plan.Actions {
+		planned = append(planned, a.Name+" "+a.Status+" "+a.Path)
+	}
+	if strings.Join(planned, "\n") != "plugin dry-run "+dst+"\nplugin-bar dry-run "+barFile {
+		t.Errorf("plan actions = %v", planned)
+	}
+	assertMissing(t, filepath.Join(cfg, "kaiki"))
+
+	rep := applyPack(t, svc, deploy.PackOptions{Path: pack})
+	if got := readStr(t, dst); got != ocrPlugin {
+		t.Errorf("installed manifest = %q", got)
+	}
+	bar := readStr(t, barFile)
+	for _, want := range []string{`"custom/jp-ocr_ocr"`, `"on-click": "kaiki plugin run jp-ocr ocr"`, `"on-click": "kaiki plugin run jp-ocr full"`} {
+		if !strings.Contains(bar, want) {
+			t.Errorf("bar file lacks %s:\n%s", want, bar)
+		}
+	}
+	if strings.Contains(bar, "tesseract") || strings.Contains(bar, "kaiki-ocr") {
+		t.Errorf("a plugin command reached the bar file:\n%s", bar)
+	}
+	if info, err := os.Stat(dst); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("manifest mode = %v (%v), want 0644", info.Mode(), err)
+	}
+	if rep.SnapshotID == "" || len(rep.Plugins) != 1 {
+		t.Errorf("report = %+v", rep)
+	}
+
+	if _, err := svc.Rollback(context.Background(), deploy.RollbackOptions{}); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	assertMissing(t, filepath.Join(cfg, "kaiki", "plugins"))
+	assertMissing(t, barFile)
+}
+
+// A second apply says it replaces the plugin, and a plugin the user switched
+// off stays off: the pack never writes plugins.json.
+func TestPackPluginReapplyKeepsTheUsersSwitch(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	pack := v2Pack(t, "kaiki-jp", map[string]string{"plugins/jp-ocr/plugin.json": ocrPlugin})
+	applyPack(t, svc, deploy.PackOptions{Path: pack})
+	barFile := filepath.Join(cfg, "kaiki", "generated", "waybar-plugins.jsonc")
+	before := readStr(t, barFile)
+	settings := filepath.Join(cfg, "kaiki", "plugins.json")
+	mustWriteFile(t, settings, `{"disabled": ["jp-ocr"]}`)
+
+	plan := applyPack(t, svc, deploy.PackOptions{Path: pack, DryRun: true})
+	if len(plan.Plugins) != 1 || !plan.Plugins[0].Replaces || !plan.Plugins[0].Disabled {
+		t.Fatalf("plan = %+v", plan.Plugins)
+	}
+	applyPack(t, svc, deploy.PackOptions{Path: pack})
+	if got := readStr(t, settings); got != `{"disabled": ["jp-ocr"]}` {
+		t.Errorf("plugins.json = %q", got)
+	}
+	if bar := readStr(t, barFile); strings.Contains(bar, "jp-ocr") {
+		t.Errorf("a disabled plugin got a button:\n%s", bar)
+	}
+
+	// Rollback puts the bar file back as it was before this apply and then
+	// brings it in line with the switch, which the snapshot does not cover.
+	if _, err := svc.Rollback(context.Background(), deploy.RollbackOptions{}); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	if bar := readStr(t, barFile); strings.Contains(bar, "jp-ocr") || bar == before {
+		t.Errorf("bar file after rollback shows a disabled plugin:\n%s", bar)
+	}
+	if got := readStr(t, filepath.Join(cfg, "kaiki", "plugins", "jp-ocr", "plugin.json")); got != ocrPlugin {
+		t.Errorf("rollback of the second apply removed the first: %q", got)
+	}
+}
+
+func TestPackPluginRefusals(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"invalid manifest":   {map[string]string{"plugins/a/plugin.json": `{"api": 1}`}, `plugins/a: "name" is required`},
+		"newer api":          {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n"}`}, "plugins/a: needs api 2"},
+		"hub tab":            {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "hub_tab": {"title": "T", "qml": "Tab.qml"}}`}, "hub_tab"},
+		"shell in a name":    {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "bar": [{"id": "x;reboot", "icon": "x", "run": ["p"]}]}`}, "bar button id"},
+		"escape sequence":    {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "bar": [{"id": "x", "icon": "x", "run": ["p", "\u001b[2K"]}]}`}, "run"},
+		"no manifest":        {map[string]string{"plugins/a/README.md": "x"}, "plugins/a"},
+		"qml beside it":      {map[string]string{"plugins/a/plugin.json": ocrPlugin, "plugins/a/Tab.qml": "Item {}"}, "only plugin.json"},
+		"script beside it":   {map[string]string{"plugins/a/plugin.json": ocrPlugin, "plugins/a/run.sh": "#!/bin/sh"}, "only plugin.json"},
+		"dotfile beside it":  {map[string]string{"plugins/a/plugin.json": ocrPlugin, "plugins/a/.hidden": "x"}, "only plugin.json"},
+		"nested folder":      {map[string]string{"plugins/a/plugin.json": ocrPlugin, "plugins/a/bin/tool": "x"}, "only plugin.json"},
+		"bad folder name":    {map[string]string{"plugins/Bad_Name/plugin.json": ocrPlugin}, "Bad_Name"},
+		"dotted folder name": {map[string]string{"plugins/a.b/plugin.json": ocrPlugin}, "a.b"},
+		"loose file":         {map[string]string{"plugins/plugin.json": ocrPlugin}, "one real folder per plugin"},
+		"oversized manifest": {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "description": "` + strings.Repeat(" ", 70_000) + `"}`}, "larger"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			pack := v2Pack(t, "p", tc.files)
+			for _, dry := range []bool{true, false} {
+				_, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, DryRun: dry})
+				if !errors.Is(err, deploy.ErrInvalidPack) || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("dry=%v: err = %v, want ErrInvalidPack mentioning %q", dry, err, tc.want)
+				}
+			}
+			assertMissing(t, filepath.Join(cfg, "kaiki"))
+		})
+	}
+}
+
+// A plugin folder or manifest that is a symlink is refused wherever it
+// points: inside the pack it could alias a file checked under another name.
+func TestPackPluginRefusesSymlinks(t *testing.T) {
+	t.Parallel()
+	outside := filepath.Join(t.TempDir(), "elsewhere")
+	mustWriteFile(t, filepath.Join(outside, "plugin.json"), ocrPlugin)
+	link := func(target, rel string) func(t *testing.T, pack string) {
+		return func(t *testing.T, pack string) {
+			t.Helper()
+			path := filepath.Join(pack, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, setup := range map[string]func(t *testing.T, pack string){
+		"plugins dir":      link(outside, "plugins"),
+		"plugin folder":    link(outside, "plugins/a"),
+		"manifest":         link(filepath.Join(outside, "plugin.json"), "plugins/a/plugin.json"),
+		"manifest in pack": link("../b/plugin.json", "plugins/a/plugin.json"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			pack := v2Pack(t, "p", map[string]string{"plugins-src/b/plugin.json": ocrPlugin})
+			if name == "manifest in pack" {
+				mustWriteFile(t, filepath.Join(pack, "plugins", "b", "plugin.json"), ocrPlugin)
+			}
+			setup(t, pack)
+			if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack}); !errors.Is(err, deploy.ErrInvalidPack) {
+				t.Errorf("err = %v, want ErrInvalidPack", err)
+			}
+			assertMissing(t, filepath.Join(cfg, "kaiki"))
+		})
+	}
+}
+
+// A pack does not write through a symlink the user put where a plugin goes.
+func TestPackPluginNeverWritesThroughASymlink(t *testing.T) {
+	t.Parallel()
+	for _, rel := range []string{"plugins", "plugins/jp-ocr", "plugins/jp-ocr/plugin.json"} {
+		svc, cfg := packV2Home(t)
+		elsewhere := t.TempDir()
+		target := elsewhere
+		if strings.HasSuffix(rel, ".json") {
+			target = filepath.Join(elsewhere, "mine.json")
+			mustWriteFile(t, target, "mine")
+		}
+		path := filepath.Join(cfg, "kaiki", filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		pack := v2Pack(t, "p", map[string]string{"plugins/jp-ocr/plugin.json": ocrPlugin})
+		if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack}); err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Errorf("%s: err = %v, want a symlink refusal", rel, err)
+		}
+		entries, _ := os.ReadDir(elsewhere)
+		if len(entries) > 1 || (len(entries) == 1 && readStr(t, filepath.Join(elsewhere, "mine.json")) != "mine") {
+			t.Errorf("%s: the pack wrote through the symlink: %v", rel, entries)
+		}
+	}
+}
+
+// Only a version 2 pack carries plugins; an older one says what it left out.
+func TestPackPluginNeedsVersion2(t *testing.T) {
+	t.Parallel()
+	for name, manifest := range map[string]string{"version 1": `{"version": 1, "name": "old"}`, "no manifest": ""} {
+		svc, cfg := packV2Home(t)
+		pack := filepath.Join(t.TempDir(), "old")
+		mustWriteFile(t, filepath.Join(pack, "plugins", "jp-ocr", "plugin.json"), ocrPlugin)
+		mustWriteFile(t, filepath.Join(pack, "wm", "anim.json"), "{}\n")
+		if manifest != "" {
+			mustWriteFile(t, filepath.Join(pack, "pack.json"), manifest)
+		}
+		rep := applyPack(t, svc, deploy.PackOptions{Path: pack})
+		if len(rep.Plugins) != 0 || !strings.Contains(strings.Join(rep.Notes, "\n"), `plugins/ is not applied: only a pack with "version": 2`) {
+			t.Errorf("%s: report = %+v", name, rep)
+		}
+		assertMissing(t, filepath.Join(cfg, "kaiki", "plugins"))
+		if _, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, Modules: []string{"plugins"}}); err != nil {
+			t.Errorf("%s: --only=plugins: %v", name, err)
+		}
+		assertMissing(t, filepath.Join(cfg, "kaiki", "plugins"))
+	}
+}
+
+func TestPackPluginModuleSwitches(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"plugins/jp-ocr/plugin.json": ocrPlugin, "wm/anim.json": "{}\n"}
+
+	svc, cfg := packV2Home(t)
+	rep := applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "p", files), Modules: []string{"plugins"}})
+	if len(rep.Plugins) != 1 {
+		t.Errorf("--only=plugins: %+v", rep)
+	}
+	assertMissing(t, filepath.Join(cfg, "kaiki", "anim.json"))
+
+	svc, cfg = packV2Home(t)
+	rep = applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "p", files), Modules: []string{"wm"}})
+	if len(rep.Plugins) != 0 {
+		t.Errorf("--only=wm: %+v", rep.Plugins)
+	}
+	assertMissing(t, filepath.Join(cfg, "kaiki", "plugins"))
+	assertMissing(t, filepath.Join(cfg, "kaiki", "generated"))
+
+	svc, cfg = packV2Home(t)
+	off := v2Pack(t, "p", files)
+	mustWriteFile(t, filepath.Join(off, "pack.json"), `{"version": 2, "name": "p", "modules": {"plugins": {"enabled": false}}}`)
+	// An invalid plugin in a switched-off module is not read at all.
+	mustWriteFile(t, filepath.Join(off, "plugins", "jp-ocr", "plugin.json"), `{`)
+	rep = applyPack(t, svc, deploy.PackOptions{Path: off})
+	if len(rep.Plugins) != 0 {
+		t.Errorf("disabled module: %+v", rep.Plugins)
+	}
+	assertMissing(t, filepath.Join(cfg, "kaiki", "plugins"))
+}
+
+// The buttons show only when the user's bar includes the generated file; the
+// plan says so when it does not.
+func TestPackPluginNotesABarThatWillNotShowIt(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	pack := v2Pack(t, "p", map[string]string{"plugins/jp-ocr/plugin.json": ocrPlugin})
+	bar := filepath.Join(cfg, "waybar", "config.jsonc")
+
+	if plan := applyPack(t, svc, deploy.PackOptions{Path: pack, DryRun: true}); len(plan.Notes) != 0 {
+		t.Errorf("no bar config yet, notes = %v", plan.Notes)
+	}
+	mustWriteFile(t, bar, `{"modules-right": ["clock"]}`)
+	plan := applyPack(t, svc, deploy.PackOptions{Path: pack, DryRun: true})
+	if len(plan.Notes) != 1 || !strings.Contains(plan.Notes[0], bar) || !strings.Contains(plan.Notes[0], "waybar-plugins.jsonc") || !strings.Contains(plan.Notes[0], "group/kaiki-plugins") {
+		t.Errorf("notes = %v", plan.Notes)
+	}
+	mustWriteFile(t, bar, `{"include": ["~/.config/kaiki/generated/waybar-plugins.jsonc"], "modules-right": ["group/kaiki-plugins"]}`)
+	if plan := applyPack(t, svc, deploy.PackOptions{Path: pack, DryRun: true}); len(plan.Notes) != 0 {
+		t.Errorf("bar includes it, notes = %v", plan.Notes)
+	}
+}
+
+func TestListPacksShowsPlugins(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	mustWriteFile(t, filepath.Join(repo, "packs", "jp", "pack.json"), `{"version": 2, "name": "jp"}`)
+	mustWriteFile(t, filepath.Join(repo, "packs", "jp", "plugins", "jp-ocr", "plugin.json"), ocrPlugin)
+	mustWriteFile(t, filepath.Join(repo, "packs", "bad", "pack.json"), `{"version": 2, "name": "bad"}`)
+	mustWriteFile(t, filepath.Join(repo, "packs", "bad", "plugins", "x", "plugin.json"), `{"api": 1}`)
+
+	listing, err := deploy.ListPacks(repo)
+	if err != nil || len(listing.Packs) != 2 {
+		t.Fatalf("ListPacks = (%+v, %v)", listing, err)
+	}
+	bad, jp := listing.Packs[0], listing.Packs[1]
+	if strings.Join(jp.Modules, ",") != "plugins" || strings.Join(jp.Plugins, ",") != "jp-ocr" || jp.Error != "" {
+		t.Errorf("jp = %+v", jp)
+	}
+	if !strings.Contains(bad.Error, "plugins/x") || len(bad.Modules) != 0 {
+		t.Errorf("bad = %+v", bad)
+	}
+}
+
+// deploy apply leaves the bar file in place, empty, so the include in the
+// starter Waybar config always finds it; rollback removes it again.
+func TestDeployApplyWritesTheBarFile(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	barFile := filepath.Join(cfg, "kaiki", "generated", "waybar-plugins.jsonc")
+
+	plan, err := svc.Apply(context.Background(), deploy.ApplyOptions{Profiles: []string{"base"}, DryRun: true, SkipSystemd: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, a := range plan.Actions {
+		found = found || (a.Name == "waybar-plugins" && a.Status == "dry-run" && a.Path == barFile)
+	}
+	if !found {
+		t.Errorf("plan has no waybar-plugins action: %+v", plan.Actions)
+	}
+	assertMissing(t, barFile)
+
+	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Profiles: []string{"base"}, SkipSystemd: true}); err != nil {
+		t.Fatal(err)
+	}
+	if bar := readStr(t, barFile); !strings.Contains(bar, `"modules": []`) {
+		t.Errorf("bar file = %s", bar)
+	}
+	starter := readStr(t, filepath.Join(cfg, "waybar", "config.jsonc"))
+	if !strings.Contains(starter, `"~/.config/kaiki/generated/waybar-plugins.jsonc"`) || !strings.Contains(starter, `"group/kaiki-plugins"`) {
+		t.Errorf("the starter Waybar config does not show plugin buttons")
+	}
+	if _, err := svc.Rollback(context.Background(), deploy.RollbackOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	assertMissing(t, barFile)
+}
+
+// A plugins.json with a typo must not fail the install of the desktop.
+func TestDeployApplySurvivesABrokenPluginsFile(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "plugins.json"), `{"disabled": [`)
+	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{Profiles: []string{"base"}, SkipSystemd: true})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	for _, a := range rep.Actions {
+		if a.Name == "waybar-plugins" && (a.Status != "skipped" || !strings.Contains(a.Detail, "plugins.json")) {
+			t.Errorf("waybar-plugins = %+v, want skipped naming plugins.json", a)
+		}
+	}
+	if got := readStr(t, filepath.Join(cfg, "kaiki", "plugins.json")); got != `{"disabled": [` {
+		t.Errorf("plugins.json = %q", got)
+	}
+}
+
+// An export carries the installed plugins back, as a version 2 pack, and
+// applies again; without plugins it stays version 1.
+func TestExportPackCarriesPlugins(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "anim.json"), "{}\n")
+	plain := filepath.Join(t.TempDir(), "plain")
+	rep, err := svc.ExportPack(context.Background(), deploy.PackExportOptions{Output: plain})
+	if err != nil || strings.Join(rep.Modules, ",") != "themes,wm,apps,packages" {
+		t.Fatalf("export without plugins = (%+v, %v)", rep, err)
+	}
+	var manifest deploy.PackManifest
+	if err := json.Unmarshal([]byte(readStr(t, filepath.Join(plain, "pack.json"))), &manifest); err != nil || manifest.Version != 1 {
+		t.Errorf("manifest without plugins = (%+v, %v)", manifest, err)
+	}
+
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "plugins", "jp-ocr", "plugin.json"), ocrPlugin)
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "plugins", "broken", "plugin.json"), `{`)
+	out := filepath.Join(t.TempDir(), "mine")
+	rep, err = svc.ExportPack(context.Background(), deploy.PackExportOptions{Output: out})
+	if err != nil || strings.Join(rep.Modules, ",") != "themes,wm,apps,packages,plugins" {
+		t.Fatalf("export = (%+v, %v)", rep, err)
+	}
+	if got := readStr(t, filepath.Join(out, "plugins", "jp-ocr", "plugin.json")); got != ocrPlugin {
+		t.Errorf("exported manifest = %q", got)
+	}
+	assertMissing(t, filepath.Join(out, "plugins", "broken"))
+	if err := json.Unmarshal([]byte(readStr(t, filepath.Join(out, "pack.json"))), &manifest); err != nil || manifest.Version != 2 {
+		t.Errorf("manifest with plugins = (%+v, %v)", manifest, err)
+	}
+
+	other, otherCfg := packV2Home(t)
+	plan := applyPack(t, other, deploy.PackOptions{Path: out})
+	if len(plan.Plugins) != 1 || readStr(t, filepath.Join(otherCfg, "kaiki", "plugins", "jp-ocr", "plugin.json")) != ocrPlugin {
+		t.Errorf("the export did not apply: %+v", plan.Plugins)
+	}
+}
