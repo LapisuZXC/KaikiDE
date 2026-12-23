@@ -92,16 +92,22 @@ func (s *Service) validateHyprErrorsStep(ctx context.Context) ValidateStep {
 }
 
 func checkJSONCFile(label, path string) ValidateStep {
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return ValidateStep{Name: label, OK: false, Detail: err.Error()}
-	}
-	cleaned := stripTrailingCommas(stripJSONCComments(raw))
-	var dst any
-	if err := json.Unmarshal(cleaned, &dst); err != nil {
+	if err := CheckJSONFile(path); err != nil {
 		return ValidateStep{Name: label, OK: false, Detail: err.Error()}
 	}
 	return ValidateStep{Name: label, OK: true}
+}
+
+// CheckJSONFile reports why path does not parse as JSON; comments and
+// trailing commas are allowed, as Waybar and fastfetch allow them. It is the
+// check `kaiki diag validate` runs, shared with `kaiki config files`.
+func CheckJSONFile(path string) error {
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return err
+	}
+	var dst any
+	return json.Unmarshal(stripTrailingCommas(stripJSONCComments(raw)), &dst)
 }
 
 // stripJSONCComments removes // and /* */ comments outside JSON string literals.

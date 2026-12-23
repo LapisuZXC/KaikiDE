@@ -59,3 +59,18 @@ The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list` 
 - **The addition is backwards compatible.** `sources` is a new key in replies that already existed; a client that does not know it ignores it. It is absent when the active theme cannot be read. The `updated` events still carry the config alone: ask for the status again to get fresh sources.
 
 `internal/protocol/testdata/response_status_sources.golden.json` pins the shape.
+
+## The files a user may edit
+
+`v1/config.files` returns the list `kaiki config files` prints; `v1/config.open` opens one of them in the user's editor. The states and what each file is for are in [`config.md`](config.md#files-you-can-edit).
+
+```json
+{"jsonrpc":"2.0","id":10,"method":"v1/config.files"}
+{"jsonrpc":"2.0","id":11,"method":"v1/config.open","params":{"id":"hypr/user.lua"}}
+```
+
+- **`v1/config.files`** takes no parameters and returns `{groups: [{id, title}], files: [...], opens_with}`. A file is `{id, group, path, purpose, kind, state}` with, when they apply, `section` (the settings hub section that edits the file), `instead` (what to change instead of a generated file), `error` (why a `broken` file does not parse) and `shadows_builtin`. `kind` is `user`, `generated` or `template`; `state` is `missing`, `yours`, `broken`, `generated`, `built-in` or `overridden`. `opens_with` names the program `v1/config.open` would start, and is empty when there is none.
+- **`v1/config.open`** takes `{id}`, an id from that list, and returns `{id, path, opens_with}` as soon as the program is started. **There is no path parameter, and none is read:** kaikid starts a program on this request, so only the list decides on which file. An id that is not listed, a file that is `missing` and a template that is `built-in` answer `-32001`; nothing is created. With neither an editor that can run in `kitty` nor `xdg-open`, the answer is `-32003`.
+- **The program** is `kitty --class kaiki-terminal <editor…> <path>`, where the editor is `$VISUAL` or else `$EDITOR` from kaikid's environment, split on spaces; a value that starts with `-` is not used. Without an editor or without `kitty` it is `xdg-open <path>`. The command is started directly, with the path as one argument; no shell reads any of it.
+
+`internal/protocol/testdata/request_config_open.golden.json` pins the request.

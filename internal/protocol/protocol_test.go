@@ -76,6 +76,8 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 	}{
 		{"request_anim_set_patch.golden.json", 8, protocol.MethodAnimSet, `{"blur_enabled":false,"no_apply":true}`},
 		{"request_overlay_set_patch.golden.json", 9, protocol.MethodOverlaySet, `{"clock":{"size":"L"}}`},
+		// A listed file is opened by its id; the request has no path.
+		{"request_config_open.golden.json", 11, protocol.MethodConfigOpen, `{"id":"hypr/user.lua"}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {

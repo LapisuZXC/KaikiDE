@@ -77,6 +77,10 @@ const (
 	MethodSoundSet    = "v1/sound.set"
 	MethodSoundPlay   = "v1/sound.play"
 
+	// The files a user may edit, and opening one of them by its id.
+	MethodConfigFiles = "v1/config.files"
+	MethodConfigOpen  = "v1/config.open"
+
 	// The apps hub: open windows by workspace (the tray is drawn by the shell).
 	MethodAppsWindows = "v1/apps.windows"
 	MethodAppsFocus   = "v1/apps.focus"

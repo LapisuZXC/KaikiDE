@@ -39,6 +39,11 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme fonts import <font-file>...",
 			"kaiki theme fonts delete <filename>",
 		}},
+		{"files", []string{
+			"kaiki config files",
+			"kaiki config edit <id>",
+			"kaiki config explain [domain[.field]]",
+		}},
 	}
 }
 
