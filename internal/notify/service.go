@@ -36,6 +36,10 @@ type Player interface {
 	// PlayEvent plays a desktop event's sound, if the user has that event
 	// on.
 	PlayEvent(event string)
+	// PlaySender plays the sound a sender brought in place of an event's: only
+	// if the user has the event on, and the event's own when there is no such
+	// sound.
+	PlaySender(sound, event string)
 }
 
 // The event sounds a notification makes by urgency: names from the
@@ -98,15 +102,15 @@ func (s *Service) Notify(in Incoming) uint32 {
 	}
 	// A replacement (a download's progress) does not ring again.
 	if arr.Ring && !arr.Replaced && !in.SuppressSound {
-		s.ring(arr, in.SoundEvent)
+		s.ring(arr, in)
 	}
 	return arr.Notification.ID
 }
 
 // ring makes the notification's one sound: the app rule's if it has one
 // (none for a silent rule, bar a critical one), else the event the sender
-// named, else the urgency's.
-func (s *Service) ring(arr Arrival, event string) {
+// named, else the sound the sender brought, else the urgency's.
+func (s *Service) ring(arr Arrival, in Incoming) {
 	if s.player == nil {
 		return
 	}
@@ -122,8 +126,10 @@ func (s *Service) ring(arr Arrival, event string) {
 	case arr.Sound == SoundSilent:
 	case arr.Sound != "":
 		s.player.Play(arr.Sound)
-	case event != "":
-		s.player.PlayEvent(event)
+	case in.SoundEvent != "":
+		s.player.PlayEvent(in.SoundEvent)
+	case in.Sound != "":
+		s.player.PlaySender(in.Sound, urgencySound(arr.Notification.Urgency))
 	default:
 		s.player.PlayEvent(urgencySound(arr.Notification.Urgency))
 	}

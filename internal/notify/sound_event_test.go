@@ -44,7 +44,7 @@ func TestOneSoundPerNotification(t *testing.T) {
 		{"the notification's own event replaces the urgency's", nil, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, nil, []string{"dialog-error"}},
 		{"a rule's sound beats the notification's own event", notify.Rules{"app": {Popup: true, Sound: "bell"}}, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, []string{"bell"}, nil},
 		{"a muted app is silent", notify.Rules{"app": {Mute: true, Popup: true}}, func(*notify.Incoming) {}, nil, nil},
-		// An app that plays its own sound (Telegram) must not ring twice.
+		// Silent means no sound at all, whatever the app brings.
 		{"a silent rule keeps the popup quiet", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, func(*notify.Incoming) {}, nil, nil},
 		{"a silent rule beats the notification's own event", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, nil, nil},
 		{"a silent rule still lets a critical one ring", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, func(in *notify.Incoming) { in.Urgency = notify.UrgencyCritical }, nil, []string{"dialog-warning"}},
@@ -57,6 +57,55 @@ func TestOneSoundPerNotification(t *testing.T) {
 			in := msg("app", "x")
 			tt.in(&in)
 			svc.Notify(in)
+			if got := player.got(); !slices.Equal(got, tt.wantSounds) {
+				t.Errorf("rule sounds = %v, want %v", got, tt.wantSounds)
+			}
+			if got := player.gotEvents(); !slices.Equal(got, tt.wantEvents) {
+				t.Errorf("event sounds = %v, want %v", got, tt.wantEvents)
+			}
+		})
+	}
+}
+
+// The sound an app brings (Telegram's tone) takes the place of the urgency's
+// only: a rule, Mute and Do Not Disturb come first.
+func TestTheSendersSound(t *testing.T) {
+	t.Parallel()
+	const tone = "/home/u/tone.wav"
+	for _, tt := range []struct {
+		name       string
+		rules      notify.Rules
+		in         func(*notify.Incoming)
+		dnd        bool
+		wantSender []string
+		wantSounds []string
+		wantEvents []string
+	}{
+		{"no rule", nil, nil, false, []string{tone + " for message-new-instant"}, nil, nil},
+		{"a silent rule", notify.Rules{"app": {Popup: true, Sound: notify.SoundSilent}}, nil, false, nil, nil, nil},
+		{"a rule's sound", notify.Rules{"app": {Popup: true, Sound: "bell"}}, nil, false, nil, []string{"bell"}, nil},
+		{"a muted app", notify.Rules{"app": {Mute: true, Popup: true}}, nil, false, nil, nil, nil},
+		{"suppress-sound", nil, func(in *notify.Incoming) { in.SuppressSound = true }, false, nil, nil, nil},
+		{"Do Not Disturb", nil, nil, true, nil, nil, nil},
+		{"kaikid's own event", nil, func(in *notify.Incoming) { in.SoundEvent = "dialog-error" }, false, nil, nil, []string{"dialog-error"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc, _, player := rulesService(t, tt.rules)
+			if tt.dnd {
+				if err := svc.SetDNDMode("on"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			in := msg("app", "x")
+			in.Sound = tone
+			if tt.in != nil {
+				tt.in(&in)
+			}
+			svc.Notify(in)
+			if got := player.gotSender(); !slices.Equal(got, tt.wantSender) {
+				t.Errorf("sender's sounds = %v, want %v", got, tt.wantSender)
+			}
 			if got := player.got(); !slices.Equal(got, tt.wantSounds) {
 				t.Errorf("rule sounds = %v, want %v", got, tt.wantSounds)
 			}

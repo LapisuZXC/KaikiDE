@@ -34,8 +34,8 @@ Flickable {
     }
 
     function soundLabel(s) {
-        // "" keeps the sound of the urgency; "silent" is for apps that ring
-        // on their own (Telegram), so a notification does not ring twice.
+        // "" keeps the sound of the urgency; "silent" plays none, not even
+        // the one the app sends.
         if (!s) return "Default sound";
         if (s === "silent") return "Silent";
         return s.startsWith("/") ? s.split("/").pop() : s;

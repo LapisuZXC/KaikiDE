@@ -255,6 +255,38 @@ func TestPlayNamed(t *testing.T) {
 	}
 }
 
+func TestPlayInstead(t *testing.T) {
+	f := newFixture(t)
+	bell := filepath.Join(f.root, "data/sounds/freedesktop/stereo/bell.oga")
+	const event = "message-new-instant"
+	if out := f.svc.PlayInstead(event, bell); out != sound.Played {
+		t.Errorf("a file: %q", out)
+	}
+	f.svc.Wait()
+	if want := []played{{bell, 60}}; !reflect.DeepEqual(f.player.played(), want) {
+		t.Errorf("played %v, want %v", f.player.played(), want)
+	}
+	// No such file: what the event alone would do.
+	if out := f.svc.PlayInstead(event, "/nowhere/ping.wav"); out != sound.Played {
+		t.Errorf("a missing file: %q", out)
+	}
+	f.svc.Wait()
+	if got := f.player.played(); len(got) != 2 || got[1].file == bell {
+		t.Errorf("after a missing file played %v, want the event's own sound", got)
+	}
+	f.dnd = true
+	if out := f.svc.PlayInstead(event, bell); out != sound.Quiet {
+		t.Errorf("during Do Not Disturb: %q", out)
+	}
+	f.dnd = false
+	off := sound.DefaultSettings()
+	off.Config = off.Config.Apply(sound.Change{Event: event, EventEnabled: ptr(false)})
+	f.svc.SetSettings(off)
+	if out := f.svc.PlayInstead(event, bell); out != sound.Disabled {
+		t.Errorf("with the event off: %q", out)
+	}
+}
+
 func TestAPlayerErrorIsLoggedOnce(t *testing.T) {
 	f := newFixture(t)
 	f.player.err = sound.ErrNoPlayer

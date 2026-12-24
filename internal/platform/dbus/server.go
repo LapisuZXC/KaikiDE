@@ -56,6 +56,9 @@ type NotifyRequest struct {
 	// SuppressSound is the suppress-sound hint: the sender plays its own
 	// sound, or wants none.
 	SuppressSound bool
+	// Sound is the sender's own sound: an absolute path from the sound-file
+	// hint, else the theme name of the sound-name hint.
+	Sound string
 }
 
 // NotifyHandler receives what senders ask for; kaikid's notification service
@@ -68,9 +71,11 @@ type NotifyHandler interface {
 
 // NotifyCapabilities is what GetCapabilities answers: the shell draws bodies
 // with markup and links, buttons, keeps notifications after their popup
-// (persistence) and takes inline replies (the KDE extension).
+// (persistence) and takes inline replies (the KDE extension). "sound" promises
+// to play the sound-file hint and to obey suppress-sound. Without it Telegram
+// plays its sound itself, past the user's rules and Do Not Disturb.
 func NotifyCapabilities() []string {
-	return []string{"body", "body-markup", "body-hyperlinks", "actions", "icon-static", "persistence", "inline-reply"}
+	return []string{"body", "body-markup", "body-hyperlinks", "actions", "icon-static", "persistence", "inline-reply", "sound"}
 }
 
 // DecodeNotify turns Notify's arguments into a request. An odd action list
@@ -97,6 +102,10 @@ func DecodeNotify(appName string, replacesID uint32, appIcon, summary, body stri
 	req.Resident = hintBool(hints, "resident")
 	req.ReplyPlaceholder = hintString(hints, "x-kde-reply-placeholder-text")
 	req.SuppressSound = hintBool(hints, "suppress-sound")
+	req.Sound = hintString(hints, "sound-name")
+	if file := hintString(hints, "sound-file"); filepath.IsAbs(file) {
+		req.Sound = filepath.Clean(file)
+	}
 	return req
 }
 

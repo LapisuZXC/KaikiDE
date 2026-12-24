@@ -143,10 +143,32 @@ func TestWriteImageDataAcceptsRGBAndLegacyNamesAndRejectsJunk(t *testing.T) {
 	}
 }
 
+func TestDecodeNotifyReadsTheSendersSound(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ file, name, want string }{
+		{"/home/u/tdata//ping.wav", "", "/home/u/tdata/ping.wav"},
+		{"/home/u/ping.wav", "bell", "/home/u/ping.wav"},
+		{"", "message-new-instant", "message-new-instant"},
+		{"ping.wav", "bell", "bell"},
+		{"ping.wav", "", ""},
+	} {
+		hints := map[string]godbus.Variant{}
+		if tc.file != "" {
+			hints["sound-file"] = godbus.MakeVariant(tc.file)
+		}
+		if tc.name != "" {
+			hints["sound-name"] = godbus.MakeVariant(tc.name)
+		}
+		if got := dbus.DecodeNotify("app", 0, "", "s", "", nil, hints, -1).Sound; got != tc.want {
+			t.Errorf("file %q, name %q: sound %q, want %q", tc.file, tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestServerCapabilitiesAndInformation(t *testing.T) {
 	t.Parallel()
 	caps := dbus.NotifyCapabilities()
-	for _, c := range []string{"body", "body-markup", "body-hyperlinks", "actions", "persistence", "inline-reply", "icon-static"} {
+	for _, c := range []string{"body", "body-markup", "body-hyperlinks", "actions", "persistence", "inline-reply", "icon-static", "sound"} {
 		if !slices.Contains(caps, c) {
 			t.Errorf("capabilities %v lack %q", caps, c)
 		}

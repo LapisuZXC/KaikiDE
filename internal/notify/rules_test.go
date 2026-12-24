@@ -17,6 +17,19 @@ type fakePlayer struct {
 	mu     sync.Mutex
 	sounds []string
 	events []string
+	sender []string
+}
+
+func (p *fakePlayer) PlaySender(sound, event string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sender = append(p.sender, sound+" for "+event)
+}
+
+func (p *fakePlayer) gotSender() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.sender...)
 }
 
 func (p *fakePlayer) PlayEvent(event string) {
