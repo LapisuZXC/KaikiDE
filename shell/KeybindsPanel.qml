@@ -479,7 +479,8 @@ ColumnLayout {
             z: 3
             visible: panel.nothingFound
             width: parent.width
-            height: nothingNotice.implicitHeight + 8
+            // As tall as a group heading, so it covers the headings and no row.
+            height: Math.max(30, nothingNotice.implicitHeight)
             color: kaiki.bg1
 
             BoardNotice {
