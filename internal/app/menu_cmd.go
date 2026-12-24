@@ -239,7 +239,7 @@ func runMenuKeybinds(ctx context.Context, args []string, asJSON bool, stdout, st
 		}
 		return writeOutput(stdout, stderr, asJSON, entries, func(w io.Writer) {
 			for _, e := range entries {
-				_, _ = fmt.Fprintf(w, "%-20s [%-13s] %s\n", e.Keys, e.Category, e.Action)
+				_, _ = fmt.Fprintf(w, "%-20s [%-13s] %s\n", e.Keys, e.Category, e.Label())
 			}
 		})
 	}

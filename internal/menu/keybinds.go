@@ -31,6 +31,37 @@ type KeybindEntry struct {
 	// default to the category's title; UIs group and filter rows by them.
 	Group    string `json:"group,omitempty"`
 	Subgroup string `json:"subgroup,omitempty"`
+	// Caps are the readable names of Keys, one per key, for a UI to draw.
+	Caps []string `json:"caps,omitempty"`
+	// Submap names the submap the bind works in; empty for a global bind.
+	Submap string `json:"submap,omitempty"`
+	// Trigger is "hold" or "release" for a bind that does not fire on a press.
+	Trigger string `json:"trigger,omitempty"`
+	// AlsoBound marks a key with several binds: Hyprland runs all of them.
+	AlsoBound bool `json:"also_bound,omitempty"`
+
+	// hardware marks a plain media key: its cap says what it does, so only a
+	// search lists it.
+	hardware bool
+}
+
+// Label is the action with what else a reader has to know about the bind, for
+// the text frontends.
+func (e KeybindEntry) Label() string {
+	var notes []string
+	if e.Submap != "" {
+		notes = append(notes, "in submap "+e.Submap)
+	}
+	if e.Trigger != "" {
+		notes = append(notes, "on "+e.Trigger)
+	}
+	if e.AlsoBound {
+		notes = append(notes, "also bound")
+	}
+	if len(notes) == 0 {
+		return e.Action
+	}
+	return e.Action + " (" + strings.Join(notes, ", ") + ")"
 }
 
 // KeybindCategories returns the list of supported keybind filter categories.
@@ -38,22 +69,28 @@ func KeybindCategories() []string {
 	return []string{CategoryAll, CategoryConfiguration, CategoryWindows, CategoryApps}
 }
 
-// FormatModmask decodes a Hyprland modifier bitmask (64=SUPER, 8=ALT, 4=CTRL, 1=SHIFT).
+// lockModifiers are the Caps Lock and Num Lock bits of a modmask.
+const lockModifiers = 2 | 16
+
+// FormatModmask decodes a Hyprland modifier bitmask (64=SUPER, 8=ALT, 4=CTRL,
+// 1=SHIFT, 2=CAPS, 32=MOD3, 128=MOD5).
 func FormatModmask(modmask int) string {
+	return strings.Join(modifierNames(modmask), "+")
+}
+
+// modifierNames lists the modifiers in the order a combo is written. Num Lock
+// is left out: a lock state is not a key anyone presses.
+func modifierNames(modmask int) []string {
 	var mods []string
-	if modmask&64 != 0 {
-		mods = append(mods, "SUPER")
+	for _, m := range []struct {
+		bit  int
+		name string
+	}{{64, "SUPER"}, {8, "ALT"}, {4, "CTRL"}, {1, "SHIFT"}, {2, "CAPS"}, {32, "MOD3"}, {128, "MOD5"}} {
+		if modmask&m.bit != 0 {
+			mods = append(mods, m.name)
+		}
 	}
-	if modmask&8 != 0 {
-		mods = append(mods, "ALT")
-	}
-	if modmask&4 != 0 {
-		mods = append(mods, "CTRL")
-	}
-	if modmask&1 != 0 {
-		mods = append(mods, "SHIFT")
-	}
-	return strings.Join(mods, "+")
+	return mods
 }
 
 // NormalizeCombo builds the canonical text representation of a key combination.
@@ -70,38 +107,34 @@ func NormalizeCombo(modmask int, key string) string {
 }
 
 // Keybinds merges the curated KaikiDE catalog with live Hyprland bindings,
-// filtering by category and UTF-8 substring (RU/EN/JP/keys).
+// filtering by category and query (see FilterKeybinds).
 func (s *Service) Keybinds(ctx context.Context, category, query string) ([]KeybindEntry, error) {
 	cat, err := normalizeCategory(category)
 	if err != nil {
 		return nil, err
 	}
 
-	entries := curatedKeybinds()
 	liveBinds, err := s.fetchLiveBinds(ctx)
 	if err != nil {
 		return nil, err
 	}
+	entries := defaultKeybinds()
 	if len(liveBinds) > 0 {
-		entries = mergeKeybinds(entries, liveBinds)
-	} else {
-		for i := range entries {
-			entries[i] = withGroup(entries[i], bindLabel{})
-		}
+		entries = mergeKeybinds(curatedKeybinds(), liveBinds)
 	}
 
-	needle := strings.ToLower(strings.TrimSpace(query))
+	searching := strings.TrimSpace(query) != ""
 	out := make([]KeybindEntry, 0, len(entries))
 	for _, entry := range entries {
 		if cat != CategoryAll && entry.Category != cat {
 			continue
 		}
-		if needle != "" && !matchesKeybindQuery(entry, needle) {
+		if entry.hardware && !searching {
 			continue
 		}
 		out = append(out, entry)
 	}
-	return out, nil
+	return FilterKeybinds(out, query), nil
 }
 
 // RunKeybind executes the command bound to a keybind entry via Hyprland IPC.
@@ -151,7 +184,7 @@ func buildKeybindPickItems(entries []KeybindEntry) []PickItem {
 	for idx, entry := range entries {
 		items = append(items, PickItem{
 			ID:          fmt.Sprintf("bind:%d", idx),
-			Label:       fmt.Sprintf("%-18s %s", entry.Keys, entry.Action),
+			Label:       fmt.Sprintf("%-18s %s", entry.Keys, entry.Label()),
 			Description: entry.Category,
 			Category:    entry.Category,
 		})
@@ -200,14 +233,17 @@ func normalizeCategory(category string) (string, error) {
 	return cat, nil
 }
 
-func matchesKeybindQuery(entry KeybindEntry, needle string) bool {
-	return strings.Contains(strings.ToLower(entry.Keys), needle) ||
-		strings.Contains(strings.ToLower(entry.Action), needle) ||
-		strings.Contains(strings.ToLower(entry.Category), needle) ||
-		strings.Contains(strings.ToLower(entry.Command), needle) ||
-		strings.Contains(strings.ToLower(entry.Dispatcher), needle) ||
-		strings.Contains(strings.ToLower(entry.Group), needle) ||
-		strings.Contains(strings.ToLower(entry.Subgroup), needle)
+// defaultKeybinds is the catalog as rows of its own, for when there are no live binds.
+func defaultKeybinds() []KeybindEntry {
+	entries := curatedKeybinds()
+	for i, entry := range entries {
+		entry = withGroup(entry, bindLabel{})
+		for _, key := range strings.Split(entry.Keys, "+") {
+			entry.Caps = append(entry.Caps, keyLabel(key))
+		}
+		entries[i] = entry
+	}
+	return entries
 }
 
 func curatedKeybinds() []KeybindEntry {

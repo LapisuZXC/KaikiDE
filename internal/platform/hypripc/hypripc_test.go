@@ -164,8 +164,11 @@ func TestClientBindsAndConfigErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Binds failed: %v", err)
 	}
-	if len(binds) != 1 || binds[0].Key != "T" || binds[0].Modmask != 64 {
-		t.Errorf("Binds = %+v, want SUPER+T", binds)
+	if len(binds) != 2 || binds[0].Key != "T" || binds[0].Modmask != 64 {
+		t.Errorf("Binds = %+v, want SUPER+T and one more", binds)
+	}
+	if b := binds[1]; b.Submap != "resize" || !b.Release || !b.LongPress || !b.CatchAll || b.Keycode != 24 {
+		t.Errorf("Binds[1] = %+v, want its submap, flags and keycode", b)
 	}
 
 	cfgErrs, err := client.ConfigErrors(ctx)
@@ -185,7 +188,8 @@ func fakeHyprQueryHandler(cmd string) string {
 	case "j/layers":
 		return `{"eDP-1":{"levels":{"2":[{"address":"0x2","x":0,"y":0,"w":1280,"h":36,"namespace":"waybar"}],"1":[{"address":"0x3","x":10,"y":10,"w":300,"h":120,"namespace":"desktop-clock"}]}}}`
 	case "j/binds":
-		return `[{"modmask":64,"key":"T","dispatcher":"exec","arg":"kitty"}]`
+		return `[{"modmask":64,"key":"T","dispatcher":"exec","arg":"kitty"},
+			{"release":true,"longPress":true,"modmask":0,"submap":"resize","submap_universal":"false","key":"","keycode":24,"catch_all":true,"dispatcher":"exec","arg":""}]`
 	case "j/activeworkspace":
 		return `{"id":2,"name":"2"}`
 	case "/configerrors":

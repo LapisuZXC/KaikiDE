@@ -80,6 +80,14 @@ type Bind struct {
 	// Description is the author's label (`description` in Lua `hl.bind` options,
 	// `bindd` in hyprlang); under the Lua config it is the only readable intent.
 	Description string `json:"description"`
+	// Keycode is set for a key bound by its number, 0 otherwise.
+	Keycode int `json:"keycode"`
+	// CatchAll binds every key that has no bind of its own.
+	CatchAll bool `json:"catch_all"`
+	// Submap is empty for a bind of the global map.
+	Submap    string `json:"submap"`
+	Release   bool   `json:"release"`
+	LongPress bool   `json:"longPress"`
 }
 
 // PluginInfo describes a loaded Hyprland plugin from `j/plugin list`.

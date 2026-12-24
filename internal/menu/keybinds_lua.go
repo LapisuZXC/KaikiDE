@@ -83,8 +83,3 @@ func workspaceFromDigitKey(key string) string {
 	}
 	return key
 }
-
-// liveCommandHidden reports an exec bind whose command Hyprland did not expose.
-func liveCommandHidden(dispatcher, cmd string) bool {
-	return isExecDispatcher(dispatcher) && cmd == ""
-}

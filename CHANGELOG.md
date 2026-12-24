@@ -22,6 +22,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Settings hub:** Animations, Clock and Fonts say when `anim.json`, `overlay.json` or `fonts.json` cannot be read, instead of showing made-up values.
 - **Settings hub:** a change made while the theme is switching is saved for the theme that was on screen, and the message names that theme.
 - **Settings hub:** in Fonts the selected role has a bar at its left edge, so it no longer looks like the keyboard focus.
+- **Keybind search** (`SUPER + /`, `kaiki menu keybinds`): finds what the panel shows and what people type: `super t`, `shift+super`, `enter`, `/`, `wheel`, `lmb`, media keys, and words typed with the Russian layout on. The best match comes first.
+- **Keybind reference:** a second bind on the same key is listed and marked "also bound" instead of being dropped; submap, long-press and release binds are marked; a group appears once; binds on digits keep their own descriptions.
+- **Keybind reference:** an undescribed bind of your own is no longer labelled with KaikiDE's default for that key, and `kaiki menu keybinds` no longer runs that default in its place.
+- **Keybind panel:** says when nothing matches, when the match is in another group, when kaikid is not running and when it shows the shipped defaults. Long combos are never cut off, the search hint is readable in dark themes, and PgUp, PgDn, Home and End work.
 
 ## 0.3.0
 
