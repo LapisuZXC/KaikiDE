@@ -184,10 +184,11 @@ To upgrade a pack, apply its new version: `kaiki pack apply` compares it with th
 - **What KaikiDE rewrites itself,** as a theme switch does, is no edit. A `hypridle.conf` that KaikiDE generated is none either.
 - **`~/.config/<dir>` is one unit.** When the pack has a new version of it and you edited or added files there, the whole directory stays as it is, and the new version goes to `new/config/<dir>`. `--replace-config=<dir>` takes it: files of the pack you edited go to `saved/`, files you added stay, and one in the way of a new file is kept as `<file>.kaiki-backup`.
 - **A disabled pack** stays disabled. If a new Hyprland file of its would find a file of yours at that path, nothing is applied and the message names it.
-- **`--only` drops nothing** in the modules it leaves out.
+- **`--only` drops nothing** in the modules it leaves out. If an earlier apply was cut short in one of them, the pack stays `pending` until an apply finishes that one too.
 - **Once you take the pack's version, or edit your file to match it,** the copy in `new/` goes. One you have changed yourself is never overwritten or deleted.
 - **A pack from before receipts** has no record of edits or dropped files: the first apply works as it did, and later ones as described here.
-- **Undo** and **cut short:** a rollback brings back the earlier version whole, and an apply that did not finish is finished by running it again. Neither mistakes the pack's older files for your edits.
+- **Undo** and **cut short:** a rollback brings back the earlier version whole, and an apply that did not finish is finished by running it again. Neither mistakes the pack's older files for your edits. A half-written directory under `~/.config` is finished even if you added files there; only one at the path of a new file of the pack stops it.
+- **What a killed write leaves,** a `.<file>.kaiki-tmp-<16 hex digits>` beside the file, is deleted by the next apply or removal only if it holds the pack's content, or the beginning of what is written now. A file of yours with such a name stays, and so do the leftovers of KaikiDE 0.4, which nothing tells from yours.
 
 ### Switching a pack off and on
 
@@ -202,6 +203,7 @@ To upgrade a pack, apply its new version: `kaiki pack apply` compares it with th
 
 - **Your edits stay.** A file is renamed with whatever is in it, before and after the switch; you may edit `<n>.lua.off` too. A link is moved as a link.
 - **Nothing is overwritten.** If a file stands where one has to go, the command names it and stops before it changes anything. A file you deleted is not missed.
+- **What is on the disk counts, not the record.** If you or a dotfiles tool renamed a file between `x.lua` and `x.lua.off`, or a rollback stopped halfway, `disable` and `enable` put it where it belongs, an apply writes the new version where the file stands, and `pack list` names files that are in use although the pack is disabled, or off although it is enabled.
 - **Everything else works on a disabled pack.** `pack list` shows it as `disabled`. Applying a new version keeps it disabled, new files included. `pack remove` takes it away, and what it had replaced comes back in its place, unless you have put a new file there: that one stays, and the report names the copy of the older one. Its files are still its own, so another pack needs `--take-over` for them; a disabled pack cannot take files over itself.
 - **Enabling** warns about keys bound twice, as an apply does.
 - **Undo.** `kaiki deploy rollback` switches the pack back, with the edits made since. It stops if a new file is in the way.

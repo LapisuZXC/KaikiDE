@@ -151,15 +151,24 @@ func (s Store) Save(r Receipt) error {
 	if _, _, err := s.Load(r.Name); err != nil {
 		return err
 	}
-	r.Format = Format
-	raw, err := json.MarshalIndent(r, "", "  ")
+	raw, err := Encode(r)
 	if err != nil {
-		return fmt.Errorf("marshal pack receipt: %w", err)
+		return err
 	}
-	if err := atomicfile.Write(s.Path(r.Name), append(raw, '\n'), 0o600); err != nil {
+	if err := atomicfile.Write(s.Path(r.Name), raw, 0o600); err != nil {
 		return fmt.Errorf("write pack receipt %s: %w", s.Path(r.Name), err)
 	}
 	return nil
+}
+
+// Encode is the receipt as Save writes it.
+func Encode(r Receipt) ([]byte, error) {
+	r.Format = Format
+	raw, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal pack receipt: %w", err)
+	}
+	return append(raw, '\n'), nil
 }
 
 func (s Store) priorDir(name string) string {

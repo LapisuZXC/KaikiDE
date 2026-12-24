@@ -224,3 +224,27 @@ func TestRollbackAfterAThemeSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestRunCLIPackListNamesRenamedFiles(t *testing.T) {
+	root := appPack(t, "one", map[string]string{"wm/hypr/user.d/a.lua": "a"})
+	home := isolateThemeHome(t)
+	if code, _, stderr := runPackCLI(t, "", false, "apply", "--yes", root); code != 0 {
+		t.Fatal(stderr)
+	}
+	lua := filepath.Join(home, ".config", "hypr", "user.d", "a.lua")
+	if err := os.Rename(lua, lua+".off"); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := runPackCLI(t, "", false, "list"); !strings.Contains(out, "one is enabled, but switched off: ") || !strings.Contains(out, "kaiki pack enable one") {
+		t.Errorf("list = %s", out)
+	}
+	if code, _, stderr := runPackCLI(t, "", false, "disable", "--yes", "one"); code != 0 {
+		t.Fatal(stderr)
+	}
+	if err := os.Rename(lua+".off", lua); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := runPackCLI(t, "", false, "list"); !strings.Contains(out, "one is disabled, but in use all the same: ") || !strings.Contains(out, "kaiki pack disable one") {
+		t.Errorf("list = %s", out)
+	}
+}

@@ -65,7 +65,7 @@ func (s *Service) rollbackAll(ctx context.Context, dryRun bool) (RollbackReport,
 
 // pluginsToForget are the plugins that are off because of a pack, all of which go.
 func (s *Service) pluginsToForget() ([]string, error) {
-	receipts, _, err := s.receipts().List()
+	receipts, _, err := s.packRecords()
 	var names []string
 	for _, r := range receipts {
 		names = append(names, s.offPlugins(r)...)
@@ -77,7 +77,7 @@ func (s *Service) pluginsToForget() ([]string, error) {
 // known by.
 func (s *Service) switchedOff() map[string]string {
 	off := make(map[string]string)
-	receipts, _, err := s.receipts().List()
+	receipts, _, err := s.packRecords()
 	if err != nil {
 		return off
 	}
@@ -188,11 +188,22 @@ func (s *Service) planFileUndo(guard *writeguard.Guard, h runHistory, path, from
 	to, users := undoTarget(now, h.earlier[path], wrote(now) || h.shortened(path, now) || s.ledgerOwns(guard, at) || guard.Recorded(at), wrote)
 	step.to, step.write = to, !to.same(now)
 	step.kept = undoReason(users, step.write)
+	if users && step.write {
+		step.backTo(to.stood)
+	}
 	if info, err := os.Lstat(at); err == nil && !to.exists && info.Mode()&os.ModeSymlink != 0 {
 		step.write, step.kept = false, "a link of yours"
 	}
 	step.yieldToNewFile()
 	return step
+}
+
+// backTo sends the user's version of a file that was switched off back to where
+// nothing loads it.
+func (u *undoStep) backTo(stood string) {
+	if at := u.at(); stood != "" && stood != at && onPath(stood) == u.path {
+		u.path, u.from = stood, at
+	}
 }
 
 // yieldToNewFile keeps what the user put where a file that is switched off had
@@ -356,7 +367,7 @@ func (u undoStep) apply() error {
 	if err := writeAtomic(u.path, u.to.data, mode); err != nil || u.from == "" {
 		return err
 	}
-	return os.Remove(u.from)
+	return removeFiles([]string{u.from})
 }
 
 // undoOMB removes the oh-my-bash a run cloned, unless the user added to it.

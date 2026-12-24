@@ -14,16 +14,15 @@ import (
 // recorded reports whether the pack is installed, so that even a version without
 // a single file has something to do. What Load cannot read is refused later.
 func (s *Service) recorded(name string) bool {
-	_, known, err := s.receipts().Load(name)
+	_, known, err := s.packRecord(name)
 	return known || err != nil
 }
 
 // leftOut reports whether this run says nothing about a file: --only leaves its
 // module out, or its config directory was skipped. Then it is not dropped.
-func (c *packClaim) leftOut(opts PackOptions, rep *PackReport) func(module, path string) bool {
-	ran, err := parsePackModules(opts.Modules, applyPackModules())
+func (c *packClaim) leftOut(rep *PackReport) func(module, path string) bool {
 	return func(module, path string) bool {
-		if err != nil || !slices.Contains(ran, module) {
+		if !slices.Contains(c.ran, module) {
 			return true
 		}
 		return module == PackModuleConfig && slices.ContainsFunc(rep.ConfigSkipped, func(skip ConfigSkip) bool { return isBelow(path, skip.Path) })
@@ -35,10 +34,10 @@ func isBelow(path, dir string) bool {
 }
 
 func (s *Service) planDropped(claim *packClaim, old receipt.Receipt, opts PackOptions, rep *PackReport) error {
-	leftOut := claim.leftOut(opts, rep)
+	leftOut := claim.leftOut(rep)
 	goes := func(f receipt.File) bool { return claim.written[f.Path] == "" && !leftOut(f.Module, f.Path) }
 	rem := claim.dropped
-	rem.rec = receipt.Receipt{Name: old.Name, Enabled: old.Enabled, CreatedDirs: old.CreatedDirs, ConfigDirs: old.ConfigDirs, ListsRecorded: true}
+	rem.rec = receipt.Receipt{Name: old.Name, Status: old.Status, Enabled: old.Enabled, CreatedDirs: old.CreatedDirs, ConfigDirs: old.ConfigDirs, ListsRecorded: true}
 	if old.Name == "" {
 		rem.rec.Name = claim.rec.Name
 	}
@@ -70,7 +69,7 @@ func (s *Service) planDropped(claim *packClaim, old receipt.Receipt, opts PackOp
 // othersAfter are the other packs as this apply leaves them before anything is
 // dropped.
 func (s *Service) othersAfter(claim *packClaim) ([]receipt.Receipt, error) {
-	all, _, err := s.receipts().List()
+	all, _, err := s.packRecords()
 	others := slices.DeleteFunc(all, func(r receipt.Receipt) bool { return r.Name == claim.rec.Name })
 	for i := range others {
 		for _, loser := range claim.losers {
@@ -133,6 +132,10 @@ func (s *Service) planDroppedRest(claim *packClaim, others []receipt.Receipt, su
 	if err := s.settlePlugins(rem, after); err != nil {
 		return err
 	}
+	// Another file of a plugin may be all that went.
+	rem.pluginsOn = slices.DeleteFunc(rem.pluginsOn, func(name string) bool {
+		return slices.ContainsFunc(done.Files, func(f receipt.File) bool { return s.pluginOf(f) == name })
+	})
 	// The names the pack still brings are needed, as those of another pack are.
 	s.planLists(rem, append(slices.Clone(others), receipt.Receipt{Name: claim.rec.Name, Lists: claim.brought}), sub)
 	for _, l := range claim.brought {
@@ -185,7 +188,7 @@ func (c *packClaim) droppedNames(old receipt.Receipt) []receipt.List {
 // withoutDropped is the receipt as it is once the apply is done.
 func (c *packClaim) withoutDropped() receipt.Receipt {
 	done := c.rec
-	done.Status = receipt.StatusInstalled
+	done.Status, done.Open = receipt.StatusInstalled, nil
 	done.Files = slices.DeleteFunc(slices.Clone(c.rec.Files), func(f receipt.File) bool {
 		return c.dropped.goes != nil && c.dropped.goes(f)
 	})
@@ -256,7 +259,7 @@ func (s *Service) dropUnusedCopies(rem *removal) error {
 	if len(rem.drop) == 0 {
 		return nil
 	}
-	all, _, err := s.receipts().List()
+	all, _, err := s.packRecords()
 	if err != nil {
 		return err
 	}

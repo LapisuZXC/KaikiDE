@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
@@ -155,7 +156,9 @@ func (s *Service) writePackFiles(claim *packClaim, dryRun bool, rep *PackReport)
 		return s.syncPluginBar(true, rep)
 	}
 	// Before the files: a plugin of a disabled pack must not be on for a moment.
-	if err := s.setPlugins(claim.pluginsOn, claim.pluginsOff); err != nil {
+	// Those that only the earlier version had change with it.
+	on, off := union(claim.pluginsOn, claim.dropped.pluginsOn), union(claim.pluginsOff, claim.dropped.pluginsOff)
+	if err := s.setPlugins(on, off); err != nil {
 		return err
 	}
 	return s.executePackOps(claim.ops, false, rep)
@@ -249,7 +252,6 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 	}
 	ops = append(ops, dirOps...)
 	sortPackOps(ops)
-	rep.BindConflicts = s.findBindConflicts(ops)
 	return ops, nil
 }
 
@@ -274,7 +276,7 @@ func (s *Service) planConfigModule(rootReal string, active map[string]string, re
 		}
 		return nil, nil
 	}
-	old, _, err := s.receipts().Load(rep.PackID)
+	old, _, err := s.packRecord(rep.PackID)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +310,7 @@ func (s *Service) capturePackSnapshot(label string, claim *packClaim, rep *PackR
 	targets = append(targets, s.editTargets(claim)...)
 	targets = append(targets, s.droppedTargets(claim, targets)...)
 	for _, name := range claim.recordsChanged() {
-		targets = append(targets, snapshotTarget{path: s.receipts().Path(name), pack: name, receipt: true})
+		targets = append(targets, s.receiptTarget(name))
 	}
 	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{packProfilePrefix + label}, targets)
 	if err != nil {
@@ -715,23 +717,26 @@ func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool
 		}
 		return "dry-run", nil
 	}
-	if err := op.claimContent(guard); err != nil {
-		return "", err
+	dropLeftovers(op.at(), func(data []byte) bool { return bytes.HasPrefix(payload, data) })
+	write := guard.Write
+	if op.ours {
+		write = guard.Replace
 	}
-	if err := guard.Write(op.at(), payload, 0o644); err != nil {
+	if err := write(op.at(), payload, 0o644); err != nil {
 		return "", err
 	}
 	return "applied", nil
 }
 
-// claimContent tells the guard of content the receipt knows and the ledger does
-// not, so that it makes no backup of it.
-func (op packOp) claimContent(guard *writeguard.Guard) error {
-	now, err := readVersion(op.at())
-	if err != nil || !op.ours || !now.exists || guard.Recorded(op.at()) {
-		return err
+// dropLeftovers deletes what killed writes of the file at path left next to it.
+// The name alone is no proof, so one goes only when ours says that the content is
+// what was being written, or as much of it as got there.
+func dropLeftovers(path string, ours func(data []byte) bool) {
+	for _, left := range atomicfile.Leftovers(path) {
+		if now, err := readVersion(left); err == nil && ours(now.data) {
+			_ = os.Remove(left) // harmless where it is
+		}
 	}
-	return guard.Record(op.at(), now.data)
 }
 
 // isSettingsFile picks the files KaikiDE itself rewrites in its own directory,

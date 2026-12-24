@@ -81,6 +81,12 @@ func formatInstalledPacks(w io.Writer, packs []deploy.InstalledPack) {
 		case "enabling", "disabling":
 			_, _ = fmt.Fprintf(w, "%s is only partly switched; finish it with: kaiki pack %s %s\n", p.Name, strings.TrimSuffix(p.Status, "ing")+"e", p.Name)
 		}
+		if len(p.Loaded) > 0 {
+			_, _ = fmt.Fprintf(w, "%[1]s is disabled, but in use all the same: %[2]s. Switch it off with: kaiki pack disable %[1]s\n", p.Name, strings.Join(p.Loaded, ", "))
+		}
+		if len(p.SwitchedOff) > 0 {
+			_, _ = fmt.Fprintf(w, "%[1]s is enabled, but switched off: %[2]s. Switch it on with: kaiki pack enable %[1]s\n", p.Name, strings.Join(p.SwitchedOff, ", "))
+		}
 	}
 }
 

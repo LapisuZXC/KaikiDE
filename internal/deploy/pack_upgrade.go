@@ -65,7 +65,7 @@ func (s *Service) settleEdits(claim *packClaim, old receipt.Receipt, withheld []
 		}
 	}
 	s.nameWithheld(claim, withheld, rep)
-	claim.settleOffers(old.Offers, claim.leftOut(opts, rep))
+	claim.settleOffers(old.Offers, claim.leftOut(rep))
 	return nil
 }
 

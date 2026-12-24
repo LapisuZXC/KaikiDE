@@ -20,8 +20,8 @@ type switchBack struct {
 
 func (s *Service) planSwitchBack(snapDir string, m SnapshotManifest) (switchBack, error) {
 	var back switchBack
-	// settled leaves out what an unfinished switch has recorded as off and may
-	// not have switched yet.
+	// settled leaves out what is recorded as off by a run that did not finish: a
+	// switch may not have come to it yet, and a removal have it on again.
 	var isOff, settled, wasOff []string
 	for _, entry := range m.Files {
 		if !entry.Receipt {
@@ -40,7 +40,7 @@ func (s *Service) planSwitchBack(snapDir string, m SnapshotManifest) (switchBack
 		}
 		off := s.offPlugins(now)
 		isOff, wasOff = append(isOff, off...), append(wasOff, s.offPlugins(before)...)
-		if now.Switching == "" {
+		if now.Status == receipt.StatusInstalled && now.Switching == "" {
 			settled = append(settled, off...)
 		}
 	}
@@ -122,4 +122,12 @@ func (e BackupEntry) knownAs() string {
 		return e.TargetPath
 	}
 	return onPath(e.TargetPath)
+}
+
+// otherPlace is where a Hyprland file stands when it is not at path.
+func otherPlace(path string) string {
+	if on := onPath(path); on != path {
+		return on
+	}
+	return path + receipt.OffSuffix
 }

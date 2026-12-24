@@ -66,8 +66,10 @@ type snapshotTarget struct {
 	// both are empty for a file no pack owns.
 	pack   string
 	sha256 string
-	// receipt marks the pack's own record.
+	// receipt marks the pack's own record, and data is what to note for it
+	// instead of what the file says.
 	receipt bool
+	data    []byte
 	// kaikiWrote is BackupEntry.KaikiWrote.
 	kaikiWrote bool
 	// restored is BackupEntry.RestoredSHA256.
@@ -182,6 +184,9 @@ func readTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntr
 	raw, err := os.ReadFile(cleanTarget)
 	if err != nil {
 		return BackupEntry{}, fmt.Errorf("read %s: %w", cleanTarget, err)
+	}
+	if target.data != nil {
+		raw = target.data
 	}
 	rel := filepath.Join("files", fmt.Sprintf("%02d.bak", idx))
 	bakPath := filepath.Join(filepath.Dir(filesDir), rel)
@@ -358,6 +363,9 @@ func (r *fileRestorer) restore(entry BackupEntry) error {
 		r.skip(entry, why+r.saved.hint(entry.TargetPath))
 		return nil
 	}
+	if err := r.dropRenamed(entry, before); err != nil {
+		return err
+	}
 	act, err := restoreEntry(r.snapDir, entry, r.rep.DryRun)
 	r.rep.Actions = append(r.rep.Actions, act)
 	if err == nil && entry.KaikiWrote && !r.rep.DryRun {
@@ -374,6 +382,29 @@ func (r *fileRestorer) restore(entry BackupEntry) error {
 		r.rep.Removed++
 	}
 	return nil
+}
+
+// dropRenamed deletes the file of the run that somebody has switched on or off by
+// hand since. Its version from before comes back, and nobody would find a second
+// file there.
+func (r *fileRestorer) dropRenamed(entry BackupEntry, before fileVersion) error {
+	if r.rep.DryRun || !entry.canBeOff() {
+		return nil
+	}
+	other := otherPlace(entry.TargetPath)
+	if there, err := exists(entry.TargetPath); err != nil || there || r.m.names(other) {
+		return nil //nolint:nilerr // restoring the file itself says what is wrong
+	}
+	now, err := readVersion(other)
+	if err != nil || !now.exists || (sha256Hex(now.data) != entry.WrittenSHA256 && !now.same(before)) {
+		return nil //nolint:nilerr // neither what the run wrote nor what comes back
+	}
+	return os.Remove(other)
+}
+
+// canBeOff reports a file of a pack that can stand switched off.
+func (e BackupEntry) canBeOff() bool {
+	return e.Pack != "" && isHyprUserFile(onPath(e.TargetPath))
 }
 
 func (r *fileRestorer) skip(entry BackupEntry, why string) {

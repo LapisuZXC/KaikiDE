@@ -79,6 +79,8 @@ type Receipt struct {
 	// Switching is the snapshot of a switch on or off that has started. Until it
 	// is done a file with Off set may stand in either place.
 	Switching string `json:"switching,omitempty"`
+	// Open are the modules that an apply has started on and not finished.
+	Open []string `json:"open,omitempty"`
 }
 
 // Offer is the pack's version of a file that was not written, as the user had
@@ -134,6 +136,12 @@ type File struct {
 // Wrote reports whether sum is content the pack put into the file.
 func (f File) Wrote(sum string) bool {
 	return sum == f.SHA256 || slices.Contains(f.Earlier, sum)
+}
+
+// Original reports whether sum is what stood there before the pack. While an
+// apply is unfinished Wrote takes it for expected, but it is not KaikiDE's.
+func (f File) Original(sum string) bool {
+	return f.Prior != nil && f.Prior.SHA256 == sum && sum != f.SHA256
 }
 
 // Standing is where the file is on disk, which for a Hyprland file that is

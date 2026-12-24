@@ -15,11 +15,14 @@ import (
 type configUnitState struct {
 	dir string
 	// has are the pack's files there, none when the pack is not in it.
-	has []receipt.File
+	has unitFiles
 	// current says the new version of the pack changes nothing there.
 	current bool
 	// mine are the files the user had there and kept when they let the pack in.
 	mine map[string]bool
+	// begun says an apply that was cut short had let a new version in, so some of
+	// the files may be new already and staying out would leave it at that.
+	begun bool
 }
 
 func installedUnit(old receipt.Receipt, dir string, files []configFile) (unit configUnitState, err error) {
@@ -34,25 +37,48 @@ func installedUnit(old receipt.Receipt, dir string, files []configFile) (unit co
 			unit.mine[filepath.Join(d.Path, filepath.FromSlash(rel))] = d.Path == dir
 		}
 	}
-	unit.current, err = unit.holds(files)
+	if unit.current, err = unit.holds(files); err != nil {
+		return unit, err
+	}
+	unit.begun, err = unit.wasBegun(old, files)
 	return unit, err
+}
+
+// wasBegun tells from the record whether a run that was cut short had started on
+// the directory. One that stayed out has put its version among the offers.
+func (u configUnitState) wasBegun(old receipt.Receipt, files []configFile) (bool, error) {
+	if old.Status != receipt.StatusPending || slices.ContainsFunc(old.Offers, func(o receipt.Offer) bool { return isBelow(o.Path, u.dir) }) {
+		return false, nil
+	}
+	if slices.ContainsFunc(u.has, func(f receipt.File) bool { return len(f.Earlier) > 0 }) {
+		return true, nil
+	}
+	for _, file := range files {
+		has, err := u.has.with(filepath.Join(u.dir, filepath.FromSlash(file.rel)), file)
+		if err != nil || !has {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+type unitFiles []receipt.File
+
+// with reports whether the content of file is recorded for path.
+func (has unitFiles) with(path string, file configFile) (bool, error) {
+	payload, err := os.ReadFile(filepath.Clean(file.src))
+	return slices.ContainsFunc(has, func(f receipt.File) bool { return f.Path == path && f.SHA256 == sha256Hex(payload) }), err
 }
 
 // holds reports whether files are what the receipt says the pack has there.
 func (u configUnitState) holds(files []configFile) (bool, error) {
-	if len(u.has) != len(files) {
+	if len(u.has) != len(files) || slices.ContainsFunc(u.has, func(f receipt.File) bool { return len(f.Earlier) > 0 }) {
 		return false, nil
 	}
 	for _, file := range files {
 		path := filepath.Join(u.dir, filepath.FromSlash(file.rel))
-		payload, err := os.ReadFile(filepath.Clean(file.src))
-		if err != nil {
+		if has, err := u.has.with(path, file); err != nil || !has {
 			return false, err
-		}
-		if !slices.ContainsFunc(u.has, func(f receipt.File) bool {
-			return f.Path == path && f.SHA256 == sha256Hex(payload) && len(f.Earlier) == 0
-		}) {
-			return false, nil
 		}
 	}
 	return true, nil
@@ -87,13 +113,7 @@ func (u configUnitState) skip(s *Service, guard *writeguard.Guard, files []confi
 // changedInUnit lists what the user did in the directory after the pack: files
 // they edited, then files they added.
 func (s *Service) changedInUnit(guard *writeguard.Guard, u configUnitState, files []configFile) ([]string, error) {
-	var changed []string
-	for _, f := range u.has {
-		if s.editedByUser(guard, f) {
-			rel, _ := filepath.Rel(u.dir, f.Path)
-			changed = append(changed, filepath.ToSlash(rel))
-		}
-	}
+	changed := s.editedInUnit(guard, u)
 	known, err := s.filesOfPacks()
 	if err != nil {
 		return nil, err
@@ -108,12 +128,33 @@ func (s *Service) changedInUnit(guard *writeguard.Guard, u configUnitState, file
 		}
 	}
 	added, err := foreignFiles(guard, u.dir, known)
+	if u.begun {
+		added = u.inTheWay(added, files)
+	}
 	return append(changed, added...), err
+}
+
+func (s *Service) editedInUnit(guard *writeguard.Guard, u configUnitState) []string {
+	var edited []string
+	for _, f := range u.has {
+		if s.editedByUser(guard, f) {
+			rel, _ := filepath.Rel(u.dir, f.Path)
+			edited = append(edited, filepath.ToSlash(rel))
+		}
+	}
+	return edited
+}
+
+// inTheWay are those of added, files of the user's, that the new version has too.
+func (u configUnitState) inTheWay(added []string, files []configFile) []string {
+	return slices.DeleteFunc(added, func(rel string) bool {
+		return !slices.ContainsFunc(files, func(file configFile) bool { return file.rel == rel })
+	})
 }
 
 func (s *Service) filesOfPacks() (map[string]bool, error) {
 	paths := make(map[string]bool)
-	all, _, err := s.receipts().List()
+	all, _, err := s.packRecords()
 	for _, r := range all {
 		for _, f := range r.Files {
 			paths[f.Path] = true

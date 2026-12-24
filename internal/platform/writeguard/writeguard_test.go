@@ -350,3 +350,36 @@ func TestWritesAndCarriesOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceRecordsOnlyWhatItWrites(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	own := filepath.Join(dir, "own")
+	guard := func() *writeguard.Guard {
+		return writeguard.New(filepath.Join(dir, "written.json"), []string{own})
+	}
+	for _, path := range []string{filepath.Join(own, "a"), filepath.Join(dir, "b")} {
+		mustWrite := func(data string) {
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mustWrite("the user's")
+		if err := guard().Replace(path, []byte("ours"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path + writeguard.BackupSuffix); err == nil {
+			t.Errorf("%s has a backup", path)
+		}
+		if !guard().Recorded(path) {
+			t.Errorf("%s: the content written is not recorded", path)
+		}
+		mustWrite("the user's")
+		if guard().Recorded(path) {
+			t.Errorf("%s: the user's content is taken for KaikiDE's", path)
+		}
+	}
+}

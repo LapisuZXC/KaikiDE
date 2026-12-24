@@ -47,11 +47,15 @@ func (s *Service) userTookOver(entry BackupEntry) bool {
 	case s.editorEnvPath():
 		return !editorEnvGenerated(entry.TargetPath)
 	case s.hypridlePath():
+		now, err := readVersion(entry.TargetPath)
+		if err == nil && !now.exists {
+			return false // the run, or somebody since, took it away
+		}
 		if hypridle.Generated(entry.TargetPath) || s.packWriteGuard().Owns(entry.TargetPath) {
 			return false
 		}
-		now, err := readVersion(entry.TargetPath)
-		return err != nil || sha256Hex(now.data) != entry.WrittenSHA256
+		sum := sha256Hex(now.data)
+		return err != nil || (sum != entry.WrittenSHA256 && sum != entry.RestoredSHA256)
 	default:
 		return false
 	}

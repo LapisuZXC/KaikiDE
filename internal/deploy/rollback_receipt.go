@@ -96,11 +96,24 @@ func (s *Service) keepReason(guard *writeguard.Guard, m SnapshotManifest, entry 
 	}
 	// hypridle.conf follows the desktop settings, so another hash there is
 	// KaikiDE's doing as often as the user's; userTookOver knows the difference.
-	if entry.Pack != "" && entry.TargetPath != s.hypridlePath() {
+	if entry.Pack != "" {
+		if entry.TargetPath == s.hypridlePath() {
+			return s.hypridleKept(entry, before)
+		}
 		return packFileEdited(guard, entry, before)
 	}
 	if now, err := readVersion(entry.TargetPath); err == nil && m.leftAsItWas(entry) && !now.same(before) {
 		return "this run did not change it"
+	}
+	return ""
+}
+
+// hypridleKept leaves a new hypridle.conf of KaikiDE's alone when the run that is
+// undone had written none.
+func (s *Service) hypridleKept(entry BackupEntry, before fileVersion) string {
+	now, err := readVersion(entry.TargetPath)
+	if err == nil && now.exists && entry.WrittenSHA256 == "" && entry.RestoredSHA256 == "" && !now.same(before) {
+		return "this run did not write it"
 	}
 	return ""
 }

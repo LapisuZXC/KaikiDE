@@ -13,6 +13,11 @@ import (
 // session or an app needs, and taking one away would leave nothing in its place.
 func (s *Service) stillInForce(rec receipt.Receipt) []InForce {
 	var found []InForce
+	for _, f := range rec.Files {
+		if f.Off && isHyprUserFile(f.Path) && s.inUse(f, nil) {
+			found = append(found, InForce{Path: f.Path, Does: "Hyprland loads this file, which is not the one of the pack that is switched off"})
+		}
+	}
 	for _, known := range s.singleFileEffects() {
 		if slices.ContainsFunc(rec.Files, func(f receipt.File) bool { return f.Path == known.Path }) {
 			found = append(found, known)

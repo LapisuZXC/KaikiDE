@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
@@ -229,11 +230,11 @@ func (u *userFiles) addUntouched(guard *writeguard.Guard, dstDir string, targets
 }
 
 // isKaikiFile reports a file that is not the user's although the pack does
-// not carry it: a backup the guard kept, or KaikiDE's own output such as a
+// not carry it: a backup the guard kept, what a killed write left, or KaikiDE's own output such as a
 // theme target's file. Only a regular file is opened to find out; a pipe or
 // a socket in the user's directory is theirs, and reading one would hang.
 func isKaikiFile(guard *writeguard.Guard, path string, d fs.DirEntry) bool {
-	if strings.Contains(d.Name(), writeguard.BackupSuffix) {
+	if strings.Contains(d.Name(), writeguard.BackupSuffix) || (d.Type().IsRegular() && atomicfile.IsTemp(d.Name())) {
 		return true
 	}
 	return d.Type().IsRegular() && guard.Owns(path)

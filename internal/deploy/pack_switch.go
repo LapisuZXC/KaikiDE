@@ -338,7 +338,7 @@ func (s *Service) captureSwitch(sw *packSwitch, rep *SwitchReport) error {
 		prefix = enableProfilePrefix
 	}
 	name := sw.rec.Name
-	rep.SnapshotID, err = captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{prefix + name}, []snapshotTarget{{path: s.receipts().Path(name), pack: name, receipt: true}})
+	rep.SnapshotID, err = captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{prefix + name}, []snapshotTarget{s.receiptTarget(name)})
 	return err
 }
 
@@ -369,7 +369,7 @@ func runMoves(guard *writeguard.Guard, moves []fileMove) error {
 		}
 		// The ledger goes by path, and has to know the file at its new one too.
 		now, err := readVersion(m.to)
-		if err == nil && now.exists {
+		if err == nil && now.exists && !m.file.Original(sha256Hex(now.data)) {
 			err = guard.Record(m.to, now.data)
 		}
 		if err != nil {

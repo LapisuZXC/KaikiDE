@@ -158,7 +158,7 @@ func (s *Service) isPackFont(path string) bool {
 // installedPack loads a receipt, and for a wrong name says which there are.
 func (s *Service) installedPack(name string) (receipt.Receipt, error) {
 	if receipt.ValidName(name) {
-		rec, found, err := s.receipts().Load(name)
+		rec, found, err := s.packRecord(name)
 		if err != nil || found {
 			return rec, err
 		}
@@ -179,7 +179,7 @@ func (s *Service) installedPack(name string) (receipt.Receipt, error) {
 }
 
 func (s *Service) planRemoval(rec receipt.Receipt, rep *RemoveReport) (*removal, error) {
-	all, broken, err := s.receipts().List()
+	all, broken, err := s.packRecords()
 	if err != nil {
 		return nil, err
 	}
@@ -265,6 +265,7 @@ func (s *Service) commitRemoval(rem *removal, rep *RemoveReport) error {
 func (s *Service) openRemoval(rem *removal, id string) error {
 	earlier := rem.rec.Removing
 	rem.rec.Status, rem.rec.Removing = receipt.StatusPending, id
+	rem.rec.Files = s.noteOff(rem.rec.Files, rem.pluginsOff)
 	err := s.receipts().Save(rem.rec)
 	rem.opened = err == nil
 	if err != nil && id != earlier {
@@ -360,7 +361,7 @@ func (s *Service) removalTargets(rem *removal) []snapshotTarget {
 		targets = append(targets, snapshotTarget{path: path, pack: name})
 	}
 	for _, r := range append(slices.Clone(rem.others), rem.rec) {
-		targets = append(targets, snapshotTarget{path: s.receipts().Path(r.Name), pack: r.Name, receipt: true})
+		targets = append(targets, s.receiptTarget(r.Name))
 	}
 	return targets
 }

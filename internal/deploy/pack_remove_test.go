@@ -478,7 +478,7 @@ func (r *orderRun) editUserD() {
 	name := []string{"a.lua", "b.lua", "shared.lua", "shared.lua"}[r.rng.IntN(4)]
 	path := filepath.Join(r.cfg, "hypr", "user.d", name)
 	if _, err := os.Stat(path); err == nil {
-		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
+		r.write(path)
 		r.log += ", edit " + name
 	}
 }
@@ -492,7 +492,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 	for seed := range uint64(40) {
 		svc, home := uninstallHome(t, "")
 		r := &orderRun{
-			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, onlyLua: true,
+			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, onlyLua: true, ever: map[string]bool{}, renamed: map[string]bool{},
 			rng: rand.New(rand.NewPCG(seed, 7)), //nolint:gosec // G404: a repeatable test sequence, not a secret
 		}
 		for _, rel := range []string{"hypr/user.lua", "kaiki/anim.json", "waybar/style.css", "kaiki/pkg_user.lst", "kaiki/desktop.json"} {
@@ -505,6 +505,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 		steps := []func(){r.apply, r.apply, r.apply, r.remove, r.editUserD, r.editUserD}
 		for range 10 {
 			steps[r.rng.IntN(len(steps))]()
+			r.assertNoEditLost()
 		}
 		all := r.allEdits()
 		left := packs(t, svc)
@@ -512,6 +513,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 		for _, p := range left {
 			removePack(t, svc, p.Name)
 			r.log += ", remove " + p.Name
+			r.assertNoEditLost()
 		}
 		assertTree(t, r.log, userTree(t, home), before)
 		r.assertEditsSomewhere(all)

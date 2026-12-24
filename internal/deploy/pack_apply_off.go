@@ -10,11 +10,24 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
-// keepSwitchedOff has a new version of a disabled pack written where the present
-// one is, so that applying it does not switch the pack on.
-func (s *Service) keepSwitchedOff(ops []packOp, rep *PackReport) {
+// keepSwitchedOff has the new version of each file written where the present one
+// is, so that applying it switches nothing on or off. What is new follows the
+// pack.
+func (s *Service) keepSwitchedOff(ops []packOp, old receipt.Receipt, rep *PackReport) {
 	for i := range ops {
-		ops[i].off = ops[i].name == hyprUserDirOp
+		if ops[i].name != hyprUserDirOp {
+			continue
+		}
+		at := slices.IndexFunc(old.Files, func(f receipt.File) bool { return f.Path == ops[i].dst })
+		if ops[i].off = !old.Enabled; at >= 0 {
+			ops[i].off = old.Files[at].Off
+		}
+	}
+	if disabled, err := s.pluginStore().Disabled(); err == nil {
+		rep.Notes = append(rep.Notes, s.misplacedNotes(old, disabled)...)
+	}
+	if old.Enabled {
+		return
 	}
 	rep.Disabled = true
 	rep.Notes = append(rep.Notes, fmt.Sprintf("this pack is disabled and stays so; kaiki pack enable %s switches it on", rep.PackID))
@@ -120,20 +133,46 @@ func (s *Service) settlePlugins(rem *removal, after []receipt.Receipt) error {
 	}
 	rem.pluginsOn = s.offPlugins(rem.rec)
 	for _, r := range after {
-		for i := range r.Files {
-			f := &r.Files[i]
-			name := s.pluginOf(*f)
-			if name == "" || !rem.returns(f.Path, r.Name) {
-				continue
-			}
-			mine := slices.Contains(rem.pluginsOn, name)
-			if f.Off = !r.Enabled && (mine || !slices.Contains(disabled, name)); f.Off {
-				rem.pluginsOn = without(rem.pluginsOn, []string{name})
-				rem.pluginsOff = append(rem.pluginsOff, name)
-			}
-		}
+		s.settlePluginsOf(rem, r, disabled)
 	}
 	return nil
+}
+
+func (s *Service) settlePluginsOf(rem *removal, r receipt.Receipt, disabled []string) {
+	for i := range r.Files {
+		f := &r.Files[i]
+		name := s.pluginOf(*f)
+		if name == "" || !rem.returns(f.Path, r.Name) {
+			continue
+		}
+		users := slices.Contains(disabled, name) && !slices.Contains(rem.pluginsOn, name) && !rem.maybeStillOff(f.Path)
+		if f.Off = !r.Enabled && !users; f.Off {
+			rem.pluginsOn = without(rem.pluginsOn, []string{name})
+			rem.pluginsOff = append(rem.pluginsOff, name)
+		}
+	}
+}
+
+// maybeStillOff reports a file taken from a pack it was off with by a run that was
+// cut short: it may never have switched the plugin on, or have it off again.
+func (rem *removal) maybeStillOff(path string) bool {
+	return rem.rec.Status == receipt.StatusPending && slices.ContainsFunc(rem.rec.Files, func(f receipt.File) bool {
+		return f.Path == path && f.TakenFrom != nil && f.TakenFrom.File.Off
+	})
+}
+
+// noteOff has the record say which plugins the run switches off for the pack they
+// go back to. A run that finishes this one could take that for the user's doing.
+func (s *Service) noteOff(files []receipt.File, plugins []string) []receipt.File {
+	files = slices.Clone(files)
+	for i, f := range files {
+		if name := s.pluginOf(f); name != "" && f.TakenFrom != nil && slices.Contains(plugins, name) {
+			link := *f.TakenFrom
+			link.File.Off = true
+			files[i].TakenFrom = &link
+		}
+	}
+	return files
 }
 
 // returns reports whether the file goes back to the pack it was taken from.

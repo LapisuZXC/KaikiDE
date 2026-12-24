@@ -108,6 +108,9 @@ func (s *Service) readStep(name string, st *removeStep) string {
 	if st.to, err = s.priorVersion(name, st.file); err != nil {
 		return "what it replaced cannot be read: " + err.Error()
 	}
+	if link := st.file.TakenFrom; link != nil && link.File.Original(sha256Hex(st.to.data)) {
+		st.record = false // that pack never got to write its own
+	}
 	if !st.moved() {
 		return ""
 	}
@@ -284,6 +287,7 @@ func (s *Service) runRemoveSteps(rem *removal, rep *RemoveReport) error {
 	guard := s.packWriteGuard()
 	hyprDir := filepath.Join(s.deps.ConfigDir, "hypr") + string(filepath.Separator)
 	for _, st := range rem.steps {
+		st.clean(rep.DryRun)
 		if !st.changes() {
 			if err := st.finish(guard, rep.DryRun); err != nil {
 				return err
@@ -378,6 +382,15 @@ func (st removeStep) putBack(guard *writeguard.Guard) error {
 		err = guard.Record(st.dest, st.to.data)
 	}
 	return err
+}
+
+// clean deletes what killed writes of the file left. Without the content that was
+// being written, half of it cannot be told from a file of the user's.
+func (st removeStep) clean(dryRun bool) {
+	if dryRun || st.action == removeKeep {
+		return
+	}
+	dropLeftovers(st.file.Path, func(data []byte) bool { return len(data) == 0 || st.file.Wrote(sha256Hex(data)) })
 }
 
 // finish notes in the ledger what a run that was cut short had put back.

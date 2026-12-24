@@ -60,6 +60,9 @@ type packClaim struct {
 	saves  []asideEdit
 	// dropped is what becomes of the files only the earlier version had.
 	dropped *removal
+	// ran are the modules of this run, and stillOpen those of an unfinished one
+	// that it leaves out.
+	ran, stillOpen []string
 	// brought are the package names this version brings.
 	brought []receipt.List
 	// clear are the files that were switched off with the pack they are taken from.
@@ -126,8 +129,8 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 	if err != nil {
 		return nil, err
 	}
-	if known && !old.Enabled {
-		s.keepSwitchedOff(ops, rep)
+	if known {
+		s.keepSwitchedOff(ops, old, rep)
 	}
 	ops, withheld := splitWithheld(ops)
 	claim := &packClaim{
@@ -150,11 +153,13 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 		rep.Notes = append(rep.Notes, fmt.Sprintf("a pack recorded as %q was applied from %s before; this one counts as a new version of it, and what it does not have is removed", rep.PackID, sourceOf(old)))
 	}
 	for _, step := range []func() error{
+		func() error { return claim.settleModules(old, opts, rep) },
 		func() error { return claim.addFiles(ops, old) },
 		func() error { return s.settleOwners(claim, opts.TakeOver, rep) },
 		func() error { return s.settleEdits(claim, old, withheld, opts, rep) },
 		func() error { return s.claimShared(claim, old, known, rep) },
 		func() error { return s.planDropped(claim, old, opts, rep) },
+		func() error { rep.BindConflicts = s.applyConflicts(claim); return nil },
 	} {
 		if err := step(); err != nil {
 			return nil, err
@@ -163,9 +168,19 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 	return claim, nil
 }
 
+func (c *packClaim) settleModules(old receipt.Receipt, opts PackOptions, rep *PackReport) (err error) {
+	if c.ran, err = parsePackModules(opts.Modules, applyPackModules()); err != nil {
+		return err
+	}
+	if c.stillOpen = without(old.Open, c.ran); len(c.stillOpen) > 0 {
+		rep.Notes = append(rep.Notes, fmt.Sprintf("an earlier apply did not finish %s; the pack stays recorded as unfinished until you apply it without --only", strings.Join(c.stillOpen, ", ")))
+	}
+	return nil
+}
+
 // receiptToApplyOver refuses a pack whose files are half way somewhere else.
 func (s *Service) receiptToApplyOver(name string) (receipt.Receipt, bool, error) {
-	old, known, err := s.receipts().Load(name)
+	old, known, err := s.packRecord(name)
 	switch {
 	case err != nil:
 		err = fmt.Errorf("%w; move that file away and apply the pack again to record it anew", err)
@@ -231,7 +246,7 @@ func (c *packClaim) addFiles(ops []packOp, old receipt.Receipt) error {
 		}
 		f.Earlier = earlierOf(f, sha256Hex(payload))
 		// Prior stays the first one: by now the pack replaces its own file.
-		f.Path, f.Module, f.SHA256, f.Off = op.dst, op.module, sha256Hex(payload), f.Off || op.off
+		f.Path, f.Module, f.SHA256, f.Off = op.dst, op.module, sha256Hex(payload), op.off || (f.Off && op.name != hyprUserDirOp)
 		c.written[f.Path] = f.SHA256
 		c.rec.Files = append(c.rec.Files, f)
 	}
@@ -278,7 +293,7 @@ func skippedConfigDirs(old receipt.Receipt, rep *PackReport) []string {
 // settleOwners finds the files other packs own. Without takeOver one is enough
 // to refuse the whole apply.
 func (s *Service) settleOwners(claim *packClaim, takeOver bool, rep *PackReport) error {
-	others, broken, err := s.receipts().List()
+	others, broken, err := s.packRecords()
 	if err != nil {
 		return err
 	}
@@ -387,7 +402,8 @@ func (s *Service) openClaim(claim *packClaim, label string) error {
 	if err := s.writeOffers(claim); err != nil {
 		return err
 	}
-	claim.rec.Status = receipt.StatusPending
+	claim.rec.Files = s.noteOff(claim.rec.Files, claim.dropped.pluginsOff)
+	claim.rec.Status, claim.rec.Open = receipt.StatusPending, union(claim.stillOpen, claim.ran)
 	err := s.receipts().Save(claim.rec)
 	claim.opened = err == nil
 	return err
@@ -398,6 +414,10 @@ func (s *Service) closeClaim(claim *packClaim) error {
 		return err
 	}
 	done := claim.withoutDropped()
+	if len(claim.stillOpen) > 0 {
+		// This run left out a module that an earlier one was cut short in.
+		done.Status, done.Open = receipt.StatusPending, claim.stillOpen
+	}
 	// One that went with the last dropped file may be the user's when it is back.
 	done.CreatedDirs = slices.DeleteFunc(slices.Clone(done.CreatedDirs), func(dir string) bool {
 		_, err := os.Lstat(dir)
@@ -422,17 +442,27 @@ type InstalledPack struct {
 	Files int `json:"files"`
 	// LostTo are the packs that took files of this one over.
 	LostTo []string `json:"lost_to,omitempty"`
-	Error  string   `json:"error,omitempty"`
+	// Loaded are files of a disabled pack that are in use all the same, and
+	// SwitchedOff Hyprland files of an enabled one that are not: somebody renamed
+	// them, or a rollback failed halfway.
+	Loaded      []string `json:"loaded,omitempty"`
+	SwitchedOff []string `json:"switched_off,omitempty"`
+	Error       string   `json:"error,omitempty"`
 }
 
 // InstalledPacks lists the packs that have a receipt, sorted by name.
 func (s *Service) InstalledPacks() ([]InstalledPack, error) {
-	receipts, broken, err := s.receipts().List()
+	receipts, broken, err := s.packRecords()
 	if err != nil {
 		return nil, err
 	}
+	disabled, disabledErr := s.pluginStore().Disabled()
 	packs := make([]InstalledPack, 0, len(receipts)+len(broken))
 	for _, r := range receipts {
+		var loaded, off []string
+		if disabledErr == nil && r.Status == receipt.StatusInstalled && r.Removing == "" && r.Switching == "" {
+			loaded, off = s.misplaced(r, disabled)
+		}
 		switch {
 		case r.Removing != "":
 			r.Status = "removing"
@@ -442,6 +472,7 @@ func (s *Service) InstalledPacks() ([]InstalledPack, error) {
 		packs = append(packs, InstalledPack{
 			Name: r.Name, PackVersion: r.PackVersion, Source: r.Source, Pack: r.Pack,
 			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files), LostTo: r.LostTo,
+			Loaded: loaded, SwitchedOff: off,
 		})
 	}
 	for _, b := range broken {
