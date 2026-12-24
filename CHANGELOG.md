@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Performance
+- **The language button** in the bar waits for Hyprland and fcitx5 to announce a switch instead of asking them 2.5 times a second: some 6 wakeups a second instead of 130.
+
 ## 0.4.0
 
 ### Upgrading from 0.3
