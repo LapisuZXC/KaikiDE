@@ -3,8 +3,10 @@ package calendar_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
@@ -140,5 +142,44 @@ func TestDailyNoteFolderSurvivesABadFormat(t *testing.T) {
 	svc, vault := obsidianVaultWith(t, map[string]any{"folder": "journal", "format": 7})
 	if dir, err := svc.ActiveDailyDir(); err != nil || dir != filepath.Join(vault, "journal") {
 		t.Errorf("ActiveDailyDir = (%q, %v)", dir, err)
+	}
+}
+
+// A month looks a folder up once for all its notes. That must neither lead out
+// of the vault nor remember the folder for the next month asked for.
+func TestMonthMarkersCheckEveryNote(t *testing.T) {
+	t.Parallel()
+
+	svc, vault := obsidianVaultWith(t, map[string]any{"format": "YYYY/MM/DD"})
+	month, outside := filepath.Join(vault, "2026", "12"), t.TempDir()
+	if err := os.MkdirAll(month, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const note = "- [ ] Read\n"
+	writeFile(t, filepath.Join(month, "01.md"), note)
+	writeFile(t, filepath.Join(vault, "elsewhere.md"), note)
+	mustSymlink(t, filepath.Join(vault, "elsewhere.md"), filepath.Join(month, "02.md"))
+	writeFile(t, filepath.Join(outside, "03.md"), note)
+	mustSymlink(t, filepath.Join(outside, "03.md"), filepath.Join(month, "03.md"))
+	mustSymlink(t, filepath.Join(outside, "missing.md"), filepath.Join(month, "04.md"))
+	days := func() []int {
+		t.Helper()
+		markers, err := svc.MonthMarkers(t.Context(), 2026, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Sorted(maps.Keys(markers))
+	}
+	if got := days(); !slices.Equal(got, []int{1, 2}) {
+		t.Errorf("days with notes = %v, want the note and the link inside the vault", got)
+	}
+
+	if err := os.Rename(month, filepath.Join(outside, "12")); err != nil {
+		t.Fatal(err)
+	}
+	mustSymlink(t, filepath.Join(outside, "12"), month)
+	// The second day's link still ends inside the vault.
+	if got := days(); !slices.Equal(got, []int{2}) {
+		t.Errorf("days with notes = %v through a folder that became a link out of the vault, want only the link back in", got)
 	}
 }
