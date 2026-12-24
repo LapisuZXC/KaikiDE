@@ -200,3 +200,65 @@ func TestConcurrentGuardsMakeNoBackups(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Applying the theme that is already on rewrites every config with what it
+// holds. That must not touch the disk.
+func TestSameContentIsNotWrittenAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "written.json")
+	own := filepath.Join(dir, "kaiki")
+	g := writeguard.New(ledger, []string{own})
+	for _, path := range []string{filepath.Join(dir, "a.conf"), filepath.Join(own, "b.conf")} {
+		if err := g.Write(path, []byte("same\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := []os.FileInfo{stat(t, path), stat(t, ledger)}
+		if err := g.Write(path, []byte("same\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if !os.SameFile(before[0], stat(t, path)) || !os.SameFile(before[1], stat(t, ledger)) {
+			t.Errorf("writing the same content to %s replaced a file", path)
+		}
+	}
+}
+
+// Theme targets write side by side through one guard, over files of their own.
+func TestParallelWritesAllReachTheLedger(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "written.json")
+	g := writeguard.New(ledger, nil)
+	path := func(i int) string { return filepath.Join(dir, fmt.Sprintf("%d.conf", i)) }
+	write(t, path(0), "mine\n")
+	for version := range 3 {
+		var wg sync.WaitGroup
+		for i := range 40 {
+			wg.Go(func() {
+				if err := g.Write(path(i), fmt.Appendf(nil, "file %d, version %d\n", i, version), 0o600); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		// A guard of another process must know every file by now.
+		other := writeguard.New(ledger, nil)
+		for i := range 40 {
+			if got := other.Plan(path(i), []byte("new\n")); got != "" {
+				t.Errorf("version %d: Plan(%d.conf) = %q: the ledger lost the entry", version, i, got)
+			}
+		}
+	}
+	if got, want := g.TakeBackups(), []string{path(0) + ".kaiki-backup"}; !slices.Equal(got, want) {
+		t.Errorf("backups = %v, want %v", got, want)
+	}
+}
+
+func stat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}

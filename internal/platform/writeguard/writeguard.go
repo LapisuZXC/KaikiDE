@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,13 @@ type Guard struct {
 	ownDirs    []string
 	ledger     map[string]string
 	backups    []string
+
+	// Writes that overlap share one hold of the ledger lock and one save of the
+	// ledger, both done by the last of them: a theme switch writes some forty
+	// files, and syncing them one after another took most of its time.
+	writing int
+	unlock  func()
+	unsaved map[string]string
 }
 
 // New loads the ledger at ledgerPath ("" keeps it in memory only). Files under
@@ -54,30 +62,63 @@ func New(ledgerPath string, ownDirs []string) *Guard {
 }
 
 // Write puts data at path with perm, first keeping a copy of any content there
-// that KaikiDE did not write.
+// that KaikiDE did not write. A file that holds data already is left alone.
+// Calls may overlap when they are for different files.
 func (g *Guard) Write(path string, data []byte, perm os.FileMode) error {
 	if g.isOwnDir(path) {
+		if existing, err := os.ReadFile(filepath.Clean(path)); err == nil && bytes.Equal(existing, data) {
+			return nil
+		}
 		return writeFile(path, data, perm)
 	}
+	written, err := g.begin(path, data)
+	if err == nil && !written {
+		err = writeFile(path, data, perm)
+	}
+	return errors.Join(err, g.end(path, data, err == nil))
+}
+
+// begin makes the backup a write needs and reports whether path holds data
+// already. Every begin needs its end, also after an error.
+func (g *Guard) begin(path string, data []byte) (written bool, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	defer g.lockLedger()()
-
+	if g.writing == 0 {
+		g.unlock = g.lockLedger()
+	}
+	g.writing++
 	existing, needed, err := g.needsBackupLocked(path, data)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if needed {
 		backup, err := KeepBackup(path, existing)
 		if err != nil {
-			return err
+			return false, err
 		}
 		g.backups = append(g.backups, backup)
 	}
-	if err := writeFile(path, data, perm); err != nil {
-		return err
+	return existing != nil && bytes.Equal(existing, data), nil
+}
+
+// end records a write that succeeded. The last of the overlapping writes saves
+// the ledger and drops the lock.
+func (g *Guard) end(path string, data []byte, ok bool) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if sum := sha256Hex(data); ok && g.ledger[path] != sum {
+		g.ledger[path] = sum
+		if g.unsaved == nil {
+			g.unsaved = make(map[string]string)
+		}
+		g.unsaved[path] = sum
 	}
-	return g.recordLocked(path, data)
+	g.writing--
+	if g.writing > 0 {
+		return nil
+	}
+	defer g.unlock()
+	return g.saveLocked()
 }
 
 // Plan returns the backup Write(path, data) would make, or "" when it would
@@ -162,6 +203,7 @@ func (g *Guard) ownedLocked(path string, existing []byte) bool {
 	// ledger; its output is not the user's edit.
 	if g.ledgerPath != "" {
 		g.ledger = readLedger(g.ledgerPath)
+		maps.Copy(g.ledger, g.unsaved)
 	}
 	if known, ok := g.ledger[path]; ok {
 		return known == sum
@@ -194,16 +236,17 @@ func (g *Guard) lockLedger() func() {
 	return func() { _ = f.Close() }
 }
 
-// recordLocked merges the entry into the ledger as it is on disk now: the
+// saveLocked merges the unsaved entries into the ledger as it is on disk now: the
 // daemon (theme switches) and the CLI (packs) share the file, and saving only
 // this guard's copy would drop what the other recorded since it was loaded.
-func (g *Guard) recordLocked(path string, data []byte) error {
-	g.ledger[path] = sha256Hex(data)
-	if g.ledgerPath == "" {
+func (g *Guard) saveLocked() error {
+	unsaved := g.unsaved
+	g.unsaved = nil
+	if g.ledgerPath == "" || len(unsaved) == 0 {
 		return nil
 	}
 	onDisk := readLedger(g.ledgerPath)
-	onDisk[path] = g.ledger[path]
+	maps.Copy(onDisk, unsaved)
 	raw, err := json.MarshalIndent(onDisk, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal write ledger: %w", err)

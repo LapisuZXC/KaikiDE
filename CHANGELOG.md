@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Performance
+- **Switching themes** writes its files side by side and leaves those that would not change alone: about 12 ms instead of 60 before the apps reload.
+
 ## 0.4.0
 
 ### Upgrading from 0.3
