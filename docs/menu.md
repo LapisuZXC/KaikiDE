@@ -66,6 +66,7 @@ Based on a comparison of native Wayland launchers:
 ### Clipboard (`clip`)
 - **Graceful skip:** a missing `cliphist` or `wl-copy` returns `ErrUnavailable` instead of panicking or breaking the other menus.
 - **Binary pipeline:** image previews of the form `[[ binary data <size> <fmt> <WxH> ]]` are recognized without compiling a regex per line, and restoring to the clipboard passes raw bytes from `cliphist decode` directly to `wl-copy`'s `stdin`, without attaching Go pipes to `stdout`/`stderr` (so `wl-copy`'s background fork does not block the command from exiting).
+- **Thumbnails:** `v1/clip.thumb` (`raw_line`) returns a small copy of an image entry as `data_uri`, at most 320x180: JPEG, or PNG when it has transparent parts. PNG, JPEG and GIF are read; another format, or a picture above 34 million pixels, is an error and its row keeps the text. The panel asks only for the rows it draws, on the connection for slow calls. Nothing is written to disk, so a wiped history leaves no pictures behind.
 
 ## CLI
 
