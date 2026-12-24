@@ -190,6 +190,9 @@ func (t *tool) down(ctx context.Context) error {
 func (t *tool) status(ctx context.Context) error {
 	_, err := fmt.Fprintf(t.out, "kaikid:   %s\nprograms: %s\n",
 		cmp.Or(t.Mode(ctx), "not monitored"), cmp.Or(strings.Join(t.Running(ctx), ", "), "none"))
+	if stopped := t.Stopped(ctx); err == nil && len(stopped) > 0 {
+		_, err = fmt.Fprintf(t.out, "stopped by itself: %s (see journalctl --user -u kaiki-monitor-%s)\n", strings.Join(stopped, ", "), stopped[0])
+	}
 	return err
 }
 

@@ -45,13 +45,14 @@ func queryTokens(query string) []string {
 }
 
 func rankKeybinds(entries []KeybindEntry, tokens []string) []KeybindEntry {
+	keys := namedKeys()
 	type scored struct {
 		entry KeybindEntry
 		score int
 	}
 	found := make([]scored, 0, len(entries))
 	for _, entry := range entries {
-		if score, ok := scoreKeybind(entry, tokens); ok {
+		if score, ok := scoreKeybind(entry, tokens, keys); ok {
 			found = append(found, scored{entry, score})
 		}
 	}
@@ -63,8 +64,8 @@ func rankKeybinds(entries []KeybindEntry, tokens []string) []KeybindEntry {
 	return out
 }
 
-func scoreKeybind(entry KeybindEntry, tokens []string) (int, bool) {
-	names, aliases := searchKeys(entry)
+func scoreKeybind(entry KeybindEntry, tokens []string, keys keyTable) (int, bool) {
+	names, aliases := searchKeys(entry, keys)
 	score := 0
 	for _, token := range tokens {
 		rank := tokenRank(entry, names, aliases, token)
@@ -112,8 +113,7 @@ func textRank(entry KeybindEntry, token string, inside bool) int {
 
 // searchKeys returns the names of an entry's keys, raw and as drawn, and the
 // aliases. Aliases match only whole: "me" on the way to "menu" is not Meta.
-func searchKeys(entry KeybindEntry) (names, aliases []string) {
-	named := namedKeys()
+func searchKeys(entry KeybindEntry, keys keyTable) (names, aliases []string) {
 	for _, raw := range strings.Split(entry.Keys, "+") {
 		if raw == "" {
 			continue
@@ -121,14 +121,14 @@ func searchKeys(entry KeybindEntry) (names, aliases []string) {
 		if raw == arrowsKey {
 			names = append(names, "arrow", "arrows")
 			for _, arrow := range arrowKeys() {
-				names = append(names, strings.ToLower(arrow), strings.ToLower(keyLabel(arrow)))
+				names = append(names, strings.ToLower(arrow), strings.ToLower(keys.label(arrow)))
 			}
 			continue
 		}
-		label := keyLabel(raw)
+		label := keys.label(raw)
 		names = append(names, strings.ToLower(raw), strings.ToLower(label))
 		names = append(names, strings.Fields(strings.ToLower(label))...)
-		aliases = append(aliases, named[raw].aliases...)
+		aliases = append(aliases, keys[raw].aliases...)
 		if from, to, ok := strings.Cut(raw, "-"); ok && isDigitKey(from) && isDigitKey(to) {
 			for digit := digitPosition(from); digit <= digitPosition(to); digit++ {
 				names = append(names, digitKey(digit))

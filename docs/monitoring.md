@@ -27,6 +27,8 @@ Behind them is one program: `go run ./tools/monitor`, run from the checkout, is 
 - A new trace can be searched for after about half a minute.
 - p95 is interpolated inside histogram buckets: compare it between runs, do not quote it to the millisecond.
 - Wakeups are voluntary context switches. On an idle `kaikid` they matter for the battery more than its CPU time.
+- `waybar-buttons` is every `kaiki waybar …` the bar runs, added up.
+- Collecting the numbers wakes `kaikid` too: an idle one shows more wakeups on the dashboard than it has without monitoring.
 - Unit memory includes the page cache. The Go heap is on the dashboard.
 - The "Programs of the desktop" charts show the running desktop's Hyprland, shell, bar and wallpaper daemon next to `kaikid`, also when `kaikid` is the sandboxed one. `kaiki` commands behind keybinds are in no chart.
 

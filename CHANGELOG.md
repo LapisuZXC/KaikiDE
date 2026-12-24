@@ -9,7 +9,11 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Clipboard history** shows a small preview of every copied picture.
 
 ### Performance
+
 - **Panels and the volume and brightness display** open some 30 ms sooner after a key press: the call goes through `kaikid` to the running shell instead of starting `qs` each time.
+- **Switching themes** writes its files side by side and leaves those that would not change alone: about 12 ms instead of 60 before the apps reload.
+- **The language button** in the bar waits for Hyprland and fcitx5 to announce a switch instead of asking them 2.5 times a second: some 6 wakeups a second instead of 130.
+- **The border shimmer is off by default.** It redrew the screen 60 times a second even on an idle desktop, which kept Hyprland at 12–16% of a CPU core instead of about 2%. Whoever has changed an animation setting before has it saved as on, for each theme: turn it off in Settings → Animations → Border shimmer.
 
 ## 0.4.0
 

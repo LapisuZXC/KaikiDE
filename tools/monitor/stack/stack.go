@@ -100,6 +100,21 @@ func (s *Stack) Running(ctx context.Context) []string {
 	return out
 }
 
+// Stopped names the programs that ended while others of them still run.
+func (s *Stack) Stopped(ctx context.Context) []string {
+	running := s.Running(ctx)
+	if len(running) == 0 {
+		return nil
+	}
+	var out []string
+	for _, p := range s.Programs {
+		if !slices.Contains(running, p.Name) {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
 // Up starts whatever is missing, or nothing at all when a part fails.
 func (s *Stack) Up(ctx context.Context, mode string) error {
 	current := s.Mode(ctx)
