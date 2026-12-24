@@ -245,7 +245,7 @@ Column {
         model: [
             { field: "osd.volume_step", label: "Volume step", size: 1, limit: "step" },
             { field: "osd.brightness_step", label: "Brightness step", size: 1, limit: "step" },
-            { field: "osd.timeout_ms", label: "Display stays", size: 100, limit: "timeout_ms" }
+            { field: "osd.timeout_ms", label: "Level stays on screen", size: 100, limit: "timeout_ms" }
         ]
 
         SettingStepper {
