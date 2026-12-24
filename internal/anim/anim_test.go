@@ -627,3 +627,19 @@ func TestRenderLeavesWindowGeometryToTheTheme(t *testing.T) {
 		}
 	}
 }
+
+// A looping border redraws the screen on every frame, even on an idle desktop,
+// so it runs only for someone who asked for it.
+func TestBorderShimmerRunsOnlyWhenAskedFor(t *testing.T) {
+	t.Parallel()
+
+	res := anim.Resolution{EffectiveEngine: anim.EngineNative}
+	cfg := anim.DefaultConfig()
+	if lua := anim.RenderAnimationsLua(cfg, res); !strings.Contains(lua, `leaf = "borderangle", enabled = false`) {
+		t.Error("default config loops the border animation, want it off")
+	}
+	cfg.BorderShimmer = true
+	if lua := anim.RenderAnimationsLua(cfg, res); !strings.Contains(lua, `leaf = "borderangle", enabled = true`) {
+		t.Error("border_shimmer: true does not turn the border animation on")
+	}
+}

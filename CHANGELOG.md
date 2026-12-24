@@ -8,6 +8,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **KaikiDE knows which packs are installed.** `kaiki pack list` without a source shows them. A pack that would overwrite another pack's file is refused unless you pass `--take-over`, `kaiki deploy rollback` keeps pack files you edited since (a theme switch is no edit), and Hyprland reloads after a pack or a rollback changed its binds. Apply a pack you already have once more to record it. If you applied it with 0.4 and switched themes since, a rollback keeps its `anim.json` and `overlay.json`: 0.4 left no record that tells the switch from an edit.
 - **Clipboard history** shows a small preview of every copied picture.
 
+### Performance
+- **The border shimmer is off by default.** It redrew the screen 60 times a second even on an idle desktop, which kept Hyprland at 12–16% of a CPU core instead of about 2%. Whoever has changed an animation setting before has it saved as on, for each theme: turn it off in Settings → Animations → Border shimmer.
+
 ## 0.4.0
 
 ### Upgrading from 0.3
