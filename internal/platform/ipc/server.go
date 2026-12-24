@@ -25,6 +25,24 @@ const (
 // HandlerFunc handles one server-side JSON-RPC method.
 type HandlerFunc func(ctx context.Context, params json.RawMessage) (any, *protocol.RPCError)
 
+// Observer hears about the server's work; a nil func is not called.
+type Observer struct {
+	// Request hears a request begin and returns the context to serve it with
+	// and what to call at its end.
+	Request   func(ctx context.Context, method string) (context.Context, func(method string, code int))
+	Published func(topic protocol.Topic, lost int)
+}
+
+// Observe sets the observer; call it before Serve.
+func (s *Server) Observe(o Observer) { s.observer = o }
+
+// Connections returns the number of open client connections.
+func (s *Server) Connections() int {
+	s.subMu.RLock()
+	defer s.subMu.RUnlock()
+	return len(s.sessions)
+}
+
 // Server handles NDJSON JSON-RPC 2.0 requests and non-blocking pub-sub streams over a Unix socket.
 type Server struct {
 	sockPath string
@@ -39,6 +57,7 @@ type Server struct {
 	started     bool
 	closing     bool
 	droppedEvts atomic.Int64
+	observer    Observer
 
 	ready     chan struct{}
 	readyOnce sync.Once
@@ -83,7 +102,7 @@ func (s *Server) Handle(method string, fn HandlerFunc) {
 
 // Serve binds the Unix socket (cleaning stale sockets, 0600 perms) and serves clients until ctx cancel or Shutdown.
 func (s *Server) Serve(ctx context.Context) error {
-	ln, err := prepareUnixListener(ctx, s.sockPath)
+	ln, err := Listen(ctx, s.sockPath)
 	if err != nil {
 		return err
 	}
@@ -232,11 +251,31 @@ func (s *Server) handleLine(ctx context.Context, sess *connSession, line []byte)
 	if rpcErr != nil {
 		return sess.writeResponse(protocol.NewErrorResponse(req.ID, rpcErr.Code, rpcErr.Message, nil))
 	}
+	ctx, done := s.observeRequest(ctx, req.Method)
 	resp := s.dispatchRequest(ctx, sess, req)
+	done(resp)
 	if len(req.ID) == 0 {
 		return nil
 	}
 	return sess.writeResponse(resp)
+}
+
+func (s *Server) observeRequest(ctx context.Context, method string) (context.Context, func(protocol.Response)) {
+	if s.observer.Request == nil {
+		return ctx, func(protocol.Response) {}
+	}
+	ctx, done := s.observer.Request(ctx, method)
+	return ctx, func(resp protocol.Response) {
+		code := 0
+		if resp.Error != nil {
+			code = resp.Error.Code
+		}
+		// The name comes from the client: an unknown one would make a new series.
+		if code == protocol.CodeMethodNotFound {
+			method = "unknown"
+		}
+		done(method, code)
+	}
 }
 
 func (s *Server) dispatchRequest(ctx context.Context, sess *connSession, req protocol.Request) protocol.Response {

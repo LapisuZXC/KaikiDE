@@ -120,7 +120,7 @@ func runCalendarMonth(ctx context.Context, svc *calendar.Service, args []string,
 	used, err := tryDaemonCall(ctx, protocol.MethodCalendarMonth, calendarMonthParams{Year: year, Month: month}, &res)
 	if !used {
 		var markers map[int]calendar.DayMarker
-		markers, err = svc.MonthMarkers(year, month)
+		markers, err = svc.MonthMarkers(ctx, year, month)
 		res = calendarMonthResult{Year: year, Month: month, Markers: markers}
 	}
 	if err != nil {

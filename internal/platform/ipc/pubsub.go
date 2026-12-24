@@ -37,6 +37,7 @@ func (s *Server) Publish(topic protocol.Topic, eventType string, data any) error
 		return err
 	}
 
+	lost := 0
 	s.subMu.RLock()
 	for sess := range s.sessions {
 		if !sess.topics[topic] {
@@ -44,9 +45,13 @@ func (s *Server) Publish(topic protocol.Topic, eventType string, data any) error
 		}
 		if !sess.offer(topic, line) {
 			s.droppedEvts.Add(1)
+			lost++
 		}
 	}
 	s.subMu.RUnlock()
+	if s.observer.Published != nil {
+		s.observer.Published(topic, lost)
+	}
 	return nil
 }
 

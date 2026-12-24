@@ -16,6 +16,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/wcag"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 type fakeHypr struct {
@@ -1113,12 +1114,23 @@ func TestDeclarativeTargetsApplySkipAndReload(t *testing.T) {
 		},
 		Runner: runner,
 	})
-	rep, err := svc.Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
+	var mu sync.Mutex
+	steps := map[string]bool{}
+	ctx := trace.WithRecorder(context.Background(), func(sp trace.Span) {
+		mu.Lock()
+		defer mu.Unlock()
+		steps[sp.Name] = true
+	})
+	rep, err := svc.Apply(ctx, "yomi", theme.ApplyOptions{NoNotify: true})
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
 	if rep.Failed != 0 {
 		t.Fatalf("unexpected failed targets: %+v", rep.Results)
+	}
+
+	if steps["btop-custom"] || !steps["declared"] {
+		t.Errorf("steps = %v, want the user's target without its name", steps)
 	}
 
 	gotOut := readFileStr(t, filepath.Join(btopDir, "themes", "kaiki.theme"))

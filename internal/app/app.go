@@ -8,11 +8,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"syscall"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 // Version stores the default build version (overridden at link time via -ldflags -X).
@@ -23,12 +25,14 @@ var Version = "0.0.0-dev"
 type execRunner struct{}
 
 func (execRunner) Run(ctx context.Context, name string, args ...string) (string, string, error) {
+	ctx, op := trace.Start(ctx, "exec", filepath.Base(name))
 	//nolint:gosec // G204: adapter invokes fixed system binaries without a shell (args passed as slice).
 	cmd := exec.CommandContext(ctx, name, args...)
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf
 	err := cmd.Run()
+	op.End(err)
 	return outBuf.String(), errBuf.String(), err
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 const (
@@ -58,10 +59,13 @@ func (r *notifyBusRelay) Replied(id uint32, text string) {
 
 // notifyBusHandler turns the D-Bus server's requests into service calls.
 type notifyBusHandler struct {
+	ctx context.Context // of the daemon: a D-Bus call brings none
 	svc *notify.Service
 }
 
 func (h notifyBusHandler) Notify(req dbus.NotifyRequest) uint32 {
+	_, op := trace.Start(h.ctx, "job", "notification")
+	defer op.End(nil)
 	return h.svc.Notify(incomingFromRequest(req))
 }
 
@@ -104,7 +108,7 @@ func (d *daemonRuntime) runNotifyServer(ctx context.Context) {
 	}
 	var lastErr string
 	for {
-		srv, err := d.startNotifyServer()
+		srv, err := d.startNotifyServer(ctx)
 		if err == nil {
 			lastErr = ""
 			d.notifyBus.srv.Store(srv)
@@ -133,8 +137,8 @@ func (d *daemonRuntime) runNotifyServer(ctx context.Context) {
 	}
 }
 
-func (d *daemonRuntime) startNotifyServer() (*dbus.NotifyServer, error) {
-	srv, err := dbus.ConnectNotifyServer(notifyBusHandler{svc: d.notifySvc}, notifyImageDir(), Version)
+func (d *daemonRuntime) startNotifyServer(ctx context.Context) (*dbus.NotifyServer, error) {
+	srv, err := dbus.ConnectNotifyServer(notifyBusHandler{ctx: ctx, svc: d.notifySvc}, notifyImageDir(), Version)
 	if err != nil {
 		return nil, err
 	}

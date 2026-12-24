@@ -61,6 +61,7 @@ type daemonRuntime struct {
 	dbusClient         *dbus.Client
 	stderr             io.Writer
 	startedAt          time.Time
+	metrics            *daemonMetrics // nil unless monitored
 	themeMu            sync.Mutex
 	assetsMu           sync.Mutex
 	animMu             sync.Mutex
@@ -128,6 +129,7 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	d.hardware = hw
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
+	d.metrics = newDaemonMetrics(d)
 	d.registerHandlers()
 	// Before the socket opens: a client that asks for the plugins then finds
 	// the bar file already in line with them.
@@ -174,11 +176,13 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// behind would be cut off by whatever ends the session next. Each one
 	// ends within the sound service's own time limit, so this cannot hang.
 	d.soundSvc.Wait()
+	d.flushTraces()
 	return exitCode
 }
 
 // startLoops runs kaikid's background loops until ctx ends.
 func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
+	ctx = d.metrics.trace(ctx)
 	for _, loop := range []func(context.Context){
 		d.runScheduler,
 		d.runNotifyServer,
@@ -188,6 +192,8 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runSystemWatch,
 		d.runDeviceWatch,
 		d.runPowerWatch,
+		d.runMetrics,
+		d.runTraceExport,
 	} {
 		wg.Go(func() { loop(ctx) })
 	}

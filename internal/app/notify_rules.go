@@ -13,6 +13,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/watch"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 const (
@@ -261,7 +262,11 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 				d.publishNotifySettings()
 				d.reloadSoundSettings()
 				d.syncPluginBar()
-				_ = w.Run(ctx, d.settingsFileChanged)
+				_ = w.Run(ctx, func(changed string) {
+					_, op := trace.Start(ctx, "job", "settings-reload")
+					d.settingsFileChanged(changed)
+					op.End(nil)
+				})
 				_ = w.Close()
 			}
 		}

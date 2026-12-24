@@ -36,7 +36,8 @@ func SocketPath(runtimeDir string) (string, error) {
 	return filepath.Join(runtimeDir, "kaiki.sock"), nil
 }
 
-func prepareUnixListener(ctx context.Context, sockPath string) (net.Listener, error) {
+// Listen binds a Unix socket only its user can reach, in place of a stale one.
+func Listen(ctx context.Context, sockPath string) (net.Listener, error) {
 	if sockPath == "" {
 		return nil, fmt.Errorf("%w: empty socket path", ErrInvalidSocket)
 	}

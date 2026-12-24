@@ -18,6 +18,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/syshealth"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 const (
@@ -53,7 +54,10 @@ type systemWatch struct {
 func runSystemCmd(ctx context.Context, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, systemCmdTimeout)
 	defer cancel()
-	return exec.CommandContext(ctx, name, args...).Output() //nolint:gosec // fixed tools; arguments validated by callers
+	ctx, op := trace.Start(ctx, "exec", name)
+	out, err := exec.CommandContext(ctx, name, args...).Output() //nolint:gosec // fixed tools; arguments validated by callers
+	op.End(err)
+	return out, err
 }
 
 // checkSystem looks again and announces what is new since the last look.
@@ -62,16 +66,20 @@ func (d *daemonRuntime) checkSystem(ctx context.Context, force bool) syshealth.R
 	w := &d.system
 	w.check.Lock()
 	defer w.check.Unlock()
+	ctx, op := trace.Start(ctx, "job", "system-check")
+	defer op.End(nil)
 
 	failed, answered, err := syshealth.FailedUnits(ctx, runSystemCmd)
 	w.logOnce(d.stderr, err)
 	prev := d.systemReport()
 	var pacnew []syshealth.Pacnew
+	_, walk := trace.Start(ctx, "system", "pacnew-files")
 	if force || !w.started || w.pacmanRan() {
 		pacnew = syshealth.FindPacnew(etcDir)
 	} else {
 		pacnew = syshealth.StillThere(prev.Pacnew)
 	}
+	walk.End(nil)
 	next := syshealth.Merge(prev, failed, answered, pacnew)
 	w.mu.Lock()
 	w.report = next

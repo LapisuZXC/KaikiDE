@@ -166,7 +166,7 @@ func TestMonthMarkers(t *testing.T) {
 	if _, err := svc.AddItem("2026-12-11", "Read manga", ""); err != nil {
 		t.Fatalf("AddItem task: %v", err)
 	}
-	markers, err := svc.MonthMarkers(2026, 12)
+	markers, err := svc.MonthMarkers(t.Context(), 2026, 12)
 	if err != nil {
 		t.Fatalf("MonthMarkers: %v", err)
 	}

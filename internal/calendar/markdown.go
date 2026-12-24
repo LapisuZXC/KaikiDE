@@ -1,12 +1,15 @@
 package calendar
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 // LoadDayItems loads tasks and timed events from the specified day's note in the active vault.
@@ -35,11 +38,13 @@ func LoadVaultDayItems(v Vault, day string) ([]DayItem, error) {
 }
 
 // MonthMarkers counts the entries of every note the active vault has for the given month.
-func (s *Service) MonthMarkers(year, month int) (map[int]DayMarker, error) {
+func (s *Service) MonthMarkers(ctx context.Context, year, month int) (map[int]DayMarker, error) {
 	if year < 1970 || year > 9999 || month < 1 || month > 12 {
 		return nil, fmt.Errorf("%w: %04d-%02d", ErrInvalidDate, year, month)
 	}
+	_, op := trace.Start(ctx, "calendar", "find-vault")
 	v, _, err := s.ActiveVault()
+	op.End(err)
 	if err != nil {
 		return nil, err
 	}
@@ -51,16 +56,19 @@ func (s *Service) MonthMarkers(year, month int) (map[int]DayMarker, error) {
 	if _, err := os.ReadDir(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read daily dir: %w", err)
 	}
-	return monthMarkers(v, year, time.Month(month)), nil
+	return monthMarkers(ctx, v, year, time.Month(month)), nil
 }
 
 // monthMarkers asks for each day's note instead of listing the folder: a daily
 // note format can spread a month over subfolders, and only the way from a day
 // to its file is known for every format. A note that cannot be read has no marker.
-func monthMarkers(v Vault, year int, month time.Month) map[int]DayMarker {
+func monthMarkers(ctx context.Context, v Vault, year int, month time.Month) map[int]DayMarker {
 	markers := make(map[int]DayMarker)
 	for d := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC); d.Month() == month; d = d.AddDate(0, 0, 1) {
-		if items, err := LoadVaultDayItems(v, d.Format("2006-01-02")); err == nil && len(items) > 0 {
+		_, op := trace.Start(ctx, "calendar", "read-day")
+		items, err := LoadVaultDayItems(v, d.Format("2006-01-02"))
+		op.End(err)
+		if err == nil && len(items) > 0 {
 			markers[d.Day()] = summarizeMarkers(items)
 		}
 	}
