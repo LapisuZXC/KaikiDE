@@ -18,6 +18,9 @@ Item {
     required property ListModel owner
     // Whether the hub is on screen: new talismans glitch in, seals pulse.
     property bool live: false
+    // How many talismans may hang here by now, see the hub's room.
+    property real limit: Infinity
+    onLimitChanged: syncSlips()
 
     readonly property var first: { rope.center.revision; return slipModel.count > 0 ? rope.center.find(slipModel.get(0).nid) : null; }
     property string label: ""
@@ -26,6 +29,8 @@ Item {
     readonly property real fullHeight: ropeHead.y + ropeHead.implicitHeight + 10 + slips.implicitHeight + 12
     implicitHeight: gone ? 0 : fullHeight
     opacity: gone ? 0 : 1
+    // Nothing hangs here yet while the board fills.
+    visible: gone || limit > 0
     clip: gone
     Behavior on implicitHeight { NumberAnimation { duration: rope.center.ms(280); easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: rope.center.ms(220) } }
@@ -37,7 +42,7 @@ Item {
     }
 
     function syncSlips() {
-        rope.center.syncModel(slipModel, rope.center.idsOf(app), "nid", nid => ({ nid: nid }));
+        rope.center.syncModel(slipModel, rope.center.idsOf(app).slice(0, limit), "nid", nid => ({ nid: nid }));
     }
 
     function burnAll() {
@@ -129,7 +134,7 @@ Item {
             Text {
                 id: cnt
                 anchors.centerIn: parent
-                text: slipModel.count
+                text: { rope.center.revision; return rope.center.idsOf(rope.app).length; }
                 color: rope.kaiki.fg1
                 font.family: rope.kaiki.fontUI
                 font.pixelSize: 9

@@ -46,7 +46,7 @@ Both looks follow the system animation level, set in the settings hub (`SUPER + 
 - **`reduced`:** the same, about a third shorter, with ink instead of glitch and fire.
 - **`minimal`:** no motion; changes apply at once.
 
-The animation speed (`fast`, `normal`, `smooth`) scales every duration, as it scales Hyprland's curves. The board and the piles are list models updated in place (`syncModel` in `NotificationCenter.qml`), so a change moves only what changed: the other talismans keep their state and do not replay their arrival. **Clear all** burns the board (or slides the cards out) before it removes what was there at the click; a notification that arrives during the animation stays. A pile's **clear** removes the whole pile, collapsed or not.
+The animation speed (`fast`, `normal`, `smooth`) scales every duration, as it scales Hyprland's curves. The board and the piles are list models updated in place (`syncModel` in `NotificationCenter.qml`), so a change moves only what changed: the other talismans keep their state and do not replay their arrival. The board has talismans only while the drawer shows: opening it builds a screenful at once and the rest a few per frame, so a full history of 200 neither holds the drawer up nor costs memory behind a closed one. **Clear all** burns the board (or slides the cards out) before it removes what was there at the click; a notification that arrives during the animation stays. A pile's **clear** removes the whole pile, collapsed or not.
 
 ## Swipe to dismiss
 
