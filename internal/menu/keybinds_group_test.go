@@ -86,3 +86,63 @@ func TestKeybindsHiddenWorkspaceBindDoesNotNameTheRange(t *testing.T) {
 		t.Fatalf("entries = %+v, want one SUPER+2-4 row in Workspaces", entries)
 	}
 }
+
+// A mark is one character that is not ASCII, so "[Layer:1]" and a colon inside
+// a name stay what they were before there were marks.
+func TestKeybindGroupMarks(t *testing.T) {
+	t.Parallel()
+	type row struct{ group, mark, subgroup, action string }
+	for _, tc := range []struct {
+		desc string
+		want row
+	}{
+		{"[Apps] Terminal", row{"Apps", "具", "", "Terminal"}},
+		{"[apps|Web] Browser", row{"apps", "具", "Web", "Browser"}},
+		{"[Kaiki] Theme", row{"Kaiki", "怪", "", "Theme"}},
+		{"[Screenshots] Area", row{"Screenshots", "写", "", "Area"}},
+		{"[Media] Play", row{"Media", "音", "", "Play"}},
+		{"[System] Lock", row{"System", "守", "", "Lock"}},
+		{"[Windows] Close", row{"Windows", "窓", "", "Close"}},
+		{"[Workspaces] Next", row{"Workspaces", "界", "", "Next"}},
+		{"[Tools] Colors", row{"Tools", "", "", "Colors"}},
+		{"[Games:遊|Steam] Library", row{"Games", "遊", "Steam", "Library"}},
+		{"[ Games : 遊 ] Library", row{"Games", "遊", "", "Library"}},
+		{"[Apps:武] Editor", row{"Apps", "武", "", "Editor"}},
+		{"[Name:か\u3099] Combining", row{"Name", "か\u3099", "", "Combining"}},
+		{"[Games:遊戯] Two characters", row{"Games:遊戯", "", "", "Two characters"}},
+		{"[Layer:1] One", row{"Layer:1", "", "", "One"}},
+		{"[Games:] None", row{"Games:", "", "", "None"}},
+		{"[Games:—] A dash", row{"Games:—", "", "", "A dash"}},
+		{"[:遊] No name", row{":遊", "", "", "No name"}},
+	} {
+		svc := menu.NewService(menu.Deps{Hypr: &fakeHypr{binds: []hypripc.Bind{described(luaBind(64, "T", "exec_cmd", 10), tc.desc)}}})
+		entries, err := svc.Keybinds(context.Background(), "all", "")
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("%s: %+v, %v", tc.desc, entries, err)
+		}
+		e := entries[0]
+		if got := (row{e.Group, e.GroupMark, e.Subgroup, e.Action}); got != tc.want {
+			t.Errorf("%s = %+v, want %+v", tc.desc, got, tc.want)
+		}
+	}
+}
+
+// One bind names the mark for its whole group, wherever it stands; the first
+// of two marks wins.
+func TestKeybindGroupMarkCoversTheGroup(t *testing.T) {
+	t.Parallel()
+	binds := []hypripc.Bind{
+		described(luaBind(64, "A", "exec_cmd", 10), "[Games] Lutris"),
+		described(luaBind(64, "B", "exec_cmd", 11), "[games:遊] Steam"),
+		described(luaBind(64, "C", "exec_cmd", 12), "[Games:戯|Old] DOSBox"),
+	}
+	entries, err := menu.NewService(menu.Deps{Hypr: &fakeHypr{binds: binds}}).Keybinds(context.Background(), "all", "")
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("Keybinds = %+v, %v", entries, err)
+	}
+	for _, e := range entries {
+		if e.Group != "Games" || e.GroupMark != "遊" {
+			t.Errorf("%s is in %q with the mark %q, want Games and 遊", e.Action, e.Group, e.GroupMark)
+		}
+	}
+}

@@ -61,6 +61,8 @@ var (
 	luaDescriptionField = regexp.MustCompile(`^description\s*=\s*`)
 	groupPrefix         = regexp.MustCompile(`^\s*\[[^\]]*\]\s*`)
 	groupName           = regexp.MustCompile(`^\s*\[([^\]|]+)`)
+	// groupMark is the mark a prefix may name for its group: "[Games:遊]".
+	groupMark = regexp.MustCompile(`\s*:\s*[^\x00-\x7F]\pM*\s*$`)
 )
 
 // ReadIndex reads the sources; one that cannot be read is left out.
@@ -162,7 +164,7 @@ func groupOf(description string) string {
 	if m == nil {
 		return ""
 	}
-	return strings.ToLower(strings.TrimSpace(m[1]))
+	return strings.ToLower(strings.TrimSpace(groupMark.ReplaceAllString(m[1], "")))
 }
 
 func (f indexedFile) callLines(match func(bindCall) bool) []int {
