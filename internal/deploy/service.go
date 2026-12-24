@@ -377,7 +377,7 @@ func (s *Service) rollBack(ctx context.Context, opts RollbackOptions) (RollbackR
 		}
 		snapID = ids[len(ids)-1]
 	}
-	rep, err := s.restoreSnapshot(snapID, opts.DryRun)
+	rep, err := s.restoreSnapshot(ctx, snapID, opts.DryRun)
 	if err == nil && !opts.DryRun {
 		err = s.resyncPluginBar()
 	}

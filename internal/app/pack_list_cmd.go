@@ -71,14 +71,32 @@ func formatInstalledPacks(w io.Writer, packs []deploy.InstalledPack) {
 		if p.Pack != "" {
 			source = p.Pack + " from " + p.Source
 		}
-		_, _ = fmt.Fprintf(rows, "  %s\t%s\t%s\t%s\t%s\n", p.Name, cmp.Or(p.PackVersion, "-"), p.Status, fileCount(p.Files), source+lostFiles(p))
+		_, _ = fmt.Fprintf(rows, "  %s\t%s\t%s\t%s\t%s\n", p.Name, cmp.Or(p.PackVersion, "-"), packState(p), fileCount(p.Files), source+lostFiles(p))
 	}
 	_ = rows.Flush()
 	for _, p := range packs {
-		if p.Status == "removing" {
+		switch p.Status {
+		case "removing":
 			_, _ = fmt.Fprintf(w, "The removal of %[1]s did not finish; finish it with: kaiki pack remove %[1]s\n", p.Name)
+		case "enabling", "disabling":
+			_, _ = fmt.Fprintf(w, "%s is only partly switched; finish it with: kaiki pack %s %s\n", p.Name, strings.TrimSuffix(p.Status, "ing")+"e", p.Name)
+		}
+		if len(p.Loaded) > 0 {
+			_, _ = fmt.Fprintf(w, "%[1]s is disabled, but in use all the same: %[2]s. Switch it off with: kaiki pack disable %[1]s\n", p.Name, strings.Join(p.Loaded, ", "))
+		}
+		if len(p.SwitchedOff) > 0 {
+			_, _ = fmt.Fprintf(w, "%[1]s is enabled, but switched off: %[2]s. Switch it on with: kaiki pack enable %[1]s\n", p.Name, strings.Join(p.SwitchedOff, ", "))
 		}
 	}
+}
+
+// packState names what matters most: a pack that is off is that before it is
+// installed, but an unfinished run comes first.
+func packState(p deploy.InstalledPack) string {
+	if p.Status == "installed" && !p.Enabled {
+		return "disabled"
+	}
+	return p.Status
 }
 
 // lostFiles explains a count lower than the pack brought.

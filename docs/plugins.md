@@ -111,6 +111,7 @@ kaiki plugin run <name> <button>      # what a bar button calls
 
 - **`list`** shows every folder with its state (`enabled`, `disabled`, `invalid`), each button with its command, and a note when the bar does not include the buttons. It reads the disk and needs neither kaikid nor the shell.
 - **`disable`** takes the plugin's buttons off the bar and makes `kaiki plugin run` refuse it; `enable` brings it back. The set of disabled plugins is `~/.config/kaiki/plugins.json` (`{"disabled": ["jp-ocr"]}`). A `plugins.json` that is not exactly that object (it does not parse, is `null`, or has another key, say a misspelt `disable`) is reported and left alone, and until it is fixed no plugin command runs: treating it as empty would switch disabled plugins on.
+- **`kaiki pack disable`** puts the plugins of a pack into that set, and `kaiki pack enable` takes out those it put there, so a plugin you had switched off yourself stays off.
 - After editing a `plugin.json` by hand, run `kaiki plugin enable <name>` to rewrite the bar file. A changed `run` needs nothing: it is read at each click.
 - To remove a plugin, delete its folder, or roll back the pack that brought it.
 

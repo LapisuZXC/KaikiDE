@@ -22,7 +22,7 @@ import (
 const packsChangedTimeout = 2 * time.Second
 
 // refreshAfterPack brings the session in line with the files a pack apply, a
-// pack removal or a rollback changed: Hyprland first, so that a shell kaikid
+// pack removal, a switch or a rollback changed: Hyprland first, so that a shell kaikid
 // then tells about the change reads the binds as they are now.
 func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr io.Writer) {
 	if !slices.ContainsFunc(actions, func(a deploy.ActionResult) bool { return slices.Contains(changedStatuses(), a.Status) }) {
@@ -36,7 +36,9 @@ func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr
 	_, _ = tryDaemonCall(ctx, protocol.MethodPacksChanged, nil, nil)
 }
 
-func changedStatuses() []string { return []string{"applied", "restored", "removed", "changed"} }
+func changedStatuses() []string {
+	return []string{"applied", "restored", "removed", "changed", "enabled", "disabled"}
+}
 
 func (d *daemonRuntime) registerPacksHandlers() {
 	d.srv.Handle(protocol.MethodPacksChanged, func(context.Context, json.RawMessage) (any, *protocol.RPCError) {

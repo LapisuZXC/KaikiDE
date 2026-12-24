@@ -78,6 +78,18 @@ func (g *Guard) Write(path string, data []byte, perm os.FileMode) error {
 	return errors.Join(err, g.end(path, data, err == nil))
 }
 
+// Replace puts data at path for a caller that knows the content there needs no
+// backup: KaikiDE wrote it, or it has been saved. Only data is recorded, never
+// what was there, and that in KaikiDE's own directories too, where an older
+// record would otherwise go on speaking for the file.
+func (g *Guard) Replace(path string, data []byte, perm os.FileMode) error {
+	g.mu.Lock()
+	g.holdLocked()
+	g.mu.Unlock()
+	err := writeFile(path, data, perm)
+	return errors.Join(err, g.end(path, data, err == nil))
+}
+
 // begin makes the backup a write needs and reports whether path holds data
 // already. Every begin needs its end, also after an error.
 func (g *Guard) begin(path string, data []byte) (written bool, err error) {
@@ -173,6 +185,14 @@ func (g *Guard) Owns(path string) bool {
 	}
 	existing, err := os.ReadFile(filepath.Clean(path))
 	return err == nil && g.ownedLocked(path, existing)
+}
+
+// LastWritten is the SHA-256 of what KaikiDE last wrote to path, whatever is
+// there now, or "".
+func (g *Guard) LastWritten(path string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.ledger[path]
 }
 
 // Recorded reports whether the file at path holds exactly what the ledger says

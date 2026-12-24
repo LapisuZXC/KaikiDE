@@ -22,8 +22,11 @@ type fileVersion struct {
 	// In a version from a snapshot: KaikiDE wrote it; the run left it as it
 	// was; the run was a pack's, which knows that for certain.
 	kaikiWrote bool
-	unchanged  bool
-	packRun    bool
+	// stood is where the file was then: a Hyprland file that is switched off is
+	// known by another path.
+	stood     string
+	unchanged bool
+	packRun   bool
 	// oldest says no recorded run is older than this version.
 	oldest bool
 }
@@ -89,7 +92,7 @@ func (h *runHistory) add(snapDir string) error {
 	if err != nil {
 		return err
 	}
-	for _, entry := range m.Files {
+	for _, entry := range m.onBeforeOff() {
 		if entry.Unread {
 			continue // the run left it alone
 		}
@@ -101,20 +104,48 @@ func (h *runHistory) add(snapDir string) error {
 			h.receipts[entry.TargetPath] = receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before}
 			continue
 		}
-		before.unchanged, before.packRun = m.leftAsItWas(entry), entry.Pack != ""
-		h.earlier[entry.TargetPath] = append(h.earlier[entry.TargetPath], before)
-		if entry.WrittenSHA256 != "" {
-			h.written[entry.TargetPath] = append(h.written[entry.TargetPath], entry.WrittenSHA256)
-		}
-		if entry.Pack == "" && entry.RestoredSHA256 != "" {
-			h.lists[entry.TargetPath] = append(h.lists[entry.TargetPath], entry.RestoredSHA256)
-		}
+		before.stood, before.packRun = entry.TargetPath, entry.Pack != ""
+		before.unchanged = m.leftAsItWas(entry) && !m.madeRoom(entry)
+		path := entry.knownAs()
+		h.earlier[path] = append(h.earlier[path], before)
+		h.addWritten(entry)
 	}
 	h.createdDirs = append(h.createdDirs, m.CreatedDirs...)
 	if m.OMBCloned {
 		h.clonedOMB = filepath.Join(m.HomeDir, ".oh-my-bash")
 	}
 	return nil
+}
+
+func (h *runHistory) addWritten(entry BackupEntry) {
+	if path := entry.knownAs(); entry.WrittenSHA256 != "" {
+		h.written[path] = append(h.written[path], entry.WrittenSHA256)
+	}
+	if entry.Pack == "" && entry.RestoredSHA256 != "" {
+		h.lists[entry.TargetPath] = append(h.lists[entry.TargetPath], entry.RestoredSHA256)
+	}
+}
+
+// onBeforeOff lists the files of the run. One that was switched off and whose
+// place the run filled has two entries for one path in the history. The place
+// comes first, as going back frees it before the other file can return.
+func (m SnapshotManifest) onBeforeOff() []BackupEntry {
+	files := slices.Clone(m.Files)
+	slices.SortStableFunc(files, func(a, b BackupEntry) int {
+		return cmp.Compare(len(a.TargetPath)-len(a.knownAs()), len(b.TargetPath)-len(b.knownAs()))
+	})
+	return files
+}
+
+// madeRoom reports a file that was switched off and went, as the run used its
+// place. The entry does not say so.
+func (m SnapshotManifest) madeRoom(entry BackupEntry) bool {
+	return entry.Existed && entry.knownAs() != entry.TargetPath && m.names(entry.knownAs())
+}
+
+// names reports whether the run has an entry for exactly path.
+func (m SnapshotManifest) names(path string) bool {
+	return slices.ContainsFunc(m.Files, func(e BackupEntry) bool { return e.TargetPath == path })
 }
 
 // RecordWritten notes in the snapshot what its run left in each file, so a later

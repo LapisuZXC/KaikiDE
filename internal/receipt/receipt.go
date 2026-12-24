@@ -7,6 +7,7 @@ package receipt
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +21,11 @@ const (
 	StatusPending = "pending"
 	// StatusInstalled marks a receipt whose files were all written.
 	StatusInstalled = "installed"
+
+	// OffSuffix is added to the name of a file that is switched off. Hyprland's
+	// loader takes only names that end in .lua.
+	OffSuffix = ".off"
+	hyprExt   = ".lua"
 
 	// fallbackName stands for a pack whose name has no usable character.
 	fallbackName = "pack"
@@ -45,8 +51,10 @@ type Receipt struct {
 	PackVersion string `json:"pack_version,omitempty"`
 	// Source is the directory, archive or git URL the pack came from, and Pack
 	// the folder of packs/ in it when it is a shared repository.
-	Source  string `json:"source,omitempty"`
-	Pack    string `json:"pack,omitempty"`
+	Source string `json:"source,omitempty"`
+	Pack   string `json:"pack,omitempty"`
+	// Enabled is false for a pack that was switched off. While Switching is set
+	// it is what the pack is being switched to.
 	Enabled bool   `json:"enabled"`
 	Files   []File `json:"files"`
 	// CreatedDirs are the directories the pack's files needed and that did not
@@ -63,9 +71,25 @@ type Receipt struct {
 	// cannot tell which package names the pack brought.
 	ListsRecorded bool   `json:"lists_recorded,omitempty"`
 	Lists         []List `json:"lists,omitempty"`
+	// Offers are the versions of the pack kept for files the user had changed.
+	Offers []Offer `json:"offers,omitempty"`
 	// Removing is the snapshot of a removal that has started. Until it is done
 	// the receipt is pending.
 	Removing string `json:"removing,omitempty"`
+	// Switching is the snapshot of a switch on or off that has started. Until it
+	// is done a file with Off set may stand in either place.
+	Switching string `json:"switching,omitempty"`
+	// Open are the modules that an apply has started on and not finished.
+	Open []string `json:"open,omitempty"`
+}
+
+// Offer is the pack's version of a file that was not written, as the user had
+// changed theirs. It is kept as As in the pack's own directory of new versions.
+type Offer struct {
+	Path   string `json:"path"`
+	Module string `json:"module"`
+	As     string `json:"as"`
+	SHA256 string `json:"sha256"`
 }
 
 // ConfigDir is a directory the pack shares with files of the user's.
@@ -92,13 +116,41 @@ type File struct {
 	Path   string `json:"path"`
 	Module string `json:"module"`
 	// SHA256 is the content the pack wrote; another hash on disk means the
-	// file was changed since.
+	// file was changed since. For a file the user had changed already it is the
+	// version of the pack that was held back.
 	SHA256 string `json:"sha256"`
+	// Earlier are the pack's versions that an unfinished apply replaces: until it
+	// is done, the file may still hold one of them.
+	Earlier []string `json:"earlier,omitempty"`
 	// Prior is what the pack replaced; nil when there was no file.
 	Prior *Prior `json:"prior,omitempty"`
 	// TakenFrom is the record of the pack that owned the file before, for a
 	// file that was taken over. It goes back there when this pack is removed.
 	TakenFrom *Taken `json:"taken_from,omitempty"`
+	// Off says the file was put out of use with its pack: a Hyprland file stands
+	// at Path + OffSuffix, and a plugin is in the set of disabled ones because of
+	// the pack, not because the user switched it off.
+	Off bool `json:"off,omitempty"`
+}
+
+// Wrote reports whether sum is content the pack put into the file.
+func (f File) Wrote(sum string) bool {
+	return sum == f.SHA256 || slices.Contains(f.Earlier, sum)
+}
+
+// Original reports whether sum is what stood there before the pack. While an
+// apply is unfinished Wrote takes it for expected, but it is not KaikiDE's.
+func (f File) Original(sum string) bool {
+	return f.Prior != nil && f.Prior.SHA256 == sum && sum != f.SHA256
+}
+
+// Standing is where the file is on disk, which for a Hyprland file that is
+// switched off is not Path.
+func (f File) Standing() string {
+	if f.Off && strings.HasSuffix(f.Path, hyprExt) {
+		return f.Path + OffSuffix
+	}
+	return f.Path
 }
 
 // Taken is a file as the receipt of Pack had it.

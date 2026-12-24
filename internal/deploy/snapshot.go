@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,8 +67,10 @@ type snapshotTarget struct {
 	// both are empty for a file no pack owns.
 	pack   string
 	sha256 string
-	// receipt marks the pack's own record.
+	// receipt marks the pack's own record, and data is what to note for it
+	// instead of what the file says.
 	receipt bool
+	data    []byte
 	// kaikiWrote is BackupEntry.KaikiWrote.
 	kaikiWrote bool
 	// restored is BackupEntry.RestoredSHA256.
@@ -183,6 +186,9 @@ func readTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntr
 	if err != nil {
 		return BackupEntry{}, fmt.Errorf("read %s: %w", cleanTarget, err)
 	}
+	if target.data != nil {
+		raw = target.data
+	}
 	rel := filepath.Join("files", fmt.Sprintf("%02d.bak", idx))
 	bakPath := filepath.Join(filepath.Dir(filesDir), rel)
 	if err := writeAtomic(bakPath, raw, 0o600); err != nil {
@@ -253,7 +259,7 @@ func listSnapshots(backupsDir string) ([]string, error) {
 
 // restoreSnapshot puts back what the snapshot holds. Files that became the
 // user's since the snapshot was taken are reported and left as they are.
-func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackReport, error) {
+func (s *Service) restoreSnapshot(ctx context.Context, snapshotID string, dryRun bool) (RollbackReport, error) {
 	snapDir := filepath.Join(s.backupsDir(), snapshotID)
 	m, err := readManifest(snapDir)
 	if err != nil {
@@ -264,23 +270,18 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 	if err := s.refuseUnderLaterRun(m, &rep); err != nil {
 		return RollbackReport{}, err
 	}
-	receipts, err := s.restoreFiles(snapDir, m, &rep)
+	back, err := s.planSwitchBack(snapDir, m)
 	if err != nil {
-		return rep, err
+		return RollbackReport{}, err
 	}
-	// The receipts go last: until then they still describe what is on disk, so
-	// a rollback that fails halfway can be repeated.
-	if err := s.restoreReceipts(receipts, &rep); err != nil {
+	if err := s.goBack(snapDir, m, back, &rep); err != nil {
 		return rep, err
 	}
 	if m.OMBCloned {
 		ombDir := filepath.Join(m.HomeDir, ".oh-my-bash")
-		act, rmErr := removeOMBIfCloned(ombDir, dryRun)
-		rep.Actions = append(rep.Actions, act)
-		if rmErr != nil {
-			return rep, rmErr
+		if err := s.undoOMB(ctx, ombDir, dryRun, &rep); err != nil {
+			return rep, err
 		}
-		rep.OMBRemoved = !dryRun
 	}
 	if !dryRun {
 		removeCreatedDirs(m.CreatedDirs)
@@ -289,6 +290,24 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 		}
 	}
 	return rep, nil
+}
+
+func (s *Service) goBack(snapDir string, m SnapshotManifest, back switchBack, rep *RollbackReport) error {
+	// Hyprland files first: the snapshot names them where they stood before the
+	// switch, and only there can an edit be told and spared.
+	if err := s.moveBack(back, rep); err != nil {
+		return err
+	}
+	receipts, err := s.restoreFiles(snapDir, m, rep)
+	if err != nil {
+		return err
+	}
+	if err := s.switchPluginsBack(back, rep); err != nil {
+		return err
+	}
+	// The receipts go last: until then they still describe what is on disk, so
+	// a rollback that fails halfway can be repeated.
+	return s.restoreReceipts(receipts, rep)
 }
 
 // restoreFiles restores every file but the pack receipts, which it returns as
@@ -347,6 +366,9 @@ func (r *fileRestorer) restore(entry BackupEntry) error {
 		r.skip(entry, why+r.saved.hint(entry.TargetPath))
 		return nil
 	}
+	if err := r.dropRenamed(entry, before); err != nil {
+		return err
+	}
 	act, err := restoreEntry(r.snapDir, entry, r.rep.DryRun)
 	r.rep.Actions = append(r.rep.Actions, act)
 	if err == nil && entry.KaikiWrote && !r.rep.DryRun {
@@ -363,6 +385,30 @@ func (r *fileRestorer) restore(entry BackupEntry) error {
 		r.rep.Removed++
 	}
 	return nil
+}
+
+// dropRenamed deletes the file of the run that somebody has switched on or off by
+// hand since. Its version from before comes back, and nobody would find a second
+// file there.
+func (r *fileRestorer) dropRenamed(entry BackupEntry, before fileVersion) error {
+	if r.rep.DryRun || !entry.canBeOff() {
+		return nil
+	}
+	other := otherPlace(entry.TargetPath)
+	if there, err := exists(entry.TargetPath); err != nil || there || r.m.names(other) {
+		return nil //nolint:nilerr // restoring the file itself says what is wrong
+	}
+	now, err := readVersion(other)
+	leftThere := []string{entry.WrittenSHA256, entry.RestoredSHA256}
+	if err != nil || !now.exists || (!slices.Contains(leftThere, sha256Hex(now.data)) && !now.same(before)) {
+		return nil //nolint:nilerr // neither what the run left there nor what comes back
+	}
+	return os.Remove(other)
+}
+
+// canBeOff reports a file of a pack that can stand switched off.
+func (e BackupEntry) canBeOff() bool {
+	return e.Pack != "" && isHyprUserFile(onPath(e.TargetPath))
 }
 
 func (r *fileRestorer) skip(entry BackupEntry, why string) {

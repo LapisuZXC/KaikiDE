@@ -10,8 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
 const (
@@ -26,6 +29,25 @@ type packOp struct {
 	src        string
 	dst        string
 	mergeLines bool
+	// off says the pack is disabled, so its Hyprland file goes where nothing
+	// loads it; dst stays the path the file is known by.
+	off bool
+	// keep says the user's version of the file stays; ours that the file is known
+	// to hold nothing of the user's that is not saved.
+	keep, ours bool
+	// seen is what an op with ours found at its place when it was planned.
+	seen fileVersion
+	// withheld says the file belongs to a config directory the pack is in
+	// already and does not write now; it is only kept for the user to look at.
+	withheld bool
+}
+
+// at is where the op writes.
+func (op packOp) at() string {
+	if op.off {
+		return op.dst + receipt.OffSuffix
+	}
+	return op.dst
 }
 
 func (s *Service) dataDir() string {
@@ -78,46 +100,73 @@ func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, labe
 	}
 
 	rep, ops, err := s.planPackApply(rootReal, displayPath, label, opts)
-	if err != nil || len(ops) == 0 {
+	if err != nil || (len(ops) == 0 && !s.recorded(rep.PackID)) {
 		return rep, err
 	}
 	claim, err := s.planClaim(ops, opts, &rep)
 	if err != nil {
 		return rep, err
 	}
-	return rep, s.commitPackApply(ctx, opts.DryRun, label, ops, claim, &rep)
+	return rep, s.commitPackApply(ctx, opts.DryRun, label, claim, &rep)
 }
 
-func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, ops []packOp, claim *packClaim, rep *PackReport) error {
+func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, claim *packClaim, rep *PackReport) error {
 	if dryRun {
-		return s.writePackFiles(ops, true, rep)
+		return errors.Join(s.removeDropped(claim, rep), s.writePackFiles(claim, true, rep))
 	}
-	if err := s.capturePackSnapshot(label, ops, claim, rep); err != nil {
+	if err := s.runApplyStages(label, claim, rep); err != nil {
+		if claim.opened {
+			return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback --snapshot=%s)", err, claim.rec.Name, rep.SnapshotID)
+		}
 		return err
 	}
-	if err := s.openClaim(claim, label); err != nil {
-		return err
-	}
-	if err := s.writePackFiles(ops, false, rep); err != nil {
-		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback --snapshot=%s)", err, claim.rec.Name, rep.SnapshotID)
-	}
-	if err := s.closeClaim(claim); err != nil {
-		return err
-	}
-	if hasFontPackOps(ops) {
+	if hasFontPackOps(claim.ops) || claim.dropped.changesFont(s) {
 		s.refreshFontCache(ctx)
 	}
 	return nil
 }
 
-func (s *Service) writePackFiles(ops []packOp, dryRun bool, rep *PackReport) error {
-	if err := s.executePackOps(ops, dryRun, rep); err != nil {
-		return err
-	}
-	if hasPluginOps(ops) {
-		return s.syncPluginBar(dryRun, rep)
+func (s *Service) runApplyStages(label string, claim *packClaim, rep *PackReport) error {
+	for _, stage := range []struct {
+		name string
+		run  func() error
+	}{
+		{"snapshot", func() error { return s.capturePackSnapshot(label, claim, rep) }},
+		{"open", func() error { return s.openClaim(claim, label) }},
+		{"dropped", func() error { return s.removeDropped(claim, rep) }},
+		{"files", func() error { return s.writePackFiles(claim, false, rep) }},
+		{"clear", func() error { return s.clearTaken(claim, rep) }},
+		{"others", func() error {
+			return errors.Join(s.dropLeftOff(claim.dropped, &rep.Notes), s.saveOthers(claim.dropped))
+		}},
+		{"close", func() error { return s.closeClaim(claim) }},
+		{"copies", func() error { return s.dropUnusedCopies(claim.dropped) }},
+	} {
+		if err := s.stopBefore(stage.name); err != nil {
+			return err
+		}
+		if err := stage.run(); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// writePackFiles writes the files of the pack. In a dry run it lists them.
+func (s *Service) writePackFiles(claim *packClaim, dryRun bool, rep *PackReport) error {
+	if dryRun {
+		if err := s.executePackOps(claim.ops, true, rep); err != nil || !claim.changesPlugins() {
+			return err
+		}
+		return s.syncPluginBar(true, rep)
+	}
+	// Before the files: a plugin of a disabled pack must not be on for a moment.
+	// Those that only the earlier version had change with it.
+	on, off := union(claim.pluginsOn, claim.dropped.pluginsOn), union(claim.pluginsOff, claim.dropped.pluginsOff)
+	if err := s.setPlugins(on, off); err != nil {
+		return err
+	}
+	return s.executePackOps(claim.ops, false, rep)
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
@@ -208,7 +257,6 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 	}
 	ops = append(ops, dirOps...)
 	sortPackOps(ops)
-	rep.BindConflicts = s.findBindConflicts(ops)
 	return ops, nil
 }
 
@@ -233,28 +281,41 @@ func (s *Service) planConfigModule(rootReal string, active map[string]string, re
 		}
 		return nil, nil
 	}
-	ops, skipped, err := s.collectConfigOps(rootReal, replace)
+	old, _, err := s.packRecord(rep.PackID)
+	if err != nil {
+		return nil, err
+	}
+	ops, skipped, err := s.collectConfigOps(rootReal, old, replace)
 	rep.ConfigSkipped = skipped
 	return ops, err
 }
 
-func (s *Service) capturePackSnapshot(label string, ops []packOp, claim *packClaim, rep *PackReport) error {
-	guard := s.packWriteGuard()
+func (s *Service) capturePackSnapshot(label string, claim *packClaim, rep *PackReport) error {
+	guard, ops := s.packWriteGuard(), claim.ops
 	targets := make([]snapshotTarget, 0, len(ops)+1)
 	for _, op := range ops {
-		target := snapshotTarget{path: op.dst}
+		if op.keep {
+			targets = append(targets, snapshotTarget{path: op.at(), pack: claim.rec.Name, untouched: true})
+			continue
+		}
+		target := snapshotTarget{path: op.at()}
 		if sum, owned := claim.written[op.dst]; owned {
-			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.dst)
+			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.at())
 		}
 		targets = append(targets, target)
 	}
+	for _, file := range claim.clear {
+		targets = append(targets, snapshotTarget{path: file.path, pack: claim.rec.Name, kaikiWrote: guard.Recorded(file.path)})
+	}
 	// The bar file is rewritten after the plugin manifests, so rollback
 	// has to put it back with them.
-	if hasPluginOps(ops) {
+	if claim.changesPlugins() {
 		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
 	}
-	for _, r := range append(slices.Clone(claim.losers), claim.rec) {
-		targets = append(targets, snapshotTarget{path: s.receipts().Path(r.Name), pack: r.Name, receipt: true})
+	targets = append(targets, s.editTargets(claim)...)
+	targets = append(targets, s.droppedTargets(claim, targets)...)
+	for _, name := range claim.recordsChanged() {
+		targets = append(targets, s.receiptTarget(name))
 	}
 	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{packProfilePrefix + label}, targets)
 	if err != nil {
@@ -601,14 +662,19 @@ func safePackDir(rootReal, candidate string) (string, bool, error) {
 func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
 	guard := s.packWriteGuard()
 	for _, op := range ops {
-		act := ActionResult{Name: op.name, Path: op.dst, Detail: op.strategy}
+		act := ActionResult{Name: op.name, Path: op.at(), Detail: op.strategy}
+		if op.keep {
+			act.Status = "kept"
+			rep.Actions = append(rep.Actions, act)
+			continue
+		}
 		payload, err := buildPackPayload(op)
 		if err == nil {
 			act.Detail = op.effect(payload)
 			act.Status, err = writePackOp(guard, op, payload, dryRun, rep)
 		}
 		if err == nil && !dryRun && s.isSettingsFile(op) {
-			err = guard.Record(op.dst, payload)
+			err = guard.Record(op.at(), payload)
 		}
 		if err != nil {
 			act.Status, act.Error = "failed", err.Error()
@@ -636,7 +702,7 @@ func (op packOp) effect(payload []byte) string {
 	if op.mergeLines {
 		return op.strategy
 	}
-	existing, err := os.ReadFile(filepath.Clean(op.dst))
+	existing, err := os.ReadFile(filepath.Clean(op.at()))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return op.strategy
@@ -651,15 +717,40 @@ func (op packOp) effect(payload []byte) string {
 // backup the write would make, so the plan the user agrees to lists it.
 func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool, rep *PackReport) (string, error) {
 	if dryRun {
-		if backup := guard.Plan(op.dst, payload); backup != "" {
+		if backup := guard.Plan(op.at(), payload); backup != "" && !op.ours {
 			rep.Backups = append(rep.Backups, backup)
 		}
 		return "dry-run", nil
 	}
-	if err := guard.Write(op.dst, payload, 0o644); err != nil {
+	dropLeftovers(op.at(), func(data []byte) bool { return bytes.HasPrefix(payload, data) })
+	write := guard.Write
+	if op.ours {
+		if err := unchangedSince(guard, op.at(), op.seen); err != nil {
+			return "", err
+		}
+		write = guard.Replace
+	}
+	if err := write(op.at(), payload, 0o644); err != nil {
 		return "", err
 	}
 	return "applied", nil
+}
+
+// longestWrite is how long a temporary file may still be somebody's work.
+const longestWrite = time.Minute
+
+// dropLeftovers deletes what killed writes of the file at path left next to it.
+// The name alone is no proof, so one goes only when ours says that the content is
+// what was being written, or as much of it as got there.
+func dropLeftovers(path string, ours func(data []byte) bool) {
+	for _, left := range atomicfile.Leftovers(path) {
+		if info, err := os.Lstat(left); err != nil || time.Since(info.ModTime()) < longestWrite {
+			continue // another run may be about to rename it
+		}
+		if now, err := readVersion(left); err == nil && ours(now.data) {
+			_ = os.Remove(left) // harmless where it is
+		}
+	}
 }
 
 // isSettingsFile picks the files KaikiDE itself rewrites in its own directory,

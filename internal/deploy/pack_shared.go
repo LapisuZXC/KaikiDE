@@ -42,6 +42,7 @@ func (c *packClaim) claimLists(old receipt.Receipt, unknown bool, rep *PackRepor
 			list.Dropped = union(list.Dropped, without(have, slices.Concat(brought, list.Lines)))
 		}
 		list.Lines = union(list.Lines, brought)
+		c.brought = append(c.brought, receipt.List{Path: op.dst, Lines: brought})
 	}
 	return nil
 }
@@ -192,11 +193,12 @@ func foreignFiles(guard *writeguard.Guard, dir string, own map[string]bool) ([]s
 // packFileChanged reports whether the user changed the file since a pack wrote
 // it. A rewrite of KaikiDE's own, such as a theme switch, is no change.
 func packFileChanged(guard *writeguard.Guard, f receipt.File) bool {
-	if info, err := os.Lstat(f.Path); err == nil && !info.Mode().IsRegular() {
+	path := f.Standing()
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
 		return true
 	}
-	now, err := readVersion(f.Path)
-	return err != nil || (now.exists && sha256Hex(now.data) != f.SHA256 && !guard.Recorded(f.Path))
+	now, err := readVersion(path)
+	return err != nil || (now.exists && !f.Wrote(sha256Hex(now.data)) && !guard.Recorded(path))
 }
 
 // copyPriors gives packs the earlier versions they take over from others.
