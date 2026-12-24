@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
 type themeWallpaperParams struct {
@@ -25,7 +27,10 @@ type assetsListParams struct {
 }
 
 type assetsListResult struct {
-	ThemeID string                  `json:"theme_id"`
+	ThemeID string `json:"theme_id"`
+	// Current is the path of the wallpaper the theme uses; empty when it was
+	// never applied. It may name a file outside Items.
+	Current string                  `json:"current,omitempty"`
 	Items   []assets.WallpaperEntry `json:"items"`
 }
 
@@ -50,6 +55,8 @@ type assetsImportResult struct {
 type animSetResult struct {
 	Config anim.Config      `json:"config"`
 	Apply  anim.ApplyReport `json:"apply"`
+	// ThemeID is the theme the change was saved for.
+	ThemeID string `json:"theme_id,omitempty"`
 }
 
 type clipLineParams struct {
@@ -161,7 +168,11 @@ func (d *daemonRuntime) rpcAssetsList(_ context.Context, raw json.RawMessage) (a
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	return assetsListResult{ThemeID: themeID, Items: items}, nil
+	return assetsListResult{
+		ThemeID: themeID,
+		Current: d.themeSvc.LoadState().Wallpapers[themeID],
+		Items:   items,
+	}, nil
 }
 
 func (d *daemonRuntime) rpcAssetsImport(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
@@ -207,7 +218,11 @@ func (d *daemonRuntime) rpcAssetsImport(_ context.Context, raw json.RawMessage) 
 // no "themes" field on purpose: the per-theme map is the daemon's to keep.
 type animSetParams struct {
 	anim.ThemePreset
-	ResetTheme bool `json:"reset_theme,omitempty"`
+	// ThemeID is the theme the client shows; empty means the active one.
+	ThemeID string `json:"theme_id,omitempty"`
+	// Reset names the fields to return to the theme's own value.
+	Reset      []string `json:"reset,omitempty"`
+	ResetTheme bool     `json:"reset_theme,omitempty"`
 	// NoApply saves anim.json without regenerating animations.lua or reloading Hyprland.
 	NoApply bool `json:"no_apply,omitempty"`
 }
@@ -225,13 +240,17 @@ func (d *daemonRuntime) rpcAnimSet(ctx context.Context, raw json.RawMessage) (an
 	d.animMu.Lock()
 	defer d.animMu.Unlock()
 
-	curThemeID, _ := d.themeSvc.CurrentID()
-	cfg, err := d.updateAnimConfig(curThemeID, p)
+	target, err := d.settingsTheme(p.ThemeID)
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	res := animSetResult{Config: cfg}
-	if !p.NoApply {
+	cfg, err := d.updateAnimConfig(target, p)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	res := animSetResult{Config: cfg, ThemeID: target.id}
+	// The look in force did not change when the theme is not the active one.
+	if !p.NoApply && !target.inactive {
 		res.Apply, err = d.animSvc.Apply(ctx, anim.ApplyOptions{})
 	}
 	// Published whatever happened to the apply step, and for no_apply too:
@@ -243,17 +262,49 @@ func (d *daemonRuntime) rpcAnimSet(ctx context.Context, raw json.RawMessage) (an
 	return res, nil
 }
 
-func (d *daemonRuntime) updateAnimConfig(curThemeID string, p animSetParams) (anim.Config, error) {
-	if !p.ResetTheme {
-		return d.animSvc.UpdateConfigForTheme(curThemeID, p.ThemePreset)
-	}
-	var preset anim.ThemePreset
-	if curThemeID != "" {
-		if resolved, loadErr := d.themeSvc.Load(curThemeID); loadErr == nil {
-			preset = animPresetFromTheme(resolved.Anim)
+func (d *daemonRuntime) updateAnimConfig(target settingsTarget, p animSetParams) (anim.Config, error) {
+	own := animPresetFromTheme(target.theme.Anim)
+	switch {
+	case p.ResetTheme && target.inactive:
+		if err := d.animSvc.RemoveThemeOverride(target.id); err != nil {
+			return anim.Config{}, err
 		}
+		return d.animSvc.LoadConfig()
+	case p.ResetTheme:
+		return d.animSvc.ResetThemeOverride(target.id, own)
 	}
-	return d.animSvc.ResetThemeOverride(curThemeID, preset)
+	return d.animSvc.EditTheme(anim.Edit{
+		ThemeID: target.id, ThemeDefault: own, Inactive: target.inactive,
+		Patch: p.ThemePreset, Reset: p.Reset,
+	})
+}
+
+// settingsTarget is the theme a per-theme settings write is saved for.
+type settingsTarget struct {
+	id       string
+	inactive bool
+	// theme is empty when there is no active theme or its file is broken: a
+	// setting can still be saved, and a reset falls back to the defaults.
+	theme theme.ResolvedTheme
+}
+
+// settingsTheme resolves the theme a client named, or the active one. The
+// caller holds themeMu, so the active theme cannot change until it is done.
+func (d *daemonRuntime) settingsTheme(explicit string) (settingsTarget, error) {
+	active, _ := d.themeSvc.CurrentID()
+	t := settingsTarget{id: cmp.Or(strings.TrimSpace(explicit), active)}
+	t.inactive = t.id != active
+	if t.id == "" {
+		return t, nil
+	}
+	resolved, err := d.themeSvc.Load(t.id)
+	if err != nil && t.inactive {
+		return settingsTarget{}, err
+	}
+	if err == nil {
+		t.theme = resolved
+	}
+	return t, nil
 }
 
 func (d *daemonRuntime) resolveAssetsThemeID(explicit string) (string, *protocol.RPCError) {

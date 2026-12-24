@@ -69,7 +69,7 @@ func runThemeFontsSet(ctx context.Context, svc *theme.Service, args []string, as
 	used, err := tryDaemonCall(ctx, protocol.MethodThemeFontsSet, p, &cat)
 	if !used {
 		patch := theme.FontConfig{UI: p.UI, Mono: p.Mono, CJK: p.CJK, Size: p.Size}
-		cat, err = svc.ApplyFonts(ctx, p.ThemeID, patch, p.ResetTheme)
+		cat, err = svc.ApplyFonts(ctx, p.ThemeID, patch, theme.FontsReset{Theme: p.ResetTheme})
 	}
 	if err != nil {
 		return themeError(stderr, err)

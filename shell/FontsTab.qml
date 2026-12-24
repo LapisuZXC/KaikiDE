@@ -9,7 +9,7 @@ SettingsSection {
 
     sectionId: "fonts"
     title: "Fonts"
-    hint: sourceHint !== "" ? sourceHint : "←↑↓→ · Enter · / search · I import · R default · Del"
+    hint: "←↑↓→ · Enter · / search · I import · R resets the font in focus · Del"
     capturesKeys: filterInput.activeFocus
     entryItem: roleRow
 
@@ -18,6 +18,8 @@ SettingsSection {
     property string filterText: ""
     property string themeID: ""
     property bool hasOverride: false
+    // Why fonts.json is not in effect; the fonts shown are then the theme's own.
+    property string fileError: ""
     property var activeFonts: ({ ui: "JetBrainsMono Nerd Font", mono: "JetBrainsMono Nerd Font", cjk: "Noto Sans CJK JP", size: 10 })
     property var allFamilies: []
     property var importedFiles: []
@@ -54,6 +56,7 @@ SettingsSection {
         if (!res) return;
         root.themeID = res.theme_id || "";
         root.hasOverride = !!res.has_override;
+        root.fileError = res.file_error || "";
         if (res.active) root.activeFonts = res.active;
         root.sources = res.sources || ({});
         root.allFamilies = res.families || [];
@@ -75,6 +78,7 @@ SettingsSection {
         if (!family) return;
         var payload = {};
         payload[role] = family;
+        payload.theme_id = root.themeID;
         var themeTag = root.themeTag;
         root.statusMessage("Applying " + role.toUpperCase() + " font \"" + family + "\" for " + themeTag + "...", false);
         kaiki.call("v1/theme.fonts_set", payload, function(res, err) {
@@ -89,7 +93,7 @@ SettingsSection {
 
     function applyFontSize(sz) {
         var themeTag = root.themeTag;
-        kaiki.call("v1/theme.fonts_set", { size: sz }, function(res, err) {
+        kaiki.call("v1/theme.fonts_set", { size: sz, theme_id: root.themeID }, function(res, err) {
             if (err) {
                 root.statusMessage("Font size error: " + err.message, true);
                 return;
@@ -99,10 +103,25 @@ SettingsSection {
         });
     }
 
+    // One field back to the theme's own; the others keep the user's choice.
+    function resetField(field) {
+        var themeTag = root.themeTag;
+        var name = field === "size" ? "font size" : field.toUpperCase() + " font";
+        root.statusMessage("Resetting the " + name + " for " + themeTag + "...", false);
+        kaiki.call("v1/theme.fonts_set", { reset: [field], theme_id: root.themeID }, function(res, err) {
+            if (err) {
+                root.statusMessage("Font reset error: " + err.message, true);
+                return;
+            }
+            root.applyCatalog(res);
+            root.statusMessage("Restored the theme's " + name + " for " + themeTag, false);
+        });
+    }
+
     function resetThemeFonts() {
         var themeTag = root.themeTag;
         root.statusMessage("Resetting fonts for " + themeTag + " to theme default...", false);
-        kaiki.call("v1/theme.fonts_set", { reset_theme: true }, function(res, err) {
+        kaiki.call("v1/theme.fonts_set", { reset_theme: true, theme_id: root.themeID }, function(res, err) {
             if (err) {
                 root.statusMessage("Font reset error: " + err.message, true);
                 return;
@@ -153,21 +172,26 @@ SettingsSection {
         switch (event.key) {
         case Qt.Key_Slash: filterInput.forceActiveFocus(); break;
         case Qt.Key_I: fontFileDialog.open(); break;
-        case Qt.Key_R: resetThemeFonts(); break;
+        case Qt.Key_R: resetFocused(resetField); break;
         default: return false;
         }
         return true;
     }
 
-    Component.onCompleted: loadFonts()
+    // The list costs kaikid a scan of every font, so it is read only while the
+    // section shows.
+    onVisibleChanged: if (visible) loadFonts()
+    Component.onCompleted: if (visible) loadFonts()
 
     Connections {
         target: root.kaiki
-        function onEventReceived(topic) {
+        function onEventReceived(topic, eventType) {
+            // A radius or a cursor changes no font.
+            if (!root.visible || (topic === "theme" && eventType === "ui_updated")) return;
             if (topic === "theme" || topic === "assets") root.loadFonts();
         }
         function onConnectedChanged() {
-            if (root.kaiki.connected) root.loadFonts();
+            if (root.visible && root.kaiki.connected) root.loadFonts();
         }
     }
 
@@ -197,7 +221,7 @@ SettingsSection {
         Rectangle {
             Layout.fillWidth: true
             height: 36
-            radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+            radius: kaiki.corner(10)
             color: fontDropArea.containsDrag ? kaiki.bg2 : kaiki.bg0
             border.width: fontDropArea.containsDrag ? 2 : 1
             border.color: fontDropArea.containsDrag ? kaiki.accent1 : kaiki.borderIn
@@ -224,11 +248,10 @@ SettingsSection {
                     label: "+ Import"
                     implicitHeight: 22
                     padding: 8
-                    radius: 6
+                    radius: kaiki.corner(6)
                     fill: kaiki.bg2
                     on: hovered
                     textColor: kaiki.accent1
-                    border.color: kaiki.accent1
                     onClicked: fontFileDialog.open()
                 }
 
@@ -237,11 +260,22 @@ SettingsSection {
                     label: "Theme Default"
                     implicitHeight: 22
                     padding: 8
-                    radius: 6
+                    radius: kaiki.corner(6)
                     textColor: kaiki.accent1
                     onClicked: root.resetThemeFonts()
                 }
             }
+        }
+
+        Text {
+            visible: root.fileError !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: "Not in effect, the theme's own fonts are used: " + root.fileError
+            color: root.kaiki.err
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 11
         }
 
         // Per-theme hint + active size row
@@ -252,7 +286,7 @@ SettingsSection {
             Text {
                 textFormat: Text.PlainText
                 text: "Saved per theme (" + kaiki.themeShort + (root.hasOverride ? " · custom" : " · default") + ") — applied live on switch"
-                color: kaiki.muted
+                color: kaiki.noteColor
                 font.family: kaiki.fontUI
                 font.pixelSize: 10
                 elide: Text.ElideRight
@@ -301,22 +335,33 @@ SettingsSection {
                     Layout.fillHeight: true
                     // A UI font with tall lines needs more than the usual 56.
                     implicitHeight: Math.max(56, roleText.implicitHeight + 12)
-                    radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+                    radius: kaiki.corner(10)
                     color: active ? kaiki.bg2 : kaiki.bg0
-                    border.width: active ? 2 : 1
-                    border.color: active ? kaiki.accent1 : kaiki.borderIn
-                    Behavior on border.color { ColorAnimation { duration: kaiki.hoverMs } }
+                    border.width: 1
+                    border.color: kaiki.borderIn
                     onClicked: root.selectedRole = modelData.key
+
+                    // The role the list below sets. An accent outline is the
+                    // keyboard's mark, so this one is a bar.
+                    Rectangle {
+                        visible: roleCard.active
+                        x: 1
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: parent.height - 2 * Math.max(6, parent.radius)
+                        color: kaiki.accent1
+                    }
 
                     ColumnLayout {
                         id: roleText
                         anchors.fill: parent
                         anchors.margins: 7
+                        anchors.leftMargin: 10
                         spacing: 1
 
                         Text {
                             text: modelData.label
-                            color: roleCard.active ? kaiki.accent1 : kaiki.muted
+                            color: roleCard.active ? kaiki.accent1 : kaiki.noteColor
                             Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                             font.family: kaiki.fontUI
                             font.pixelSize: 10
@@ -335,7 +380,7 @@ SettingsSection {
                         Text {
                             Layout.fillWidth: true
                             text: modelData.scope
-                            color: kaiki.muted
+                            color: kaiki.noteColor
                             font.family: kaiki.fontUI
                             font.pixelSize: 9
                             elide: Text.ElideRight
@@ -380,7 +425,7 @@ SettingsSection {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: 6
+                            radius: kaiki.corner(6)
                             color: kaiki.bg0
                             border.width: 1
                             border.color: searchBox.activeFocus ? kaiki.accent1 : kaiki.borderIn
@@ -411,7 +456,7 @@ SettingsSection {
                             Text {
                                 anchors.fill: parent
                                 text: "Search installed fonts..."
-                                color: kaiki.muted
+                                color: kaiki.noteColor
                                 font: parent.font
                                 visible: parent.text === "" && !parent.activeFocus
                             }
@@ -440,6 +485,8 @@ SettingsSection {
 
                 SettingList {
                     id: famList
+                    // Its rows set the selected role, so R resets that one.
+                    property string sourceKey: root.selectedRole
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     kaiki: root.kaiki
@@ -470,6 +517,7 @@ SettingsSection {
                 }
 
                 SettingList {
+                    id: fileList
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     kaiki: root.kaiki
@@ -477,11 +525,14 @@ SettingsSection {
                     spacing: 4
                     emptyText: "No imported fonts yet.\nDrop .ttf / .otf / .ttc files or click + Import."
                     onActivated: function(row) { root.applyRoleFont(root.selectedRole, row.family); }
+                    onRemoveAsked: function(row) { root.statusMessage("Press Delete or ✕ again to remove " + row.name + " for good", true); }
                     onRemoveRequested: function(row) { root.deleteManagedFont(row.name); }
                     delegate: FontFileRow {
+                        id: fileRow
+                        required property int index
                         kaiki: root.kaiki
                         onClicked: root.applyRoleFont(root.selectedRole, modelData.family)
-                        onRemoveClicked: root.deleteManagedFont(modelData.name)
+                        onRemoveClicked: fileList.askRemove(fileRow.index, fileRow.modelData)
                     }
                 }
             }

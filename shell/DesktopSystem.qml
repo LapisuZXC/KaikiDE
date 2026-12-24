@@ -111,7 +111,7 @@ Column {
     // (SettingStepper): an idle change rewrites hypridle.conf and restarts
     // hypridle, and holding a key down must not do that once per step.
     function set(field, v) {
-        if (!ready || v === value(field)) return;
+        if (!ready) return;
         var p = field.split(".");
         var patch = {};
         patch[p[0]] = {};

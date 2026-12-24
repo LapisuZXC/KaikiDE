@@ -27,6 +27,11 @@ Scope {
     property color ok: "#8fb89d"
     property color warn: "#cfc096"
     property color err: "#cf8c8c"
+    // Notes, hints and descriptions: `muted`, moved towards the text colours
+    // only as far as it takes to read small text (4.5:1, WCAG AA) on every
+    // background they sit on. No theme promises that for `muted` itself,
+    // which stays the colour of decoration.
+    readonly property color noteColor: readable(muted, [fg1, fg0, "#ffffff", "#000000"], [bg0, bg1, bg2])
     property int uiRadius: 14
     property int uiBorderWidth: 1
     property real uiGlowIntensity: 0.16
@@ -53,6 +58,58 @@ Scope {
         return s === "fast" ? 0.7 : (s === "smooth" ? 1.35 : 1);
     }
 
+    // The radius of a part of a panel: the theme's, up to what suits its size.
+    // A theme with square corners gets square parts.
+    function corner(max) {
+        return Math.min(uiRadius, max);
+    }
+
+    function luminance(c) {
+        function lin(v) { return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+        return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+    }
+
+    function contrast(a, b) {
+        var x = luminance(a), y = luminance(b);
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    }
+
+    // `from`, or the first mix of it with one of `towards`, in their order,
+    // that reads on all `grounds`. When none does, the mix that reads best.
+    function readable(from, towards, grounds) {
+        var best = from, bestRatio = 0;
+        for (var i = 0; i < towards.length; i++) {
+            var to = Qt.color(towards[i]);
+            for (var t = 0; t <= 10; t++) {
+                var k = t / 10;
+                var mix = Qt.rgba(from.r + (to.r - from.r) * k, from.g + (to.g - from.g) * k, from.b + (to.b - from.b) * k, 1);
+                var ratio = Math.min.apply(null, grounds.map(function(g) { return contrast(mix, g); }));
+                if (ratio >= 4.5) return mix;
+                if (ratio > bestRatio) { best = mix; bestRatio = ratio; }
+            }
+        }
+        return best;
+    }
+
+    // The letter keys by where they are on the keyboard: XKB keycodes, which
+    // are the kernel's plus 8.
+    readonly property var letterKeys: ({
+        24: Qt.Key_Q, 25: Qt.Key_W, 26: Qt.Key_E, 27: Qt.Key_R, 28: Qt.Key_T, 29: Qt.Key_Y, 30: Qt.Key_U, 31: Qt.Key_I, 32: Qt.Key_O, 33: Qt.Key_P,
+        34: Qt.Key_BracketLeft, 35: Qt.Key_BracketRight,
+        38: Qt.Key_A, 39: Qt.Key_S, 40: Qt.Key_D, 41: Qt.Key_F, 42: Qt.Key_G, 43: Qt.Key_H, 44: Qt.Key_J, 45: Qt.Key_K, 46: Qt.Key_L,
+        52: Qt.Key_Z, 53: Qt.Key_X, 54: Qt.Key_C, 55: Qt.Key_V, 56: Qt.Key_B, 57: Qt.Key_N, 58: Qt.Key_M
+    })
+
+    // The key of an event for a panel's letter shortcuts. A layout that is not
+    // Latin (Russian) gives its own letter as `event.key`, and Qt looks for a
+    // Latin one only with Ctrl held (qxkbcommon.cpp). Such a letter counts as
+    // the Latin one printed on the same key: on Wayland `nativeScanCode` is
+    // the XKB keycode (qwaylandinputdevice.cpp). Latin layouts are left alone.
+    function shortcutKey(event) {
+        if (event.key <= 0xff || event.key >= Qt.Key_Escape) return event.key;
+        return letterKeys[event.nativeScanCode] || event.key;
+    }
+
     // A path as a URL an Image loads: a name may hold a space, "#", "?" or "%".
     function fileUrl(path) {
         return "file://" + path.split("/").map(encodeURIComponent).join("/");
@@ -73,6 +130,11 @@ Scope {
     // reply carries it, so a write's reply and the events leave it alone.
     property var animSources: ({})
     property var overlaySources: ({})
+    // Why kaikid could not read anim.json or overlay.json, or "". The config
+    // above then holds older or placeholder values: keep moving and drawing by
+    // them, but do not show them as the user's settings.
+    property string animError: ""
+    property string overlayError: ""
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" } })
     // v1/desktop.status: idle times, key steps, how long the OSD stays. Null
     // until kaikid answers.
@@ -95,6 +157,12 @@ Scope {
 
     property int _nextId: 1
     property var _pending: ({})
+    // kaikid answers one connection's calls in order, so a call that takes
+    // seconds would hold every other panel, notifications included. These
+    // have a connection of their own, opened by the first of them.
+    readonly property var slowMethods: ["v1/theme.fonts_import", "v1/theme.fonts_delete", "v1/assets.import"]
+    property var _slowPending: ({})
+    property string _slowQueue: ""
 
     signal eventReceived(string topic, string eventType, var data)
 
@@ -105,15 +173,25 @@ Scope {
         }
         var id = client._nextId;
         client._nextId = id + 1;
+        var slow = slowMethods.indexOf(method) >= 0;
         if (cb) {
-            client._pending[id] = cb;
+            (slow ? client._slowPending : client._pending)[id] = cb;
         }
         var payload = { jsonrpc: "2.0", id: id, method: method };
         if (params !== undefined && params !== null) {
             payload.params = params;
         }
-        sock.write(JSON.stringify(payload) + "\n");
-        sock.flush();
+        var line = JSON.stringify(payload) + "\n";
+        if (!slow) {
+            sock.write(line);
+            sock.flush();
+        } else if (slowSock.connected) {
+            slowSock.write(line);
+            slowSock.flush();
+        } else {
+            client._slowQueue += line;
+            slowSock.connected = true;
+        }
     }
 
     // The connection went with calls still open: each caller hears that no
@@ -121,6 +199,17 @@ Scope {
     function failPending() {
         const calls = client._pending;
         client._pending = ({});
+        failCalls(calls);
+    }
+
+    function failSlow() {
+        const calls = client._slowPending;
+        client._slowPending = ({});
+        client._slowQueue = "";
+        failCalls(calls);
+    }
+
+    function failCalls(calls) {
         for (const id in calls) {
             try {
                 calls[id](null, { message: "kaikid went away before it answered" });
@@ -222,8 +311,10 @@ Scope {
     }
 
     function refreshAnim() {
-        call("v1/anim.status", null, function(res) {
+        call("v1/anim.status", null, function(res, err) {
+            if (err && connected) animError = err.message;
             if (!res) return;
+            animError = "";
             if (res.config) animConfig = res.config;
             animSources = res.sources || ({});
             if (res.resolution && res.resolution.effective_engine) {
@@ -235,8 +326,10 @@ Scope {
     }
 
     function refreshOverlay() {
-        call("v1/overlay.status", null, function(res) {
+        call("v1/overlay.status", null, function(res, err) {
+            if (err && connected) overlayError = err.message;
             if (!res) return;
+            overlayError = "";
             overlayConfig = res;
             overlaySources = res.sources || ({});
         });
@@ -279,9 +372,10 @@ Scope {
             return;
         }
         if (msg.id !== undefined && msg.id !== null) {
-            var cb = client._pending[msg.id];
+            var calls = client._pending[msg.id] ? client._pending : client._slowPending;
+            var cb = calls[msg.id];
             if (cb) {
-                delete client._pending[msg.id];
+                delete calls[msg.id];
                 cb(msg.result !== undefined ? msg.result : null, msg.error || null);
             }
             return;
@@ -341,6 +435,30 @@ Scope {
                 client.failPending();
             }
         }
+    }
+
+    Socket {
+        id: slowSock
+        path: client.sockPath
+
+        parser: SplitParser {
+            splitMarker: "\n"
+            onRead: function(line) {
+                client.handleLine(line);
+            }
+        }
+
+        onConnectionStateChanged: {
+            if (!slowSock.connected) {
+                client.failSlow();
+            } else if (client._slowQueue !== "") {
+                slowSock.write(client._slowQueue);
+                slowSock.flush();
+                client._slowQueue = "";
+            }
+        }
+        // A connection that never opened changes no state.
+        onError: if (!slowSock.connected) client.failSlow()
     }
 
     Timer {

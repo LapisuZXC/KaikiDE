@@ -38,12 +38,12 @@ func TestKeybindsGroupsFromDescriptionPrefix(t *testing.T) {
 	type row struct{ keys, group, subgroup, action, category string }
 	want := []row{
 		{"SUPER+T", "Apps", "", "Terminal (kitty)", "apps"},
+		{"SUPER+K", "Apps", "", "[Apps Krita", "apps"},
+		{"SUPER+B", "Apps", "", "Browser", "apps"},
 		{"SUPER+N", "System", "Notifications", "Notification center", "apps"},
 		{"SUPER+SHIFT+T", "Kaiki", "", "Theme switcher", "configuration"},
-		{"SUPER+K", "Apps", "", "[Apps Krita", "apps"},
 		{"SUPER+Q", "Windows", "", "Close active window", "windows"},
 		{"SUPER+V", "Windows", "", "Toggle floating window", "windows"},
-		{"SUPER+B", "Apps", "", "Browser", "apps"},
 		{"SUPER+1-0", "Workspaces", "", "Switch workspace (1-10)", "windows"},
 	}
 	if len(entries) != len(want) {

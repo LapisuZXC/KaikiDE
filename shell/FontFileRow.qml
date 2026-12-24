@@ -14,7 +14,7 @@ Rectangle {
 
     width: ListView.view.width
     height: 40
-    radius: 6
+    radius: kaiki.corner(6)
     color: rowMouse.containsMouse ? kaiki.bg2 : kaiki.bg1
     Behavior on color { ColorAnimation { duration: row.kaiki.hoverMs } }
     border.width: 1
@@ -57,7 +57,7 @@ Rectangle {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 text: row.modelData.name + " · " + row.modelData.size_kb + " KB"
-                color: row.kaiki.muted
+                color: row.kaiki.noteColor
                 font.family: row.kaiki.fontUI
                 font.pixelSize: 9
                 elide: Text.ElideRight
@@ -65,7 +65,7 @@ Rectangle {
         }
 
         Rectangle {
-            width: 22; height: 22; radius: 5
+            width: 22; height: 22; radius: row.kaiki.corner(5)
             color: delMouse.containsMouse ? row.kaiki.err : row.kaiki.bg0
             Behavior on color { ColorAnimation { duration: row.kaiki.hoverMs } }
             border.width: 1
@@ -74,7 +74,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: "✕"
-                color: delMouse.containsMouse ? row.kaiki.accent1Fg : row.kaiki.muted
+                color: delMouse.containsMouse ? row.kaiki.accent1Fg : row.kaiki.noteColor
                 Behavior on color { ColorAnimation { duration: row.kaiki.hoverMs } }
                 font.pixelSize: 10
                 font.bold: true

@@ -127,16 +127,7 @@ func (s *Service) ApplyThemePreset(ctx context.Context, themeID string, themeDef
 	if err != nil {
 		return ApplyReport{}, err
 	}
-	base := DefaultConfig()
-	if cfg.Engine != "" {
-		base.Engine = cfg.Engine
-	}
-	preset := themeDefault
-	if override, ok := cfg.Themes[themeID]; ok {
-		preset = override
-	}
-	next := base.WithPreset(preset)
-	next.Themes = cfg.Themes
+	next := cfg.lookOf(themeID, themeDefault)
 	if opts.DryRun {
 		return ApplyReport{
 			Config:        next,

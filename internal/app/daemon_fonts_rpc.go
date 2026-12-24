@@ -11,12 +11,14 @@ import (
 )
 
 type themeFontsSetParams struct {
-	ThemeID    string `json:"theme_id,omitempty"`
-	UI         string `json:"ui,omitempty"`
-	Mono       string `json:"mono,omitempty"`
-	CJK        string `json:"cjk,omitempty"`
-	Size       *int   `json:"size,omitempty"`
-	ResetTheme bool   `json:"reset_theme,omitempty"`
+	ThemeID string `json:"theme_id,omitempty"`
+	UI      string `json:"ui,omitempty"`
+	Mono    string `json:"mono,omitempty"`
+	CJK     string `json:"cjk,omitempty"`
+	Size    *int   `json:"size,omitempty"`
+	// Reset names the fields to return to the theme's own value.
+	Reset      []string `json:"reset,omitempty"`
+	ResetTheme bool     `json:"reset_theme,omitempty"`
 }
 
 type themeFontsImportParams struct {
@@ -49,7 +51,7 @@ func (d *daemonRuntime) rpcThemeFontsSet(ctx context.Context, raw json.RawMessag
 		CJK:  strings.TrimSpace(p.CJK),
 		Size: p.Size,
 	}
-	res, err := d.themeSvc.ApplyFonts(ctx, strings.TrimSpace(p.ThemeID), patch, p.ResetTheme)
+	res, err := d.themeSvc.ApplyFonts(ctx, strings.TrimSpace(p.ThemeID), patch, theme.FontsReset{Theme: p.ResetTheme, Fields: p.Reset})
 	// As for the look (rpcThemeUISet): when a target failed, fonts.json already
 	// holds the change, so the panels must still hear of it.
 	if err == nil || errors.Is(err, theme.ErrTargetFailed) {

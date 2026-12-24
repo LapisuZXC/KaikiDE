@@ -11,7 +11,7 @@ SettingsSection {
 
     sectionId: "files"
     title: "Files"
-    hint: "↑↓ · " + (!root.currentRow ? "" : root.currentRow.fold ? (root.currentRow.open ? "Enter fold · " : "Enter unfold · ") : "Enter open · Y copy path · " + (root.currentRow.section ? "G its section · " : "")) + "R reload"
+    hint: "↑↓/jk move · " + (!root.currentRow ? "" : root.currentRow.fold ? (root.currentRow.open ? "Enter fold · " : "Enter unfold · ") : "Enter open · Y copy path · " + (root.currentRow.section ? "G its section · " : "")) + "R reload"
     entryItem: fileList
 
     // kaikid's list, as it came.
@@ -181,7 +181,7 @@ SettingsSection {
             Layout.fillHeight: true
             kaiki: root.kaiki
             model: root.rows
-            emptyText: "No files listed: kaikid is not answering."
+            emptyText: root.kaiki.connected ? "Reading the files..." : ""
             onActivated: function(row) { root.activate(row); }
             delegate: FileRow {
                 required property int index

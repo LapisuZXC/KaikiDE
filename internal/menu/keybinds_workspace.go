@@ -2,90 +2,136 @@ package menu
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 )
 
-type wsGroupKey struct {
-	modmask int
-	move    bool
-}
-
-type wsGroupStats struct {
-	minWS      int
-	maxWS      int
-	count      int
+// digitFamily is what the binds of one collapsed row share. text is the author's
+// description with its number cut out, so binds that say different things never
+// share a row; offset is that number minus the digit, so a second bank
+// (workspaces 11-20) stays apart from the first.
+type digitFamily struct {
+	press      pressID
 	dispatcher string
-	label      bindLabel
+	before     string
+	after      string
+	numbered   bool
+	offset     int
 }
 
-func collectWorkspaceGroups(live []hypripc.Bind) map[wsGroupKey]*wsGroupStats {
-	groups := make(map[wsGroupKey]*wsGroupStats)
-	seen := make(map[string]struct{})
+type digitRun struct {
+	first, last int
+	label       bindLabel
+}
+
+var lastNumberRe = regexp.MustCompile(`^(.*?)(\d+)(\D*)$`)
+
+// collectDigitRuns finds the runs of two or more neighbouring digit keys that do
+// the same thing for a running number.
+func collectDigitRuns(live []hypripc.Bind) map[digitFamily][]digitRun {
+	digits := make(map[digitFamily][]int)
+	labels := make(map[digitFamily]bindLabel)
 	for _, b := range live {
-		key, wsNum, ok := parseWorkspaceDigitBind(b)
-		if !ok || parseBindLabel(b.Description).hidden {
+		label := parseBindLabel(b.Description)
+		family, digit, ok := parseDigitBind(b, label)
+		if !ok || label.hidden {
 			continue
 		}
-		dedup := fmt.Sprintf("%d:%t:%d", key.modmask, key.move, wsNum)
-		if _, dup := seen[dedup]; dup {
-			continue
+		if _, exists := labels[family]; !exists {
+			labels[family] = label
 		}
-		seen[dedup] = struct{}{}
-		st, exists := groups[key]
-		if !exists {
-			groups[key] = &wsGroupStats{minWS: wsNum, maxWS: wsNum, count: 1, dispatcher: b.Dispatcher, label: parseBindLabel(b.Description)}
-			continue
-		}
-		st.count++
-		if wsNum < st.minWS {
-			st.minWS = wsNum
-		}
-		if wsNum > st.maxWS {
-			st.maxWS = wsNum
+		digits[family] = append(digits[family], digit)
+	}
+
+	runs := make(map[digitFamily][]digitRun)
+	for family, found := range digits {
+		slices.Sort(found)
+		for _, digit := range slices.Compact(found) {
+			last := len(runs[family]) - 1
+			if last >= 0 && runs[family][last].last == digit-1 {
+				runs[family][last].last = digit
+				continue
+			}
+			runs[family] = append(runs[family], digitRun{first: digit, last: digit, label: labels[family]})
 		}
 	}
-	return groups
+	return runs
 }
 
-func collapsedWorkspaceEntry(key wsGroupKey, st *wsGroupStats) KeybindEntry {
-	keyRange := fmt.Sprintf("%d-%d", st.minWS, st.maxWS)
-	if st.minWS == 1 && st.maxWS == 10 {
-		keyRange = "1-0"
+// digitRunOf returns the run a bind belongs to, if it is long enough to collapse.
+func digitRunOf(b hypripc.Bind, runs map[digitFamily][]digitRun) (digitFamily, digitRun, bool) {
+	family, digit, ok := parseDigitBind(b, parseBindLabel(b.Description))
+	if !ok {
+		return digitFamily{}, digitRun{}, false
 	}
-	action := fmt.Sprintf("Switch workspace (%d-%d)", st.minWS, st.maxWS)
-	if key.move {
-		action = fmt.Sprintf("Move window to workspace (%d-%d)", st.minWS, st.maxWS)
+	for _, run := range runs[family] {
+		if digit >= run.first && digit <= run.last && run.last > run.first {
+			return family, run, true
+		}
 	}
-	return withGroup(KeybindEntry{
-		Keys:       NormalizeCombo(key.modmask, keyRange),
-		Action:     action,
-		Category:   CategoryWindows,
-		Dispatcher: st.dispatcher,
-		Source:     "live",
-	}, st.label)
+	return digitFamily{}, digitRun{}, false
 }
 
-func parseWorkspaceDigitBind(b hypripc.Bind) (wsGroupKey, int, bool) {
+func collapsedDigitEntry(family digitFamily, run digitRun, b hypripc.Bind) KeybindEntry {
+	numbers := fmt.Sprintf("%d-%d", run.first+family.offset, run.last+family.offset)
+	action := family.before + numbers + family.after
+	if !family.numbered {
+		action = family.before + " (" + numbers + ")"
+	}
+	b.Key = digitKey(run.first) + "-" + digitKey(run.last)
+	return newLiveEntry(b, run.label, action, CategoryWindows)
+}
+
+func parseDigitBind(b hypripc.Bind, label bindLabel) (digitFamily, int, bool) {
 	disp := strings.ToLower(strings.TrimSpace(b.Dispatcher))
-	var move bool
-	switch disp {
-	case "workspace", "focusworkspaceoncurrentmonitor":
-		move = false
-	case "movetoworkspace", "movetoworkspacesilent":
-		move = true
+	if !isMoveToWorkspace(disp) && disp != "workspace" && disp != "focusworkspaceoncurrentmonitor" {
+		return digitFamily{}, 0, false
+	}
+	key := strings.TrimSpace(b.Key)
+	if !isDigitKey(key) {
+		return digitFamily{}, 0, false
+	}
+	digit := digitPosition(key)
+	press := pressOf(b)
+	press.key = ""
+	family := digitFamily{press: press, dispatcher: disp, before: label.text}
+	number := b.Arg
+	switch {
+	case label.text != "":
+		parts := lastNumberRe.FindStringSubmatch(label.text)
+		if parts == nil {
+			return family, digit, true
+		}
+		family.before, number, family.after, family.numbered = parts[1], parts[2], parts[3], true
+	case isMoveToWorkspace(disp):
+		family.before = "Move window to workspace"
 	default:
-		return wsGroupKey{}, 0, false
+		family.before = "Switch workspace"
 	}
-	trimmedKey := strings.TrimSpace(b.Key)
-	if len(trimmedKey) != 1 || trimmedKey[0] < '0' || trimmedKey[0] > '9' {
-		return wsGroupKey{}, 0, false
+	n, err := strconv.Atoi(strings.TrimSpace(number))
+	if err != nil {
+		return digitFamily{}, 0, false
 	}
-	wsNum, err := strconv.Atoi(strings.TrimSpace(b.Arg))
-	if err != nil || wsNum < 1 || wsNum > 10 {
-		return wsGroupKey{}, 0, false
+	family.offset = n - digit
+	return family, digit, true
+}
+
+func isMoveToWorkspace(dispatcher string) bool {
+	return dispatcher == "movetoworkspace" || dispatcher == "movetoworkspacesilent"
+}
+
+// digitPosition is a digit's place on the keyboard row: 0 comes after 9.
+func digitPosition(key string) int {
+	if key == "0" {
+		return 10
 	}
-	return wsGroupKey{modmask: b.Modmask, move: move}, wsNum, true
+	return int(key[0] - '0')
+}
+
+func digitKey(position int) string {
+	return strconv.Itoa(position % 10)
 }

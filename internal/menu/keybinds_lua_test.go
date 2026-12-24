@@ -61,9 +61,9 @@ func TestKeybindsLuaBindsWithoutDescription(t *testing.T) {
 	want := []struct{ keys, action, category, source string }{
 		{"SUPER+Q", "Close active window", "windows", "merged"},
 		{"SUPER+V", "Toggle floating window", "windows", "merged"},
-		{"SUPER+E", "File manager (thunar)", "apps", "merged"},
-		{"SUPER+SHIFT+T", "Theme switcher", "configuration", "merged"},
-		{"SUPER+T", "Run command", "apps", "live"},
+		{"SUPER+E", "Runs a command (no description)", "apps", "live"},
+		{"SUPER+SHIFT+T", "Runs a command (no description)", "apps", "live"},
+		{"SUPER+T", "Runs a command (no description)", "apps", "live"},
 		{"SUPER+LEFT", "Focus left", "windows", "live"},
 		{"SUPER+MOUSE_DOWN", "Next workspace", "windows", "live"},
 		{"SUPER+MOUSE_UP", "Previous workspace", "windows", "live"},
@@ -139,8 +139,8 @@ func TestKeybindsHideCatalogCombosNotBoundLive(t *testing.T) {
 			t.Errorf("catalog combo %s is not bound live but shown: %+v", absent, e)
 		}
 	}
-	if e := byKeys["SUPER+E"]; e.Action != "File manager (thunar)" {
-		t.Errorf("SUPER+E = %+v, want catalog label kept for a bound combo", e)
+	if len(byKeys) != 2 {
+		t.Errorf("rows = %+v, want the two bound combos", byKeys)
 	}
 }
 
@@ -167,8 +167,8 @@ func TestKeybindsFollowConfigOrder(t *testing.T) {
 	for _, e := range entries {
 		got = append(got, e.Keys)
 	}
-	want := []string{"SUPER+T", "SUPER+E", "SUPER+Q", "SUPER+SHIFT+T", "SUPER+1-0", "SUPER+SHIFT+1-0", "SUPER+LEFT"}
+	want := []string{"SUPER+T", "SUPER+E", "SUPER+SHIFT+T", "SUPER+Q", "SUPER+1-0", "SUPER+SHIFT+1-0", "SUPER+LEFT"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("order = %v, want config order %v", got, want)
+		t.Fatalf("order = %v, want config order within each group %v", got, want)
 	}
 }

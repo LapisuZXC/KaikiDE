@@ -30,10 +30,23 @@ Rectangle {
     property bool overridden: false
     // SettingsSection collects the items that carry this as its focus stops.
     property bool settingFocusable: true
+    // The hub does not take a digit for a section while a number has the
+    // keyboard: someone typing a value would land in another section.
+    readonly property bool settingIsNumber: true
     // The value on screen: the steps not yet sent or not yet answered, else
     // `value`. An answer that never comes (an error) gives way to `value`.
     readonly property int shown: pending.running || settle.running ? pendingValue : value
     property int pendingValue: 0
+    // The value last sent, which counts instead of `value` until it is
+    // answered: stepping back to `value` meanwhile is a change to send.
+    property int sentValue: 0
+
+    function sendPending() {
+        if (pendingValue === (settle.running ? sentValue : value)) return;
+        sentValue = pendingValue;
+        settle.restart();
+        stepper.moved(pendingValue);
+    }
 
     signal moved(int value)
     // R: the owner decides what a reset is (a default, a dropped override).
@@ -54,23 +67,20 @@ Rectangle {
 
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 32
-    radius: 8
+    radius: kaiki.corner(8)
     color: kaiki.bg0
     border.width: 1
     border.color: kaiki.borderIn
 
-    onValueChanged: settle.stop()
+    // An answer to an earlier step is not yet the one waited for.
+    onValueChanged: if (value === sentValue) settle.stop()
     // The hub is unloaded when it closes: a step still waiting goes out now.
-    Component.onDestruction: if (pending.running && pendingValue !== value) stepper.moved(pendingValue)
+    Component.onDestruction: if (pending.running) sendPending()
 
     Timer {
         id: pending
         interval: 350
-        onTriggered: {
-            if (stepper.pendingValue === stepper.value) return;
-            settle.restart();
-            stepper.moved(stepper.pendingValue);
-        }
+        onTriggered: stepper.sendPending()
     }
     Timer {
         id: settle
@@ -80,11 +90,12 @@ Rectangle {
     Keys.onPressed: function(event) {
         if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
         var by = (event.modifiers & Qt.ShiftModifier) ? bigStep : step;
-        if (event.key === Qt.Key_Left || event.key === Qt.Key_H) {
+        var key = kaiki.shortcutKey(event);
+        if (key === Qt.Key_Left || key === Qt.Key_H) {
             nudge(-by);
-        } else if (event.key === Qt.Key_Right || event.key === Qt.Key_L) {
+        } else if (key === Qt.Key_Right || key === Qt.Key_L) {
             nudge(by);
-        } else if (event.key === Qt.Key_R) {
+        } else if (key === Qt.Key_R) {
             pending.stop();
             settle.stop();
             stepper.resetRequested();
@@ -126,7 +137,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: isValue ? Math.max(58, partText.implicitWidth + 12) : 22
                 height: 22
-                radius: 6
+                radius: stepper.kaiki.corner(6)
                 color: isValue ? "transparent" : (partMouse.containsMouse && !atEnd ? stepper.kaiki.bg2 : stepper.kaiki.bg1)
                 border.width: isValue ? 0 : 1
                 border.color: stepper.kaiki.borderIn
@@ -160,7 +171,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: stepper.defaultValue >= stepper.from && stepper.shown !== stepper.defaultValue
             text: "default " + stepper.display(stepper.defaultValue)
-            color: stepper.kaiki.muted
+            color: stepper.kaiki.noteColor
             font.family: stepper.kaiki.fontUI
             font.pixelSize: 10
         }

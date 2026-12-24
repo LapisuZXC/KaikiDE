@@ -77,7 +77,7 @@ Column {
     // (SettingStepper): every change re-renders the Hyprland config and
     // reloads it, and holding a key down must not do that once per step.
     function set(field, v) {
-        if (!ready || v === value(field)) return;
+        if (!ready) return;
         var patch = {};
         patch[field] = v;
         var what = field.replace(/_/g, " ") + " " + v;
@@ -127,9 +127,9 @@ Column {
     }
 
     Text {
-        visible: !look.kaiki.connected || !look.ready
-        text: look.kaiki.connected ? "Reading the settings..." : "kaikid is not running: the settings cannot be read or changed."
-        color: look.kaiki.connected ? look.kaiki.muted : look.kaiki.warn
+        visible: look.kaiki.connected && !look.ready
+        text: "Reading the settings..."
+        color: look.kaiki.noteColor
         font.family: look.kaiki.fontUI
         font.pixelSize: 11
     }
@@ -197,6 +197,7 @@ Column {
     SettingDropdown {
         id: cursorPicker
         kaiki: look.kaiki
+        maxWidth: look.width
         popupHost: look.popupHost
         visible: look.ready
         title: "Cursor"

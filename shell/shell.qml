@@ -116,10 +116,14 @@ ShellRoot {
         id: win
         visible: root.activePanel !== ""
         property var meta: root.panelMeta[root.activePanel] || ({ title: "", width: 640, height: 440, source: "" })
-        implicitWidth: meta.width
-        implicitHeight: meta.height
-        minimumSize: Qt.size(meta.width, meta.height)
-        maximumSize: Qt.size(meta.width, meta.height)
+        // A small or scaled screen may be smaller than the panel: it then
+        // takes what the screen has, less some room for the bar and gaps.
+        readonly property int panelWidth: screen ? Math.min(meta.width, screen.width - 40) : meta.width
+        readonly property int panelHeight: screen ? Math.min(meta.height, screen.height - 80) : meta.height
+        implicitWidth: panelWidth
+        implicitHeight: panelHeight
+        minimumSize: Qt.size(panelWidth, panelHeight)
+        maximumSize: Qt.size(panelWidth, panelHeight)
         title: "KaikiDE · " + meta.title
         color: "transparent"
 
@@ -148,7 +152,9 @@ ShellRoot {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 16
+                // Clear of a wide border and of the corner's curve, which
+                // cuts 0.3 of the radius off a square corner.
+                anchors.margins: Math.max(16, Math.ceil(kaiki.uiBorderWidth + 0.3 * kaiki.uiRadius) + 4)
                 spacing: 12
 
                 Item {
@@ -181,7 +187,7 @@ ShellRoot {
                             color: kaiki.bg2
                             border.width: 1
                             border.color: kaiki.borderIn
-                            radius: Math.max(4, Math.min(kaiki.uiRadius, 8))
+                            radius: kaiki.corner(8)
                             implicitWidth: themeBadgeTxt.implicitWidth + 16
                             implicitHeight: 26
 
@@ -200,7 +206,7 @@ ShellRoot {
                         Rectangle {
                             width: 28
                             height: 28
-                            radius: Math.max(4, Math.min(kaiki.uiRadius, 8))
+                            radius: kaiki.corner(8)
                             color: closeMouse.containsMouse ? kaiki.err : kaiki.bg2
                             Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                             border.width: 1

@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 )
@@ -121,12 +124,58 @@ type SettingsPatch struct {
 	Layout  *string     `json:"layout,omitempty"`
 	History *bool       `json:"history,omitempty"`
 	Popup   *PopupPatch `json:"popup,omitempty"`
-	Reset   bool        `json:"reset,omitempty"`
+	Reset   Reset       `json:"reset,omitzero"`
+}
+
+// Reset names what a patch returns to the defaults. In JSON it is `true` for
+// every setting, or a list of fields by the names the sources use:
+// ["layout", "popup.low_ms"].
+type Reset struct {
+	All    bool
+	Fields []string
+}
+
+// IsZero reports whether nothing is reset; encoding/json asks for omitzero.
+func (r Reset) IsZero() bool { return !r.All && len(r.Fields) == 0 }
+
+// MarshalJSON writes the form UnmarshalJSON reads.
+func (r Reset) MarshalJSON() ([]byte, error) {
+	if len(r.Fields) > 0 && !r.All {
+		return json.Marshal(r.Fields)
+	}
+	return json.Marshal(r.All)
+}
+
+// UnmarshalJSON takes a boolean or a list of field names.
+func (r *Reset) UnmarshalJSON(raw []byte) error {
+	*r = Reset{}
+	if json.Unmarshal(raw, &r.All) == nil {
+		return nil
+	}
+	if err := json.Unmarshal(raw, &r.Fields); err != nil {
+		return fmt.Errorf("%w: reset must be true or a list of fields", ErrBadSettings)
+	}
+	return nil
+}
+
+// drop removes the fields from the file's "popup" object or the top-level keys.
+func (r Reset) drop(keys, popup map[string]json.RawMessage) error {
+	for _, f := range r.Fields {
+		switch f {
+		case "layout", "history":
+			delete(keys, f)
+		case "popup.low_ms", "popup.normal_ms", "popup.max":
+			delete(popup, strings.TrimPrefix(f, "popup."))
+		default:
+			return fmt.Errorf("%w: unknown field %q (one of layout, history, popup.low_ms, popup.normal_ms, popup.max)", ErrBadSettings, f)
+		}
+	}
+	return nil
 }
 
 // Empty reports whether the patch asks for nothing, which makes it a read.
 func (p SettingsPatch) Empty() bool {
-	return p.Layout == nil && p.History == nil && p.Popup == nil && !p.Reset
+	return p.Layout == nil && p.History == nil && p.Popup == nil && p.Reset.IsZero()
 }
 
 // ParseSettings reads the settings from the file's top-level keys. A layout
@@ -165,53 +214,69 @@ func clampOr(v *int, def, lo, hi int) int {
 }
 
 // Apply makes the change in the file's top-level keys, leaving every key and
-// popup field it does not name. On an error the keys are as they were.
+// popup field it does not name. A field named in Reset goes even when the
+// patch sets it too; Reset.All goes first, so the patch lands on the defaults.
+// On an error the keys are as they were.
 func (p SettingsPatch) Apply(keys map[string]json.RawMessage) error {
 	if p.Layout != nil && *p.Layout != LayoutTalismans && *p.Layout != LayoutStacks {
 		return fmt.Errorf("%w: layout must be %s or %s", ErrBadSettings, LayoutTalismans, LayoutStacks)
 	}
-	popup, err := p.popupKey(keys["popup"])
-	if err != nil {
-		return err
-	}
-	if p.Reset {
-		delete(keys, "layout")
-		delete(keys, "history")
-		delete(keys, "popup")
+	next := maps.Clone(keys)
+	if p.Reset.All {
+		for _, key := range []string{"layout", "history", "popup"} {
+			delete(next, key)
+		}
 	}
 	if p.Layout != nil {
-		keys["layout"], _ = json.Marshal(*p.Layout)
+		next["layout"], _ = json.Marshal(*p.Layout)
 	}
 	if p.History != nil {
-		keys["history"], _ = json.Marshal(*p.History)
+		next["history"], _ = json.Marshal(*p.History)
 	}
-	if popup != nil {
-		keys["popup"] = popup
+	if err := p.applyPopup(next); err != nil {
+		return err
+	}
+	clear(keys)
+	maps.Copy(keys, next)
+	return nil
+}
+
+// applyPopup merges the patch into the "popup" object and drops what Reset
+// names, there and in keys. An object nothing is left of goes too.
+func (p SettingsPatch) applyPopup(keys map[string]json.RawMessage) error {
+	popup := map[string]json.RawMessage{}
+	resets := slices.ContainsFunc(p.Reset.Fields, func(f string) bool { return strings.HasPrefix(f, "popup.") })
+	old := keys["popup"]
+	if (p.Popup != nil || resets) && len(old) > 0 && string(old) != "null" {
+		if err := json.Unmarshal(old, &popup); err != nil {
+			return fmt.Errorf("%w: popup is not an object", ErrBadSettings)
+		}
+	}
+	if err := p.Popup.merge(popup); err != nil {
+		return err
+	}
+	if err := p.Reset.drop(keys, popup); err != nil {
+		return err
+	}
+	switch {
+	case len(popup) > 0:
+		keys["popup"], _ = json.Marshal(popup)
+	case resets:
+		delete(keys, "popup")
 	}
 	return nil
 }
 
-// popupKey is the file's "popup" value with the patch merged in, or nil when
-// the patch does not touch it.
-func (p SettingsPatch) popupKey(old json.RawMessage) (json.RawMessage, error) {
-	if p.Popup == nil {
-		return nil, nil
+// merge sets the fields the patch names; a nil patch names none.
+func (p *PopupPatch) merge(fields map[string]json.RawMessage) error {
+	if p == nil {
+		return nil
 	}
-	fields := map[string]json.RawMessage{}
-	if !p.Reset && len(old) > 0 && string(old) != "null" {
-		if err := json.Unmarshal(old, &fields); err != nil {
-			return nil, fmt.Errorf("%w: popup is not an object", ErrBadSettings)
-		}
-	}
-	err := errors.Join(
-		setPopupField(fields, "low_ms", p.Popup.LowMS, popupMinMS, popupMaxMS),
-		setPopupField(fields, "normal_ms", p.Popup.NormalMS, popupMinMS, popupMaxMS),
-		setPopupField(fields, "max", p.Popup.Max, popupMinCount, popupMaxCount),
+	return errors.Join(
+		setPopupField(fields, "low_ms", p.LowMS, popupMinMS, popupMaxMS),
+		setPopupField(fields, "normal_ms", p.NormalMS, popupMinMS, popupMaxMS),
+		setPopupField(fields, "max", p.Max, popupMinCount, popupMaxCount),
 	)
-	if err != nil || len(fields) == 0 {
-		return nil, err
-	}
-	return json.Marshal(fields)
 }
 
 func setPopupField(fields map[string]json.RawMessage, name string, v *int, lo, hi int) error {

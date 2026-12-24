@@ -56,7 +56,7 @@ func TestDeleteKeepsAFontAnotherThemeUses(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tt.override != "" {
-				if _, err := svc.ApplyFonts(ctx, "yomi", theme.FontConfig{UI: tt.override}, false); err != nil {
+				if _, err := svc.ApplyFonts(ctx, "yomi", theme.FontConfig{UI: tt.override}, theme.FontsReset{}); err != nil {
 					t.Fatal(err)
 				}
 			}

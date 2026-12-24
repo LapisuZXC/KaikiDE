@@ -21,7 +21,17 @@ type overlayToggleParams struct {
 // "themes" key is not part of it; the per-theme map is the daemon's to keep.
 type overlaySetParams struct {
 	overlay.Patch
-	ResetTheme bool `json:"reset_theme,omitempty"`
+	// ThemeID is the theme the client shows; empty means the active one.
+	ThemeID string `json:"theme_id,omitempty"`
+	// Reset names the fields to return to the theme's own value: "clock.style".
+	Reset      []string `json:"reset,omitempty"`
+	ResetTheme bool     `json:"reset_theme,omitempty"`
+}
+
+// overlaySetResult is the saved config with the theme the look was saved for.
+type overlaySetResult struct {
+	overlay.Config
+	ThemeID string `json:"theme_id,omitempty"`
 }
 
 func buildOverlayManager() *overlay.Manager {
@@ -209,24 +219,31 @@ func (d *daemonRuntime) handleOverlaySet(raw json.RawMessage) (any, *protocol.RP
 	// reading its id and saving the clock look under it.
 	d.themeMu.Lock()
 	defer d.themeMu.Unlock()
-	curThemeID, _ := d.themeSvc.CurrentID()
-	saved, err := d.saveOverlayConfig(curThemeID, p)
+	target, err := d.settingsTheme(p.ThemeID)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	saved, err := d.saveOverlayConfig(target, p)
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
 	d.publishEvent(protocol.TopicOverlay, "updated", saved)
-	return saved, nil
+	return overlaySetResult{Config: saved, ThemeID: target.id}, nil
 }
 
-func (d *daemonRuntime) saveOverlayConfig(curThemeID string, p overlaySetParams) (overlay.Config, error) {
-	if !p.ResetTheme {
-		return d.overlayMgr.Update(curThemeID, p.Patch)
-	}
-	var preset overlay.ClockPreset
-	if curThemeID != "" {
-		if resolved, loadErr := d.themeSvc.Load(curThemeID); loadErr == nil {
-			preset = clockPresetFromTheme(resolved.Clock)
+func (d *daemonRuntime) saveOverlayConfig(target settingsTarget, p overlaySetParams) (overlay.Config, error) {
+	own := clockPresetFromTheme(target.theme.Clock)
+	switch {
+	case p.ResetTheme && target.inactive:
+		if err := d.overlayMgr.RemoveThemeOverride(target.id); err != nil {
+			return overlay.Config{}, err
 		}
+		return d.overlayMgr.Config()
+	case p.ResetTheme:
+		return d.overlayMgr.ResetThemeOverride(target.id, own)
 	}
-	return d.overlayMgr.ResetThemeOverride(curThemeID, preset)
+	return d.overlayMgr.EditTheme(overlay.Edit{
+		ThemeID: target.id, ThemeDefault: own, Inactive: target.inactive,
+		Patch: p.Patch, Reset: p.Reset,
+	})
 }

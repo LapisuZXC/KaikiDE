@@ -2,94 +2,180 @@ package menu
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 )
+
+// undescribedCommand labels a bind Hyprland gives no text and no command for.
+// The catalog's label for the combo would be a guess the user may have overridden.
+const undescribedCommand = "Runs a command (no description)"
+
+// Triggers of a bind that does not fire on a plain press.
+const (
+	triggerHold    = "hold"
+	triggerRelease = "release"
+)
+
+// pressID identifies one press: binds that share it fire together.
+type pressID struct {
+	submap  string
+	modmask int
+	key     string
+	trigger string
+}
+
+// bindID identifies a bind for the reference: a config file sourced twice adds
+// nothing, while the same key with another action does.
+type bindID struct {
+	pressID
+	dispatcher  string
+	arg         string
+	description string
+}
+
+func pressOf(b hypripc.Bind) pressID {
+	return pressID{
+		submap:  strings.TrimSpace(b.Submap),
+		modmask: b.Modmask,
+		key:     strings.ToUpper(bindKey(b)),
+		trigger: bindTrigger(b),
+	}
+}
+
+func bindTrigger(b hypripc.Bind) string {
+	switch {
+	case b.LongPress:
+		return triggerHold
+	case b.Release:
+		return triggerRelease
+	default:
+		return ""
+	}
+}
 
 // mergeKeybinds lists live binds in Hyprland's registration order, which is the
 // order of the user's config, so reordering `hl.bind` lines reorders the reference.
 // The catalog only labels combos Hyprland actually binds: a default the user never
 // bound would document a dead shortcut.
 func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind) []KeybindEntry {
-	live = normalizeLuaBinds(live)
+	live = distinctBinds(normalizeLuaBinds(live))
 	catalog := make(map[string]KeybindEntry, len(curated))
 	for _, entry := range curated {
 		catalog[strings.ToUpper(entry.Keys)] = entry
 	}
-	wsGroups := collectWorkspaceGroups(live)
-
-	out := make([]KeybindEntry, 0, len(live))
-	seen := make(map[string]struct{})
+	runs := collectDigitRuns(live)
+	presses := make(map[pressID]int)
 	for _, b := range live {
-		entry, ok := liveEntryInOrder(b, catalog, wsGroups)
+		presses[pressOf(b)]++
+	}
+
+	type shownRun struct {
+		family digitFamily
+		first  int
+	}
+	shown := make(map[shownRun]bool)
+	out := make([]KeybindEntry, 0, len(live))
+	for _, b := range live {
+		if family, run, ok := digitRunOf(b, runs); ok {
+			id := shownRun{family, run.first}
+			if !shown[id] {
+				shown[id] = true
+				out = append(out, collapsedDigitEntry(family, run, b))
+			}
+			continue
+		}
+		entry, ok := liveEntry(b, catalog)
 		if !ok {
 			continue
 		}
-		if _, dup := seen[entry.Keys]; dup {
+		// Without a key name two binds cannot be told to share a key.
+		entry.AlsoBound = bindKey(b) != "" && presses[pressOf(b)] > 1
+		out = append(out, entry)
+	}
+	return gatherGroups(out)
+}
+
+// distinctBinds drops hidden binds and exact repeats.
+func distinctBinds(live []hypripc.Bind) []hypripc.Bind {
+	seen := make(map[bindID]struct{}, len(live))
+	out := make([]hypripc.Bind, 0, len(live))
+	for _, b := range live {
+		id := bindID{pressOf(b), b.Dispatcher, b.Arg, b.Description}
+		if _, repeat := seen[id]; repeat || parseBindLabel(b.Description).hidden {
 			continue
 		}
-		seen[entry.Keys] = struct{}{}
-		out = append(out, entry)
+		seen[id] = struct{}{}
+		out = append(out, b)
 	}
 	return out
 }
 
-// liveEntryInOrder returns the row a bind contributes at its position: a whole
-// collapsed workspace range for the first bind of the range, or its own entry.
-func liveEntryInOrder(b hypripc.Bind, catalog map[string]KeybindEntry, wsGroups map[wsGroupKey]*wsGroupStats) (KeybindEntry, bool) {
-	label := parseBindLabel(b.Description)
-	if label.hidden {
-		return KeybindEntry{}, false
+// gatherGroups puts the rows of a group together, at the group's first place, so
+// a bind added at the end of the config does not open a second section.
+func gatherGroups(entries []KeybindEntry) []KeybindEntry {
+	places := make(map[string]int)
+	names := make([]string, 0)
+	for i, entry := range entries {
+		key := strings.ToLower(entry.Group)
+		place, exists := places[key]
+		if !exists {
+			place = len(names)
+			places[key] = place
+			names = append(names, entry.Group)
+		}
+		entries[i].Group = names[place]
 	}
-	if key, _, ok := parseWorkspaceDigitBind(b); ok && wsGroups[key].count >= 2 {
-		return collapsedWorkspaceEntry(key, wsGroups[key]), true
-	}
-	combo := NormalizeCombo(b.Modmask, b.Key)
-	if combo == "" || isHardwareKey(b.Key) {
-		return KeybindEntry{}, false
-	}
-	b.Description = label.text
-	entry := buildLiveKeybindEntry(combo, b)
-	if curated, exists := catalog[combo]; exists {
-		entry = reconcileCatalogEntry(curated, entry, b)
-	}
-	return withGroup(entry, label), true
+	slices.SortStableFunc(entries, func(a, b KeybindEntry) int {
+		return places[strings.ToLower(a.Group)] - places[strings.ToLower(b.Group)]
+	})
+	return entries
 }
 
-func buildLiveKeybindEntry(combo string, b hypripc.Bind) KeybindEntry {
-	action := strings.TrimSpace(b.Description)
+func liveEntry(b hypripc.Bind, catalog map[string]KeybindEntry) (KeybindEntry, bool) {
+	combo := NormalizeCombo(b.Modmask, bindKey(b))
+	if combo == "" {
+		return KeybindEntry{}, false
+	}
+	label := parseBindLabel(b.Description)
+	action := label.text
 	if action == "" {
 		action = describeLiveBind(b.Dispatcher, b.Arg)
 	}
 	if action == "" {
-		action = "Run command"
+		action = undescribedCommand
 	}
-	return KeybindEntry{
-		Keys:       combo,
-		Action:     action,
-		Category:   classifyLiveBind(b.Dispatcher, b.Arg+" "+b.Description),
-		Command:    extractExecCommand(b.Dispatcher, b.Arg),
-		Dispatcher: b.Dispatcher,
-		Source:     "live",
+	category := classifyLiveBind(b.Dispatcher, b.Arg+" "+label.text)
+	entry := newLiveEntry(b, label, action, category)
+	entry.Command = extractExecCommand(b.Dispatcher, b.Arg)
+	entry.hardware = isHardwareKey(b.Key) && b.Modmask&^lockModifiers == 0
+	if curated, exists := catalog[combo]; exists && b.Submap == "" && catalogMatchesLive(curated, b, category, entry.Command) {
+		entry.Source = "merged"
+		if label.text == "" {
+			entry.Action = curated.Action
+		}
 	}
+	return entry, true
 }
 
-func reconcileCatalogEntry(curated, liveEntry KeybindEntry, raw hypripc.Bind) KeybindEntry {
-	// Without the command there is nothing to contradict the catalog for this combo.
-	hidden := liveCommandHidden(raw.Dispatcher, liveEntry.Command)
-	if !hidden && !catalogMatchesLive(curated, raw, liveEntry.Category, liveEntry.Command) {
-		return liveEntry
+func newLiveEntry(b hypripc.Bind, label bindLabel, action, category string) KeybindEntry {
+	key := bindKey(b)
+	entry := withGroup(KeybindEntry{
+		Keys:       NormalizeCombo(b.Modmask, key),
+		Caps:       keyCaps(b.Modmask, key),
+		Action:     action,
+		Category:   category,
+		Dispatcher: b.Dispatcher,
+		Source:     "live",
+		Submap:     strings.TrimSpace(b.Submap),
+		Trigger:    bindTrigger(b),
+	}, label)
+	if entry.Submap != "" {
+		// These keys work only inside the submap, so they never sit among global ones.
+		entry.Group = "In " + strings.TrimSuffix(entry.Submap, " mode") + " mode"
 	}
-	curated.Dispatcher = raw.Dispatcher
-	if liveEntry.Command != "" {
-		curated.Command = liveEntry.Command
-	}
-	if desc := strings.TrimSpace(raw.Description); desc != "" {
-		curated.Action = desc
-	}
-	curated.Source = "merged"
-	return curated
+	return entry
 }
 
 func catalogMatchesLive(curated KeybindEntry, raw hypripc.Bind, liveCategory, liveCmd string) bool {

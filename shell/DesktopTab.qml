@@ -8,8 +8,9 @@ SettingsSection {
 
     sectionId: "desktop"
     title: "Desktop"
+    listOpen: look.pickerOpen
     hint: look.pickerOpen ? "↑↓/jk move · Home/End · Enter pick"
-        : (sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl change · Shift bigger steps · Enter pick · R row default")
+        : (onNumber ? "↑↓/jk move · ←→/hl change · Shift bigger steps · R row default" : "↑↓/jk move · Enter pick · R row default")
     // The two halves name their fields differently ("radius", "idle.lock").
     sources: Object.assign({}, look.sources, system.sources)
 

@@ -296,7 +296,8 @@ func TestNotifySettingsCLICoversEveryPatchField(t *testing.T) {
 			if ft.Kind() == reflect.Pointer {
 				ft = ft.Elem()
 			}
-			if ft.Kind() == reflect.Struct {
+			// A type with its own JSON form ("reset") is one field to a client.
+			if ft.Kind() == reflect.Struct && !ft.Implements(reflect.TypeFor[json.Marshaler]()) {
 				walk(name+".", ft)
 				continue
 			}

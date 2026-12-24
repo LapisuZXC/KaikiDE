@@ -61,7 +61,7 @@ Row {
             bold: on
             textSize: choice.textSize
             padding: choice.chipPadding
-            radius: choice.chipRadius
+            radius: choice.kaiki.corner(choice.chipRadius)
             implicitHeight: choice.chipHeight
             width: choice.chipWidth > 0 ? choice.chipWidth : implicitWidth
             onClicked: choice.picked(optionId)
