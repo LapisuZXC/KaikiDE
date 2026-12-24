@@ -20,7 +20,7 @@ type arrowFamily struct {
 // foldArrows turns four binds that do one thing in four directions into one row,
 // at the place of the first. A family with a missing arrow, a second bind on one
 // of its keys or a command the picker can run stays as it is.
-func foldArrows(entries []KeybindEntry) []KeybindEntry {
+func foldArrows(entries []KeybindEntry, names keyTable) []KeybindEntry {
 	arrows := make(map[arrowFamily][]string)
 	for _, entry := range entries {
 		if family, arrow, ok := parseArrowBind(entry); ok && !slices.Contains(arrows[family], arrow) {
@@ -40,14 +40,14 @@ func foldArrows(entries []KeybindEntry) []KeybindEntry {
 			continue
 		}
 		shown[family] = len(out)
-		out = append(out, foldedArrowEntry(entry, family))
+		out = append(out, foldedArrowEntry(entry, family, names))
 	}
 	return out
 }
 
-func foldedArrowEntry(entry KeybindEntry, family arrowFamily) KeybindEntry {
+func foldedArrowEntry(entry KeybindEntry, family arrowFamily, names keyTable) KeybindEntry {
 	for _, key := range arrowKeys() {
-		entry.FinalCaps = append(entry.FinalCaps, keyLabel(key))
+		entry.FinalCaps = append(entry.FinalCaps, names.label(key))
 	}
 	entry.Keys = family.mods + arrowsKey
 	entry.Caps = append(slices.Clone(entry.Caps[:len(entry.Caps)-1]), strings.Join(entry.FinalCaps, " "))
