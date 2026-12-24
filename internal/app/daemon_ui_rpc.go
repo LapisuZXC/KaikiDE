@@ -25,7 +25,10 @@ type assetsListParams struct {
 }
 
 type assetsListResult struct {
-	ThemeID string                  `json:"theme_id"`
+	ThemeID string `json:"theme_id"`
+	// Current is the path of the wallpaper the theme uses; empty when it was
+	// never applied. It may name a file outside Items.
+	Current string                  `json:"current,omitempty"`
 	Items   []assets.WallpaperEntry `json:"items"`
 }
 
@@ -161,7 +164,11 @@ func (d *daemonRuntime) rpcAssetsList(_ context.Context, raw json.RawMessage) (a
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	return assetsListResult{ThemeID: themeID, Items: items}, nil
+	return assetsListResult{
+		ThemeID: themeID,
+		Current: d.themeSvc.LoadState().Wallpapers[themeID],
+		Items:   items,
+	}, nil
 }
 
 func (d *daemonRuntime) rpcAssetsImport(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {

@@ -111,6 +111,16 @@ func TestDaemonUIRPCsOverSocket(t *testing.T) {
 		t.Fatalf("v1/theme.set_wallpaper = (%+v, %v)", setWPRes, err)
 	}
 
+	// The hub marks the wallpaper in use, so the list names it.
+	var used struct {
+		Current string `json:"current"`
+	}
+	if err := client.Call(context.Background(), protocol.MethodAssetsList, map[string]string{
+		"theme_id": "yomi",
+	}, &used); err != nil || used.Current != setWPRes.Path {
+		t.Fatalf("v1/assets.list current = (%q, %v), want %q", used.Current, err, setWPRes.Path)
+	}
+
 	// 4. keybinds.list
 	var binds []menu.KeybindEntry
 	if err := client.Call(context.Background(), protocol.MethodKeybindsList, map[string]string{
