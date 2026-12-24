@@ -166,6 +166,11 @@ components:
   layout:
     in: layout
 
+  # Reads the keybinds of a Hyprland Lua config as text: leaf package.
+  # deploy warns about a pack's clashing keys with it, app tells the keybind list which file a bind is in.
+  hyprBinds:
+    in: hyprbinds
+
   # Declarative Arch install, base/extras profiles, shell integration, and snapshot rollback.
   deploy:
     in: deploy
@@ -176,6 +181,7 @@ deps:
       - protocol
   app:
     mayDependOn:
+      - hyprBinds
       - platformAtomicFile
       - protocol
       - platformIPC
@@ -275,6 +281,7 @@ deps:
       - origin
   deploy:
     mayDependOn:
+      - hyprBinds
       - platformAtomicFile
       - configsFiles
       - layout
