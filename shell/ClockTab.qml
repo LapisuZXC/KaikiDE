@@ -109,10 +109,8 @@ SettingsSection {
             }
 
             SettingHeading { sub: true; kaiki: tab.kaiki; title: "Position"; overridden: tab.overridden("clock.position") }
-            SettingChoice {
-                Layout.fillWidth: true
+            ClockPlaces {
                 kaiki: tab.kaiki
-                options: ["top-left", "top-center", "top-right", "center", "bottom-left", "bottom-right"]
                 value: tab.clock.position || ""
                 sourceKey: "clock.position"
                 onPicked: function(id) { tab.send({ position: id }); }

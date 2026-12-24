@@ -8,6 +8,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Notification layout** can be "Follow the style" (`kaiki notify layout follow`), which is also what a reset gives.
 - **Marks for your own keybind groups:** `[Games:遊|Steam] Library` in a description puts 遊 beside the group Games.
 - **Settings has one form in every section:** a title at the left and its control in one column at the right, real switches in place of "X: ON" buttons, a flat list of sections, and the reset at the right end of the group it resets. Sounds and Calendar have reset buttons too.
+- **Settings shows what you pick:** the position of the desktop clock is chosen on a small screen, by click or with the arrows, and Kaiki and Plain each have a small drawing in the colours of the theme.
 - **Settings speaks plainly:** themes go by their name, "For this theme" and "For every theme" say how far a setting reaches, and no text is smaller than 11 px.
 - **Glow moved** from Desktop to Notifications as "Talisman glow", the one thing it changes; it shows for talismans in a dark theme. Desktop's "Theme default" no longer resets the glow and the card shape.
 - **The font list** shows each name in the UI font with a sample beside it, so the name of a symbol font can be read.

@@ -12,7 +12,7 @@ SettingsSection {
     entryItem: styleChoice
     listOpen: look.pickerOpen
     hint: look.pickerOpen ? "↑↓/jk move · Home/End jump · Enter pick"
-        : (onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓/jk move · Enter pick · R reset this setting")
+        : (onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓←→/hjkl move · Enter pick · R reset this setting")
     // The two halves name their fields differently ("radius", "idle.lock").
     sources: Object.assign({}, look.sources, system.sources)
 
@@ -65,23 +65,27 @@ SettingsSection {
                     resettable: tab.styleChosen
                     onResetRequested: tab.resetStyle()
                 }
-                SettingChoice {
-                    id: styleChoice
-                    width: parent.width
-                    kaiki: tab.kaiki
-                    options: system.ready ? system.status.styles : []
-                    value: tab.kaiki.style
-                    sourceKey: "style"
-                    onPicked: function(id) { system.send({ style: id }, "Saving the style " + words(id), "Saved the style " + words(id)); }
-                }
-                Text {
-                    width: Math.min(520, parent.width)
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    text: "The kanji beside titles, the apps hub, and notifications that follow it"
-                    color: tab.kaiki.noteColor
-                    font.family: tab.kaiki.fontUI
-                    font.pixelSize: 11
+                Row {
+                    spacing: 14
+
+                    StyleCards {
+                        id: styleChoice
+                        kaiki: tab.kaiki
+                        options: system.ready ? system.status.styles : []
+                        value: tab.kaiki.style
+                        sourceKey: "style"
+                        onPicked: function(id) { system.send({ style: id }, "Saving the style " + words(id), "Saved the style " + words(id)); }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 220
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: "The kanji beside titles, the apps hub, and notifications that follow it"
+                        color: tab.kaiki.noteColor
+                        font.family: tab.kaiki.fontUI
+                        font.pixelSize: 11
+                    }
                 }
             }
 
