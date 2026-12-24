@@ -81,7 +81,7 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	}
 	rep := ApplyReport{Profiles: profiles, DryRun: opts.DryRun}
 	if !opts.DryRun {
-		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, s.managedTargetPaths(opts))
+		snapID, capErr := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, profiles, plainTargets(s.managedTargetPaths(opts)))
 		if capErr != nil {
 			return rep, capErr
 		}
@@ -358,7 +358,7 @@ func (s *Service) Rollback(ctx context.Context, opts RollbackOptions) (RollbackR
 		}
 		snapID = ids[len(ids)-1]
 	}
-	rep, err := restoreSnapshot(s.backupsDir(), snapID, opts.DryRun, s.userTookOver)
+	rep, err := s.restoreSnapshot(snapID, opts.DryRun)
 	if err == nil && !opts.DryRun {
 		err = s.resyncPluginBar()
 	}

@@ -170,6 +170,10 @@ components:
   plugin:
     in: plugin
 
+  # What each config pack installed: one JSON receipt per pack and the copies of what it replaced: leaf package.
+  receipt:
+    in: receipt
+
   # Where an effective setting comes from: the layer names and the Source the status RPCs carry: leaf package.
   origin:
     in: origin
@@ -307,12 +311,16 @@ deps:
       - layout
       - plugin
       - targets
+      - receipt
       - platformWriteGuard
       - platformHypridle
   calendar:
     mayDependOn:
       - platformAtomicFile
   plugin:
+    mayDependOn:
+      - platformAtomicFile
+  receipt:
     mayDependOn:
       - platformAtomicFile
   platformWriteGuard:

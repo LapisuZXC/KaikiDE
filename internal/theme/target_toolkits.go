@@ -122,7 +122,7 @@ func (qtTarget) Apply(ctx context.Context, t ResolvedTheme, env targetEnv) error
 	if err := env.writeFile(schemePath, []byte(kde)); err != nil {
 		return err
 	}
-	if err := mergeINIFile(filepath.Join(env.deps.ConfigDir, "kdeglobals"), kde, kdeGlobalsSections(t, env.iconTheme)); err != nil {
+	if err := env.mergeINIFile(filepath.Join(env.deps.ConfigDir, "kdeglobals"), kde, kdeGlobalsSections(t, env.iconTheme)); err != nil {
 		return err
 	}
 	if env.waylandLive && env.deps.Runner != nil && env.hasBin("dbus-send") {
@@ -183,7 +183,7 @@ func applyQtCTVariant(env targetEnv, t ResolvedTheme, data templateData, qt, qtC
 		return err
 	}
 	confPath := filepath.Join(env.deps.ConfigDir, qt, qt+".conf")
-	return mergeINIFile(confPath, qtConf, qtCTSections(colPath, env.iconTheme, t.Fonts))
+	return env.mergeINIFile(confPath, qtConf, qtCTSections(colPath, env.iconTheme, t.Fonts))
 }
 
 func qtPaletteRow(t ResolvedTheme, dim bool) string {

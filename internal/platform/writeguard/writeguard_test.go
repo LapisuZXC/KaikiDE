@@ -1,12 +1,15 @@
 package writeguard_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
@@ -261,4 +264,89 @@ func stat(t *testing.T, path string) os.FileInfo {
 		t.Fatal(err)
 	}
 	return info
+}
+
+// Carry follows a rewrite the user did not ask for, and only of KaikiDE's own
+// content: around an edit the file stays the user's.
+func TestCarryRecordsOnlyARewriteOfOwnContent(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	own := filepath.Join(dir, "kaiki")
+	path, ledger := filepath.Join(own, "anim.json"), filepath.Join(dir, "written.json")
+	guard := func() *writeguard.Guard { return writeguard.New(ledger, []string{own}) }
+	rewrite := func(body string) {
+		t.Helper()
+		if err := guard().Carry(path, func() error { write(t, path, body); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rewrite("created")
+	if !guard().Recorded(path) {
+		t.Error("a file the rewrite created is not recorded")
+	}
+	rewrite("rewritten")
+	if !guard().Recorded(path) {
+		t.Error("a rewrite of recorded content is not recorded")
+	}
+	write(t, path, "edited")
+	if guard().Recorded(path) {
+		t.Error("an edit counts as recorded")
+	}
+	rewrite("rewritten around the edit")
+	if guard().Recorded(path) {
+		t.Error("a rewrite claimed the user's edit")
+	}
+	if err := guard().Record(path, []byte("rewritten around the edit")); err != nil || !guard().Recorded(path) {
+		t.Errorf("Record did not take (%v)", err)
+	}
+
+	failed := errors.New("no space")
+	if err := guard().Carry(path, func() error { return failed }); !errors.Is(err, failed) {
+		t.Errorf("err = %v, want the rewrite's", err)
+	}
+	var none *writeguard.Guard
+	ran := false
+	if err := none.Carry(path, func() error { ran = true; return nil }); err != nil || !ran {
+		t.Errorf("without a guard: ran=%v err=%v", ran, err)
+	}
+}
+
+// A theme switch writes some configs and carries others through one guard at
+// the same time. Both need the ledger's lock, and waiting for each other would
+// hang the switch.
+func TestWritesAndCarriesOverlap(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "written.json")
+	guard := writeguard.New(ledger, nil)
+	var wg sync.WaitGroup
+	var paths []string
+	for i := range 40 {
+		path := filepath.Join(dir, strconv.Itoa(i)+".conf")
+		paths = append(paths, path)
+		wg.Go(func() {
+			var err error
+			if i%2 == 0 {
+				err = guard.Write(path, []byte("written"), 0o600)
+			} else {
+				err = guard.Carry(path, func() error { return os.WriteFile(path, []byte("carried"), 0o600) })
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("writes and carries wait for each other")
+	}
+	fresh := writeguard.New(ledger, nil)
+	for _, path := range paths {
+		if !fresh.Recorded(path) {
+			t.Errorf("%s is not in the ledger", filepath.Base(path))
+		}
+	}
 }

@@ -81,7 +81,7 @@ SettingsSection {
                         width: 220
                         wrapMode: Text.Wrap
                         textFormat: Text.PlainText
-                        text: "The kanji beside titles, the apps hub, and notifications that follow it"
+                        text: "The Japanese words beside titles, the apps hub, and notifications that follow it"
                         color: tab.kaiki.noteColor
                         font.family: tab.kaiki.fontUI
                         font.pixelSize: 11
