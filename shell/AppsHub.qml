@@ -8,14 +8,13 @@ import Quickshell.Services.SystemTray
 // The apps hub, in place of the tray: the background apps (tray items, read
 // straight from D-Bus by Quickshell) and the open windows by workspace (from
 // kaikid, which knows Hyprland). It slides out from the bar like the
-// notification hub and follows its layout: "talismans" draws the shrine
-// shelf (AppsKamidana), "stacks" the plain list (AppsPlain).
+// notification hub and follows the style: Kaiki draws the shrine shelf
+// (AppsKamidana), Plain the list (AppsPlain).
 Scope {
     id: appsHub
 
     required property var kaiki
-    // The notification hub's layout, so the two hubs keep one style.
-    property string layout: "talismans"
+    readonly property bool plainStyle: kaiki.style === "plain"
     property bool shown: false
     // What kaikid last reported: { active, count, workspaces: [{ id, name, windows }] }.
     property var snapshot: ({ active: 0, count: 0, workspaces: [] })
@@ -135,7 +134,7 @@ Scope {
         color: "transparent"
         anchors { top: true; right: true; bottom: true }
         margins { top: 8; right: 10; bottom: 10 }
-        implicitWidth: Math.min(appsHub.layout === "stacks" ? 410 : 450, (screen ? screen.width : 1280) - 40)
+        implicitWidth: Math.min(appsHub.plainStyle ? 410 : 450, (screen ? screen.width : 1280) - 40)
         exclusionMode: ExclusionMode.Normal
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "kaiki-apps-hub"
@@ -166,7 +165,7 @@ Scope {
                 focus: appsHub.shown
                 Keys.onEscapePressed: appsHub.setShown(false)
                 active: appsHub.shown
-                sourceComponent: appsHub.layout === "stacks" ? plain : kamidana
+                sourceComponent: appsHub.plainStyle ? plain : kamidana
             }
         }
 

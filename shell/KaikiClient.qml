@@ -144,6 +144,8 @@ Scope {
     // v1/desktop.status: idle times, key steps, how long the OSD stays. Null
     // until kaikid answers.
     property var desktopStatus: null
+    // The style in force, "kaiki" or "plain".
+    readonly property string style: desktopStatus && desktopStatus.values.style === "plain" ? "plain" : "kaiki"
     property var vaults: []
     property var activeVault: ({ name: "", source: "", path: "", daily_folder: "" })
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
@@ -154,9 +156,9 @@ Scope {
     // it and the settings hub edits it. These are kaikid's defaults, in
     // force until it answers.
     property var notifySettings: ({
-        layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 },
+        layout: "talismans", layout_choice: "follow", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 },
         defaults: { layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 } },
-        layouts: ["talismans", "stacks"],
+        layouts: ["follow", "talismans", "stacks"],
         ranges: { popup_ms: { min: 1000, max: 60000 }, popup_max: { min: 1, max: 6 } }
     })
 

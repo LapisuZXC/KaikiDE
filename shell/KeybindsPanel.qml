@@ -78,7 +78,7 @@ ColumnLayout {
         var out = [];
         for (var i = 0; i < list.length; i++) {
             var title = list[i].group || "";
-            if (out.length === 0 || out[out.length - 1].title !== title) out.push({ title: title, first: offset + i, rows: [] });
+            if (out.length === 0 || out[out.length - 1].title !== title) out.push({ title: title, mark: list[i].group_mark || "", first: offset + i, rows: [] });
             out[out.length - 1].rows.push(list[i]);
         }
         return out;
@@ -470,12 +470,19 @@ ColumnLayout {
             opacity: group.modelData.rows.some(function(e) { return panel.matches(e); }) ? 1 : 0.32
             height: Math.max(30, headingText.implicitHeight + 12)
 
+            StyleMark {
+                id: headingMark
+                kaiki: panel.kaiki
+                kanji: group.modelData.mark
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: 14
+            }
             Text {
                 id: headingText
-                anchors.left: parent.left
-                anchors.leftMargin: 8
+                x: headingMark.visible ? headingMark.x + headingMark.width + 7 : 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, parent.width - 16)
+                width: Math.min(implicitWidth, parent.width - x - 8)
                 textFormat: Text.PlainText
                 text: group.modelData.title
                 color: kaiki.fg0
