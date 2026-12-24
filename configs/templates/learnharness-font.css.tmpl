@@ -1,0 +1,7 @@
+:root, body {
+  --font-ui: {{ q .Fonts.UI }}, {{ q .Fonts.CJK }}, sans-serif !important;
+  --font-prose: var(--font-ui) !important;
+  --font-title: var(--font-ui) !important;
+  --font-mono: {{ q .Fonts.Mono }}, {{ q .Fonts.CJK }}, monospace !important;
+  --font-jetbrains: var(--font-mono) !important;
+}

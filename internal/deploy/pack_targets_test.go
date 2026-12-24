@@ -18,7 +18,7 @@ func TestPackPlanListsThemeTargets(t *testing.T) {
 	mustWriteFile(t, filepath.Join(pack, "apps", "targets.json"), `{"targets":[
 		{"name":"unit","template":"x.tmpl","output":"~/a/../.config/systemd/user/x.service","reload_cmd":["sh","-c","id"]},
 		{"name":"quiet","template":"y.tmpl","output":"/abs/y"}
-	]}`)
+	],"font_apps":[{"program":"Pritunl"}]}`)
 	for _, modules := range [][]string{nil, {"apps"}} {
 		rep, err := svc.ApplyPack(context.Background(), deploy.PackOptions{Path: pack, DryRun: true, Modules: modules})
 		if err != nil {
@@ -30,6 +30,9 @@ func TestPackPlanListsThemeTargets(t *testing.T) {
 		unit, quiet := rep.Targets[0], rep.Targets[1]
 		if want := filepath.Join(home, ".config", "systemd", "user", "x.service"); unit.Name != "unit" || unit.Output != want || !slices.Equal(unit.ReloadCmd, []string{"sh", "-c", "id"}) {
 			t.Errorf("unit = %+v, want output %s and its command", unit, want)
+		}
+		if !slices.Equal(rep.FontApps, []string{"Pritunl"}) {
+			t.Errorf("FontApps = %v", rep.FontApps)
 		}
 		if quiet.Output != "/abs/y" || len(quiet.ReloadCmd) != 0 {
 			t.Errorf("quiet = %+v", quiet)

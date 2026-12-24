@@ -2,8 +2,9 @@ package targets
 
 // OptInWrites says what an opt-in built-in target writes to; ok is false for
 // every other name. Those targets stay off until targets.json switches them on:
-// they reach into an app's own data (every Obsidian vault) or write a theme the
-// user must still load by hand, so a fresh install does neither unasked.
+// they reach into an app's own data (every Obsidian vault), write a theme the
+// user must still load by hand or restart an app, so a fresh install does none
+// of it unasked.
 func OptInWrites(name string) (writes string, ok bool) {
 	switch name {
 	case "obsidian":
@@ -12,6 +13,10 @@ func OptInWrites(name string) (writes string, ok bool) {
 		return "writes ~/.cache/kaiki/telegram/kaiki.tdesktop-theme", true
 	case "chromium":
 		return "writes ~/.cache/kaiki/chromium-theme/manifest.json", true
+	case "learnharness":
+		return "writes the plugin kaiki-font into ~/.config/LearnHarness/data/plugins", true
+	case "telegram-restart":
+		return "writes ~/.cache/kaiki/telegram/font and restarts a running Telegram when the theme's font changes", true
 	default:
 		return "", false
 	}

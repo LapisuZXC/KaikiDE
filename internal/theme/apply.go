@@ -150,6 +150,7 @@ func (s *Service) buildTargetEnv(t ResolvedTheme, st State) targetEnv {
 
 func runTargets(ctx context.Context, targets []target, t ResolvedTheme, env targetEnv, dryRun bool) []TargetResult {
 	results := make([]TargetResult, len(targets))
+	restart := -1
 	var wg sync.WaitGroup
 	for i, tgt := range targets {
 		if errTgt, isErr := tgt.(errorTarget); isErr {
@@ -168,23 +169,30 @@ func runTargets(ctx context.Context, targets []target, t ResolvedTheme, env targ
 			results[i] = TargetResult{Name: tgt.Name(), Status: "dry-run"}
 			continue
 		}
-		wg.Add(1)
-		go func(idx int, cur target) {
-			defer wg.Done()
-			start := time.Now()
-			tgtCtx, op := trace.Start(ctx, "theme-target", stepName(cur))
-			err := cur.Apply(tgtCtx, t, env)
-			op.End(err)
-			dur := time.Since(start).Milliseconds()
-			if err != nil {
-				results[idx] = TargetResult{Name: cur.Name(), Status: "failed", DurationMS: dur, Error: err.Error()}
-				return
-			}
-			results[idx] = TargetResult{Name: cur.Name(), Status: "applied", DurationMS: dur}
-		}(i, tgt)
+		if _, last := tgt.(telegramRestartTarget); last {
+			restart = i
+			continue
+		}
+		wg.Go(func() { results[i] = runTarget(ctx, tgt, t, env) })
 	}
 	wg.Wait()
+	if restart >= 0 {
+		// Telegram reads at its start what the other targets have written.
+		results[restart] = runTarget(ctx, targets[restart], t, env)
+	}
 	return results
+}
+
+func runTarget(ctx context.Context, tgt target, t ResolvedTheme, env targetEnv) TargetResult {
+	start := time.Now()
+	ctx, op := trace.Start(ctx, "theme-target", stepName(tgt))
+	err := tgt.Apply(ctx, t, env)
+	op.End(err)
+	res := TargetResult{Name: tgt.Name(), Status: "applied", DurationMS: time.Since(start).Milliseconds()}
+	if err != nil {
+		res.Status, res.Error = "failed", err.Error()
+	}
+	return res
 }
 
 func summarizeReport(t ResolvedTheme, dryRun bool, results []TargetResult) ApplyReport {
@@ -241,6 +249,8 @@ func allTargets() []target {
 		firefoxTarget{},
 		chromiumTarget{},
 		telegramTarget{},
+		telegramRestartTarget{},
+		learnHarnessTarget{},
 		readersTarget{},
 		wallpaperTarget{},
 		loginTarget{},

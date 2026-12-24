@@ -20,17 +20,19 @@ func packTargetsPaths() []string {
 }
 
 // planTargets lists what the targets.json among ops makes every theme switch
-// write and run. The file alone would look like one more setting in the plan,
+// write and run, and the programs whose fonts it changes. The file alone would look like one more setting in the plan,
 // while it can name any program and any file in the home directory.
-func (s *Service) planTargets(ops []packOp) ([]TargetPlan, error) {
-	var plans []TargetPlan
+func (s *Service) planTargets(ops []packOp) (plans []TargetPlan, fontApps []string, err error) {
 	for _, op := range ops {
 		if op.name != packTargetsOp {
 			continue
 		}
 		file, err := parsePackTargets(op.src)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		for _, app := range file.FontApps {
+			fontApps = append(fontApps, app.Program)
 		}
 		for _, spec := range file.Targets {
 			output, err := targets.ExpandPath(s.deps.HomeDir, spec.Output)
@@ -40,7 +42,7 @@ func (s *Service) planTargets(ops []packOp) ([]TargetPlan, error) {
 			plans = append(plans, TargetPlan{Name: spec.Name, Output: output, ReloadCmd: spec.ReloadCmd})
 		}
 	}
-	return plans, nil
+	return plans, fontApps, nil
 }
 
 // planBuiltinTargets lists the built-in targets the targets.json among ops

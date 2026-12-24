@@ -182,6 +182,8 @@ type Settings struct {
 type HyprReloader interface {
 	Reload(ctx context.Context) error
 	SetCursor(ctx context.Context, theme string, size int) error
+	// Exec starts a program as Hyprland's own child, so it outlives kaikid.
+	Exec(ctx context.Context, cmd string) error
 }
 
 // CommandRunner is the seam for invoking external live-reload helpers (gsettings, tmux, swaync-client, pywalfox, awww, notify-send, qdbus6).

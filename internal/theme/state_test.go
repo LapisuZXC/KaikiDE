@@ -162,6 +162,8 @@ type stateWritingHypr struct {
 	called bool
 }
 
+func (*stateWritingHypr) Exec(context.Context, string) error { return nil }
+
 func (h *stateWritingHypr) Reload(context.Context) error {
 	h.called = true
 	return h.save()

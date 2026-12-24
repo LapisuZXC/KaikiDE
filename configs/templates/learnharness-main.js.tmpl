@@ -1,0 +1,20 @@
+// Written by kaiki theme. The font is read again whenever the window gets the
+// focus, so a theme switch needs no restart of the app.
+export function activate(ctx) {
+  const style = document.createElement("style");
+  document.head.append(style);
+  const load = async () => {
+    try {
+      const css = await ctx.call("css");
+      if (css !== style.textContent) style.textContent = css;
+    } catch (error) {
+      console.warn("kaiki-font:", error);
+    }
+  };
+  window.addEventListener("focus", load);
+  ctx.cleanup(() => {
+    window.removeEventListener("focus", load);
+    style.remove();
+  });
+  load();
+}

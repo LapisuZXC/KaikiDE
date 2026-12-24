@@ -299,5 +299,8 @@ func (fontconfigTarget) Available(env targetEnv) bool {
 
 func (fontconfigTarget) Apply(_ context.Context, t ResolvedTheme, env targetEnv) error {
 	outPath := filepath.Join(env.deps.ConfigDir, "fontconfig", "conf.d", "99-kaiki-theme.conf")
-	return renderAndWrite(env, "fontconfig.conf.tmpl", outPath, newTemplateData(t, env))
+	if err := renderAndWrite(env, "fontconfig.conf.tmpl", outPath, newTemplateData(t, env)); err != nil {
+		return err
+	}
+	return writeFontApps(t, env)
 }
