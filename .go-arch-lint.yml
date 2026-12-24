@@ -48,6 +48,18 @@ components:
   platformAtomicFile:
     in: platform/atomicfile
 
+  # Counters and histograms in the Prometheus text format, for development builds of kaikid (tag monitor): leaf package.
+  metrics:
+    in: metrics
+
+  # Times nested operations; does nothing without a recorder in the context: leaf package any module may use.
+  trace:
+    in: trace
+
+  # Sends spans to a trace store (OTLP over HTTP), for development builds of kaikid (tag monitor).
+  traceOTLP:
+    in: trace/otlp
+
   # Primary external IPC seam kaiki.sock (NDJSON JSON-RPC 2.0 + events): leaf package.
   protocol:
     in: protocol
@@ -175,13 +187,21 @@ components:
   deploy:
     in: deploy
 
+commonComponents:
+  - trace
+
 deps:
+  traceOTLP:
+    mayDependOn:
+      - trace
   platformIPC:
     mayDependOn:
       - protocol
   app:
     mayDependOn:
       - hyprBinds
+      - metrics
+      - traceOTLP
       - platformAtomicFile
       - protocol
       - platformIPC

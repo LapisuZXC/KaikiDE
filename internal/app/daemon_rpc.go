@@ -14,6 +14,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 func (d *daemonRuntime) registerHandlers() {
@@ -65,12 +66,16 @@ func (d *daemonRuntime) registerThemeHandlers() {
 		}
 		return items, nil
 	})
-	d.srv.Handle(protocol.MethodThemeCurrent, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.srv.Handle(protocol.MethodThemeCurrent, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		_, op := trace.Start(ctx, "theme", "read-state")
 		id, err := d.themeSvc.CurrentID()
+		op.End(err)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
+		_, op = trace.Start(ctx, "theme", "load")
 		t, err := d.themeSvc.Load(id)
+		op.End(err)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
@@ -258,7 +263,7 @@ func (d *daemonRuntime) rpcCalendarDay(_ context.Context, raw json.RawMessage) (
 	return calendarDayResult{Day: day, Items: items}, nil
 }
 
-func (d *daemonRuntime) rpcCalendarMonth(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+func (d *daemonRuntime) rpcCalendarMonth(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 	var p calendarMonthParams
 	if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
 		return nil, rpcErr
@@ -268,7 +273,7 @@ func (d *daemonRuntime) rpcCalendarMonth(_ context.Context, raw json.RawMessage)
 		p.Year = now.Year()
 		p.Month = int(now.Month())
 	}
-	markers, err := d.calSvc.MonthMarkers(p.Year, p.Month)
+	markers, err := d.calSvc.MonthMarkers(ctx, p.Year, p.Month)
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
@@ -363,7 +368,9 @@ func (d *daemonRuntime) mutatePomodoro(evType string, fn func() (calendar.Pomodo
 }
 
 func (d *daemonRuntime) handlePomodoroTick(ctx context.Context) {
+	ctx, op := trace.Start(ctx, "job", "pomodoro-tick")
 	st, tr, err := d.calSvc.PomodoroTick()
+	defer func() { op.End(err) }()
 	if err != nil {
 		return
 	}
@@ -397,7 +404,9 @@ func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.Pomodo
 
 func (d *daemonRuntime) handleReminders(ctx context.Context) {
 	d.logCalendarSettingsProblem()
+	ctx, op := trace.Start(ctx, "job", "reminders")
 	fired, err := d.calSvc.CheckReminders(ctx)
+	op.End(err)
 	if err != nil || len(fired) == 0 {
 		return
 	}

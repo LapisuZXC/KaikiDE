@@ -24,6 +24,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | [`adr/0009-xdg-config-state-cache.md`](adr/0009-xdg-config-state-cache.md) | Settings in `~/.config/kaiki` (JSON only), state in `~/.local/state/kaiki`, rebuildable files in `~/.cache/kaiki`; copy-only migration from 0.1 (`internal/layout`) |
 | [`adr/0010-kaikid-notification-daemon.md`](adr/0010-kaikid-notification-daemon.md) | kaikid owns `org.freedesktop.Notifications`; `internal/notify` holds the state, the shell only draws it (delivered in three steps) |
 | [`adr/0011-neovim-is-the-editor.md`](adr/0011-neovim-is-the-editor.md) | Neovim is a base dependency and the default `EDITOR`/`VISUAL`; a value the user sets wins |
+| [`adr/0012-monitoring-is-a-development-tool.md`](adr/0012-monitoring-is-a-development-tool.md) | Metrics, traces and Grafana are for development, behind the build tag `monitor` and one command |
 
 ## Modules
 
@@ -34,6 +35,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`protocol.md`](protocol.md) — the `kaiki.sock` contract (`internal/protocol`) and Unix socket transport (`platform/ipc`)
 - [`calendar.md`](calendar.md) — daily notes (local, or an Obsidian vault by choice), time blocks, Pomodoro, `platform/dbus`, and `platform/watch`
 - [`daemon.md`](daemon.md) — the `kaikid` daemon, adaptive scheduler, and streaming `kaiki waybar`
+- [`monitoring.md`](monitoring.md) — measuring `kaikid` while developing it: `make measure`, charts and traces in Grafana
 - [`power.md`](power.md) — the Waybar battery cup and caffeine mode (`kaiki caffeine`)
 - [`apps.md`](apps.md) — the apps hub in place of the tray: background apps with their menus and open windows by workspace (`kaiki ui apps`)
 - [`lang.md`](lang.md) — the Waybar language button and dropdown: xkb layouts merged with fcitx5 input methods (`kaiki lang`)

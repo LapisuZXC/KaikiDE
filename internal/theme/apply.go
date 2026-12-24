@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 // ApplyOptions controls theme application behavior.
@@ -79,7 +80,9 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 	if err != nil {
 		return ApplyReport{}, err
 	}
+	_, op := trace.Start(ctx, "theme", "load")
 	resolved, err := s.Load(id)
+	op.End(err)
 	if err != nil {
 		return ApplyReport{}, err
 	}
@@ -87,7 +90,9 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 		return ApplyReport{}, fmt.Errorf("%w: %s: %s", ErrInvalidTheme, id, strings.Join(v.Errors, "; "))
 	}
 
+	_, op = trace.Start(ctx, "theme", "prepare")
 	env := s.buildTargetEnv(resolved, s.LoadState())
+	op.End(nil)
 	results := runTargets(ctx, userTargets(env, allTargets()), resolved, env, opts.DryRun)
 
 	rep := summarizeReport(resolved, opts.DryRun, results)
@@ -96,7 +101,9 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 		return rep, nil
 	}
 
+	_, op = trace.Start(ctx, "theme", "save-state")
 	backup, err := s.persistAppliedState(resolved.ID, env.wallpaper)
+	op.End(err)
 	if err != nil {
 		return rep, err
 	}
@@ -165,7 +172,9 @@ func runTargets(ctx context.Context, targets []target, t ResolvedTheme, env targ
 		go func(idx int, cur target) {
 			defer wg.Done()
 			start := time.Now()
-			err := cur.Apply(ctx, t, env)
+			tgtCtx, op := trace.Start(ctx, "theme-target", stepName(cur))
+			err := cur.Apply(tgtCtx, t, env)
+			op.End(err)
 			dur := time.Since(start).Milliseconds()
 			if err != nil {
 				results[idx] = TargetResult{Name: cur.Name(), Status: "failed", DurationMS: dur, Error: err.Error()}

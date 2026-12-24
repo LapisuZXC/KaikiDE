@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 type overlayToggleParams struct {
@@ -186,8 +187,10 @@ func overlayError(stderr io.Writer, err error) int {
 }
 
 func (d *daemonRuntime) registerOverlayHandlers() {
-	d.srv.Handle(protocol.MethodOverlayStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.srv.Handle(protocol.MethodOverlayStatus, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+		_, op := trace.Start(ctx, "overlay", "read-status")
 		st, err := overlayStatusWithSources(d.overlayMgr, d.themeSvc)
+		op.End(err)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}

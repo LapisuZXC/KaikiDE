@@ -27,7 +27,7 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 QSB ?= /usr/lib/qt6/bin/qsb
 
-.PHONY: shaders sounds install-sounds script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test test-integration coverage govulncheck check tools clean
+.PHONY: shaders sounds install-sounds script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -139,13 +139,26 @@ coverage:
 govulncheck:
 	$(GOVULNCHECK) ./...
 
+## monitor-test: vet and test the kaikid build that tools/monitor runs (build tag monitor)
+monitor-test:
+	$(GO) vet -tags=monitor ./internal/app ./cmd/kaikid
+	$(TEST_RUNNER) -race -count=1 -tags=monitor $(TEST_FLAGS) -run '^TestMonitor' ./internal/app
+
+## monitor: turn monitoring of the desktop's kaikid on or off, with Grafana (SANDBOX=1: a kaikid of its own)
+monitor:
+	$(GO) run ./tools/monitor toggle $(if $(SANDBOX),--sandbox)
+
+## measure: measure kaikid and print a report (LIVE=1: the desktop's kaikid)
+measure:
+	$(GO) run ./tools/monitor measure $(if $(LIVE),--live)
+
 ## script-test: test the release helper scripts and check CHANGELOG.md against pkgver
 script-test:
 	./scripts/tests/run.sh
 	./scripts/check-changelog.sh
 
-## check: run full pre-commit checks (vet, lint, arch-lint, test, script-test)
-check: vet lint arch-lint test script-test
+## check: run full pre-commit checks (vet, lint, arch-lint, test, monitor-test, script-test)
+check: vet lint arch-lint test monitor-test script-test
 
 # Install tool of pinned version matching current Go toolchain.
 define ensure

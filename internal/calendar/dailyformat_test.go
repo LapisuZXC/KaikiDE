@@ -77,7 +77,7 @@ func TestNotesFollowObsidiansDailyNoteFormat(t *testing.T) {
 			if items, err := svc.LoadDayItems("2026-01-03"); err != nil || len(items) != 0 {
 				t.Errorf("another day shows the note: (%+v, %v)", items, err)
 			}
-			markers, err := svc.MonthMarkers(2026, 1)
+			markers, err := svc.MonthMarkers(t.Context(), 2026, 1)
 			if err != nil || len(markers) != 1 || markers[2].Tasks != 1 {
 				t.Errorf("MonthMarkers = (%+v, %v), want one task on day 2", markers, err)
 			}
@@ -113,7 +113,7 @@ func TestNotesKaikiMadeBeforeAreStillFound(t *testing.T) {
 	if items, err := svc.LoadDayItems("2026-12-11"); err != nil || len(items) != 1 || items[0].Title != "from kaiki" {
 		t.Errorf("day 11 = (%+v, %v), want kaiki's note", items, err)
 	}
-	markers, err := svc.MonthMarkers(2026, 12)
+	markers, err := svc.MonthMarkers(t.Context(), 2026, 12)
 	if err != nil || len(markers) != 2 || markers[11].Tasks != 1 || markers[12].Tasks != 2 {
 		t.Errorf("MonthMarkers = (%+v, %v)", markers, err)
 	}

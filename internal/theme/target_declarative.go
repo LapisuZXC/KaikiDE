@@ -55,6 +55,15 @@ func (d declarativeTarget) Apply(ctx context.Context, t ResolvedTheme, env targe
 	return nil
 }
 
+// stepName names a target in traces and charts; a declared one's own name is
+// the user's text and stays out of them.
+func stepName(t target) string {
+	if _, ok := t.(declarativeTarget); ok {
+		return "declared"
+	}
+	return t.Name()
+}
+
 // declarativeTargets validates the user-declared targets of targets.json.
 // reserved holds the built-in names, which a declared target may not take.
 func declarativeTargets(env targetEnv, specs []DeclarativeTargetSpec, reserved map[string]bool) []target {

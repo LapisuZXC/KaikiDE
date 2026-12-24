@@ -13,6 +13,7 @@ import (
 	"github.com/google/renameio/v2"
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 // notifySaveDelay batches a burst of changes (a clear, a download's progress)
@@ -98,7 +99,9 @@ func (d *daemonRuntime) runNotifyHistory(ctx context.Context) {
 			}
 		case <-timer.C:
 			pending = false
+			_, op := trace.Start(ctx, "job", "save-notifications")
 			d.saveNotifyHistory()
+			op.End(nil)
 		}
 	}
 }

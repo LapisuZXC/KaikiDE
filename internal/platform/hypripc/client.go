@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
 
 const defaultTimeout = 3 * time.Second
@@ -276,7 +278,9 @@ func (c *Client) expectOK(ctx context.Context, cmd string) error {
 	return nil
 }
 
-func (c *Client) send(ctx context.Context, cmd string) ([]byte, error) {
+func (c *Client) send(ctx context.Context, cmd string) (_ []byte, err error) {
+	ctx, op := trace.Start(ctx, "hyprland", verb(cmd))
+	defer func() { op.End(err) }()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -344,4 +348,11 @@ func layerLevelName(level string) string {
 	default:
 		return level
 	}
+}
+
+// verb is the command without its arguments, which can hold paths and titles.
+func verb(cmd string) string {
+	_, name, _ := strings.Cut(cmd, "/")
+	name, _, _ = strings.Cut(name, " ")
+	return name
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
+	"github.com/LapisuZXC/KaikiDE/internal/trace"
 	"github.com/LapisuZXC/KaikiDE/internal/tui"
 )
 
@@ -23,7 +24,9 @@ func (menuExecRunner) LookPath(file string) (string, error) {
 	return exec.LookPath(file)
 }
 
-func (menuExecRunner) Run(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, []byte, error) {
+func (menuExecRunner) Run(ctx context.Context, stdin []byte, name string, args ...string) (_, _ []byte, err error) {
+	ctx, op := trace.Start(ctx, "exec", filepath.Base(name))
+	defer func() { op.End(err) }()
 	//nolint:gosec // G204: adapter invokes fixed system binaries (nmcli, cliphist, wl-copy, systemctl, dmenu) without shell.
 	cmd := exec.CommandContext(ctx, name, args...)
 	if len(stdin) > 0 {
@@ -49,7 +52,7 @@ func (menuExecRunner) Run(ctx context.Context, stdin []byte, name string, args .
 	}
 	asks := &askCounter{out: &outBuf, stop: func() { _ = cmd.Process.Kill() }}
 	cmd.Stdout = asks
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil && asks.again {
 		err = menu.ErrPasswordRefused
 	}
