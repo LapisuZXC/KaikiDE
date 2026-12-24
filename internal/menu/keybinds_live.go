@@ -94,7 +94,7 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind) []KeybindEntry {
 		entry.AlsoBound = bindKey(b) != "" && presses[pressOf(b)] > 1
 		out = append(out, entry)
 	}
-	return gatherGroups(out)
+	return foldArrows(gatherGroups(out))
 }
 
 // distinctBinds drops hidden binds and exact repeats.
@@ -149,7 +149,7 @@ func liveEntry(b hypripc.Bind, catalog map[string]KeybindEntry) (KeybindEntry, b
 	category := classifyLiveBind(b.Dispatcher, b.Arg+" "+label.text)
 	entry := newLiveEntry(b, label, action, category)
 	entry.Command = extractExecCommand(b.Dispatcher, b.Arg)
-	entry.hardware = isHardwareKey(b.Key) && b.Modmask&^lockModifiers == 0
+	entry.SearchOnly = isHardwareKey(b.Key) && b.Modmask&^lockModifiers == 0
 	if curated, exists := catalog[combo]; exists && b.Submap == "" && catalogMatchesLive(curated, b, category, entry.Command) {
 		entry.Source = "merged"
 		if label.text == "" {
