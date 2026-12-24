@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
 const (
@@ -26,6 +27,17 @@ type packOp struct {
 	src        string
 	dst        string
 	mergeLines bool
+	// off says the pack is disabled, so its Hyprland file goes where nothing
+	// loads it; dst stays the path the file is known by.
+	off bool
+}
+
+// at is where the op writes.
+func (op packOp) at() string {
+	if op.off {
+		return op.dst + receipt.OffSuffix
+	}
+	return op.dst
 }
 
 func (s *Service) dataDir() string {
@@ -85,39 +97,59 @@ func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, labe
 	if err != nil {
 		return rep, err
 	}
-	return rep, s.commitPackApply(ctx, opts.DryRun, label, ops, claim, &rep)
+	return rep, s.commitPackApply(ctx, opts.DryRun, label, claim, &rep)
 }
 
-func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, ops []packOp, claim *packClaim, rep *PackReport) error {
+func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, claim *packClaim, rep *PackReport) error {
 	if dryRun {
-		return s.writePackFiles(ops, true, rep)
+		return s.writePackFiles(claim, true, rep)
 	}
-	if err := s.capturePackSnapshot(label, ops, claim, rep); err != nil {
+	if err := s.runApplyStages(label, claim, rep); err != nil {
+		if claim.opened {
+			return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback --snapshot=%s)", err, claim.rec.Name, rep.SnapshotID)
+		}
 		return err
 	}
-	if err := s.openClaim(claim, label); err != nil {
-		return err
-	}
-	if err := s.writePackFiles(ops, false, rep); err != nil {
-		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback --snapshot=%s)", err, claim.rec.Name, rep.SnapshotID)
-	}
-	if err := s.closeClaim(claim); err != nil {
-		return err
-	}
-	if hasFontPackOps(ops) {
+	if hasFontPackOps(claim.ops) {
 		s.refreshFontCache(ctx)
 	}
 	return nil
 }
 
-func (s *Service) writePackFiles(ops []packOp, dryRun bool, rep *PackReport) error {
-	if err := s.executePackOps(ops, dryRun, rep); err != nil {
-		return err
-	}
-	if hasPluginOps(ops) {
-		return s.syncPluginBar(dryRun, rep)
+func (s *Service) runApplyStages(label string, claim *packClaim, rep *PackReport) error {
+	for _, stage := range []struct {
+		name string
+		run  func() error
+	}{
+		{"snapshot", func() error { return s.capturePackSnapshot(label, claim, rep) }},
+		{"open", func() error { return s.openClaim(claim, label) }},
+		{"files", func() error { return s.writePackFiles(claim, false, rep) }},
+		{"clear", func() error { return s.clearTaken(claim, rep) }},
+		{"close", func() error { return s.closeClaim(claim) }},
+	} {
+		if err := s.stopBefore(stage.name); err != nil {
+			return err
+		}
+		if err := stage.run(); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// writePackFiles writes the files of the pack. In a dry run it lists them.
+func (s *Service) writePackFiles(claim *packClaim, dryRun bool, rep *PackReport) error {
+	if dryRun {
+		if err := s.executePackOps(claim.ops, true, rep); err != nil || !hasPluginOps(claim.ops) {
+			return err
+		}
+		return s.syncPluginBar(true, rep)
+	}
+	// Before the files: a plugin of a disabled pack must not be on for a moment.
+	if err := s.setPlugins(claim.pluginsOn, claim.pluginsOff); err != nil {
+		return err
+	}
+	return s.executePackOps(claim.ops, false, rep)
 }
 
 func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOptions) (PackReport, []packOp, error) {
@@ -238,15 +270,18 @@ func (s *Service) planConfigModule(rootReal string, active map[string]string, re
 	return ops, err
 }
 
-func (s *Service) capturePackSnapshot(label string, ops []packOp, claim *packClaim, rep *PackReport) error {
-	guard := s.packWriteGuard()
+func (s *Service) capturePackSnapshot(label string, claim *packClaim, rep *PackReport) error {
+	guard, ops := s.packWriteGuard(), claim.ops
 	targets := make([]snapshotTarget, 0, len(ops)+1)
 	for _, op := range ops {
-		target := snapshotTarget{path: op.dst}
+		target := snapshotTarget{path: op.at()}
 		if sum, owned := claim.written[op.dst]; owned {
-			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.dst)
+			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.at())
 		}
 		targets = append(targets, target)
+	}
+	for _, path := range claim.clear {
+		targets = append(targets, snapshotTarget{path: path, pack: claim.rec.Name, kaikiWrote: guard.Recorded(path)})
 	}
 	// The bar file is rewritten after the plugin manifests, so rollback
 	// has to put it back with them.
@@ -601,14 +636,14 @@ func safePackDir(rootReal, candidate string) (string, bool, error) {
 func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) error {
 	guard := s.packWriteGuard()
 	for _, op := range ops {
-		act := ActionResult{Name: op.name, Path: op.dst, Detail: op.strategy}
+		act := ActionResult{Name: op.name, Path: op.at(), Detail: op.strategy}
 		payload, err := buildPackPayload(op)
 		if err == nil {
 			act.Detail = op.effect(payload)
 			act.Status, err = writePackOp(guard, op, payload, dryRun, rep)
 		}
 		if err == nil && !dryRun && s.isSettingsFile(op) {
-			err = guard.Record(op.dst, payload)
+			err = guard.Record(op.at(), payload)
 		}
 		if err != nil {
 			act.Status, act.Error = "failed", err.Error()
@@ -636,7 +671,7 @@ func (op packOp) effect(payload []byte) string {
 	if op.mergeLines {
 		return op.strategy
 	}
-	existing, err := os.ReadFile(filepath.Clean(op.dst))
+	existing, err := os.ReadFile(filepath.Clean(op.at()))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return op.strategy
@@ -651,12 +686,12 @@ func (op packOp) effect(payload []byte) string {
 // backup the write would make, so the plan the user agrees to lists it.
 func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool, rep *PackReport) (string, error) {
 	if dryRun {
-		if backup := guard.Plan(op.dst, payload); backup != "" {
+		if backup := guard.Plan(op.at(), payload); backup != "" {
 			rep.Backups = append(rep.Backups, backup)
 		}
 		return "dry-run", nil
 	}
-	if err := guard.Write(op.dst, payload, 0o644); err != nil {
+	if err := guard.Write(op.at(), payload, 0o644); err != nil {
 		return "", err
 	}
 	return "applied", nil

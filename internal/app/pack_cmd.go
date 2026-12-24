@@ -25,6 +25,8 @@ func runPack(ctx context.Context, args []string, in Input, stdout, stderr io.Wri
 		return runPackApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
 	case "remove":
 		return runPackRemove(ctx, svc, args[1:], in, asJSON, stdout, stderr)
+	case "enable", "disable":
+		return runPackSwitch(ctx, svc, args[0], args[1:], in, asJSON, stdout, stderr)
 	case "list":
 		return runPackList(ctx, svc, args[1:], asJSON, stdout, stderr)
 	default:
@@ -186,5 +188,5 @@ func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 }
 
 func printPackUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list|remove>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one. Without a source, list shows the installed packs.\nA pack leaves a ~/.config/DIR that holds your own files alone; apply --replace-config=DIR lets it in.\nremove takes an installed pack away again, by the name list shows, and says what stays; --dry-run only says it.")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list|enable|disable|remove>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one. Without a source, list shows the installed packs.\nA pack leaves a ~/.config/DIR that holds your own files alone; apply --replace-config=DIR lets it in.\nremove takes an installed pack away again, by the name list shows, and says what stays; --dry-run only says it.\ndisable switches off the Hyprland files and plugins of an installed pack and says what of it still works; enable switches them on again.")
 }

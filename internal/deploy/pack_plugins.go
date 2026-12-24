@@ -30,7 +30,8 @@ type PluginPlan struct {
 	Path        string `json:"path"`
 	// Replaces says a plugin of that name is installed and its manifest is replaced.
 	Replaces bool `json:"replaces,omitempty"`
-	// Disabled says the user switched this plugin off; the pack leaves it off.
+	// Disabled says the plugin is off, by the user's choice or with its pack, and
+	// stays so.
 	Disabled bool            `json:"disabled,omitempty"`
 	Bar      []plugin.Button `json:"bar,omitempty"`
 }

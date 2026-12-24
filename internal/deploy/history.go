@@ -102,9 +102,10 @@ func (h *runHistory) add(snapDir string) error {
 			continue
 		}
 		before.unchanged, before.packRun = m.leftAsItWas(entry), entry.Pack != ""
-		h.earlier[entry.TargetPath] = append(h.earlier[entry.TargetPath], before)
+		path := entry.knownAs()
+		h.earlier[path] = append(h.earlier[path], before)
 		if entry.WrittenSHA256 != "" {
-			h.written[entry.TargetPath] = append(h.written[entry.TargetPath], entry.WrittenSHA256)
+			h.written[path] = append(h.written[path], entry.WrittenSHA256)
 		}
 		if entry.Pack == "" && entry.RestoredSHA256 != "" {
 			h.lists[entry.TargetPath] = append(h.lists[entry.TargetPath], entry.RestoredSHA256)

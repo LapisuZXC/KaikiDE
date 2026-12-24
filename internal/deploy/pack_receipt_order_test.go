@@ -69,7 +69,7 @@ func (r *orderRun) apply() {
 		err = nil
 	}
 	r.log += fmt.Sprintf(", apply %s (%v)", folder, err != nil)
-	if errors.Is(err, deploy.ErrPathOwned) || errors.Is(err, deploy.ErrRemovalPending) {
+	if refused(err) {
 		return
 	}
 	if err != nil {
@@ -79,6 +79,40 @@ func (r *orderRun) apply() {
 	if r.legacy {
 		makeLegacy(r.t, r.svc, r.home, rep.SnapshotID)
 	}
+}
+
+// refused are the answers a command may give after which nothing has changed.
+func refused(err error) bool {
+	return slices.ContainsFunc([]error{
+		deploy.ErrPathOwned, deploy.ErrRemovalPending, deploy.ErrSwitchPending, deploy.ErrPackDisabled, deploy.ErrInTheWay, deploy.ErrPackNotInstalled, deploy.ErrLaterRun,
+	}, func(target error) bool { return errors.Is(err, target) })
+}
+
+// toggle switches a pack off or on, at times in two goes.
+func (r *orderRun) toggle() {
+	installed := packs(r.t, r.svc)
+	if r.legacy || len(installed) == 0 {
+		return
+	}
+	pack, edits := installed[r.rng.IntN(len(installed))], r.edits()
+	on, stage := !pack.Enabled, switchStages()[r.rng.IntN(len(switchStages()))]
+	r.log += fmt.Sprintf(", switch %s to %v, cut at %q", pack.Name, on, stage)
+	for _, at := range []string{stage, ""} {
+		r.svc.BeforeStage(failAt(at))
+		rep, err := r.svc.SwitchPack(r.t.Context(), deploy.SwitchOptions{Name: pack.Name, On: on})
+		r.svc.BeforeStage(nil)
+		if err != nil && !errors.Is(err, errKilled) && !refused(err) {
+			r.t.Fatalf("%s: %v", r.log, err)
+		}
+		if rep.SnapshotID != "" && !slices.Contains(r.ids, rep.SnapshotID) {
+			r.ids = append(r.ids, rep.SnapshotID)
+		}
+		if !errors.Is(err, errKilled) || r.rng.IntN(3) == 0 {
+			break // done, or it stays cut short
+		}
+		r.log += ", again"
+	}
+	r.assertEditsStay(edits)
 }
 
 func (r *orderRun) deploy() {
@@ -105,7 +139,7 @@ func (r *orderRun) rollbackRun(i int) {
 	r.log += fmt.Sprintf(", rollback %d of %d (%v)", i+1, len(r.ids), err != nil)
 	if err == nil {
 		r.ids = slices.Delete(r.ids, i, i+1)
-	} else if !errors.Is(err, deploy.ErrLaterRun) {
+	} else if !refused(err) {
 		r.t.Fatalf("%s: %v", r.log, err)
 	}
 	switch {
@@ -138,7 +172,7 @@ func (r *orderRun) remove() {
 	rep, err := r.svc.RemovePack(r.t.Context(), deploy.RemoveOptions{Name: name})
 	r.svc.BeforeStage(nil)
 	r.log += fmt.Sprintf(", remove %s, cut at %q", name, stage)
-	if errors.Is(err, deploy.ErrPackNotInstalled) {
+	if refused(err) {
 		return
 	}
 	if rep.SnapshotID != "" && !slices.Contains(r.ids, rep.SnapshotID) { // a resumed run has none of its own
@@ -146,7 +180,7 @@ func (r *orderRun) remove() {
 	}
 	if err != nil && r.rng.IntN(3) > 0 { // else it stays cut short
 		again, err := r.svc.RemovePack(r.t.Context(), deploy.RemoveOptions{Name: name})
-		if err != nil && !errors.Is(err, deploy.ErrPackNotInstalled) {
+		if err != nil && !refused(err) {
 			r.t.Fatalf("%s: %v", r.log, err)
 		}
 		if again.SnapshotID != "" && again.SnapshotID != rep.SnapshotID {
@@ -223,7 +257,7 @@ func (r *orderRun) spoil(name string) func() {
 	if len(files) == 0 {
 		return func() {}
 	}
-	path := files[r.rng.IntN(len(files))].Path
+	path := files[r.rng.IntN(len(files))].Standing()
 	if _, err := os.Stat(path); err != nil {
 		return func() {}
 	}
@@ -298,7 +332,7 @@ func (r *orderRun) editOneOf(name string) {
 	if len(files) == 0 {
 		return
 	}
-	path := files[r.rng.IntN(len(files))].Path
+	path := files[r.rng.IntN(len(files))].Standing()
 	if _, err := os.Stat(path); err == nil {
 		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
 		r.log += ", edit " + filepath.Base(path)
@@ -334,7 +368,12 @@ func (r *orderRun) assertEditsStay(edits map[string]string) {
 	r.t.Helper()
 	now := r.contents()
 	for rel, body := range edits {
-		if now[rel] != body {
+		// Switched off or on by the rollback, a file goes with its edit.
+		other, isOff := strings.CutSuffix(rel, ".off")
+		if !isOff {
+			other = rel + ".off"
+		}
+		if now[rel] != body && now[other] != body {
 			r.t.Errorf("%s: the user's %q in %s became %q", r.log, body, rel, now[rel])
 		}
 	}
@@ -358,19 +397,23 @@ func (r *orderRun) assertReceiptsTrue() {
 			t.Errorf("%s: %s is %s", r.log, rec.Name, rec.Status)
 		}
 		for _, f := range rec.Files {
-			if rec.Removing != "" {
-				continue // half of it may be another pack's again
+			if rec.Removing != "" || rec.Switching != "" {
+				continue // half of it may be another pack's again, or not moved yet
+			}
+			path := f.Standing()
+			if (path != f.Path) == rec.Enabled && strings.Contains(path, "user.d") {
+				t.Errorf("%s: %s is enabled: %v, and its file is %s", r.log, rec.Name, rec.Enabled, path)
 			}
 			if first := owner[f.Path]; first != "" {
 				t.Errorf("%s: %s belongs to %s and %s", r.log, f.Path, first, rec.Name)
 			}
 			owner[f.Path] = rec.Name
-			if _, err := os.Stat(f.Path); err != nil {
-				t.Errorf("%s: %s, which %s owns, is gone", r.log, f.Path, rec.Name)
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("%s: %s, which %s owns, is gone", r.log, path, rec.Name)
 				continue
 			}
-			body := readStr(t, f.Path)
-			if !strings.HasPrefix(body, rec.Name+" ") && !strings.HasPrefix(body, "edit ") && !strings.HasPrefix(strings.TrimPrefix(body, "mine"), "+") && !guard.Recorded(f.Path) {
+			body := readStr(t, path)
+			if !strings.HasPrefix(body, rec.Name+" ") && !strings.HasPrefix(body, "edit ") && !strings.HasPrefix(strings.TrimPrefix(body, "mine"), "+") && !guard.Recorded(path) {
 				t.Errorf("%s: %s, which %s owns, holds %q", r.log, f.Path, rec.Name, body)
 			}
 			if f.Prior == nil {
@@ -397,7 +440,7 @@ func TestReceiptsStayTrueInAnyOrder(t *testing.T) {
 		}
 		mustWriteFile(t, filepath.Join(r.cfg, "hypr", "user.lua"), "mine")
 		mustWriteFile(t, filepath.Join(r.cfg, "kaiki", "anim.json"), "mine")
-		steps := []func(){r.apply, r.apply, r.apply, r.deploy, r.rollback, r.rollback, r.themeSwitch, r.edit, r.edit, r.remove, r.remove, r.putNew}
+		steps := []func(){r.apply, r.apply, r.apply, r.deploy, r.rollback, r.rollback, r.themeSwitch, r.edit, r.edit, r.remove, r.remove, r.putNew, r.toggle, r.toggle, r.toggle}
 		for step := range 14 {
 			r.legacy = seed%2 == 0 && step < 5
 			steps[r.rng.IntN(len(steps))]()

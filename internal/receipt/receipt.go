@@ -21,6 +21,11 @@ const (
 	// StatusInstalled marks a receipt whose files were all written.
 	StatusInstalled = "installed"
 
+	// OffSuffix is added to the name of a file that is switched off. Hyprland's
+	// loader takes only names that end in .lua.
+	OffSuffix = ".off"
+	hyprExt   = ".lua"
+
 	// fallbackName stands for a pack whose name has no usable character.
 	fallbackName = "pack"
 	// maxDerivedName and maxName keep the file name well under what file
@@ -45,8 +50,10 @@ type Receipt struct {
 	PackVersion string `json:"pack_version,omitempty"`
 	// Source is the directory, archive or git URL the pack came from, and Pack
 	// the folder of packs/ in it when it is a shared repository.
-	Source  string `json:"source,omitempty"`
-	Pack    string `json:"pack,omitempty"`
+	Source string `json:"source,omitempty"`
+	Pack   string `json:"pack,omitempty"`
+	// Enabled is false for a pack that was switched off. While Switching is set
+	// it is what the pack is being switched to.
 	Enabled bool   `json:"enabled"`
 	Files   []File `json:"files"`
 	// CreatedDirs are the directories the pack's files needed and that did not
@@ -66,6 +73,9 @@ type Receipt struct {
 	// Removing is the snapshot of a removal that has started. Until it is done
 	// the receipt is pending.
 	Removing string `json:"removing,omitempty"`
+	// Switching is the snapshot of a switch on or off that has started. Until it
+	// is done a file with Off set may stand in either place.
+	Switching string `json:"switching,omitempty"`
 }
 
 // ConfigDir is a directory the pack shares with files of the user's.
@@ -99,6 +109,19 @@ type File struct {
 	// TakenFrom is the record of the pack that owned the file before, for a
 	// file that was taken over. It goes back there when this pack is removed.
 	TakenFrom *Taken `json:"taken_from,omitempty"`
+	// Off says the file was put out of use with its pack: a Hyprland file stands
+	// at Path + OffSuffix, and a plugin is in the set of disabled ones because of
+	// the pack, not because the user switched it off.
+	Off bool `json:"off,omitempty"`
+}
+
+// Standing is where the file is on disk, which for a Hyprland file that is
+// switched off is not Path.
+func (f File) Standing() string {
+	if f.Off && strings.HasSuffix(f.Path, hyprExt) {
+		return f.Path + OffSuffix
+	}
+	return f.Path
 }
 
 // Taken is a file as the receipt of Pack had it.

@@ -340,16 +340,6 @@ func formatPackAbout(w io.Writer, rep deploy.PackReport) {
 // the user already has. It never stops the apply: the check reads Lua as
 // text, so it can miss a bind or name one that is not loaded.
 func formatPackBindConflicts(w io.Writer, rep deploy.PackReport) {
-	if len(rep.BindConflicts) == 0 {
-		return
-	}
-	for _, c := range rep.BindConflicts {
-		line := fmt.Sprintf("Warning: %s is already bound in %s", c.Keys, c.File)
-		if c.Description != "" {
-			line += ": " + c.Description
-		}
-		_, _ = fmt.Fprintln(w, line)
-	}
 	hyprDir := "~/.config/hypr"
 	for _, a := range rep.Actions {
 		if a.Name == "hypr-user-d" {
@@ -357,7 +347,21 @@ func formatPackBindConflicts(w io.Writer, rep deploy.PackReport) {
 			break
 		}
 	}
-	_, _ = fmt.Fprintf(w, "  Hyprland runs every bind of a key: change one of them in %s after the apply (a static, best-effort check)\n", hyprDir)
+	printBindConflicts(w, rep.BindConflicts, hyprDir+" after the apply")
+}
+
+func printBindConflicts(w io.Writer, conflicts []deploy.BindConflict, where string) {
+	if len(conflicts) == 0 {
+		return
+	}
+	for _, c := range conflicts {
+		line := fmt.Sprintf("Warning: %s is already bound in %s", c.Keys, c.File)
+		if c.Description != "" {
+			line += ": " + c.Description
+		}
+		_, _ = fmt.Fprintln(w, line)
+	}
+	_, _ = fmt.Fprintf(w, "  Hyprland runs every bind of a key: change one of them in %s (a static, best-effort check)\n", where)
 }
 
 // formatPackPackages shows the packages a pack needs. KaikiDE never runs

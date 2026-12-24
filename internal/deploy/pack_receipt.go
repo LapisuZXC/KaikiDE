@@ -40,6 +40,15 @@ type packClaim struct {
 	edits      []receipt.Edit
 	movesAside func(receipt.File) bool
 	asides     []asideEdit
+	// pluginsOn were off with the pack they are taken from, pluginsOff go off with
+	// this one.
+	pluginsOn, pluginsOff []string
+	// unfinished says an earlier apply of the pack was cut short.
+	unfinished bool
+	// opened says the receipt has been written as pending.
+	opened bool
+	// clear are the files that were switched off with the pack they are taken from.
+	clear []string
 }
 
 func (s *Service) stateDir() string {
@@ -98,17 +107,17 @@ func withoutCredentials(source string) string {
 // planClaim works out who owns what after the apply. It only reads, so a dry
 // run refuses what the apply would.
 func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*packClaim, error) {
-	old, known, err := s.receipts().Load(rep.PackID)
+	old, known, err := s.receiptToApplyOver(rep.PackID)
 	if err != nil {
-		return nil, fmt.Errorf("%w; move that file away and apply the pack again to record it anew", err)
+		return nil, err
 	}
-	if old.Removing != "" {
-		// Its receipt names files that are gone or another pack's again.
-		return nil, fmt.Errorf("%w: run kaiki pack remove %s once more, then apply the pack", ErrRemovalPending, rep.PackID)
+	if known && !old.Enabled {
+		s.keepSwitchedOff(ops, rep)
 	}
 	claim := &packClaim{
 		ops:        ops,
 		movesAside: s.movesAside,
+		unfinished: known && old.Status == receipt.StatusPending,
 		written:    make(map[string]string, len(ops)),
 		taken:      make(map[string]bool),
 		rec: receipt.Receipt{
@@ -119,7 +128,7 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 			Enabled:     !known || old.Enabled,
 		},
 	}
-	if known && (old.Source != claim.rec.Source || old.Pack != claim.rec.Pack) {
+	if known && sourceOf(old) != sourceOf(claim.rec) {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("a pack recorded as %q was applied from %s before; this one counts as a new version of it", rep.PackID, sourceOf(old)))
 	}
 	if err := claim.addFiles(ops, old); err != nil {
@@ -132,6 +141,21 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 		return slices.ContainsFunc(rep.TakenOver, func(t TakenPath) bool { return t.Pack == name })
 	})
 	return claim, s.claimShared(claim, old, known, rep)
+}
+
+// receiptToApplyOver refuses a pack whose files are half way somewhere else.
+func (s *Service) receiptToApplyOver(name string) (receipt.Receipt, bool, error) {
+	old, known, err := s.receipts().Load(name)
+	switch {
+	case err != nil:
+		err = fmt.Errorf("%w; move that file away and apply the pack again to record it anew", err)
+	case old.Removing != "":
+		// Its receipt names files that are gone or another pack's again.
+		err = removalPending(name, ", then apply the pack")
+	default:
+		err = switchPending(old)
+	}
+	return old, known, err
 }
 
 // claimShared records what the pack does where it is not alone: directories,
@@ -183,7 +207,7 @@ func (c *packClaim) addFiles(ops []packOp, old receipt.Receipt) error {
 			c.fresh = append(c.fresh, op)
 		}
 		// Prior stays the first one: by now the pack replaces its own file.
-		f.Path, f.Module, f.SHA256 = op.dst, op.module, sha256Hex(payload)
+		f.Path, f.Module, f.SHA256, f.Off = op.dst, op.module, sha256Hex(payload), f.Off || op.off
 		c.written[f.Path] = f.SHA256
 		c.rec.Files = append(c.rec.Files, f)
 	}
@@ -242,17 +266,20 @@ func (s *Service) settleOwners(claim *packClaim, takeOver bool, rep *PackReport)
 	if len(rep.TakenOver) > 0 && !takeOver {
 		return ownedError(rep.TakenOver)
 	}
-	return nil
+	return s.settleSwitchedOff(claim, rep)
 }
 
 // awaitsRemoval refuses to write what a removal that was cut short still names:
 // the file may be the pack's, the user's or an earlier owner's again, and only
 // finishing the removal settles which.
 func (c *packClaim) awaitsRemoval(r receipt.Receipt) error {
-	if r.Removing == "" || !slices.ContainsFunc(r.Files, func(f receipt.File) bool { return c.written[f.Path] != "" }) {
+	if !slices.ContainsFunc(r.Files, func(f receipt.File) bool { return c.written[f.Path] != "" }) {
 		return nil
 	}
-	return fmt.Errorf("%w: run kaiki pack remove %s once more, then apply the pack", ErrRemovalPending, r.Name)
+	if r.Removing == "" {
+		return switchPending(r)
+	}
+	return removalPending(r.Name, ", then apply the pack")
 }
 
 // takeFrom moves the files of other that this pack writes too to this pack.
@@ -265,6 +292,9 @@ func (c *packClaim) takeFrom(guard *writeguard.Guard, other receipt.Receipt) []T
 			// line is over: it starts anew with what stands there now.
 			was, out := receipt.Unlink(other.Name, f, c.rec.Name, c.movesAside)
 			c.copies, c.edits = append(c.copies, out.Copies...), append(c.edits, out.Edits...)
+			if f.Standing() != f.Path {
+				c.clear = append(c.clear, f.Standing())
+			}
 			i := slices.IndexFunc(c.rec.Files, func(own receipt.File) bool { return own.Path == f.Path })
 			c.rec.Files[i].TakenFrom = &receipt.Taken{Pack: other.Name, File: was, Edited: packFileChanged(guard, f)}
 			taken = append(taken, TakenPath{Path: f.Path, Pack: other.Name})
@@ -314,7 +344,9 @@ func (s *Service) openClaim(claim *packClaim, label string) error {
 		}
 	}
 	claim.rec.Status = receipt.StatusPending
-	return s.receipts().Save(claim.rec)
+	err := s.receipts().Save(claim.rec)
+	claim.opened = err == nil
+	return err
 }
 
 func (s *Service) closeClaim(claim *packClaim) error {
@@ -330,7 +362,8 @@ type InstalledPack struct {
 	// Pack is the folder of packs/ in Source, for a shared repository.
 	Pack string `json:"pack,omitempty"`
 	// Status is installed, pending (an apply that did not finish), removing (a
-	// removal that did not) or unreadable, and Error then says why.
+	// removal that did not), enabling or disabling (a switch that did not) or
+	// unreadable, and Error then says why.
 	Status  string `json:"status"`
 	Enabled bool   `json:"enabled"`
 	// Files is how many files the pack owns.
@@ -348,8 +381,11 @@ func (s *Service) InstalledPacks() ([]InstalledPack, error) {
 	}
 	packs := make([]InstalledPack, 0, len(receipts)+len(broken))
 	for _, r := range receipts {
-		if r.Removing != "" {
+		switch {
+		case r.Removing != "":
 			r.Status = "removing"
+		case r.Switching != "":
+			r.Status = strings.TrimSuffix(switchVerb(r.Enabled), "e") + "ing"
 		}
 		packs = append(packs, InstalledPack{
 			Name: r.Name, PackVersion: r.PackVersion, Source: r.Source, Pack: r.Pack,

@@ -125,7 +125,7 @@ Do this before you delete `~/.local/share/kaiki`: the snapshots are in it. If yo
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
-kaiki pack [--json] remove [--dry-run] [--yes] <name>
+kaiki pack [--json] remove|enable|disable [--dry-run] [--yes] <name>
 kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--take-over] <dir|archive.tar.gz|git-url>
 kaiki plugin [--json] list | enable|disable [--dry-run] <name> | run <name> <button>
 kaiki pack [--json] list [<dir|archive.tar.gz|git-url>]   # without a source: the installed packs
@@ -155,7 +155,7 @@ Installed packs:
   kaiki-nvim  0.1.0  pending    14 files  nvim from https://github.com/LapisuZXC/kaiki-theme-extra
 ```
 
-- **What it holds.** Version, source (without the user part of an `http(s)` URL, where tokens go), `status`, `enabled` (always `true` for now), the `config/<dir>` directories the pack stayed out of, the directories its files needed, per file the path, the module, the SHA-256 as written and `prior`: the copy of what the pack replaced, kept in `packs/<name>/prior/`; for a file taken over, the record of its earlier owner; the lines it added to the package lists; and your files in a `config/<dir>` it was let into.
+- **What it holds.** Version, source (without the user part of an `http(s)` URL, where tokens go), `status`, `enabled` ("Switching a pack off and on"), the `config/<dir>` directories the pack stayed out of, the directories its files needed, per file the path, the module, the SHA-256 as written and `prior`: the copy of what the pack replaced, kept in `packs/<name>/prior/`; for a file taken over, the record of its earlier owner; the lines it added to the package lists; and your files in a `config/<dir>` it was let into.
 - **The name** is `name` in `pack.json` when it is made of lowercase letters, digits and `-`. Otherwise the folder, archive or repository name stands in for it, cleaned the same way, and the plan says so. Two packs recorded under one name count as one pack; when the source differs from the last one, the plan says so.
 - **What a pack owns:** every file it writes whole, in every module, one that was there before and identical included. **What it does not own:** `pkg_user.lst` and `pkg_aur.lst`, also with `"strategy": "replace"`, because they hold your names and those of other packs; the generated `waybar-plugins.jsonc`; and everything in a `config/<dir>` it skipped, files identical to the pack's included, since the directory is one unit.
 - **One owner per file.** A pack that would write a file another one owns is refused before anything is written, in `--dry-run` too, and the message names the file and its owner. `--take-over` moves those files to the new pack; the old owner's version becomes their `prior`, and `pack list` names the packs that took files behind the old owner's count, which can reach 0.
@@ -165,7 +165,26 @@ Installed packs:
 - **A receipt that cannot be read** (damaged, or from a newer KaikiDE) is listed as `unreadable` and never changed or deleted. That pack does not apply until you move the file away; others do, with a note that its files could not be checked.
 - **Rollback** brings the receipt back as it was before the run, or removes it. It compares every file the pack owns with what the pack wrote. What KaikiDE itself rewrote since is no edit and goes back: theme targets, and `anim.json` and `overlay.json`, which follow every theme switch (the write ledger records these rewrites unless the file held an edit of yours). One you changed since, in an editor, in the settings hub or with a `kaiki` command, or replaced with a link, stays and is reported as `skipped`, with the path of the version from before the pack when there was one. A `hypridle.conf` follows its own rule (invariant 4). A run whose pack files a later run changed too cannot be undone first; the error names the snapshot to undo before it, or the later snapshot that cannot be read. A later run that only listed a file and left it as it was does not count.
 - **Runs from before receipts** get the same check for edits, except in the package lists. One thing cannot be told there: a settings file such as `anim.json` that a theme switch rewrote counts as edited and stays, because KaikiDE 0.4 did not record that it had written it.
-- **Hyprland** reloads its config once after an apply, a removal or a rollback that changed a `.lua` file of it, so new binds work and undone ones go at once. Without a session, or without a `hyprland.lua`, nothing is reloaded.
+- **Hyprland** reloads its config once after an apply, a switch, a removal or a rollback that changed a `.lua` file of it, so new binds work and undone ones go at once. Without a session, or without a `hyprland.lua`, nothing is reloaded.
+
+### Switching a pack off and on
+
+`kaiki pack disable <name>` takes the code of a pack that runs by itself out of use, and `kaiki pack enable <name>` puts it back. Both take `--dry-run`, ask before they change anything unless `--yes` is given, and take a snapshot.
+
+| Part of the pack | Disabled |
+|---|---|
+| `hypr/user.d/<n>.lua` | Renamed to `<n>.lua.off`, which Hyprland's loader does not take |
+| Plugins | Added to the disabled set of `kaiki plugin` ([`plugins.md`](plugins.md)); one you had switched off yourself stays off when the pack is enabled |
+| `hypr/user.lua`, `waybar/`, `hypridle.conf`, `targets.json`, the settings files | **Stay in force.** Each is a single file that Hyprland, the bar or KaikiDE needs, so there would be nothing in its place. The plan names every one the pack owns and what it does |
+| App config, themes, wallpapers, fonts, templates, package names | Stay as they are |
+
+- **Your edits stay.** A file is renamed with whatever is in it, before and after the switch; you may edit `<n>.lua.off` too. A link is moved as a link.
+- **Nothing is overwritten.** If a file stands where one has to go, the command names it and stops before it changes anything. A file you deleted is not missed.
+- **Everything else works on a disabled pack.** `pack list` shows it as `disabled`. Applying a new version keeps it disabled, new files included. `pack remove` takes it away, and what it had replaced comes back in its place, unless you have put a new file there: that one stays, and the report names the copy of the older one. Its files are still its own, so another pack needs `--take-over` for them; a disabled pack cannot take files over itself.
+- **Enabling** warns about keys bound twice, as an apply does.
+- **Undo.** `kaiki deploy rollback` switches the pack back, with the edits made since. It stops if a new file is in the way.
+- **Cut short,** the pack is listed as `disabling` or `enabling`. Run the command again to finish it, or the opposite one to go back. Until then the pack can be neither applied nor removed.
+- **The session** follows as after an apply. Programs the pack started and environment variables it set last until the next login.
 
 ### Removing a pack
 
@@ -186,7 +205,7 @@ Installed packs:
 - **After a take-over** a file goes back to the pack it was taken from, or, when that one is gone, to what was there before both. If you had edited a file in `hypr/user.d/` or a plugin before another pack took it over, your version goes to the `saved/` directory of the pack you edited when that pack is removed, so no code of a removed pack comes back later.
 - **Undo.** The removal takes a snapshot, and `kaiki deploy rollback` brings the pack back whole. A copy in `saved/` goes only when your edit is back in its place; if you have put another file there since, both stay and the report names the copy. An older run that wrote the same files cannot be undone before that.
 - **Cut short,** the pack is listed as `removing`. Run `kaiki pack remove` again to finish: it continues with the same snapshot when nothing changed in between. A failed run names the snapshot to undo, or says that nothing was changed. Until then neither the pack nor another one that writes the same files can be applied.
-- **One at a time.** `pack apply`, `pack remove`, `deploy apply` and `deploy rollback` wait for each other, up to 30 seconds, and then give up without changing anything. The question whether to go on keeps nobody waiting: if the plan is another one by the time you answer, the command stops and says so. `--dry-run` waits for nothing and needs no write access.
+- **One at a time.** `pack apply`, `pack enable`, `pack disable`, `pack remove`, `deploy apply` and `deploy rollback` wait for each other, up to 30 seconds, and then give up without changing anything. The question whether to go on keeps nobody waiting: if the plan is another one by the time you answer, the command stops and says so. `--dry-run` waits for nothing and needs no write access.
 - **The session.** Hyprland reloads its config, the bar and the font cache follow, and an open keybind board reads the binds again. Programs the pack started and environment variables it set last until the next login.
 - **What it does not clean up:** files that theme switches wrote for the pack's own theme targets (the report names them), and `.kaiki-backup` copies.
 

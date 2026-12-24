@@ -201,6 +201,38 @@ func (s Store) SetEnabled(name string, on bool) error {
 	if !on {
 		disabled = append(disabled, name)
 	}
+	return s.writeDisabled(disabled)
+}
+
+// Disabled is the set of plugins that are switched off, those that are not
+// installed included.
+func (s Store) Disabled() ([]string, error) { return s.readDisabled() }
+
+// Switch takes the names in on out of the disabled set and adds those in off,
+// installed or not: a pack is switched while its files come and go. A set that
+// ends up empty needs no file.
+func (s Store) Switch(on, off []string) error {
+	was, err := s.readDisabled()
+	if err != nil {
+		return err
+	}
+	disabled := slices.DeleteFunc(slices.Clone(was), func(d string) bool { return slices.Contains(on, d) })
+	for _, name := range off {
+		if !slices.Contains(disabled, name) {
+			disabled = append(disabled, name)
+		}
+	}
+	if slices.Equal(was, disabled) {
+		return nil
+	}
+	// A link is the user's, and so is the file it leads to.
+	if info, err := os.Lstat(s.Settings); len(disabled) == 0 && err == nil && info.Mode().IsRegular() {
+		return os.Remove(s.Settings)
+	}
+	return s.writeDisabled(disabled)
+}
+
+func (s Store) writeDisabled(disabled []string) error {
 	slices.Sort(disabled)
 	if disabled == nil {
 		disabled = []string{}

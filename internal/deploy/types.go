@@ -64,6 +64,14 @@ var (
 	// ErrRemovalPending is returned when an apply would write files of a pack
 	// whose removal was cut short.
 	ErrRemovalPending = errors.New("the removal of a pack did not finish")
+	// ErrSwitchPending is returned for a pack that was not switched on or off to
+	// the end.
+	ErrSwitchPending = errors.New("a pack is only partly switched")
+	// ErrInTheWay is returned when a file nobody asked to replace stands where a
+	// switched pack's file has to go.
+	ErrInTheWay = errors.New("a file is in the way")
+	// ErrPackDisabled is returned when a disabled pack would take over files.
+	ErrPackDisabled = errors.New("the pack is disabled")
 	// ErrBusy is returned when another run did not finish in time.
 	ErrBusy = errors.New("another kaiki command is changing packs or the deployed files")
 	// ErrPlanChanged is returned when the plan is not the one the user agreed to.
@@ -160,6 +168,8 @@ type PackReport struct {
 	PackID string `json:"pack_id,omitempty"`
 	// TakenOver are the files --take-over moves from other packs to this one.
 	TakenOver []TakenPath `json:"taken_over,omitempty"`
+	// Disabled says the pack is switched off and stays so.
+	Disabled bool `json:"disabled,omitempty"`
 	// Description, PackVersion and Homepage come from pack.json.
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`

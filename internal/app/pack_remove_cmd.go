@@ -19,18 +19,9 @@ func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in I
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan the removal without modifying files")
 	yes := fs.Bool("yes", false, "remove without asking (required when not run from a terminal)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	name := fs.Arg(0)
-	// The flags may follow the name too: that is how it is typed.
-	if fs.NArg() > 0 {
-		if err := fs.Parse(fs.Args()[1:]); err != nil {
-			return 2
-		}
-	}
-	if name == "" || fs.NArg() != 0 {
-		_, _ = fmt.Fprintln(stderr, packRemoveUsage)
+	fs.Usage = func() { _, _ = fmt.Fprintln(stderr, packRemoveUsage) }
+	name, ok := parsePackName(fs, args)
+	if !ok {
 		return 2
 	}
 	opts := deploy.RemoveOptions{Name: name, DryRun: *dryRun}

@@ -21,7 +21,7 @@ func (s *Service) keepPriors(claim *packClaim, label string) error {
 	}
 	guard := s.packWriteGuard()
 	for _, op := range claim.fresh {
-		now, err := readVersion(op.dst)
+		now, err := readVersion(claim.replaces(op))
 		if err != nil {
 			return err
 		}
@@ -112,8 +112,9 @@ func (c *packClaim) compareRun(dir string, m SnapshotManifest, label string) ear
 	run := earlierPackRun{unhashed: !keepsHashes(m), dir: dir, profiles: m.Profiles, files: make(map[string]BackupEntry, len(m.Files)), lists: make(map[string]BackupEntry)}
 	for _, entry := range m.Files {
 		if entry.Pack != "" && !entry.Receipt {
-			run.files[entry.TargetPath] = entry
+			run.files[onPath(entry.TargetPath)] = entry
 			// A run that keeps hashes always has one for a file it created.
+			// One of a KaikiDE that knows receipts says it for certain.
 			run.unhashed = run.unhashed || (!entry.Existed && entry.WrittenSHA256 == "")
 		}
 		if entry.Pack == "" {
@@ -216,7 +217,7 @@ func (op packOp) inPackOnlyDir() bool {
 // Taken for the user's file, it would come back when the pack is removed. The
 // output of another pack is not looked past: it is what stood there.
 func (s *Service) beforePack(guard *writeguard.Guard, runs []earlierPackRun, op packOp, now fileVersion) fileVersion {
-	recorded := guard.Recorded(op.dst)
+	recorded := guard.Recorded(op.at())
 	runs = slices.DeleteFunc(slices.Clone(runs), func(r earlierPackRun) bool { _, has := r.files[op.dst]; return !has })
 	v := walkBack(runs, op.dst, now, recorded, nil)
 	// Without a snapshot only the ledger is left. In user.d and in a config

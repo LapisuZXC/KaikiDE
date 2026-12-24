@@ -85,6 +85,9 @@ type removal struct {
 	// drop are the saved copies nothing needs afterwards.
 	drop    []string
 	plugins bool
+	// pluginsOn and pluginsOff change with the state of the packs they go from
+	// and to.
+	pluginsOn, pluginsOff []string
 	// opened says the receipt names the snapshot, gone that there is none any more.
 	opened, gone bool
 }
@@ -105,6 +108,9 @@ func (s *Service) removePack(ctx context.Context, name string, dryRun bool) (Rem
 	rep := RemoveReport{Name: name, DryRun: dryRun, Actions: []ActionResult{}}
 	rec, err := s.installedPack(name)
 	if err != nil {
+		return rep, err
+	}
+	if err := switchPending(rec); err != nil {
 		return rep, err
 	}
 	rep.PackVersion, rep.Resumed = rec.PackVersion, rec.Removing != ""
@@ -182,6 +188,9 @@ func (s *Service) planRemoval(rec receipt.Receipt, rep *RemoveReport) (*removal,
 	}
 	rem.plugins = slices.ContainsFunc(rec.Files, func(f receipt.File) bool { return f.Module == PackModulePlugins })
 	after := rem.handOver(before, s.movesAside, rep)
+	if err := s.settlePlugins(rem, after); err != nil {
+		return nil, err
+	}
 	s.planLists(rem, before, rep)
 	rem.keepChanged(before, after)
 	rem.findUnusedCopies(s.receipts())
@@ -268,6 +277,9 @@ func (s *Service) syncBarAfter(rem *removal) error {
 	if !rem.plugins {
 		return nil
 	}
+	if err := s.pluginStore().Switch(rem.pluginsOn, rem.pluginsOff); err != nil {
+		return err
+	}
 	_, err := s.pluginStore().SyncBar()
 	return err
 }
@@ -345,16 +357,18 @@ func (s *Service) stepTargets(rem *removal) []snapshotTarget {
 		if !st.changes() {
 			// The rollback makes it the pack's again, so it must notice when
 			// a later run gave the file to another pack.
-			targets = append(targets, snapshotTarget{path: st.file.Path, pack: name, untouched: true})
+			targets = append(targets, snapshotTarget{path: st.at, pack: name, untouched: true})
 			continue
 		}
-		target := snapshotTarget{path: st.file.Path, pack: name, kaikiWrote: guard.Recorded(st.file.Path)}
-		if st.to.exists {
+		target := snapshotTarget{path: st.at, pack: name, kaikiWrote: guard.Recorded(st.at)}
+		if st.to.exists && st.moved() {
+			targets = append(targets, snapshotTarget{path: st.dest, pack: name, kaikiWrote: guard.Recorded(st.dest), restored: sha256Hex(st.to.data)})
+		} else if st.to.exists {
 			target.restored = sha256Hex(st.to.data)
 		}
 		targets = append(targets, target)
 		if st.action == removeSave && !st.saved {
-			targets = append(targets, snapshotTarget{path: st.savedAs, pack: name, restored: sha256Hex(st.now.data), savedFrom: st.file.Path})
+			targets = append(targets, snapshotTarget{path: st.savedAs, pack: name, restored: sha256Hex(st.now.data), savedFrom: st.at})
 		}
 	}
 	return targets
@@ -402,7 +416,9 @@ func (rem *removal) handOver(others []receipt.Receipt, movesAside func(receipt.F
 			if f.TakenFrom == nil || f.TakenFrom.Pack != r.Name || slices.ContainsFunc(r.Files, func(o receipt.File) bool { return o.Path == f.Path }) {
 				continue
 			}
-			r.Files = append(r.Files, rem.unlink(r.Name, f.TakenFrom.File, movesAside))
+			back := rem.unlink(r.Name, f.TakenFrom.File, movesAside)
+			back.Off = isHyprUserFile(f.Path) && !r.Enabled
+			r.Files = append(r.Files, back)
 			rep.Returned = append(rep.Returned, TakenPath{Path: f.Path, Pack: r.Name})
 		}
 		slices.SortFunc(r.Files, func(a, b receipt.File) int { return strings.Compare(a.Path, b.Path) })
@@ -478,7 +494,7 @@ func (rem *removal) findUnusedCopies(store receipt.Store) {
 			continue
 		}
 		path := store.PriorPath(rem.rec.Name, *st.file.Prior)
-		kept[path] = kept[path] || st.action == removeKeep
+		kept[path] = kept[path] || st.action == removeKeep || st.blocked
 		paths = append(paths, path)
 	}
 	for _, c := range rem.copies {

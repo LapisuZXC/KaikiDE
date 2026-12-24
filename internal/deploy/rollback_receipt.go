@@ -145,7 +145,7 @@ func (s *Service) savedPriors() savedPriors {
 // hint names the copy of what was at path before the pack. The rollback that
 // keeps an edited file deletes the snapshot, the other place that had it.
 func (p savedPriors) hint(path string) string {
-	if copied := p[path]; copied != "" {
+	if copied := p[onPath(path)]; copied != "" {
 		return "; the version from before the pack is " + copied
 	}
 	return ""
@@ -165,7 +165,7 @@ func (s *Service) restoreReceipts(steps []receiptStep, rep *RollbackReport) erro
 	var kept []string
 	for _, act := range rep.Actions {
 		if act.Status == "kept" || act.Status == "skipped" {
-			kept = append(kept, act.Path)
+			kept = append(kept, onPath(act.Path))
 		}
 	}
 	for _, step := range steps {

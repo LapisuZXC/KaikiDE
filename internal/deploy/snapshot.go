@@ -264,13 +264,11 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 	if err := s.refuseUnderLaterRun(m, &rep); err != nil {
 		return RollbackReport{}, err
 	}
-	receipts, err := s.restoreFiles(snapDir, m, &rep)
+	back, err := s.planSwitchBack(snapDir, m)
 	if err != nil {
-		return rep, err
+		return RollbackReport{}, err
 	}
-	// The receipts go last: until then they still describe what is on disk, so
-	// a rollback that fails halfway can be repeated.
-	if err := s.restoreReceipts(receipts, &rep); err != nil {
+	if err := s.goBack(snapDir, m, back, &rep); err != nil {
 		return rep, err
 	}
 	if m.OMBCloned {
@@ -289,6 +287,19 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 		}
 	}
 	return rep, nil
+}
+
+func (s *Service) goBack(snapDir string, m SnapshotManifest, back switchBack, rep *RollbackReport) error {
+	receipts, err := s.restoreFiles(snapDir, m, rep)
+	if err != nil {
+		return err
+	}
+	if err := s.runSwitchBack(back, rep); err != nil {
+		return err
+	}
+	// The receipts go last: until then they still describe what is on disk, so
+	// a rollback that fails halfway can be repeated.
+	return s.restoreReceipts(receipts, rep)
 }
 
 // restoreFiles restores every file but the pack receipts, which it returns as
