@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -163,6 +164,10 @@ type stateWritingHypr struct {
 }
 
 func (*stateWritingHypr) Exec(context.Context, string) error { return nil }
+
+func (*stateWritingHypr) ExecOn(context.Context, string, string) error { return nil }
+
+func (*stateWritingHypr) Clients(context.Context) ([]hypripc.ClientInfo, error) { return nil, nil }
 
 func (h *stateWritingHypr) Reload(context.Context) error {
 	h.called = true

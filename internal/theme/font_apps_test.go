@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -130,6 +131,7 @@ type telegramDesk struct {
 	proc    string
 	stays   bool
 	started []string
+	windows []hypripc.ClientInfo
 }
 
 func (d *telegramDesk) Run(ctx context.Context, name string, args ...string) (string, string, error) {
@@ -142,6 +144,15 @@ func (d *telegramDesk) Run(ctx context.Context, name string, args ...string) (st
 func (d *telegramDesk) Exec(_ context.Context, cmd string) error {
 	d.started = append(d.started, cmd)
 	return nil
+}
+
+func (d *telegramDesk) ExecOn(_ context.Context, cmd, workspace string) error {
+	d.started = append(d.started, cmd+" @ "+workspace)
+	return nil
+}
+
+func (d *telegramDesk) Clients(context.Context) ([]hypripc.ClientInfo, error) {
+	return d.windows, nil
 }
 
 func (d *telegramDesk) launch(t *testing.T) {
@@ -195,6 +206,25 @@ func TestTelegramRestartsOnlyForANewFont(t *testing.T) {
 	applyYomi(t, svc)
 	if len(d.started) != 2 {
 		t.Errorf("started or restarted without need: %v", d.started)
+	}
+}
+
+func TestTelegramComesBackWhereItsWindowWas(t *testing.T) {
+	t.Parallel()
+	for want, ws := range map[string]hypripc.Workspace{
+		"Telegram @ 9":             {ID: 9, Name: "9"},
+		"Telegram @ name:chat":     {ID: -1337, Name: "chat"},
+		"Telegram @ special:magic": {ID: -98, Name: "special:magic"},
+	} {
+		d := &telegramDesk{proc: t.TempDir(), windows: []hypripc.ClientInfo{
+			{PID: 7, Workspace: hypripc.Workspace{ID: 1, Name: "1"}},
+			{PID: 4242, Workspace: ws},
+		}}
+		d.launch(t)
+		applyYomi(t, d.service(appFontsHome(t, `{"builtin":{"telegram-restart":true}}`)))
+		if !slices.Equal(d.started, []string{want}) {
+			t.Errorf("started %v, want %q", d.started, want)
+		}
 	}
 }
 

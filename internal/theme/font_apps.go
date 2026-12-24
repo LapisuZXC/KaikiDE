@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/targets"
 )
 
@@ -125,7 +127,7 @@ func (telegramRestartTarget) Apply(ctx context.Context, t ResolvedTheme, env tar
 	if last, err := os.ReadFile(filepath.Clean(seen)); err == nil && string(last) == t.Fonts.UI {
 		return nil
 	}
-	if telegramRuns(env) {
+	if len(telegramPIDs(env)) > 0 {
 		if err := restartTelegram(ctx, env); err != nil {
 			return err
 		}
@@ -133,11 +135,19 @@ func (telegramRestartTarget) Apply(ctx context.Context, t ResolvedTheme, env tar
 	return writeFileAtomic(seen, []byte(t.Fonts.UI))
 }
 
-func telegramRuns(env targetEnv) bool {
-	return len(findPIDsByComm(env.deps.ProcDir, "Telegram")) > 0
+func telegramPIDs(env targetEnv) []int {
+	return findPIDsByComm(env.deps.ProcDir, "Telegram")
 }
 
+// restartTelegram brings Telegram back as it was: its window on the workspace
+// it had, or only in the tray when no window was open.
 func restartTelegram(ctx context.Context, env targetEnv) error {
+	windows, err := env.deps.Hypr.Clients(ctx)
+	if err != nil {
+		return fmt.Errorf("look for Telegram's window: %w", err)
+	}
+	pids := telegramPIDs(env)
+	window := slices.IndexFunc(windows, func(w hypripc.ClientInfo) bool { return slices.Contains(pids, w.PID) })
 	if _, _, err := env.deps.Runner.Run(ctx, "Telegram", "-quit"); err != nil {
 		return fmt.Errorf("ask Telegram to quit: %w", err)
 	}
@@ -145,15 +155,32 @@ func restartTelegram(ctx context.Context, env targetEnv) error {
 	defer cancel()
 	tick := time.NewTicker(telegramQuitPoll)
 	defer tick.Stop()
-	for telegramRuns(env) {
+	for len(telegramPIDs(env)) > 0 {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("wait for Telegram to quit: %w", ctx.Err())
 		case <-tick.C:
 		}
 	}
-	if err := env.deps.Hypr.Exec(ctx, "Telegram -startintray"); err != nil {
+	if window < 0 {
+		err = env.deps.Hypr.Exec(ctx, "Telegram -startintray")
+	} else {
+		err = env.deps.Hypr.ExecOn(ctx, "Telegram", workspaceSelector(windows[window].Workspace))
+	}
+	if err != nil {
 		return fmt.Errorf("start Telegram again: %w", err)
 	}
 	return nil
+}
+
+// workspaceSelector names a workspace the way window rules do.
+func workspaceSelector(w hypripc.Workspace) string {
+	switch {
+	case w.ID > 0:
+		return strconv.Itoa(w.ID)
+	case strings.HasPrefix(w.Name, "special"):
+		return w.Name
+	default:
+		return "name:" + w.Name
+	}
 }
