@@ -23,9 +23,11 @@ FocusScope {
     property var sources: ({})
     // The source of the control that has the keyboard, in words, or "" when
     // it has none. A control names its field with `sourceKey`.
-    readonly property string sourceHint: {
+    readonly property string sourceHint: focusKey !== "" ? describeSource(sources ? sources[focusKey] : null) : ""
+    // The field of the control that has the keyboard, or "".
+    readonly property string focusKey: {
         for (var it = section.Window.activeFocusItem; it && it !== section; it = it.parent) {
-            if (it.sourceKey) return describeSource(sources ? sources[it.sourceKey] : null);
+            if (it.sourceKey) return it.sourceKey;
         }
         return "";
     }
@@ -48,11 +50,28 @@ FocusScope {
         var file = src.file ? src.file.slice(src.file.lastIndexOf("/") + 1) : "";
         switch (src.layer) {
         case "user-theme": return "from " + file + " (your override for " + src.theme + ") · R: back to theme default";
-        case "user": return "from " + file + " (yours, for every theme)";
+        case "user": return "from " + file + " (yours, for every theme) · R: back to the default";
         case "local": return "from " + file + " (this machine only)";
         case "theme": return "from theme " + src.theme + (file ? " (" + file + ")" : " (built-in)");
         default: return "built-in default";
         }
+    }
+
+    // R on the setting in focus: `reset` gets its field when the user changed
+    // it. Nothing else in the section is touched, whatever has the focus.
+    function resetFocused(reset) {
+        if (focusKey === "") section.statusMessage("R resets one setting: move onto it with the arrows first", false);
+        else if (!overridden(focusKey)) section.statusMessage("Nothing to reset: this is not your change", false);
+        else reset(focusKey);
+    }
+
+    // The name to show for the theme a reply was saved for; `shown` is the
+    // short name of the theme that was on screen when the call was made.
+    function tagOf(themeId, shown) {
+        if (!themeId) return shown;
+        if (themeId === kaiki.themeId) return section.themeTag;
+        var known = (kaiki.themes || []).filter(function(t) { return t.id === themeId; })[0];
+        return (known && known.short) || themeId;
     }
 
     // Local paths of dropped or picked file URLs.

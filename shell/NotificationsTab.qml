@@ -11,10 +11,16 @@ SettingsSection {
 
     sectionId: "notifications"
     title: "Notifications"
-    hint: sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl · Enter · R defaults (on a number or the card shape: its own)"
+    hint: sourceHint !== "" ? sourceHint : "↑↓/jk · ←→/hl · Enter · R resets the setting in focus"
     entryItem: layoutChoice
-    // Only the card shape names a source: the rest is notifications.json.
-    sources: look ? { layout: look.sources.layout } : ({})
+    // notifications.json's fields are "notify.<field>" here: its "layout" is
+    // the hub's look, the "layout" of ui.json is the card shape.
+    sources: {
+        var out = {};
+        for (var key in (st.sources || {})) out["notify." + key] = st.sources[key];
+        if (look) out.layout = look.sources.layout;
+        return out;
+    }
 
     // The settings in force with their defaults and ranges, as kaikid sent them.
     readonly property var st: kaiki.notifySettings
@@ -28,7 +34,32 @@ SettingsSection {
     // Talismans have one shape of their own; only the plain cards take the theme's.
     readonly property bool shaped: st.layout === "stacks" && look !== null
 
+    // Turning the history off deletes its file, so that takes a second press.
+    property bool historyArmed: false
+
     signal rulesRequested()
+
+    Timer {
+        id: historyDisarm
+        interval: 5000
+        onTriggered: tab.historyArmed = false
+    }
+
+    function setHistory(on) {
+        if (!on && !historyArmed) {
+            historyArmed = true;
+            historyDisarm.restart();
+            tab.statusMessage("Press again to turn it off and delete the saved history", true);
+            return;
+        }
+        historyArmed = false;
+        send({ history: on }, "history on disk " + (on ? "on" : "off"));
+    }
+
+    function resetSetting(key) {
+        if (key === "layout") sendLook({ reset: ["layout"] }, "Resetting the card shape", "Restored the theme's card shape");
+        else send({ reset: [key.slice("notify.".length)] }, "the default");
+    }
 
     // Sends only the changed field; kaikid merges it into the file. On an
     // error the settings are read again, so the tab shows what is in force.
@@ -101,15 +132,7 @@ SettingsSection {
 
     function handleKey(event) {
         if (event.key !== Qt.Key_R) return false;
-        // On the card shape R is the row's own: back to the theme's shape,
-        // not the defaults of notifications.json.
-        for (var it = tab.Window.activeFocusItem; it && it !== tab; it = it.parent) {
-            if (it.sourceKey) {
-                sendLook({ reset: [it.sourceKey] }, "Resetting the card shape", "Restored the theme's card shape");
-                return true;
-            }
-        }
-        send({ reset: true }, "the defaults");
+        resetFocused(resetSetting);
         return true;
     }
 
@@ -153,6 +176,7 @@ SettingsSection {
             SettingHeading {
                 kaiki: tab.kaiki
                 title: "Layout"
+                overridden: tab.overridden("notify.layout")
                 note: "(the hub and the popups; the apps hub follows it)"
             }
             SettingChoice {
@@ -160,6 +184,7 @@ SettingsSection {
                 kaiki: tab.kaiki
                 options: tab.st.layouts
                 value: tab.st.layout
+                sourceKey: "notify.layout"
                 onPicked: function(id) { tab.send({ layout: id }, "layout " + id); }
             }
 
@@ -191,6 +216,8 @@ SettingsSection {
             SettingStepper {
                 kaiki: tab.kaiki
                 title: "Low urgency stays"
+                sourceKey: "notify.popup.low_ms"
+                overridden: tab.overridden(sourceKey)
                 value: tab.st.popup.low_ms
                 from: tab.st.ranges.popup_ms.min
                 to: tab.st.ranges.popup_ms.max
@@ -199,11 +226,13 @@ SettingsSection {
                 format: tab.seconds
                 defaultValue: tab.st.defaults.popup.low_ms
                 onMoved: function(v) { tab.send({ popup: { low_ms: v } }, "low popups: " + tab.seconds(v)); }
-                onResetRequested: tab.send({ popup: { low_ms: defaultValue } }, "low popups: " + tab.seconds(defaultValue))
+                onResetRequested: tab.resetSetting(sourceKey)
             }
             SettingStepper {
                 kaiki: tab.kaiki
                 title: "Normal urgency stays"
+                sourceKey: "notify.popup.normal_ms"
+                overridden: tab.overridden(sourceKey)
                 value: tab.st.popup.normal_ms
                 from: tab.st.ranges.popup_ms.min
                 to: tab.st.ranges.popup_ms.max
@@ -212,30 +241,35 @@ SettingsSection {
                 format: tab.seconds
                 defaultValue: tab.st.defaults.popup.normal_ms
                 onMoved: function(v) { tab.send({ popup: { normal_ms: v } }, "normal popups: " + tab.seconds(v)); }
-                onResetRequested: tab.send({ popup: { normal_ms: defaultValue } }, "normal popups: " + tab.seconds(defaultValue))
+                onResetRequested: tab.resetSetting(sourceKey)
             }
             SettingStepper {
                 kaiki: tab.kaiki
                 title: "On screen at once"
+                sourceKey: "notify.popup.max"
+                overridden: tab.overridden(sourceKey)
                 value: tab.st.popup.max
                 from: tab.st.ranges.popup_max.min
                 to: tab.st.ranges.popup_max.max
                 bigStep: 2
                 defaultValue: tab.st.defaults.popup.max
                 onMoved: function(v) { tab.send({ popup: { max: v } }, "popups at once: " + v); }
-                onResetRequested: tab.send({ popup: { max: defaultValue } }, "popups at once: " + defaultValue)
+                onResetRequested: tab.resetSetting(sourceKey)
             }
 
             SettingHeading {
                 kaiki: tab.kaiki
                 title: "History"
-                note: "(off: in memory only, the file is deleted)"
+                note: tab.historyArmed ? "press again: the saved history will be deleted" : "(off: in memory only, the file is deleted)"
+                warn: tab.historyArmed
             }
             SettingToggle {
                 kaiki: tab.kaiki
                 title: "Keep history on disk"
                 checked: tab.st.history
-                onToggled: function(checked) { tab.send({ history: checked }, "history on disk " + (checked ? "on" : "off")); }
+                sourceKey: "notify.history"
+                overridden: tab.overridden(sourceKey)
+                onToggled: function(checked) { tab.setHistory(checked); }
             }
 
             SettingHeading {
@@ -261,7 +295,7 @@ SettingsSection {
                 }
                 SettingButton {
                     kaiki: tab.kaiki
-                    label: "Defaults"
+                    label: "Reset all notification settings"
                     implicitHeight: 32
                     padding: 12
                     textColor: kaiki.accent1

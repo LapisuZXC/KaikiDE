@@ -4,6 +4,14 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+### Fixed
+- **Settings hub:** `R` resets only the setting in focus. In Animations, Clock, Fonts and Notifications it used to drop every change of the section. The buttons still reset it all, and the one in Notifications now says so.
+- **Settings hub:** removing a font file takes a second `Delete` or ✕ on the same row, and the list keeps its place afterwards, so pressing `Delete` twice no longer removes a different file.
+- **Settings hub:** turning off "Keep history on disk" asks for a second press, because it deletes the saved history.
+- **Settings hub:** Animations, Clock and Fonts say when `anim.json`, `overlay.json` or `fonts.json` cannot be read, instead of showing made-up values.
+- **Settings hub:** a change made while the theme is switching is saved for the theme that was on screen, and the message names that theme.
+- **Settings hub:** in Fonts the selected role has a bar at its left edge, so it no longer looks like the keyboard focus.
+
 ## 0.3.0
 
 ### Upgrading from 0.2

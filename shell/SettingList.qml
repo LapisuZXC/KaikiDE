@@ -7,7 +7,7 @@ FocusScope {
     id: box
 
     required property var kaiki
-    property alias model: list.model
+    property var model
     property alias delegate: list.delegate
     property alias count: list.count
     property alias currentIndex: list.currentIndex
@@ -16,9 +16,43 @@ FocusScope {
     property string emptyText: ""
     property bool settingFocusable: list.count > 0
 
-    // Both carry the row's `modelData`.
+    // Both carry the row's `modelData`. A row is removed for good, so
+    // removeRequested waits for a second ask on the same row, and removeAsked
+    // tells the section to say so.
     signal activated(var row)
+    signal removeAsked(var row)
     signal removeRequested(var row)
+
+    // The row the first ask was for, or -1.
+    property int removeArmed: -1
+
+    // Delete and a row's own cross both come here.
+    function askRemove(index, row) {
+        if (removeArmed === index) {
+            removeArmed = -1;
+            removeRequested(row);
+            return;
+        }
+        removeArmed = index;
+        disarm.restart();
+        removeAsked(row);
+    }
+
+    Timer {
+        id: disarm
+        interval: 5000
+        onTriggered: box.removeArmed = -1
+    }
+
+    // A new model puts a ListView back on its first row. The rows are the same
+    // list read again, so the keyboard stays where it was: a second Delete
+    // must not land on a file at the other end of the list.
+    onModelChanged: {
+        var row = list.currentIndex;
+        removeArmed = -1;
+        list.model = model;
+        showRow(row);
+    }
 
     function showRow(index) {
         list.currentIndex = Math.max(0, Math.min(index, list.count - 1));
@@ -48,7 +82,10 @@ FocusScope {
             spacing: 3
             // A first row may carry a title above it, and after the rows
             // change the view can rest a few pixels into it.
-            onCurrentIndexChanged: if (currentIndex === 0) positionViewAtBeginning()
+            onCurrentIndexChanged: {
+                if (currentIndex !== box.removeArmed) box.removeArmed = -1;
+                if (currentIndex === 0) positionViewAtBeginning();
+            }
 
             Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_J && currentIndex < count - 1) {
@@ -58,7 +95,7 @@ FocusScope {
                 } else if (currentItem && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
                     box.activated(currentItem.modelData);
                 } else if (currentItem && event.key === Qt.Key_Delete) {
-                    box.removeRequested(currentItem.modelData);
+                    box.askRemove(currentIndex, currentItem.modelData);
                 } else {
                     return;
                 }
