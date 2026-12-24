@@ -66,25 +66,41 @@ func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, 
 	if err != nil || len(ops) == 0 {
 		return rep, err
 	}
-	return rep, s.commitPackApply(ctx, opts.DryRun, label, ops, &rep)
+	claim, err := s.planClaim(ops, opts, &rep)
+	if err != nil {
+		return rep, err
+	}
+	return rep, s.commitPackApply(ctx, opts.DryRun, label, ops, claim, &rep)
 }
 
-func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, ops []packOp, rep *PackReport) error {
-	if !dryRun {
-		if snapErr := s.capturePackSnapshot(label, ops, rep); snapErr != nil {
-			return snapErr
-		}
+func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, ops []packOp, claim *packClaim, rep *PackReport) error {
+	if dryRun {
+		return s.writePackFiles(ops, true, rep)
 	}
+	if err := s.capturePackSnapshot(label, ops, claim, rep); err != nil {
+		return err
+	}
+	if err := s.openClaim(claim, label); err != nil {
+		return err
+	}
+	if err := s.writePackFiles(ops, false, rep); err != nil {
+		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback)", err, claim.rec.Name)
+	}
+	if err := s.closeClaim(claim); err != nil {
+		return err
+	}
+	if hasFontPackOps(ops) {
+		s.refreshFontCache(ctx)
+	}
+	return nil
+}
+
+func (s *Service) writePackFiles(ops []packOp, dryRun bool, rep *PackReport) error {
 	if err := s.executePackOps(ops, dryRun, rep); err != nil {
 		return err
 	}
 	if hasPluginOps(ops) {
-		if err := s.syncPluginBar(dryRun, rep); err != nil {
-			return err
-		}
-	}
-	if !dryRun && hasFontPackOps(ops) {
-		s.refreshFontCache(ctx)
+		return s.syncPluginBar(dryRun, rep)
 	}
 	return nil
 }
@@ -105,19 +121,12 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	if err != nil {
 		return PackReport{}, nil, err
 	}
-	rep := PackReport{
-		PackPath: displayPath,
-		PackName: label,
-		Pack:     opts.Pack,
-		Modules:  moduleList,
-		DryRun:   opts.DryRun,
-	}
-	if opts.Source != "" {
-		rep.PackPath = opts.Source
-	}
+	rep := newPackReport(displayPath, label, opts)
+	rep.Modules = moduleList
 	if hasManifest {
 		describePack(&rep, manifest)
 	}
+	identifyPack(&rep, manifest.Name, label, opts)
 	if rep.Targets, err = s.planTargets(ops); err != nil {
 		return rep, nil, err
 	}
@@ -129,6 +138,14 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 	}
 	ops, err = s.planPackV2(rootReal, isPackV2(manifest, hasManifest), activeModules, opts.ReplaceConfig, ops, &rep)
 	return rep, ops, err
+}
+
+func newPackReport(displayPath, label string, opts PackOptions) PackReport {
+	rep := PackReport{PackPath: displayPath, PackName: label, Pack: opts.Pack, DryRun: opts.DryRun}
+	if opts.Source != "" {
+		rep.PackPath = opts.Source
+	}
+	return rep
 }
 
 // loadApplyManifest reads pack.json for an apply and refuses a shared
@@ -150,7 +167,7 @@ func (s *Service) planPackV2(rootReal string, isV2 bool, active map[string]strin
 		if len(replace) > 0 {
 			return nil, fmt.Errorf("%w: --replace-config: only a pack with \"version\": 2 in pack.json has a config module", ErrInvalidPack)
 		}
-		rep.Notes = v1LeftoverNotes(rootReal)
+		rep.Notes = append(rep.Notes, v1LeftoverNotes(rootReal)...)
 		return ops, nil
 	}
 	if _, ok := active[PackModuleWM]; ok {
@@ -206,21 +223,29 @@ func (s *Service) planConfigModule(rootReal string, active map[string]string, re
 	return ops, err
 }
 
-func (s *Service) capturePackSnapshot(label string, ops []packOp, rep *PackReport) error {
-	targets := make([]string, len(ops))
-	for i, op := range ops {
-		targets[i] = op.dst
+func (s *Service) capturePackSnapshot(label string, ops []packOp, claim *packClaim, rep *PackReport) error {
+	guard := s.packWriteGuard()
+	targets := make([]snapshotTarget, 0, len(ops)+1)
+	for _, op := range ops {
+		target := snapshotTarget{path: op.dst}
+		if sum, owned := claim.written[op.dst]; owned {
+			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.dst)
+		}
+		targets = append(targets, target)
 	}
 	// The bar file is rewritten after the plugin manifests, so rollback
 	// has to put it back with them.
 	if hasPluginOps(ops) {
-		targets = append(targets, s.pluginStore().BarFile)
+		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
 	}
-	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{"pack:" + label}, targets)
+	for _, r := range append(slices.Clone(claim.losers), claim.rec) {
+		targets = append(targets, snapshotTarget{path: s.receipts().Path(r.Name), pack: r.Name, receipt: true})
+	}
+	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{packProfilePrefix + label}, targets)
 	if err != nil {
 		return err
 	}
-	rep.SnapshotID = snapID
+	rep.SnapshotID, claim.snapshotID = snapID, snapID
 	return nil
 }
 
@@ -567,6 +592,9 @@ func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) err
 			act.Detail = op.effect(payload)
 			act.Status, err = writePackOp(guard, op, payload, dryRun, rep)
 		}
+		if err == nil && !dryRun && s.isSettingsFile(op) {
+			err = guard.Record(op.dst, payload)
+		}
 		if err != nil {
 			act.Status, act.Error = "failed", err.Error()
 			rep.Actions = append(rep.Actions, act)
@@ -617,6 +645,13 @@ func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool
 		return "", err
 	}
 	return "applied", nil
+}
+
+// isSettingsFile picks the files KaikiDE itself rewrites in its own directory,
+// anim.json at every theme switch for one. The guard does not record what it
+// writes there, and a rollback has to tell such a rewrite from the user's edit.
+func (s *Service) isSettingsFile(op packOp) bool {
+	return op.owned() && filepath.Dir(op.dst) == filepath.Join(s.deps.ConfigDir, "kaiki")
 }
 
 // packWriteGuard keeps a config the user wrote as <file>.kaiki-backup before a

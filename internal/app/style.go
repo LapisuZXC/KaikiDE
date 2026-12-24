@@ -60,8 +60,10 @@ func keepStyle() error {
 	}
 	// A style touches neither hypridle nor the session, so there is nothing
 	// for a context to cancel.
-	_, err := svc.Set(context.Background(), desktop.Patch{Style: &st.Values.Style}, nil)
-	return err
+	return carrySettings("desktop.json", func() error {
+		_, err := svc.Set(context.Background(), desktop.Patch{Style: &st.Values.Style}, nil)
+		return err
+	})
 }
 
 // derivedStyle is the style the chosen notification layout stands for, and

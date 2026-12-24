@@ -474,17 +474,9 @@ ColumnLayout {
             opacity: group.modelData.rows.some(function(e) { return panel.matches(e); }) ? 1 : 0.32
             height: Math.max(30, headingText.implicitHeight + 12)
 
-            StyleMark {
-                id: headingMark
-                kaiki: panel.kaiki
-                kanji: group.modelData.mark
-                x: 8
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 14
-            }
             Text {
                 id: headingText
-                x: headingMark.visible ? headingMark.x + headingMark.width + 7 : 8
+                x: 8
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, parent.width - x - 8)
                 textFormat: Text.PlainText
@@ -495,10 +487,24 @@ ColumnLayout {
                 font.bold: true
                 elide: Text.ElideRight
             }
+            // The word closes the rule at the right edge, over the keys, so that
+            // names start on one line down a column whatever the word's length.
+            StyleMark {
+                id: headingMark
+                kaiki: panel.kaiki
+                word: group.modelData.mark
+                // The name is the content: a word that would leave the rule
+                // under 16 px, or cut the name, is left out.
+                room: headingText.implicitWidth + implicitWidth + 52 <= parent.width
+                x: parent.width - width - 8
+                anchors.baseline: headingText.baseline
+                font.pixelSize: 13
+            }
             Rectangle {
                 anchors.left: headingText.right
                 anchors.leftMargin: 10
-                anchors.right: parent.right
+                anchors.right: headingMark.visible ? headingMark.left : parent.right
+                anchors.rightMargin: headingMark.visible ? 10 : 0
                 anchors.verticalCenter: parent.verticalCenter
                 height: 1
                 color: kaiki.borderIn

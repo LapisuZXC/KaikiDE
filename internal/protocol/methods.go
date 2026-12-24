@@ -33,6 +33,7 @@ const (
 	MethodAssetsImport = "v1/assets.import"
 
 	MethodClipList   = "v1/clip.list"
+	MethodClipThumb  = "v1/clip.thumb"
 	MethodClipCopy   = "v1/clip.copy"
 	MethodClipDelete = "v1/clip.delete"
 	//nolint:gosec // G101: JSON-RPC method name, not a credential.

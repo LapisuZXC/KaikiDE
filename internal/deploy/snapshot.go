@@ -58,7 +58,28 @@ func reserveSnapshotDir(backupsDir string, now time.Time) (string, error) {
 
 var errSnapshotsExhausted = errors.New("too many snapshots in one millisecond")
 
-func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles, targetPaths []string) (string, error) {
+// snapshotTarget is one file a run is about to write.
+type snapshotTarget struct {
+	path string
+	// pack owns the file after the run, which writes the content sha256 there;
+	// both are empty for a file no pack owns.
+	pack   string
+	sha256 string
+	// receipt marks the pack's own record.
+	receipt bool
+	// kaikiWrote is BackupEntry.KaikiWrote.
+	kaikiWrote bool
+}
+
+func plainTargets(paths []string) []snapshotTarget {
+	targets := make([]snapshotTarget, len(paths))
+	for i, p := range paths {
+		targets[i].path = p
+	}
+	return targets
+}
+
+func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles []string, targets []snapshotTarget) (string, error) {
 	snapshotID, err := reserveSnapshotDir(backupsDir, now)
 	if err != nil {
 		return "", err
@@ -73,10 +94,12 @@ func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Profiles:  profiles,
 		HomeDir:   homeDir,
-		Files:     make([]BackupEntry, 0, len(targetPaths)),
+		Files:     make([]BackupEntry, 0, len(targets)),
 	}
-	for idx, p := range targetPaths {
-		entry, err := backupTargetFile(filesDir, idx, p)
+	targetPaths := make([]string, len(targets))
+	for idx, target := range targets {
+		targetPaths[idx] = target.path
+		entry, err := backupTargetFile(filesDir, idx, target)
 		if err != nil {
 			return "", err
 		}
@@ -118,12 +141,13 @@ func removeCreatedDirs(dirs []string) {
 	}
 }
 
-func backupTargetFile(filesDir string, idx int, targetPath string) (BackupEntry, error) {
-	cleanTarget := filepath.Clean(targetPath)
+func backupTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntry, error) {
+	cleanTarget := filepath.Clean(target.path)
+	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt, KaikiWrote: target.kaikiWrote}
 	info, err := os.Stat(cleanTarget)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return BackupEntry{TargetPath: cleanTarget, Existed: false}, nil
+			return entry, nil
 		}
 		return BackupEntry{}, fmt.Errorf("stat %s: %w", cleanTarget, err)
 	}
@@ -136,12 +160,13 @@ func backupTargetFile(filesDir string, idx int, targetPath string) (BackupEntry,
 	if err := writeAtomic(bakPath, raw, 0o600); err != nil {
 		return BackupEntry{}, fmt.Errorf("write backup %s: %w", bakPath, err)
 	}
-	return BackupEntry{
-		TargetPath:    cleanTarget,
-		BackupRelPath: rel,
-		Existed:       true,
-		Mode:          uint32(info.Mode().Perm()),
-	}, nil
+	entry.BackupRelPath, entry.Existed, entry.Mode = rel, true, uint32(info.Mode().Perm())
+	// A file that already held what the run writes is not the run's output: it
+	// may be the user's own, and rollback --all removes what a run wrote.
+	if sha256Hex(raw) == target.sha256 {
+		entry.WrittenSHA256 = ""
+	}
+	return entry, nil
 }
 
 func writeManifest(snapDir string, m SnapshotManifest) error {
@@ -198,34 +223,27 @@ func listSnapshots(backupsDir string) ([]string, error) {
 	return ids, nil
 }
 
-// restoreSnapshot puts back what the snapshot holds. keep names the targets
-// that became the user's since the snapshot was taken: they are reported and
-// left as they are.
-func restoreSnapshot(backupsDir, snapshotID string, dryRun bool, keep func(BackupEntry) bool) (RollbackReport, error) {
-	snapDir := filepath.Join(backupsDir, snapshotID)
+// restoreSnapshot puts back what the snapshot holds. Files that became the
+// user's since the snapshot was taken are reported and left as they are.
+func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackReport, error) {
+	snapDir := filepath.Join(s.backupsDir(), snapshotID)
 	m, err := readManifest(snapDir)
 	if err != nil {
 		return RollbackReport{}, err
 	}
+	s.nameOldOwners(&m)
 	rep := RollbackReport{SnapshotID: m.ID, DryRun: dryRun}
-	for _, entry := range m.Files {
-		if keep(entry) {
-			rep.Actions = append(rep.Actions, ActionResult{
-				Name: "file", Status: "skipped", Path: entry.TargetPath, Detail: "user-managed file preserved",
-			})
-			rep.Kept++
-			continue
-		}
-		act, rErr := restoreEntry(snapDir, entry, dryRun)
-		rep.Actions = append(rep.Actions, act)
-		if rErr != nil {
-			return rep, rErr
-		}
-		if entry.Existed {
-			rep.Restored++
-		} else {
-			rep.Removed++
-		}
+	if err := s.refuseUnderLaterRun(m, &rep); err != nil {
+		return RollbackReport{}, err
+	}
+	receipts, err := s.restoreFiles(snapDir, m, &rep)
+	if err != nil {
+		return rep, err
+	}
+	// The receipts go last: until then they still describe what is on disk, so
+	// a rollback that fails halfway can be repeated.
+	if err := s.restoreReceipts(receipts, &rep); err != nil {
+		return rep, err
 	}
 	if m.OMBCloned {
 		ombDir := filepath.Join(m.HomeDir, ".oh-my-bash")
@@ -243,6 +261,56 @@ func restoreSnapshot(backupsDir, snapshotID string, dryRun bool, keep func(Backu
 		}
 	}
 	return rep, nil
+}
+
+// restoreFiles restores every file but the pack receipts, which it returns as
+// the steps still to do.
+func (s *Service) restoreFiles(snapDir string, m SnapshotManifest, rep *RollbackReport) ([]receiptStep, error) {
+	saved := s.savedPriors()
+	guard := s.packWriteGuard()
+	var receipts []receiptStep
+	for _, entry := range m.Files {
+		before, err := entry.before(snapDir)
+		if err != nil {
+			return nil, err
+		}
+		if entry.Receipt {
+			receipts = append(receipts, receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before})
+			continue
+		}
+		why := s.keepReason(guard, m, entry, before)
+		if why != "" {
+			rep.Actions = append(rep.Actions, ActionResult{
+				Name: "file", Status: "skipped", Path: entry.TargetPath, Detail: why + saved.hint(entry.TargetPath),
+			})
+			rep.Kept++
+			continue
+		}
+		act, err := restoreEntry(snapDir, entry, rep.DryRun)
+		rep.Actions = append(rep.Actions, act)
+		if err == nil && entry.KaikiWrote && !rep.DryRun {
+			// The next theme switch has to know the file for KaikiDE's again.
+			err = guard.Record(entry.TargetPath, before.data)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if entry.Existed {
+			rep.Restored++
+		} else {
+			rep.Removed++
+		}
+	}
+	return receipts, nil
+}
+
+// before is the file as it was when the snapshot was taken.
+func (e BackupEntry) before(snapDir string) (fileVersion, error) {
+	if !e.Existed {
+		return fileVersion{}, nil
+	}
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(snapDir, e.BackupRelPath)))
+	return fileVersion{exists: true, data: data, mode: os.FileMode(e.Mode), kaikiWrote: e.KaikiWrote}, err
 }
 
 func restoreEntry(snapDir string, entry BackupEntry, dryRun bool) (ActionResult, error) {

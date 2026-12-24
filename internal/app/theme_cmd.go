@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/kittyipc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -164,9 +163,9 @@ func runThemeSwitch(ctx context.Context, svc *theme.Service, args []string, asJS
 		rep, err = svc.Apply(ctx, target, opts)
 		if err == nil && !opts.DryRun {
 			if resolved, loadErr := svc.Load(rep.ThemeID); loadErr == nil {
-				_, clockErr := buildOverlayManager().ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock))
+				_, clockErr := syncThemeClock(buildOverlayManager(), resolved)
 				reportThemeSyncError(stderr, "kaiki", "clock", clockErr)
-				_, animErr := buildAnimService().ApplyThemePreset(ctx, resolved.ID, animPresetFromTheme(resolved.Anim), anim.ApplyOptions{Quiet: true})
+				_, animErr := syncThemeAnim(ctx, buildAnimService(), resolved)
 				reportThemeSyncError(stderr, "kaiki", "animations", animErr)
 			}
 		}
@@ -264,8 +263,8 @@ func runThemeDelete(ctx context.Context, svc *theme.Service, args []string, asJS
 	if !used {
 		rep, err = svc.Delete(id, opts)
 		if err == nil && !opts.DryRun {
-			_ = buildAnimService().RemoveThemeOverride(id)
-			_ = buildOverlayManager().RemoveThemeOverride(id)
+			forgetThemeAnim(buildAnimService(), id)
+			forgetThemeClock(buildOverlayManager(), id)
 			if active, _ := svc.CurrentID(); rep.BuiltinRestored && active == id {
 				_, applyErr := svc.Apply(ctx, id, theme.ApplyOptions{NoNotify: true})
 				reportThemeSyncError(stderr, "kaiki", "app configs", applyErr)

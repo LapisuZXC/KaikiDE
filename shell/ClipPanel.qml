@@ -9,6 +9,9 @@ ColumnLayout {
     property var allItems: []
     property var filteredItems: []
     property int selectedIdx: 0
+    // Small pictures by the entry they show; "" for one that is on its way or
+    // that kaikid cannot draw. The list asks only for the rows it creates.
+    property var thumbs: ({})
 
     spacing: 10
 
@@ -20,6 +23,27 @@ ColumnLayout {
             allItems = res || [];
             applyFilter();
         });
+    }
+
+    function loadThumb(entry) {
+        const line = entry.raw_line;
+        if (!kaiki || thumbs[line] !== undefined) return;
+        thumbs[line] = "";
+        kaiki.call("v1/clip.thumb", { raw_line: line }, function(res, err) {
+            // The panel may be closed before its last pictures arrive.
+            if (!panel) return;
+            const next = Object.assign({}, panel.thumbs);
+            // A lost connection says nothing about the picture: ask again later.
+            if (err && !kaiki.connected) delete next[line];
+            else next[line] = res ? res.data_uri : "";
+            panel.thumbs = next;
+        });
+    }
+
+    // "[[ binary data 38 KiB png 612x301 ]]" as a person would say it.
+    function describe(entry) {
+        if (!entry.is_image) return entry.preview || "";
+        return (entry.dims || "").replace("x", "×") + " · " + (entry.format || "").toUpperCase() + " · " + (entry.size || "");
     }
 
     function applyFilter() {
@@ -125,7 +149,8 @@ ColumnLayout {
             required property int index
             property bool isFocused: panel.selectedIdx === index
             width: clipList.width
-            height: 42
+            height: modelData.is_image ? 76 : 42
+            Component.onCompleted: if (modelData.is_image) panel.loadThumb(modelData)
             radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
             color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
             Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
@@ -138,19 +163,35 @@ ColumnLayout {
                 anchors.margins: 8
                 spacing: 8
 
-                Text {
+                Item {
                     visible: !!modelData.is_image
-                    textFormat: Text.PlainText
-                    text: "[IMG " + (modelData.dims || modelData.format || "") + "]"
-                    color: kaiki ? kaiki.accent2 : "#8e9099"
-                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-                    font.pixelSize: 11
-                    font.bold: true
+                    Layout.preferredWidth: 104
+                    Layout.preferredHeight: 60
+
+                    Text {
+                        anchors.centerIn: parent
+                        visible: thumb.status !== Image.Ready
+                        text: "IMG"
+                        color: kaiki ? kaiki.accent2 : "#8e9099"
+                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    Image {
+                        id: thumb
+                        anchors.fill: parent
+                        source: panel.thumbs[modelData.raw_line] || ""
+                        // A picture smaller than the box keeps its own size.
+                        fillMode: sourceSize.width <= width && sourceSize.height <= height ? Image.Pad : Image.PreserveAspectFit
+                        asynchronous: true
+                        smooth: true
+                        mipmap: true
+                    }
                 }
 
                 Text {
                     textFormat: Text.PlainText
-                    text: modelData.preview || ""
+                    text: panel.describe(modelData)
                     color: kaiki ? kaiki.fg0 : "#ededf0"
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                     font.pixelSize: 12
