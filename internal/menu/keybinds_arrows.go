@@ -6,7 +6,7 @@ import (
 )
 
 // arrowsKey stands for the four arrow keys in the Keys of a folded row.
-const arrowsKey = "ARROWS"
+const arrowsKey = "Arrows"
 
 // arrowKeys is the order a folded row draws the arrows in.
 func arrowKeys() []string { return []string{"LEFT", "RIGHT", "UP", "DOWN"} }
@@ -36,7 +36,7 @@ func foldArrows(entries []KeybindEntry) []KeybindEntry {
 			continue
 		}
 		if at, exists := shown[family]; exists {
-			out[at].joinPlace(entry.File, entry.Line)
+			out[at].joinPlace(entry.BindPlace)
 			continue
 		}
 		shown[family] = len(out)

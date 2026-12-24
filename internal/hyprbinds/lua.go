@@ -25,7 +25,7 @@ var (
 func parseBinds(src, mod string) []Bind {
 	vars := luaStrings(src, mod)
 	var binds []Bind
-	eachBindCall(src, func(_ int, keyExpr, rest string) {
+	eachBindCall(src, func(_, _ int, keyExpr, rest string) {
 		if b, ok := newBind(keyExpr, rest, vars, mod); ok {
 			binds = append(binds, b)
 		}
@@ -43,7 +43,7 @@ func luaStrings(src, mod string) map[string]string {
 }
 
 // eachBindCall visits the hl.bind calls outside comments and strings.
-func eachBindCall(src string, visit func(at int, keyExpr, rest string)) {
+func eachBindCall(src string, visit func(at, end int, keyExpr, rest string)) {
 	for i := 0; i < len(src); {
 		if end := luaSkipLexeme(src, i); end > i {
 			i = end
@@ -58,7 +58,7 @@ func eachBindCall(src string, visit func(at int, keyExpr, rest string)) {
 			continue
 		}
 		keyExpr, rest, end := luaCallArgs(src, i+len(call)-1)
-		visit(i, keyExpr, rest)
+		visit(i, end, keyExpr, rest)
 		i = end
 	}
 }

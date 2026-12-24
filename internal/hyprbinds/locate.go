@@ -13,10 +13,12 @@ type Source struct {
 }
 
 // Place is where a bind is written. Line is 0 when the file is certain and the
-// line is not.
+// line is not. GroupOnly marks a guess: nothing of the bind was found, only that
+// this is the one file whose descriptions name its group.
 type Place struct {
-	Name string
-	Line int
+	Name      string
+	Line      int
+	GroupOnly bool
 }
 
 // Index answers which file a live bind comes from.
@@ -28,7 +30,14 @@ type indexedFile struct {
 	name  string
 	calls []bindCall
 	// texts are the string literals of the file and the lines they stand on.
-	texts map[string][]int
+	texts map[string][]quotedText
+}
+
+// quotedText is where a quoted string stands. keyID is the key of the hl.bind
+// call around it, "" outside of one or when that key could not be read.
+type quotedText struct {
+	line  int
+	keyID string
 }
 
 // bindCall is one hl.bind call, with what could be read of its key and its
@@ -95,11 +104,15 @@ func (ix *Index) Find(combo, description string) (Place, bool) {
 	// How a file can show that it binds this, strongest first. Each gives the
 	// lines that do, 0 for a file that is all there is to say.
 	for _, linesIn := range []func(indexedFile, wanted) []int{
-		indexedFile.sameCall, indexedFile.fittingCall, indexedFile.wholeText, indexedFile.groupOnly,
+		indexedFile.sameCall, indexedFile.fittingCall, indexedFile.wholeText,
 	} {
 		if found := ix.places(want, linesIn); len(found) > 0 {
 			return found[0], len(found) == 1
 		}
+	}
+	if found := ix.places(want, indexedFile.groupOnly); len(found) == 1 {
+		found[0].GroupOnly = true
+		return found[0], true
 	}
 	return Place{}, false
 }
@@ -135,12 +148,19 @@ func (f indexedFile) fittingCall(want wanted) []int {
 
 // wholeText finds the description elsewhere, in a table or handed to a function
 // of the user's. A single word may stand in a config for many reasons, so it
-// proves nothing.
+// proves nothing, and neither does the description of a call that binds another
+// key: the live bind then comes from a place that was not read.
 func (f indexedFile) wholeText(want wanted) []int {
 	if !strings.Contains(want.description, " ") {
 		return nil
 	}
-	return f.texts[want.description]
+	var lines []int
+	for _, text := range f.texts[want.description] {
+		if text.keyID == "" || text.keyID == want.id {
+			lines = append(lines, text.line)
+		}
+	}
+	return lines
 }
 
 // groupOnly finds nothing of the bind itself, only that the file's descriptions
@@ -197,11 +217,24 @@ func (t callText) fits(description string) bool {
 }
 
 func indexFile(name, src, mod string) indexedFile {
-	f := indexedFile{name: name, texts: make(map[string][]int)}
+	f := indexedFile{name: name, texts: make(map[string][]quotedText)}
 	vars := luaStrings(src, mod)
-	eachBindCall(src, func(at int, keyExpr, rest string) {
+	var starts, ends []int
+	eachBindCall(src, func(at, end int, keyExpr, rest string) {
 		f.calls = append(f.calls, bindCall{line: lineAt(src, at), key: readCallKey(keyExpr, vars, mod), text: readCallText(rest)})
+		starts, ends = append(starts, at), append(ends, end)
 	})
+	// keyAt is the key of the call around an offset. Offsets only grow.
+	next := 0
+	keyAt := func(at int) string {
+		for next < len(ends) && ends[next] <= at {
+			next++
+		}
+		if next < len(ends) && starts[next] <= at {
+			return f.calls[next].key.id
+		}
+		return ""
+	}
 	for i := 0; i < len(src); {
 		end := luaSkipLexeme(src, i)
 		if end <= i {
@@ -210,7 +243,7 @@ func indexFile(name, src, mod string) indexedFile {
 		}
 		if text, ok := plainQuoted(src[i:end]); ok {
 			if text = strings.TrimSpace(text); text != "" {
-				f.texts[text] = append(f.texts[text], lineAt(src, i))
+				f.texts[text] = append(f.texts[text], quotedText{line: lineAt(src, i), keyID: keyAt(i)})
 			}
 		}
 		i = end
