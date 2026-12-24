@@ -185,7 +185,7 @@ func ParseBrightness(out string) (Level, error) {
 	return Level{Kind: Brightness, Percent: p}, nil
 }
 
-// ShowArgs is the `qs` argv that hands level to the shell's OSD (shell/OsdOverlay.qml).
+// ShowArgs are the arguments of the shell's `osd level` call (shell/OsdOverlay.qml).
 func ShowArgs(l Level) []string {
-	return []string{"ipc", "-c", "kaiki", "call", "osd", "level", string(l.Kind), strconv.Itoa(l.Percent), strconv.FormatBool(l.Muted)}
+	return []string{string(l.Kind), strconv.Itoa(l.Percent), strconv.FormatBool(l.Muted)}
 }

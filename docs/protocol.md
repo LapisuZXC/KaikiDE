@@ -129,3 +129,15 @@ The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`,
 - **The program** is `kitty --class kaiki-terminal <editor…> <path>`, where the editor is `$VISUAL` or else `$EDITOR` from kaikid's environment, split on spaces, or else `nvim` ([ADR-0011](adr/0011-neovim-is-the-editor.md)); a value that starts with `-` or names a program that is not installed is not used. Without an editor or without `kitty` it is `xdg-open <path>`. The command is started directly, with the path as one argument; no shell reads any of it.
 
 `internal/protocol/testdata/request_config_open.golden.json` pins the request.
+
+## Shell calls
+
+`v1/shell.call` passes a call to one of the shell's `IpcHandler`s, so a key press need not start `qs ipc` (some 30 ms) for it. `kaiki ui` and `kaiki osd` use it.
+
+```json
+{"jsonrpc":"2.0","id":12,"method":"v1/shell.call","params":{"target":"kaiki","function":"toggle","args":["keybinds"]}}
+```
+
+- **It returns `{delivered}`.** `false` means that no shell is subscribed to the `shell` topic; the CLI then runs `qs ipc call` itself. `true` means that the event was sent, not that the function exists: the shell logs a call it does not know.
+- **The shell** subscribes to `shell` and gets an event of type `call` with the same `{target, function, args}`. `ShellCalls.qml` beside each `IpcHandler` runs it. The arguments are text, as on the `qs` command line.
+- **Only the shell subscribes to `shell`.** Another subscriber would make `delivered` true without a panel opening.

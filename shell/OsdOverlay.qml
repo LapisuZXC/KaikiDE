@@ -33,7 +33,9 @@ Scope {
         return String.fromCodePoint(percent < 34 ? 0xF057F : (percent < 67 ? 0xF0580 : 0xF057E));
     }
 
+    ShellCalls { kaiki: osd.kaiki; handler: osdIpc }
     IpcHandler {
+        id: osdIpc
         target: "osd"
 
         // Not "show": `qs ipc call osd show ...` parses "show" as qs's own subcommand.

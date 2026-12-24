@@ -116,7 +116,7 @@ func runUISettings(ctx context.Context, req uiRequest, stdout, stderr io.Writer)
 	if req.section != "" {
 		call = []string{"toggleSection", "settings", req.section}
 	}
-	if callQuickshell(ctx, req.mode == "pretty", stderr, "kaiki", call...) {
+	if callQuickshell(ctx, req.mode == "pretty", stderr, "kaiki", call[0], call[1:]...) {
 		return 0
 	}
 	if req.mode == "auto" {

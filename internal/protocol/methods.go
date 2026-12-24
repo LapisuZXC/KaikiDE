@@ -100,6 +100,9 @@ const (
 
 	// Pack plugins: every plugin folder with its state and bar buttons.
 	MethodPluginsList = "v1/plugins.list"
+
+	// A call to an IpcHandler of the shell, passed on as an event.
+	MethodShellCall = "v1/shell.call"
 )
 
 // Topic identifies a streaming server event topic on kaiki.sock.
@@ -116,12 +119,14 @@ const (
 	TopicNotify   Topic = "notify"
 	TopicSound    Topic = "sound"
 	TopicDesktop  Topic = "desktop"
+	// TopicShell carries calls to the shell; only the shell itself listens to it.
+	TopicShell Topic = "shell"
 )
 
 // ValidTopic reports whether a topic is part of the v1 protocol.
 func ValidTopic(t Topic) bool {
 	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound, TopicDesktop:
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound, TopicDesktop, TopicShell:
 		return true
 	default:
 		return false

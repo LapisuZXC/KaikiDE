@@ -51,7 +51,7 @@ func TestRunCLIOSDDryRunRunsNothing(t *testing.T) {
 	}
 	want := "would run: wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+\n" +
 		"would run: wpctl get-volume @DEFAULT_AUDIO_SINK@\n" +
-		"would run: qs ipc -c kaiki call osd level volume <percent> <muted>\n"
+		"would show in the shell: osd level volume <percent> <muted>\n"
 	if stdout.String() != want {
 		t.Errorf("dry-run stdout = %q, want %q", stdout.String(), want)
 	}
