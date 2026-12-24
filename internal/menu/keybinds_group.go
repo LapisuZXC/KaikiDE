@@ -37,7 +37,8 @@ func parseBindLabel(desc string) bindLabel {
 	return label
 }
 
-// groupMark is the mark of a group KaikiDE ships binds in, or "". A mark says
+// groupMark is the mark of a group KaikiDE ships binds in, or of the common name
+// "Tools", or "". An add-on pack names the mark of its own group. A mark says
 // what the name says; it never stands alone.
 func groupMark(group string) string {
 	return map[string]string{
@@ -46,6 +47,7 @@ func groupMark(group string) string {
 		"media":       "音", // sound
 		"screenshots": "写", // copy, photograph
 		"system":      "守", // guard
+		"tools":       "工", // craft, the first character of 工具 (tool)
 		"windows":     "窓", // window
 		"workspaces":  "界", // world, boundary
 	}[strings.ToLower(group)]

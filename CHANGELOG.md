@@ -4,6 +4,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Keybind board:** a group named `Tools` has its mark in the Kaiki style, 工.
+
 ## 0.4.0
 
 ### Upgrading from 0.3
