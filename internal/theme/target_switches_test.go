@@ -13,6 +13,7 @@ import (
 func newAllAppsService(home string) *theme.Service {
 	return theme.New(theme.Deps{
 		HomeDir:        home,
+		ProcDir:        filepath.Join(home, "proc"), // not the programs that run beside the test
 		WaylandDisplay: "wayland-1",
 		Hypr:           &fakeHypr{},
 		Kitty:          &fakeKitty{},

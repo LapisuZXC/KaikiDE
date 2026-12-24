@@ -100,12 +100,26 @@ func (s *Service) keepReason(guard *writeguard.Guard, m SnapshotManifest, entry 
 		if entry.TargetPath == s.hypridlePath() {
 			return s.hypridleKept(entry, before)
 		}
+		if m.wroteForOtherPlace(entry) {
+			return ""
+		}
 		return packFileEdited(guard, entry, before)
 	}
 	if now, err := readVersion(entry.TargetPath); err == nil && m.leftAsItWas(entry) && !now.same(before) {
 		return "this run did not change it"
 	}
 	return ""
+}
+
+// wroteForOtherPlace reports a file that the run left in the other place of a
+// Hyprland file, and that was switched on or off by hand since.
+func (m SnapshotManifest) wroteForOtherPlace(entry BackupEntry) bool {
+	if !entry.canBeOff() {
+		return false
+	}
+	now, err := readVersion(entry.TargetPath)
+	i := slices.IndexFunc(m.Files, func(e BackupEntry) bool { return e.TargetPath == otherPlace(entry.TargetPath) })
+	return err == nil && now.exists && i >= 0 && slices.Contains([]string{m.Files[i].WrittenSHA256, m.Files[i].RestoredSHA256}, sha256Hex(now.data))
 }
 
 // hypridleKept leaves a new hypridle.conf of KaikiDE's alone when the run that is

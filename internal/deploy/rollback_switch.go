@@ -27,7 +27,7 @@ func (s *Service) planSwitchBack(snapDir string, m SnapshotManifest) (switchBack
 		if !entry.Receipt {
 			continue
 		}
-		now, found, err := s.receipts().Load(entry.Pack)
+		now, found, err := s.packRecord(entry.Pack)
 		if err != nil {
 			continue // restoreReceipts leaves such a receipt alone and says so
 		}
@@ -38,7 +38,7 @@ func (s *Service) planSwitchBack(snapDir string, m SnapshotManifest) (switchBack
 		if err := back.addMoves(found, now, before); err != nil {
 			return back, err
 		}
-		off := s.offPlugins(now)
+		off := append(s.offPlugins(now), s.offWhereTaken(now)...)
 		isOff, wasOff = append(isOff, off...), append(wasOff, s.offPlugins(before)...)
 		if now.Status == receipt.StatusInstalled && now.Switching == "" {
 			settled = append(settled, off...)
@@ -85,23 +85,47 @@ func (s *Service) offPlugins(r receipt.Receipt) []string {
 	return names
 }
 
-func (s *Service) runSwitchBack(back switchBack, rep *RollbackReport) error {
-	status := "restored"
-	if rep.DryRun {
-		status = "would-restore"
+func restoredStatus(dryRun bool) string {
+	if dryRun {
+		return "would-restore"
 	}
+	return "restored"
+}
+
+// offWhereTaken are the plugins that are off with the pack they were taken from. A
+// run that hands them back may have switched them off before it was cut short.
+func (s *Service) offWhereTaken(r receipt.Receipt) []string {
+	if r.Status != receipt.StatusPending {
+		return nil
+	}
+	var names []string
+	for _, f := range r.Files {
+		if name := s.pluginOf(f); name != "" && f.TakenFrom != nil && f.TakenFrom.File.Off {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func (s *Service) moveBack(back switchBack, rep *RollbackReport) error {
+	status := restoredStatus(rep.DryRun)
 	for _, m := range back.moves {
 		rep.Actions = append(rep.Actions, ActionResult{Name: "file", Status: status, Path: m.file.Path, Detail: "from here on " + filepath.Base(m.to)})
 		rep.Restored++
 	}
+	if rep.DryRun {
+		return nil
+	}
+	return runMoves(s.packWriteGuard(), back.moves)
+}
+
+func (s *Service) switchPluginsBack(back switchBack, rep *RollbackReport) error {
+	status := restoredStatus(rep.DryRun)
 	for _, name := range slices.Concat(back.on, back.off) {
 		rep.Actions = append(rep.Actions, ActionResult{Name: "plugin", Status: status, Path: filepath.Join(s.pluginStore().Dir, name), Detail: "switched back"})
 	}
 	if rep.DryRun {
 		return nil
-	}
-	if err := runMoves(s.packWriteGuard(), back.moves); err != nil {
-		return err
 	}
 	return s.setPlugins(back.on, back.off)
 }

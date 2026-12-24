@@ -51,6 +51,10 @@ func (s *Service) keepPriors(claim *packClaim, label string) error {
 // earlier apply. Anywhere else a file that was there already, just so, is the
 // user's as well, and stays when the pack goes.
 func (c *packClaim) isOwnFromBefore(op packOp, now fileVersion) bool {
+	i := slices.IndexFunc(c.rec.Files, func(f receipt.File) bool { return f.Path == op.dst })
+	if link := c.rec.Files[i].TakenFrom; c.taken[op.dst] && link != nil && link.File.SHA256 == sha256Hex(now.data) {
+		return false // the other pack needs it back
+	}
 	if left, ok := c.leftBy[op.dst]; ok && left.Wrote(sha256Hex(now.data)) {
 		return true
 	}

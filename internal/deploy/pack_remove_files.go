@@ -305,7 +305,7 @@ func (s *Service) runRemoveSteps(rem *removal, rep *RemoveReport) error {
 			rep.Actions = append(rep.Actions, act)
 			continue
 		}
-		if err := l.run(); err != nil {
+		if err := l.run(guard); err != nil {
 			act.Status, act.Error = "failed", err.Error()
 			rep.Actions = append(rep.Actions, act)
 			return err
@@ -359,6 +359,9 @@ func (st removeStep) describe(dryRun bool) ActionResult {
 }
 
 func (st removeStep) run(guard *writeguard.Guard) error {
+	if err := unchangedSince(guard, st.at, st.now); err != nil {
+		return err
+	}
 	if st.action == removeSave && !st.saved {
 		if err := writeAtomic(st.savedAs, st.now.data, st.now.mode); err != nil {
 			return fmt.Errorf("save your version of %s: %w", st.at, err)
@@ -376,6 +379,11 @@ func (st removeStep) run(guard *writeguard.Guard) error {
 func (st removeStep) putBack(guard *writeguard.Guard) error {
 	if !st.to.exists || (st.moved() && st.there.exists) {
 		return nil
+	}
+	if st.moved() {
+		if err := unchangedSince(guard, st.dest, st.there); err != nil {
+			return err
+		}
 	}
 	err := writeAtomic(st.dest, st.to.data, st.to.mode)
 	if err == nil && st.record {
@@ -404,6 +412,7 @@ func (st removeStep) finish(guard *writeguard.Guard, dryRun bool) error {
 // listStep is the new content of a package list.
 type listStep struct {
 	path   string
+	was    fileVersion
 	data   []byte
 	mode   os.FileMode
 	detail string
@@ -427,7 +436,10 @@ func (l listStep) describe(dryRun bool) ActionResult {
 	return act
 }
 
-func (l listStep) run() error {
+func (l listStep) run(guard *writeguard.Guard) error {
+	if err := unchangedSince(guard, l.path, l.was); err != nil {
+		return err
+	}
 	if !l.goes() {
 		return writeAtomic(l.path, l.data, l.mode)
 	}
@@ -460,7 +472,7 @@ func (s *Service) planLists(rem *removal, others []receipt.Receipt, rep *RemoveR
 			rep.Notes = append(rep.Notes, fmt.Sprintf("still in %s, because you, another pack or an earlier KaikiDE had them there: %s", l.Path, strings.Join(stays, " ")))
 		}
 		if now.exists && string(data) != string(now.data) {
-			rem.lists = append(rem.lists, listStep{path: l.Path, data: data, mode: now.mode, detail: "without " + strings.Join(packageNames(intersect(listLines(now.data), drop)), " ")})
+			rem.lists = append(rem.lists, listStep{path: l.Path, was: now, data: data, mode: now.mode, detail: "without " + strings.Join(packageNames(intersect(listLines(now.data), drop)), " ")})
 		}
 	}
 	for _, l := range rem.rec.Lists {

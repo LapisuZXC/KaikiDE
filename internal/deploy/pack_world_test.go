@@ -93,7 +93,7 @@ func (r *orderRun) rename() {
 	if _, err := os.Lstat(from); err != nil {
 		from, to = to, from
 	}
-	if _, err := os.Lstat(from); err != nil || r.legacy {
+	if _, err := os.Lstat(from); err != nil || r.legacy || r.betweenPacks(path) {
 		return
 	}
 	if _, err := os.Lstat(to); err == nil {
@@ -189,5 +189,42 @@ func (r *orderRun) assertPluginsAgree(receipts []receipt.Receipt) {
 	}
 	if !slices.Equal(off, state.Disabled) {
 		r.t.Errorf("%s: plugins.json has %q off, the receipts %q", r.log, state.Disabled, off)
+	}
+}
+
+// readOnly before a folder stands for an apply that cannot write there.
+const readOnly = "read-only "
+
+func (r *orderRun) unwritable() string {
+	dirs := []string{".config/hypr/user.d", ".config/kaiki/templates", ".config/nvim", ".local/share/fonts/kaiki", ".local/share/fonts/kaiki"}
+	return dirs[r.rng.IntN(len(dirs))]
+}
+
+// breakAt has the next run stop at the stage, or fail at a folder it cannot write
+// to, until the returned function is called.
+func (r *orderRun) breakAt(stage string) func() {
+	dir, isDir := strings.CutPrefix(stage, readOnly)
+	if !isDir {
+		r.svc.BeforeStage(failAt(stage))
+		return func() { r.svc.BeforeStage(nil) }
+	}
+	dir = filepath.Join(r.home, dir)
+	if _, err := os.Stat(dir); err != nil {
+		return func() {}
+	}
+	chmod := func(mode os.FileMode) {
+		if err := os.Chmod(dir, mode); err != nil {
+			r.t.Fatalf("%s: %v", r.log, err)
+		}
+	}
+	chmod(0o500)
+	return func() { chmod(0o700) }
+}
+
+func (r *orderRun) rollbackTwice() {
+	for range 2 {
+		if len(r.ids) > 0 {
+			r.rollbackRun(len(r.ids) - 1)
+		}
 	}
 }

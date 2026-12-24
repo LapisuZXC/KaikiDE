@@ -70,11 +70,11 @@ func (s *Service) settleEdits(claim *packClaim, old receipt.Receipt, withheld []
 }
 
 func (s *Service) settleEdit(guard *writeguard.Guard, claim *packClaim, op *packOp, was receipt.File, asked func(packOp) bool, offers []receipt.Offer, rep *PackReport) error {
-	op.ours = !s.editedByUser(guard, was)
-	if op.ours {
-		return nil
-	}
 	now, err := readVersion(op.at())
+	op.ours, op.seen = !s.editedByUser(guard, was), now
+	if op.ours {
+		return nil // what cannot be read fails when it is written
+	}
 	if err == nil && claim.noEdit(*op, was, sha256Hex(now.data)) {
 		op.ours = true
 		return nil

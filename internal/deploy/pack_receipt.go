@@ -66,7 +66,7 @@ type packClaim struct {
 	// brought are the package names this version brings.
 	brought []receipt.List
 	// clear are the files that were switched off with the pack they are taken from.
-	clear []string
+	clear []switchedOff
 }
 
 func (s *Service) stateDir() string {
@@ -349,7 +349,7 @@ func (c *packClaim) takeFrom(guard *writeguard.Guard, other receipt.Receipt) []T
 			was, out := receipt.Unlink(other.Name, f, c.rec.Name, c.movesAside)
 			c.copies, c.edits = append(c.copies, out.Copies...), append(c.edits, out.Edits...)
 			if f.Standing() != f.Path {
-				c.clear = append(c.clear, f.Standing())
+				c.clear = append(c.clear, switchedOff{path: f.Standing(), was: f})
 			}
 			i := slices.IndexFunc(c.rec.Files, func(own receipt.File) bool { return own.Path == f.Path })
 			c.rec.Files[i].TakenFrom = &receipt.Taken{Pack: other.Name, File: was, Edited: packFileChanged(guard, f)}

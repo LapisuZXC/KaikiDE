@@ -27,7 +27,7 @@ func formatPackEdited(w io.Writer, rep deploy.PackReport) {
 	for _, e := range both {
 		_, _ = fmt.Fprintf(w, "  %s\n    yours %s; the pack's new version %s %s\n", e.Path, stays, put, e.NewVersion)
 	}
-	_, _ = fmt.Fprintf(w, "  To take the pack's version, with yours kept: apply again with --replace-edited=%s, or =%s for every file you edited\n", both[0].Path, deploy.ReplaceAllEdited)
+	_, _ = fmt.Fprintf(w, "  To take the pack's version, with yours kept: apply again with --replace-edited=%s, or =%s for every file you edited\n", fileArgument(both[0].Path), deploy.ReplaceAllEdited)
 }
 
 // formatPackDropped tells what became of the files and package names that only

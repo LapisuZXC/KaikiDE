@@ -17,6 +17,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
 // orderRun plays one random sequence. Every file says who wrote it: a pack
@@ -44,6 +45,10 @@ type orderRun struct {
 	// Hyprland files they switched on or off by hand.
 	ever    map[string]bool
 	renamed map[string]bool
+	// spoiled are the files that a removal could not read.
+	spoiled map[string]bool
+	// sharing has two packs that both bring the same files.
+	sharing bool
 	// onlyLua leaves out edits of files that stay when their pack goes.
 	onlyLua bool
 }
@@ -52,11 +57,14 @@ type orderRun struct {
 // and each is one of three versions.
 func (r *orderRun) packFiles(name string) map[string]string {
 	files := map[string][]string{
-		"one":   {"wm/hypr/user.lua", "wm/hypr/user.d/a.lua", "wm/anim.json", "config/nvim/init.lua", "config/nvim/lua/a.lua", "config/nvim/lua/b.lua", "apps/templates/t.tmpl", "plugins/ps/plugin.json", "wm/hypridle.conf"},
-		"two":   {"wm/waybar/style.css", "wm/hypr/user.d/b.lua", "wm/anim.json", "wm/overlay.json", "config/kitty/theme.conf", "wm/hypr/user.d/shared.lua", "plugins/ps/plugin.json"},
-		"three": {"wm/hypr/user.lua", "wm/waybar/style.css", "wm/hypr/user.d/c.lua", "wm/desktop.json", "wm/ui.json", "wm/hypr/user.d/shared.lua", "apps/templates/t.tmpl", "wm/hypridle.conf"},
+		"one":   {"wm/hypr/user.lua", "wm/hypr/user.d/a.lua", "wm/anim.json", "config/nvim/init.lua", "config/nvim/lua/a.lua", "config/nvim/lua/b.lua", "apps/templates/t.tmpl", "plugins/ps/plugin.json", "wm/hypridle.conf", "themes/fonts/f.ttf"},
+		"two":   {"wm/waybar/style.css", "wm/hypr/user.d/b.lua", "wm/anim.json", "wm/overlay.json", "config/kitty/theme.conf", "wm/hypr/user.d/shared.lua", "plugins/ps/plugin.json", "themes/fonts/f.ttf"},
+		"three": {"wm/hypr/user.lua", "wm/waybar/style.css", "wm/hypr/user.d/c.lua", "wm/desktop.json", "wm/ui.json", "wm/hypr/user.d/shared.lua", "apps/templates/t.tmpl", "wm/hypridle.conf", "themes/fonts/f.ttf"},
 	}[name]
 	drop := r.rng.IntN(5) // of ten files so many are left out
+	if r.sharing {
+		files, drop = []string{"wm/hypr/user.d/shared.lua", "wm/hypr/user.d/" + name[:1] + ".lua", "plugins/ps/plugin.json", "themes/fonts/f.ttf"}, 1
+	}
 	out := map[string]string{"packages/pkg_user.lst": fmt.Sprintf("%s\n%s-%d\ncommon\n", name, name, r.rng.IntN(2))}
 	for _, rel := range files {
 		if r.rng.IntN(10) >= drop {
@@ -68,10 +76,13 @@ func (r *orderRun) packFiles(name string) map[string]string {
 
 func (r *orderRun) apply() {
 	name := []string{"one", "two", "three"}[r.rng.IntN(3)]
+	if r.sharing {
+		name = []string{"one", "two"}[r.rng.IntN(2)]
+	}
 	folder := name + []string{"", "-main", "-0.2"}[r.rng.IntN(3)]
 	pack := v2Pack(r.t, folder, r.packFiles(name))
 	mustWriteFile(r.t, filepath.Join(pack, "pack.json"), `{"version": 2, "name": "`+name+`"}`)
-	opts := deploy.PackOptions{Path: pack, TakeOver: r.legacy || r.rng.IntN(2) == 0}
+	opts := deploy.PackOptions{Path: pack, TakeOver: r.legacy || r.sharing || r.rng.IntN(2) == 0}
 	stage := ""
 	if !r.legacy {
 		stage = r.vary(name, &opts)
@@ -106,6 +117,9 @@ func (r *orderRun) assertSameReport(plan deploy.PackReport, planErr error, rep d
 func (r *orderRun) vary(name string, opts *deploy.PackOptions) (stage string) {
 	if r.rng.IntN(2) == 0 {
 		stage = applyStages()[r.rng.IntN(len(applyStages()))]
+		if r.rng.IntN(3) == 0 {
+			stage = readOnly + r.unwritable()
+		}
 	}
 	installed := slices.ContainsFunc(packs(r.t, r.svc), func(p deploy.InstalledPack) bool { return p.Name == name })
 	if installed && r.rng.IntN(3) == 0 {
@@ -132,14 +146,14 @@ func (r *orderRun) applyOnce(folder string, opts deploy.PackOptions, stage strin
 	dry := opts
 	dry.DryRun = true
 	plan, planErr := r.svc.ApplyPack(r.t.Context(), dry)
-	r.svc.BeforeStage(failAt(stage))
+	unlock := r.breakAt(stage)
 	rep, err := r.svc.ApplyPack(r.t.Context(), opts)
-	r.svc.BeforeStage(nil)
+	unlock()
 	r.log += fmt.Sprintf(", apply %s %q (%v)", folder, stage, err != nil)
 	if refused(err) {
 		return false
 	}
-	if err != nil && !errors.Is(err, errKilled) {
+	if err != nil && !errors.Is(err, errKilled) && (!strings.HasPrefix(stage, readOnly) || !errors.Is(err, fs.ErrPermission)) {
 		r.t.Fatalf("%s: %v", r.log, err)
 	}
 	if rep.SnapshotID != "" {
@@ -173,12 +187,44 @@ func refused(err error) bool {
 }
 
 // toggle switches a pack off or on, at times in two goes.
+// betweenPacks reports a file that an unfinished run takes from another pack.
+// Renamed then, it is a file no record knows, and stays.
+func (r *orderRun) betweenPacks(path string) bool {
+	receipts, _, err := packReceipts(r.cfg).List()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return slices.ContainsFunc(receipts, func(rec receipt.Receipt) bool {
+		return rec.Status == receipt.StatusPending && slices.ContainsFunc(rec.Files, func(f receipt.File) bool {
+			return f.Path == path && f.TakenFrom != nil
+		})
+	})
+}
+
+// awaitsFiles reports a pack whose files an unfinished run of another one may have
+// put back already. When it is switched before that run is finished, the file is
+// in both places.
+func (r *orderRun) awaitsFiles(name string) bool {
+	receipts, _, err := packReceipts(r.cfg).List()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return slices.ContainsFunc(receipts, func(rec receipt.Receipt) bool {
+		return rec.Status == receipt.StatusPending && slices.ContainsFunc(rec.Files, func(f receipt.File) bool {
+			return f.TakenFrom != nil && f.TakenFrom.Pack == name
+		})
+	})
+}
+
 func (r *orderRun) toggle() {
 	installed := packs(r.t, r.svc)
 	if r.legacy || len(installed) == 0 {
 		return
 	}
 	pack, edits := installed[r.rng.IntN(len(installed))], r.edits()
+	if r.awaitsFiles(pack.Name) {
+		return
+	}
 	on, stage := !pack.Enabled, switchStages()[r.rng.IntN(len(switchStages()))]
 	r.log += fmt.Sprintf(", switch %s to %v, cut at %q", pack.Name, on, stage)
 	for _, at := range []string{stage, ""} {
@@ -191,7 +237,7 @@ func (r *orderRun) toggle() {
 		if rep.SnapshotID != "" && !slices.Contains(r.ids, rep.SnapshotID) {
 			r.ids = append(r.ids, rep.SnapshotID)
 		}
-		if err == nil && !rep.Unchanged {
+		if err == nil && !rep.Unchanged && pack.Status == "installed" { // else a file may never have been written
 			r.assertCarriedOut(rep.Actions)
 		}
 		if !errors.Is(err, errKilled) || r.rng.IntN(3) == 0 {
@@ -327,7 +373,11 @@ func (r *orderRun) savedEdits() map[string]string {
 	}
 	for _, rel := range homeFiles(r.t, state) {
 		if strings.HasPrefix(rel, "packs/") && strings.Contains(rel, "/saved/") {
-			out[rel] = unwrap(readStr(r.t, filepath.Join(state, rel)))
+			body := unwrap(readStr(r.t, filepath.Join(state, rel)))
+			if strings.Contains(body, "KaikiDE Waybar") {
+				continue // a starter file, which a deploy between two halves of an apply put there
+			}
+			out[rel] = body
 		}
 	}
 	return out
@@ -357,6 +407,7 @@ func (r *orderRun) spoil(name string) func() {
 		return func() {}
 	}
 	r.log += ", spoil " + filepath.Base(path)
+	r.spoiled[strings.TrimSuffix(path, ".off")] = true
 	r.giveUp(path)
 	check := func(err error) {
 		if err != nil {
@@ -460,6 +511,20 @@ func (r *orderRun) allEdits() map[string]string {
 	return all
 }
 
+// isPrior reports what a pack has a copy of: with the pack back in place after a
+// rollback, its file is there and the user's is the one it replaced.
+func (r *orderRun) isPrior(rel, body string) bool {
+	receipts, _, err := packReceipts(r.cfg).List()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return slices.ContainsFunc(receipts, func(rec receipt.Receipt) bool {
+		return slices.ContainsFunc(rec.Files, func(f receipt.File) bool {
+			return f.Path == filepath.Join(r.home, rel) && f.Prior != nil && f.Prior.SHA256 == shaOf(wrap(rel, body))
+		})
+	})
+}
+
 func (r *orderRun) assertEditsStay(edits map[string]string) {
 	r.t.Helper()
 	now := r.contents()
@@ -469,7 +534,7 @@ func (r *orderRun) assertEditsStay(edits map[string]string) {
 		if !isOff {
 			other = rel + ".off"
 		}
-		if now[rel] != body && now[other] != body {
+		if now[rel] != body && now[other] != body && !r.isPrior(rel, body) {
 			r.t.Errorf("%s: the user's %q in %s became %q", r.log, body, rel, now[rel])
 		}
 	}
@@ -497,7 +562,7 @@ func (r *orderRun) assertReceiptsTrue() {
 				continue // half of it may be another pack's again, or not moved yet
 			}
 			path := f.Standing()
-			if (path != f.Path) == rec.Enabled && !r.renamed[f.Path] && strings.Contains(path, "user.d") {
+			if (path != f.Path) == rec.Enabled && !r.renamed[f.Path] && !r.spoiled[f.Path] && strings.Contains(path, "user.d") {
 				t.Errorf("%s: %s is enabled: %v, and its file is %s", r.log, rec.Name, rec.Enabled, path)
 			}
 			if _, err := os.Stat(path); err != nil && r.renamed[f.Path] {
@@ -509,7 +574,10 @@ func (r *orderRun) assertReceiptsTrue() {
 			}
 			owner[f.Path] = rec.Name
 			if _, err := os.Stat(path); err != nil {
-				t.Errorf("%s: %s, which %s owns, is gone", r.log, path, rec.Name)
+				// What could not be read was not put back either.
+				if !r.spoiled[f.Path] {
+					t.Errorf("%s: %s, which %s owns, is gone", r.log, path, rec.Name)
+				}
 				continue
 			}
 			raw := readStr(t, path)
@@ -524,12 +592,20 @@ func (r *orderRun) assertReceiptsTrue() {
 				continue
 			}
 			prior, err := store.ReadPrior(rec.Name, *f.Prior)
+			if errors.Is(err, fs.ErrNotExist) && len(r.spoiled) > 0 {
+				// Every file of these packs has one of three contents, so the copy a
+				// removal leaves for a file it cannot read is also that of another
+				// file, and goes when a rollback has put that one back.
+				continue
+			}
 			if err != nil {
 				t.Errorf("%s: what %s replaced at %s: %v", r.log, rec.Name, f.Path, err)
 			}
 			// KaikiDE 0.4 left no record: a file that the first recorded version
 			// lacks and a later one has again looks like one from before the pack.
-			if r.recorded && strings.HasPrefix(string(prior), rec.Name+" ") {
+			// The same goes for a file taken from a pack that never got to write it
+			// over this one's, which was removed meanwhile.
+			if r.recorded && f.TakenFrom == nil && strings.HasPrefix(string(prior), rec.Name+" ") {
 				t.Errorf("%s: %s took its own %q in %s for what it replaced", r.log, rec.Name, prior, f.Path)
 			}
 		}
@@ -569,40 +645,87 @@ func shaOf(body string) string {
 func TestReceiptsStayTrueInAnyOrder(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(40) {
-		svc, home := uninstallHome(t, "")
-		r := &orderRun{
-			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, recorded: seed%2 == 1, editBeforeRemove: true, ever: map[string]bool{}, renamed: map[string]bool{},
-			rng: rand.New(rand.NewPCG(seed, 1)), //nolint:gosec // G404: a repeatable test sequence, not a secret
-		}
+		r := newOrderRun(t, seed)
 		mustWriteFile(t, filepath.Join(r.cfg, "hypr", "user.lua"), "mine")
 		mustWriteFile(t, filepath.Join(r.cfg, "kaiki", "anim.json"), "mine")
-		steps := []func(){r.apply, r.apply, r.apply, r.deploy, r.rollback, r.rollback, r.themeSwitch, r.edit, r.edit, r.remove, r.remove, r.putNew, r.toggle, r.toggle, r.toggle, r.rename, r.leftover, r.editOff}
+		steps := []func(){r.apply, r.apply, r.apply, r.deploy, r.rollback, r.rollback, r.themeSwitch, r.edit, r.edit, r.remove, r.remove, r.putNew, r.toggle, r.toggle, r.toggle, r.rename, r.leftover, r.editOff, r.rollbackTwice}
 		for step := range 14 {
-			r.legacy = seed%2 == 0 && step < 5
+			r.legacy = !r.recorded && step < 5
 			steps[r.rng.IntN(len(steps))]()
 			r.assertReceiptsTrue()
 			if t.Failed() {
 				return
 			}
 		}
-		edits, all := r.edits(), r.allEdits()
-		if len(r.ids) > 0 {
-			rollbackAll(t, svc, false)
+		r.undoEverything()
+		if t.Failed() {
+			return
 		}
-		r.log += ", rollback all"
-		r.assertEditsStay(edits)
-		r.assertEditsSomewhere(all)
-		for rel, body := range r.contents() {
-			if strings.Contains(rel, ".kaiki-tmp-") || (!r.recorded && len(r.renamed) > 0 && strings.HasSuffix(rel, ".off")) {
-				continue // no record tells of the file, so nobody may delete it
+	}
+}
+
+func newOrderRun(t *testing.T, seed uint64) *orderRun {
+	t.Helper()
+	svc, home := uninstallHome(t, "")
+	return &orderRun{
+		t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, recorded: seed%2 == 1, editBeforeRemove: true, ever: map[string]bool{}, renamed: map[string]bool{}, spoiled: map[string]bool{},
+		rng: rand.New(rand.NewPCG(seed, 1)), //nolint:gosec // G404: a repeatable test sequence, not a secret
+	}
+}
+
+// undoEverything ends a sequence with a rollback of all runs.
+func (r *orderRun) undoEverything() {
+	r.t.Helper()
+	edits, all := r.edits(), r.allEdits()
+	if len(r.ids) > 0 {
+		rollbackAll(r.t, r.svc, false)
+	}
+	r.log += ", rollback all"
+	r.assertEditsStay(edits)
+	r.assertEditsSomewhere(all)
+	for rel, body := range r.contents() {
+		if strings.Contains(rel, ".kaiki-tmp-") || (!r.recorded && len(r.renamed) > 0 && strings.HasSuffix(rel, ".off")) {
+			continue // no record tells of the file, so nobody may delete it
+		}
+		if strings.HasPrefix(body, "one ") || strings.HasPrefix(body, "two ") || strings.HasPrefix(body, "three ") {
+			r.t.Errorf("%s: %s still holds %q", r.log, rel, body)
+		}
+	}
+	if packs, err := r.svc.InstalledPacks(); err != nil || len(packs) != 0 {
+		r.t.Errorf("%s: receipts left = %+v (%v)", r.log, packs, err)
+	}
+}
+
+// handOverDisabled begins with one pack disabled, and the other, which has taken
+// its files over, too.
+func (r *orderRun) handOverDisabled() {
+	for _, name := range []string{"one", "two"} {
+		r.applyOnce(name, deploy.PackOptions{Path: v2Pack(r.t, name, r.packFiles(name)), TakeOver: true}, "")
+		r.ids = append(r.ids, switchPack(r.t, r.svc, name, false).SnapshotID)
+		r.log += ", disable " + name
+	}
+}
+
+// Two packs share a Hyprland file, a plugin and a font, and hand them to each
+// other while either may be disabled. The sequences above rarely come to an apply
+// that fails halfway in such a state.
+func TestTakeOversOfDisabledPacks(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(60) {
+		r := newOrderRun(t, seed)
+		r.recorded, r.sharing = true, true
+		if seed%2 == 1 {
+			r.handOverDisabled()
+		}
+		steps := []func(){r.apply, r.apply, r.apply, r.apply, r.toggle, r.toggle, r.toggle, r.editOff, r.rename, r.rollbackTwice, r.remove}
+		for range 14 {
+			steps[r.rng.IntN(len(steps))]()
+			r.assertReceiptsTrue()
+			if t.Failed() {
+				return
 			}
-			if strings.HasPrefix(body, "one ") || strings.HasPrefix(body, "two ") || strings.HasPrefix(body, "three ") {
-				t.Errorf("%s: %s still holds %q", r.log, rel, body)
-			}
 		}
-		if packs, err := svc.InstalledPacks(); err != nil || len(packs) != 0 {
-			t.Errorf("%s: receipts left = %+v (%v)", r.log, packs, err)
-		}
+		r.undoEverything()
 		if t.Failed() {
 			return
 		}

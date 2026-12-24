@@ -3,8 +3,6 @@ package deploy
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
@@ -56,6 +54,7 @@ func (c *packClaim) settlePlugins(s *Service, disabled []string, rep *PackReport
 		f := &c.rec.Files[i]
 		if c.written[f.Path] != "" && (c.unfinished || c.isFresh(f.Path)) {
 			c.settleFile(f, s.pluginOf(*f), disabled)
+			s.clearAgain(c, *f, rep)
 		}
 	}
 	for i := range rep.Plugins {
@@ -68,9 +67,6 @@ func (c *packClaim) settlePlugins(s *Service, disabled []string, rep *PackReport
 // plugin is the one it belongs to, if any.
 func (c *packClaim) settleFile(f *receipt.File, plugin string, disabled []string) {
 	link := f.TakenFrom
-	if c.unfinished && link != nil && link.File.Standing() != f.Path {
-		c.clear = append(c.clear, link.File.Standing())
-	}
 	switch {
 	case plugin == "":
 	case !c.rec.Enabled && !slices.Contains(disabled, plugin):
@@ -79,6 +75,24 @@ func (c *packClaim) settleFile(f *receipt.File, plugin string, disabled []string
 	case c.rec.Enabled && link != nil && link.File.Off:
 		c.pluginsOn = append(c.pluginsOn, plugin)
 	}
+}
+
+// clearAgain has an apply that finishes another clear the place of a file taken
+// over, as that one may not have come to it. By now the place can be this pack's
+// own, or have a file of the user's.
+func (s *Service) clearAgain(c *packClaim, f receipt.File, rep *PackReport) {
+	if !c.unfinished || f.TakenFrom == nil {
+		return
+	}
+	file := switchedOff{path: f.TakenFrom.File.Standing(), was: f.TakenFrom.File, copied: f.Prior, holder: c.rec.Name}
+	if file.path == f.Path || file.path == f.Standing() {
+		return
+	}
+	if why := s.notOurs(file); why != "" {
+		rep.Notes = append(rep.Notes, file.path+" stays: "+why)
+		return
+	}
+	c.clear = append(c.clear, file)
 }
 
 func (c *packClaim) isFresh(path string) bool {
@@ -195,9 +209,14 @@ func (c *packClaim) replaces(op packOp) string {
 // clearTaken deletes the switched off files whose place the pack has taken, and
 // shows the plugins that are on now.
 func (s *Service) clearTaken(claim *packClaim, rep *PackReport) error {
-	for _, path := range claim.clear {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	for _, file := range claim.clear {
+		// The copy of an edit is made after planning.
+		i := slices.IndexFunc(claim.rec.Files, func(f receipt.File) bool { return f.Path == file.was.Path })
+		file.copied, file.holder = claim.rec.Files[i].Prior, claim.rec.Name
+		if why, err := s.dropSwitchedOff(file); err != nil {
 			return err
+		} else if why != "" {
+			rep.Notes = append(rep.Notes, file.path+" stays: "+why)
 		}
 	}
 	if len(claim.dropped.rec.Files) > 0 {
@@ -223,7 +242,7 @@ func (rem *removal) findLeftOff(before, after []receipt.Receipt) {
 		for _, f := range r.Files {
 			for link := f.TakenFrom; link != nil; link = link.File.TakenFrom {
 				if rem.leftOff(*link) && !inUse[link.File.Standing()] {
-					rem.offFiles = append(rem.offFiles, link.File.Standing())
+					rem.offFiles = append(rem.offFiles, switchedOff{path: link.File.Standing(), was: link.File})
 				}
 			}
 		}

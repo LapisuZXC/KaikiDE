@@ -71,7 +71,7 @@ func Write(path string, data []byte, perm os.FileMode) error {
 // crash a renamed file could otherwise be empty.
 func fill(f *os.File, data []byte, existing fs.FileInfo) error {
 	if existing != nil {
-		if err := f.Chmod(existing.Mode().Perm()); err != nil {
+		if err := setMode(f, existing.Mode().Perm()); err != nil {
 			return err
 		}
 	}
@@ -79,6 +79,16 @@ func fill(f *os.File, data []byte, existing fs.FileInfo) error {
 		return err
 	}
 	return f.Sync()
+}
+
+// setMode undoes what the umask took off the mode. Some file systems refuse any
+// chmod, so there is none when the mode is right.
+func setMode(f *os.File, mode fs.FileMode) error {
+	info, err := f.Stat()
+	if err != nil || info.Mode().Perm() == mode {
+		return err
+	}
+	return f.Chmod(mode)
 }
 
 func tempPrefix(base string) string {

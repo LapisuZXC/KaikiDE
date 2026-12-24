@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
@@ -34,6 +35,8 @@ type packOp struct {
 	// keep says the user's version of the file stays; ours that the file is known
 	// to hold nothing of the user's that is not saved.
 	keep, ours bool
+	// seen is what an op with ours found at its place when it was planned.
+	seen fileVersion
 	// withheld says the file belongs to a config directory the pack is in
 	// already and does not write now; it is only kept for the user to look at.
 	withheld bool
@@ -133,7 +136,9 @@ func (s *Service) runApplyStages(label string, claim *packClaim, rep *PackReport
 		{"dropped", func() error { return s.removeDropped(claim, rep) }},
 		{"files", func() error { return s.writePackFiles(claim, false, rep) }},
 		{"clear", func() error { return s.clearTaken(claim, rep) }},
-		{"others", func() error { return errors.Join(removeFiles(claim.dropped.offFiles), s.saveOthers(claim.dropped)) }},
+		{"others", func() error {
+			return errors.Join(s.dropLeftOff(claim.dropped, &rep.Notes), s.saveOthers(claim.dropped))
+		}},
 		{"close", func() error { return s.closeClaim(claim) }},
 		{"copies", func() error { return s.dropUnusedCopies(claim.dropped) }},
 	} {
@@ -299,8 +304,8 @@ func (s *Service) capturePackSnapshot(label string, claim *packClaim, rep *PackR
 		}
 		targets = append(targets, target)
 	}
-	for _, path := range claim.clear {
-		targets = append(targets, snapshotTarget{path: path, pack: claim.rec.Name, kaikiWrote: guard.Recorded(path)})
+	for _, file := range claim.clear {
+		targets = append(targets, snapshotTarget{path: file.path, pack: claim.rec.Name, kaikiWrote: guard.Recorded(file.path)})
 	}
 	// The bar file is rewritten after the plugin manifests, so rollback
 	// has to put it back with them.
@@ -720,6 +725,9 @@ func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool
 	dropLeftovers(op.at(), func(data []byte) bool { return bytes.HasPrefix(payload, data) })
 	write := guard.Write
 	if op.ours {
+		if err := unchangedSince(guard, op.at(), op.seen); err != nil {
+			return "", err
+		}
 		write = guard.Replace
 	}
 	if err := write(op.at(), payload, 0o644); err != nil {
@@ -728,11 +736,17 @@ func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool
 	return "applied", nil
 }
 
+// longestWrite is how long a temporary file may still be somebody's work.
+const longestWrite = time.Minute
+
 // dropLeftovers deletes what killed writes of the file at path left next to it.
 // The name alone is no proof, so one goes only when ours says that the content is
 // what was being written, or as much of it as got there.
 func dropLeftovers(path string, ours func(data []byte) bool) {
 	for _, left := range atomicfile.Leftovers(path) {
+		if info, err := os.Lstat(left); err != nil || time.Since(info.ModTime()) < longestWrite {
+			continue // another run may be about to rename it
+		}
 		if now, err := readVersion(left); err == nil && ours(now.data) {
 			_ = os.Remove(left) // harmless where it is
 		}

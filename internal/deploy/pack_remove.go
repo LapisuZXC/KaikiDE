@@ -93,7 +93,7 @@ type removal struct {
 	// stays are the files the pack still has afterwards.
 	stays []receipt.File
 	// offFiles are switched off files of the pack that no receipt names itself.
-	offFiles []string
+	offFiles []switchedOff
 	// opened says the receipt names the snapshot, gone that there is none any more.
 	opened, gone bool
 }
@@ -240,7 +240,7 @@ func (s *Service) commitRemoval(rem *removal, rep *RemoveReport) error {
 		{"open", func() error { return s.openRemoval(rem, rep.SnapshotID) }},
 		{"files", func() error { return s.runRemoveSteps(rem, rep) }},
 		{"bar", func() error { return s.syncBarAfter(rem) }},
-		{"others", func() error { return errors.Join(removeFiles(rem.offFiles), s.saveOthers(rem)) }},
+		{"others", func() error { return errors.Join(s.dropLeftOff(rem, &rep.Notes), s.saveOthers(rem)) }},
 		{"record", func() error { return s.RecordWritten(rep.SnapshotID) }},
 		{"receipt", func() error {
 			err := s.receipts().Delete(rem.rec.Name)
@@ -357,8 +357,11 @@ func (s *Service) removalTargets(rem *removal) []snapshotTarget {
 	if rem.plugins {
 		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
 	}
-	for _, path := range slices.Concat(rem.drop, rem.offFiles) {
+	for _, path := range rem.drop {
 		targets = append(targets, snapshotTarget{path: path, pack: name})
+	}
+	for _, file := range rem.offFiles {
+		targets = append(targets, snapshotTarget{path: file.path, pack: name})
 	}
 	for _, r := range append(slices.Clone(rem.others), rem.rec) {
 		targets = append(targets, s.receiptTarget(r.Name))

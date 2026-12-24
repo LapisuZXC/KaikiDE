@@ -150,7 +150,42 @@ func (s *Service) planSwitch(rec receipt.Receipt, on bool) (*packSwitch, error) 
 	if sw.moves, err = planMoves(rec, sw.files); err != nil {
 		return nil, err
 	}
+	if sw.moves, err = s.withoutOthersFiles(rec, sw.moves); err != nil {
+		return nil, err
+	}
 	return sw, s.planPluginSwitch(sw)
+}
+
+// withoutOthersFiles drops the moves of files that the pack they were taken from
+// still has. A rollback can bring an unfinished pack back beside that one.
+func (s *Service) withoutOthersFiles(rec receipt.Receipt, moves []fileMove) ([]fileMove, error) {
+	if rec.Status != receipt.StatusPending || len(moves) == 0 {
+		return moves, nil
+	}
+	all, _, err := s.receipts().List()
+	if err != nil {
+		return nil, err
+	}
+	var own []fileMove
+	for _, m := range moves {
+		now, err := readVersion(m.from)
+		if err != nil {
+			return nil, err
+		}
+		if m.file.SHA256 == sha256Hex(now.data) || !othersFile(all, rec.Name, m) {
+			own = append(own, m)
+		}
+	}
+	return own, nil
+}
+
+func othersFile(all []receipt.Receipt, name string, m fileMove) bool {
+	link := m.file.TakenFrom
+	return link != nil && slices.ContainsFunc(all, func(r receipt.Receipt) bool {
+		return r.Name != name && r.Name == link.Pack && slices.ContainsFunc(r.Files, func(f receipt.File) bool {
+			return f.Standing() == m.from
+		})
+	})
 }
 
 // planMoves compares where the files of rec are with where they belong. A file
@@ -360,6 +395,11 @@ func (s *Service) openSwitch(sw *packSwitch, id string) error {
 
 func runMoves(guard *writeguard.Guard, moves []fileMove) error {
 	for _, m := range moves {
+		if needed, err := m.needed(); err != nil {
+			return err // a rename would replace what came there since
+		} else if !needed {
+			continue
+		}
 		ours := !packFileChanged(guard, receiptAt(m.file, m.from))
 		if err := os.Rename(m.from, m.to); err != nil {
 			return err

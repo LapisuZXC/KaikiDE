@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/gitrepo"
@@ -93,7 +94,7 @@ func packApplyFlags(args []string, opts *deploy.PackOptions, stderr io.Writer) (
 	opts.DryRun = *dryRun
 	opts.Modules = splitPackOnlyFlag(*only)
 	opts.ReplaceConfig = splitCommaList(*replaceConfig)
-	opts.ReplaceEdited = splitCommaList(*replaceEdited)
+	opts.ReplaceEdited = splitFileList(*replaceEdited)
 	opts.TakeOver = *takeOver
 	return fs.Arg(0), *agreed, true
 }
@@ -199,6 +200,28 @@ func splitCommaList(raw string) []string {
 		}
 	}
 	return out
+}
+
+// splitFileList is splitCommaList for paths: a comma in one is given as "\,".
+func splitFileList(raw string) []string {
+	const comma = "\x00" // in no path
+	files := splitCommaList(strings.ReplaceAll(raw, `\,`, comma))
+	for i := range files {
+		files[i] = strings.ReplaceAll(files[i], comma, ",")
+	}
+	return files
+}
+
+// fileArgument is path as splitFileList and a shell take it.
+func fileArgument(path string) string {
+	path = strings.ReplaceAll(path, ",", `\,`)
+	plain := func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("/._-+:@%~", r)
+	}
+	if strings.IndexFunc(path, func(r rune) bool { return !plain(r) }) < 0 {
+		return path
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 func formatPackExport(w io.Writer, rep deploy.PackExportReport) {

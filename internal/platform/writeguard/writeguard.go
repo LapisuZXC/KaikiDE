@@ -187,6 +187,14 @@ func (g *Guard) Owns(path string) bool {
 	return err == nil && g.ownedLocked(path, existing)
 }
 
+// LastWritten is the SHA-256 of what KaikiDE last wrote to path, whatever is
+// there now, or "".
+func (g *Guard) LastWritten(path string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.ledger[path]
+}
+
 // Recorded reports whether the file at path holds exactly what the ledger says
 // KaikiDE last wrote there. Unlike Owns it takes no directory and no marker for
 // an answer, so an edit is seen in KaikiDE's own directories too.

@@ -14,12 +14,14 @@ import (
 	"github.com/LapisuZXC/KaikiDE/configs"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
 // undoStep is what a rollback of every run does to one file.
 type undoStep struct {
 	path string
-	to   fileVersion
+	// now is what stands there, and to what will.
+	now, to fileVersion
 	// write says the file changes; a kept file may be written too, when a later
 	// run replaced the user's version.
 	write bool
@@ -92,12 +94,12 @@ func (s *Service) switchedOff() map[string]string {
 }
 
 func (s *Service) runUndo(steps []undoStep, receipts []receiptStep, rep *RollbackReport) error {
-	saved := s.savedPriors()
+	saved, guard := s.savedPriors(), s.packWriteGuard()
 	for _, step := range steps {
 		if step.kept != "" {
 			step.kept += saved.hint(step.path)
 		}
-		if err := step.run(rep.DryRun, rep); err != nil {
+		if err := step.run(guard, rep.DryRun, rep); err != nil {
 			return err
 		}
 	}
@@ -126,12 +128,52 @@ func (s *Service) planUndo(h runHistory) ([]undoStep, error) {
 		}
 	}
 	guard, off := s.packWriteGuard(), s.switchedOff()
+	steps = append(steps, s.planTakenUndo(guard)...)
 	for _, path := range slices.Sorted(maps.Keys(h.earlier)) {
 		if step := s.planFileUndo(guard, h, path, off[path]); step.write || step.kept != "" {
 			steps = append(steps, step)
 		}
 	}
 	return steps, nil
+}
+
+// planTakenUndo finds what an unfinished apply has not cleared of a pack it takes
+// files from, or has put back there, while its own file stands in the other
+// place. An edit there is left to planFileUndo.
+func (s *Service) planTakenUndo(guard *writeguard.Guard) []undoStep {
+	receipts, _, err := s.packRecords()
+	if err != nil {
+		return nil // the receipts themselves are reported
+	}
+	var steps []undoStep
+	for _, r := range receipts {
+		if r.Status != receipt.StatusPending {
+			continue
+		}
+		for _, f := range r.Files {
+			if step := notCleared(guard, f); step.write {
+				steps = append(steps, step)
+			}
+		}
+	}
+	return steps
+}
+
+func notCleared(guard *writeguard.Guard, f receipt.File) undoStep {
+	if f.TakenFrom == nil || f.TakenFrom.File.Standing() == f.Standing() {
+		return undoStep{}
+	}
+	if here, err := exists(f.Standing()); !f.TakenFrom.File.Off && (err != nil || !here) {
+		return undoStep{} // planFileUndo looks there itself
+	}
+	was := f.TakenFrom.File
+	now, err := readVersion(was.Standing())
+	if err != nil || !now.exists {
+		return undoStep{} // nothing there, or nothing that can be told
+	}
+	sum := sha256Hex(now.data)
+	kaikis := guard.Recorded(was.Standing()) || (was.Wrote(sum) && !was.Original(sum))
+	return undoStep{path: was.Standing(), now: now, write: kaikis}
 }
 
 // planFenceUndo takes KaikiDE's block out of an rc file and leaves every other
@@ -152,7 +194,7 @@ func planFenceUndo(f fence, earlier []fileVersion) (undoStep, error) {
 	if existed && strings.TrimRight(rest, "\n") == strings.TrimRight(original, "\n") {
 		rest = original
 	}
-	step := undoStep{path: f.path, write: true}
+	step := undoStep{path: f.path, now: fileVersion{exists: true, data: []byte(content)}, write: true}
 	if existed || strings.TrimSpace(rest) != "" {
 		step.to = fileVersion{exists: true, data: []byte(rest)}
 		if info, err := os.Stat(f.path); err == nil {
@@ -186,7 +228,7 @@ func (s *Service) planFileUndo(guard *writeguard.Guard, h runHistory, path, from
 	}
 	wrote := func(v fileVersion) bool { return s.wrote(h, path, v) }
 	to, users := undoTarget(now, h.earlier[path], wrote(now) || h.shortened(path, now) || s.ledgerOwns(guard, at) || guard.Recorded(at), wrote)
-	step.to, step.write = to, !to.same(now)
+	step.now, step.to, step.write = now, to, !to.same(now)
 	step.kept = undoReason(users, step.write)
 	if users && step.write {
 		step.backTo(to.stood)
@@ -213,7 +255,7 @@ func (u *undoStep) yieldToNewFile() {
 		return
 	}
 	if there, err := exists(u.path); err != nil || there {
-		u.to, u.kept = fileVersion{}, "a new file of yours; what the pack had replaced does not come back"
+		u.to, u.write, u.kept = fileVersion{}, u.now.exists, "a new file of yours; what the pack had replaced does not come back"
 	}
 }
 
@@ -330,7 +372,7 @@ func (u undoStep) reported() string {
 	return u.path
 }
 
-func (u undoStep) run(dryRun bool, rep *RollbackReport) error {
+func (u undoStep) run(guard *writeguard.Guard, dryRun bool, rep *RollbackReport) error {
 	act := ActionResult{Name: "file", Path: u.reported(), Detail: u.kept}
 	switch {
 	case u.kept != "":
@@ -348,7 +390,7 @@ func (u undoStep) run(dryRun bool, rep *RollbackReport) error {
 	}
 	var err error
 	if u.write && !dryRun {
-		if err = u.apply(); err != nil {
+		if err = u.apply(guard); err != nil {
 			act.Status, act.Error = "failed", err.Error()
 		}
 	}
@@ -356,9 +398,12 @@ func (u undoStep) run(dryRun bool, rep *RollbackReport) error {
 	return err
 }
 
-func (u undoStep) apply() error {
+func (u undoStep) apply(guard *writeguard.Guard) error {
+	if err := unchangedSince(guard, u.at(), u.now); err != nil {
+		return err
+	}
 	if !u.to.exists {
-		return os.Remove(u.at())
+		return removeFiles([]string{u.at()})
 	}
 	mode := u.to.mode
 	if mode == 0 {

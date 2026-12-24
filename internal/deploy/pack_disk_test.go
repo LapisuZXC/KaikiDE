@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
@@ -161,6 +162,15 @@ func cutInConfig(t *testing.T, svc *deploy.Service, cfg string) (dir string, v2 
 	return dir, v2
 }
 
+// age makes a file older than a write can take.
+func age(t *testing.T, path string) {
+	t.Helper()
+	then := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, then, then); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFinishingAConfigDirectoryPastLeftovers(t *testing.T) {
 	t.Parallel()
 	svc, cfg := packV2Home(t)
@@ -169,6 +179,9 @@ func TestFinishingAConfigDirectoryPastLeftovers(t *testing.T) {
 	mustWriteFile(t, ours, "tw")
 	mustWriteFile(t, users, "the user's")
 	mustWriteFile(t, old, "tw")
+	for _, path := range []string{ours, users, old} {
+		age(t, path)
+	}
 	rep := packVersion(t, svc, v2, deploy.PackOptions{})
 	if len(rep.ConfigSkipped) != 0 {
 		t.Errorf("skipped %+v", rep.ConfigSkipped)
@@ -479,5 +492,364 @@ func TestLedgerNeverLearnsTheUsersOriginal(t *testing.T) {
 				t.Error("the user's file is on record as KaikiDE's")
 			}
 		})
+	}
+}
+
+// Pack b has taken s.lua over from the disabled a. The place where a's file stood
+// is by now b's own or the user's, and finishing an apply must not clear it.
+func TestFinishingKeepsWhatStandsWhereATakenFileWas(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	for _, c := range []struct {
+		name          string
+		disabled      bool
+		edit, on, off string
+	}{
+		{name: "edited", disabled: true, edit: "MY EDIT", off: "MY EDIT"},
+		{name: "not edited", disabled: true, off: "b2"},
+		{name: "of the user", edit: "MY EDIT", on: "b2", off: "MY EDIT"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			lua := filepath.Join(cfg, "hypr", "user.d", "s.lua")
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a1"})})
+			switchPack(t, svc, "a", false)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b1"}), TakeOver: true})
+			if c.disabled {
+				switchPack(t, svc, "b", false)
+			}
+			if c.edit != "" {
+				mustWriteFile(t, lua+".off", c.edit)
+			}
+			b2 := deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b2"})}
+			svc.BeforeStage(failAt("clear"))
+			if _, err := svc.ApplyPack(t.Context(), b2); !errors.Is(err, errKilled) {
+				t.Fatalf("the run was not cut short: %v", err)
+			}
+			svc.BeforeStage(nil)
+			applyPack(t, svc, b2)
+			if got := readStr(t, lua+".off"); got != c.off {
+				t.Errorf("s.lua.off = %q, want %q", got, c.off)
+			}
+			if c.on != "" && readStr(t, lua) != c.on {
+				t.Errorf("s.lua = %q, want %q", readStr(t, lua), c.on)
+			}
+			rollbackAll(t, svc, false)
+			if c.edit != "" && !holds(t, filepath.Dir(cfg), c.edit) {
+				t.Error("the edit is nowhere outside the snapshots")
+			}
+		})
+	}
+}
+
+func TestTwoRollbacksAfterAHandRename(t *testing.T) {
+	t.Parallel()
+	for _, edit := range []string{"", "MY EDIT"} {
+		for _, then := range []string{"disable", "apply", "remove", "nothing"} {
+			t.Run(then+" "+edit, func(t *testing.T) {
+				t.Parallel()
+				svc, cfg := packV2Home(t)
+				dir := filepath.Join(cfg, "hypr", "user.d")
+				v2 := map[string]string{"wm/hypr/user.d/a.lua": "a2", "wm/hypr/user.d/n.lua": "n2"}
+				packVersion(t, svc, map[string]string{"wm/hypr/user.d/a.lua": "a1", "wm/hypr/user.d/s.lua": "s1"}, deploy.PackOptions{})
+				packVersion(t, svc, v2, deploy.PackOptions{})
+				if err := os.Rename(filepath.Join(dir, "a.lua"), filepath.Join(dir, "a.lua.off")); err != nil {
+					t.Fatal(err)
+				}
+				want := "a1"
+				if edit != "" {
+					mustWriteFile(t, filepath.Join(dir, "a.lua.off"), edit)
+					want = edit
+				}
+				switch then {
+				case "disable":
+					switchPack(t, svc, "p", false)
+				case "apply":
+					packVersion(t, svc, v2, deploy.PackOptions{})
+				case "remove":
+					removePack(t, svc, "p")
+				}
+				if then != "nothing" {
+					rollback(t, svc, "")
+				}
+				rollback(t, svc, "")
+				if got := readStr(t, filepath.Join(dir, "a.lua")); got != want {
+					t.Errorf("a.lua = %q, want %q", got, want)
+				}
+				if got := readStr(t, filepath.Join(dir, "s.lua")); got != "s1" {
+					t.Errorf("s.lua = %q", got)
+				}
+				assertMissing(t, filepath.Join(dir, "a.lua.off"))
+				assertMissing(t, filepath.Join(dir, "n.lua"))
+			})
+		}
+	}
+}
+
+func TestEnableFindsARenamedEditOfAnUnfinishedPack(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	lua, rel := filepath.Join(cfg, "hypr", "user.d", "a.lua"), "wm/hypr/user.d/a.lua"
+	packVersion(t, svc, map[string]string{rel: "one"}, deploy.PackOptions{})
+	mustWriteFile(t, lua, "MY EDIT")
+	svc.BeforeStage(failAt("clear"))
+	if _, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "p", map[string]string{rel: "two"})}); !errors.Is(err, errKilled) {
+		t.Fatalf("the run was not cut short: %v", err)
+	}
+	svc.BeforeStage(nil)
+	if err := os.Rename(lua, lua+".off"); err != nil {
+		t.Fatal(err)
+	}
+	if rep := switchPack(t, svc, "p", true); rep.Unchanged {
+		t.Error("called enabled already while the file is off")
+	}
+	if got := readStr(t, lua); got != "MY EDIT" {
+		t.Errorf("a.lua = %q", got)
+	}
+}
+
+func TestYoungTemporaryFilesAreLeftAlone(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	rel := map[string]string{"wm/hypr/user.d/a.lua": "one"}
+	packVersion(t, svc, rel, deploy.PackOptions{})
+	young := filepath.Join(cfg, "hypr", "user.d", ".a.lua.kaiki-tmp-0123456789abcdef")
+	mustWriteFile(t, young, "")
+	packVersion(t, svc, map[string]string{"wm/hypr/user.d/a.lua": "two"}, deploy.PackOptions{})
+	if _, err := os.Stat(young); err != nil {
+		t.Errorf("an apply deleted what another run may be writing: %v", err)
+	}
+	removePack(t, svc, "p")
+	if _, err := os.Stat(young); err != nil {
+		t.Errorf("a removal deleted what another run may be writing: %v", err)
+	}
+}
+
+// The user saves a file after the run has looked at it and before the run comes
+// to it.
+func TestAnEditDuringARunSurvives(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/a.lua"
+	editAt := func(svc *deploy.Service, stage, path string) {
+		svc.BeforeStage(func(at string) error {
+			if at == stage {
+				mustWriteFile(t, path, "MY EDIT")
+			}
+			return nil
+		})
+	}
+	for _, how := range []string{"remove", "drop", "take over"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			lua := filepath.Join(cfg, "hypr", "user.d", "a.lua")
+			packVersion(t, svc, map[string]string{rel: "one", "wm/ui.json": "{}"}, deploy.PackOptions{})
+			switch how {
+			case "remove":
+				editAt(svc, "files", lua)
+				_, _ = svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "p"})
+			case "drop":
+				editAt(svc, "dropped", lua)
+				_, _ = svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "p", map[string]string{"wm/ui.json": "{}"})})
+			default:
+				switchPack(t, svc, "p", false)
+				editAt(svc, "clear", lua+".off")
+				_, _ = svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "q", map[string]string{rel: "q"}), TakeOver: true})
+			}
+			svc.BeforeStage(nil)
+			if !holds(t, filepath.Dir(cfg), "MY EDIT") {
+				t.Error("the edit is nowhere outside the snapshots")
+			}
+		})
+	}
+}
+
+func TestRollbackKeepsAnOhMyBashWithFilesOfTheUser(t *testing.T) {
+	t.Parallel()
+	svc, home := uninstallHome(t, "!! custom/themes/mine/\n")
+	mustApply(t, svc, deploy.ApplyOptions{Shell: true})
+	if rep := rollback(t, svc, ""); rep.OMBRemoved {
+		t.Error("oh-my-bash is reported as removed")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".oh-my-bash")); err != nil {
+		t.Errorf("the user's files in it are gone: %v", err)
+	}
+}
+
+// An apply that was cut short may have left the switched off file of the pack it
+// takes from, which no receipt names as a file of its own any more.
+func TestRollbackAllFindsTheFileOfAnUnfinishedTakeOver(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	for _, edit := range []string{"", "MY EDIT"} {
+		for _, stage := range []string{"dropped", "clear"} {
+			t.Run(stage+" "+edit, func(t *testing.T) {
+				t.Parallel()
+				svc, cfg := packV2Home(t)
+				lua := filepath.Join(cfg, "hypr", "user.d", "s.lua")
+				applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a"})})
+				if err := os.Rename(lua, lua+".off"); err != nil {
+					t.Fatal(err)
+				}
+				applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a2"})})
+				switchPack(t, svc, "a", false)
+				if edit != "" {
+					mustWriteFile(t, lua+".off", edit)
+				}
+				svc.BeforeStage(failAt(stage))
+				if _, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b"}), TakeOver: true}); !errors.Is(err, errKilled) {
+					t.Fatalf("the run was not cut short: %v", err)
+				}
+				svc.BeforeStage(nil)
+				rollbackAll(t, svc, false)
+				assertMissing(t, lua)
+				if edit != "" {
+					if got := readStr(t, lua+".off"); got != edit {
+						t.Errorf("s.lua.off = %q", got)
+					}
+					return
+				}
+				assertMissing(t, lua+".off")
+			})
+		}
+	}
+}
+
+// The record that an unfinished take-over leaves behind expects the other pack's
+// file. That does not make it this pack's own when it takes the file once more.
+func TestTakingBackAfterAnUnfinishedTakeOverKeepsACopy(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	svc, cfg := packV2Home(t)
+	one := deploy.PackOptions{Path: v2Pack(t, "one", map[string]string{rel: "one"}), TakeOver: true}
+	two := deploy.PackOptions{Path: v2Pack(t, "two", map[string]string{rel: "two"}), TakeOver: true}
+	applyPack(t, svc, two)
+	svc.BeforeStage(failAt("close"))
+	if _, err := svc.ApplyPack(t.Context(), one); !errors.Is(err, errKilled) {
+		t.Fatalf("the run was not cut short: %v", err)
+	}
+	svc.BeforeStage(nil)
+	applyPack(t, svc, two)
+	applyPack(t, svc, one)
+	removePack(t, svc, "one")
+	if got := readStr(t, filepath.Join(cfg, "hypr", "user.d", "s.lua")); got != "two" {
+		t.Errorf("s.lua = %q", got)
+	}
+}
+
+// Pack b took s.lua over from the disabled a and was cut short after writing it.
+// Then somebody switched b's file off by hand.
+func TestRollbackAllFindsARenamedFileOfAnUnfinishedTakeOver(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	svc, cfg := packV2Home(t)
+	lua := filepath.Join(cfg, "hypr", "user.d", "s.lua")
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a"})})
+	switchPack(t, svc, "a", false)
+	svc.BeforeStage(failAt("close"))
+	if _, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b"}), TakeOver: true}); !errors.Is(err, errKilled) {
+		t.Fatalf("the run was not cut short: %v", err)
+	}
+	svc.BeforeStage(nil)
+	if err := os.Rename(lua, lua+".off"); err != nil {
+		t.Fatal(err)
+	}
+	rollbackAll(t, svc, false)
+	assertMissing(t, lua)
+	assertMissing(t, lua+".off")
+}
+
+func TestUndoingAnUnfinishedRemovalSwitchesThePluginOnAgain(t *testing.T) {
+	t.Parallel()
+	ps := map[string]string{"plugins/ps/plugin.json": psPlugin}
+	for _, stage := range removeStages()[2:] {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", ps)})
+			switchPack(t, svc, "a", false)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "b", ps), TakeOver: true})
+			svc.BeforeStage(failAt(stage))
+			if _, err := svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "b"}); !errors.Is(err, errKilled) {
+				t.Fatalf("the removal was not cut short: %v", err)
+			}
+			svc.BeforeStage(nil)
+			rollback(t, svc, "")
+			if !barHas(t, cfg, "ps") {
+				t.Error("the plugin of the enabled pack does not run")
+			}
+		})
+	}
+}
+
+// The file of the pack that took over, switched off by hand, stands where the
+// other pack's file was. It is no edit of that one.
+func TestRollbackOfATakeOverAfterAHandRename(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	svc, cfg := packV2Home(t)
+	lua := filepath.Join(cfg, "hypr", "user.d", "s.lua")
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a"})})
+	switchPack(t, svc, "a", false)
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b"}), TakeOver: true})
+	if err := os.Rename(lua, lua+".off"); err != nil {
+		t.Fatal(err)
+	}
+	rollback(t, svc, "")
+	assertMissing(t, lua)
+	if got := readStr(t, lua+".off"); got != "a" {
+		t.Errorf("s.lua.off = %q", got)
+	}
+}
+
+func TestRollbackOfAHandBackAfterAHandRename(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	svc, cfg := packV2Home(t)
+	lua := filepath.Join(cfg, "hypr", "user.d", "s.lua")
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a"})})
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b"}), TakeOver: true})
+	switchPack(t, svc, "b", false)
+	removePack(t, svc, "b")
+	if err := os.Rename(lua, lua+".off"); err != nil {
+		t.Fatal(err)
+	}
+	rollback(t, svc, "")
+	assertMissing(t, lua)
+	if got := readStr(t, lua+".off"); got != "b" {
+		t.Errorf("s.lua.off = %q", got)
+	}
+}
+
+// After a rollback, an unfinished pack can name a file that the pack it was taken
+// from has too. An edit there is of that pack's file, and is not to be moved.
+func TestEnableLeavesAFileTheOtherPackStillHas(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/s.lua"
+	svc, cfg := packV2Home(t)
+	lua := filepath.Join(cfg, "hypr", "user.d", "s.lua")
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{rel: "a"})})
+	switchPack(t, svc, "a", false)
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{rel: "b", "wm/hypr/user.d/t.lua": "t"}), TakeOver: true})
+	switchPack(t, svc, "b", false)
+	next := deploy.PackOptions{Path: v2Pack(t, "b", map[string]string{"wm/hypr/user.d/t.lua": "t 2"})}
+	svc.BeforeStage(failAt("close"))
+	if _, err := svc.ApplyPack(t.Context(), next); !errors.Is(err, errKilled) {
+		t.Fatalf("the apply was not cut short: %v", err)
+	}
+	svc.BeforeStage(nil)
+	applyPack(t, svc, next)
+	if err := os.WriteFile(lua+".off", []byte("edit"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rollback(t, svc, "")
+	for _, p := range packs(t, svc) {
+		t.Logf("%s: %s, enabled %v, %d files", p.Name, p.Status, p.Enabled, p.Files)
+	}
+	switchPack(t, svc, "b", true)
+	assertMissing(t, lua)
+	if got := readStr(t, lua+".off"); got != "edit" {
+		t.Errorf("s.lua.off = %q", got)
 	}
 }

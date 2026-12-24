@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -258,7 +259,7 @@ func listSnapshots(backupsDir string) ([]string, error) {
 
 // restoreSnapshot puts back what the snapshot holds. Files that became the
 // user's since the snapshot was taken are reported and left as they are.
-func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackReport, error) {
+func (s *Service) restoreSnapshot(ctx context.Context, snapshotID string, dryRun bool) (RollbackReport, error) {
 	snapDir := filepath.Join(s.backupsDir(), snapshotID)
 	m, err := readManifest(snapDir)
 	if err != nil {
@@ -278,12 +279,9 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 	}
 	if m.OMBCloned {
 		ombDir := filepath.Join(m.HomeDir, ".oh-my-bash")
-		act, rmErr := removeOMBIfCloned(ombDir, dryRun)
-		rep.Actions = append(rep.Actions, act)
-		if rmErr != nil {
-			return rep, rmErr
+		if err := s.undoOMB(ctx, ombDir, dryRun, &rep); err != nil {
+			return rep, err
 		}
-		rep.OMBRemoved = !dryRun
 	}
 	if !dryRun {
 		removeCreatedDirs(m.CreatedDirs)
@@ -295,11 +293,16 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 }
 
 func (s *Service) goBack(snapDir string, m SnapshotManifest, back switchBack, rep *RollbackReport) error {
+	// Hyprland files first: the snapshot names them where they stood before the
+	// switch, and only there can an edit be told and spared.
+	if err := s.moveBack(back, rep); err != nil {
+		return err
+	}
 	receipts, err := s.restoreFiles(snapDir, m, rep)
 	if err != nil {
 		return err
 	}
-	if err := s.runSwitchBack(back, rep); err != nil {
+	if err := s.switchPluginsBack(back, rep); err != nil {
 		return err
 	}
 	// The receipts go last: until then they still describe what is on disk, so
@@ -396,8 +399,9 @@ func (r *fileRestorer) dropRenamed(entry BackupEntry, before fileVersion) error 
 		return nil //nolint:nilerr // restoring the file itself says what is wrong
 	}
 	now, err := readVersion(other)
-	if err != nil || !now.exists || (sha256Hex(now.data) != entry.WrittenSHA256 && !now.same(before)) {
-		return nil //nolint:nilerr // neither what the run wrote nor what comes back
+	leftThere := []string{entry.WrittenSHA256, entry.RestoredSHA256}
+	if err != nil || !now.exists || (!slices.Contains(leftThere, sha256Hex(now.data)) && !now.same(before)) {
+		return nil //nolint:nilerr // neither what the run left there nor what comes back
 	}
 	return os.Remove(other)
 }

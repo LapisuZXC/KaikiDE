@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -54,5 +55,33 @@ func TestPackUpgradeCommand(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Clean(path)); err != nil || string(got) != want {
 			t.Errorf("%s = %q (%v), want %q", path, got, err, want)
 		}
+	}
+}
+
+// The advice has to work when it is typed as it is printed.
+func TestRunCLIPackReplaceEditedAdviceIsQuoted(t *testing.T) {
+	rel := "apps/templates/it's a, b.tmpl"
+	one, two := appPack(t, "p", map[string]string{rel: "-- one\n"}), appPack(t, "p", map[string]string{rel: "-- two\n"})
+	home := isolateThemeHome(t)
+	if code, _, stderr := runPackCLI(t, "", false, "apply", "--yes", one); code != 0 {
+		t.Fatal(stderr)
+	}
+	lua := filepath.Join(home, ".config", "kaiki", "templates", "it's a, b.tmpl")
+	mustWriteAppFile(t, lua, "-- mine\n")
+	_, out, _ := runPackCLI(t, "", false, "apply", "--yes", two)
+	_, advice, found := strings.Cut(out, "apply again with ")
+	advice, _, _ = strings.Cut(advice, ", or =all")
+	if !found {
+		t.Fatalf("no advice in:\n%s", out)
+	}
+	arg, err := exec.CommandContext(t.Context(), "sh", "-c", "printf %s "+advice).Output() //nolint:gosec // G204: the shell reads what the user would type
+	if err != nil {
+		t.Fatalf("%s: %v", advice, err)
+	}
+	if code, _, stderr := runPackCLI(t, "", false, "apply", "--yes", string(arg), two); code != 0 {
+		t.Fatalf("%s: %s", advice, stderr)
+	}
+	if raw, err := os.ReadFile(lua); err != nil || string(raw) != "-- two\n" { //nolint:gosec // G304: a file of the test
+		t.Errorf("the file = %q, %v", raw, err)
 	}
 }
