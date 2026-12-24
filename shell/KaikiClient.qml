@@ -130,6 +130,11 @@ Scope {
     // reply carries it, so a write's reply and the events leave it alone.
     property var animSources: ({})
     property var overlaySources: ({})
+    // Why kaikid could not read anim.json or overlay.json, or "". The config
+    // above then holds older or placeholder values: keep moving and drawing by
+    // them, but do not show them as the user's settings.
+    property string animError: ""
+    property string overlayError: ""
     property var overlayConfig: ({ clock: { enabled: true, style: "editorial", position: "top-center", size: "L" } })
     // v1/desktop.status: idle times, key steps, how long the OSD stays. Null
     // until kaikid answers.
@@ -306,8 +311,10 @@ Scope {
     }
 
     function refreshAnim() {
-        call("v1/anim.status", null, function(res) {
+        call("v1/anim.status", null, function(res, err) {
+            if (err && connected) animError = err.message;
             if (!res) return;
+            animError = "";
             if (res.config) animConfig = res.config;
             animSources = res.sources || ({});
             if (res.resolution && res.resolution.effective_engine) {
@@ -319,8 +326,10 @@ Scope {
     }
 
     function refreshOverlay() {
-        call("v1/overlay.status", null, function(res) {
+        call("v1/overlay.status", null, function(res, err) {
+            if (err && connected) overlayError = err.message;
             if (!res) return;
+            overlayError = "";
             overlayConfig = res;
             overlaySources = res.sources || ({});
         });

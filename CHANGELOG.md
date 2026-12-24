@@ -16,6 +16,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Letter keys in Settings** work while a non-Latin keyboard layout is active.
 - **Small screens and large fonts:** a panel is never larger than the screen, and the rows of Files grow with the UI font.
 - `v1/assets.list` also returns `current`, the wallpaper the theme uses.
+- **Settings hub:** `R` resets only the setting in focus. In Animations, Clock, Fonts and Notifications it used to drop every change of the section. The buttons still reset it all, and the one in Notifications now says so.
+- **Settings hub:** removing a font file takes a second `Delete` or ✕ on the same row, and the list keeps its place afterwards, so pressing `Delete` twice no longer removes a different file.
+- **Settings hub:** turning off "Keep history on disk" asks for a second press, because it deletes the saved history.
+- **Settings hub:** Animations, Clock and Fonts say when `anim.json`, `overlay.json` or `fonts.json` cannot be read, instead of showing made-up values.
+- **Settings hub:** a change made while the theme is switching is saved for the theme that was on screen, and the message names that theme.
+- **Settings hub:** in Fonts the selected role has a bar at its left edge, so it no longer looks like the keyboard focus.
 
 ## 0.3.0
 

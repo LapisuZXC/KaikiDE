@@ -51,6 +51,16 @@ type FontsCatalog struct {
 	Families []FontFamilyInfo  `json:"families"`
 	Imported []ManagedFontFile `json:"imported"`
 	FontsDir string            `json:"fonts_dir"`
+	// FileError says why fonts.json is not in effect; Active is then the theme's own.
+	FileError string `json:"file_error,omitempty"`
+}
+
+// FontsReset names what ApplyFonts returns to the theme's own value.
+type FontsReset struct {
+	// Theme drops the theme's whole entry; the patch of the same call is ignored.
+	Theme bool
+	// Fields drops single fields, by their fonts.json names.
+	Fields []string
 }
 
 // FontImportError describes a single failed font import item.
@@ -182,7 +192,12 @@ func (s *Service) ListFonts(ctx context.Context) (FontsCatalog, error) {
 		return FontsCatalog{}, err
 	}
 	families = ensureActiveFamilies(families, resolved.Fonts)
+	var fileError string
+	if _, storeErr := s.loadFontsStore(); storeErr != nil {
+		fileError = storeErr.Error()
+	}
 	return FontsCatalog{
+		FileError:   fileError,
 		ThemeID:     id,
 		Active:      resolved.Fonts,
 		HasOverride: hasOv,
@@ -194,7 +209,7 @@ func (s *Service) ListFonts(ctx context.Context) (FontsCatalog, error) {
 }
 
 // ApplyFonts saves per-theme font overrides (or resets them) and re-renders active font targets.
-func (s *Service) ApplyFonts(ctx context.Context, themeID string, patch FontConfig, reset bool) (FontsCatalog, error) {
+func (s *Service) ApplyFonts(ctx context.Context, themeID string, patch FontConfig, reset FontsReset) (FontsCatalog, error) {
 	activeID, err := s.CurrentID()
 	if err != nil {
 		return FontsCatalog{}, err
@@ -220,7 +235,7 @@ func (s *Service) ApplyFonts(ctx context.Context, themeID string, patch FontConf
 	return s.ListFonts(ctx)
 }
 
-func (s *Service) updateThemeFontStore(themeID string, patch FontConfig, reset bool) error {
+func (s *Service) updateThemeFontStore(themeID string, patch FontConfig, reset FontsReset) error {
 	store, err := s.loadFontsStore()
 	if err != nil {
 		return err
@@ -228,7 +243,7 @@ func (s *Service) updateThemeFontStore(themeID string, patch FontConfig, reset b
 	if store.Themes == nil {
 		store.Themes = make(map[string]FontConfig)
 	}
-	if reset {
+	if reset.Theme {
 		delete(store.Themes, themeID)
 		return s.saveFontsStore(store)
 	}
@@ -236,9 +251,38 @@ func (s *Service) updateThemeFontStore(themeID string, patch FontConfig, reset b
 		return err
 	}
 	cur := store.Themes[themeID]
-	merged := mergeFontConfig(&cur, &patch)
-	store.Themes[themeID] = *merged
+	merged := *mergeFontConfig(&cur, &patch)
+	for _, f := range reset.Fields {
+		if err := merged.drop(f); err != nil {
+			return err
+		}
+	}
+	store.Themes[themeID] = merged
+	if len(reset.Fields) > 0 && merged.empty() {
+		delete(store.Themes, themeID)
+	}
 	return s.saveFontsStore(store)
+}
+
+// drop clears one field by its fonts.json name.
+func (c *FontConfig) drop(field string) error {
+	switch field {
+	case "ui":
+		c.UI = ""
+	case "mono":
+		c.Mono = ""
+	case "cjk":
+		c.CJK = ""
+	case "size":
+		c.Size = nil
+	default:
+		return fmt.Errorf("%w: unknown field %q (one of ui, mono, cjk, size)", ErrInvalidFont, field)
+	}
+	return nil
+}
+
+func (c *FontConfig) empty() bool {
+	return c.UI == "" && c.Mono == "" && c.CJK == "" && c.Size == nil && len(c.Fallback) == 0
 }
 
 // ImportFonts validates and copies local font files into UserFontsDir, refreshing fontconfig cache.
@@ -385,7 +429,7 @@ func pruneFontStoreFamily(store *fontsOverrideStore, family, activeID string) (c
 			continue
 		}
 		changed = true
-		if ov.UI == "" && ov.Mono == "" && ov.CJK == "" && ov.Size == nil && len(ov.Fallback) == 0 {
+		if ov.empty() {
 			delete(store.Themes, tid)
 		} else {
 			store.Themes[tid] = ov

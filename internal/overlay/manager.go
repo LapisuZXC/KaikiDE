@@ -89,40 +89,116 @@ func (m *Manager) saveLocked(cfg Config) (Config, error) {
 }
 
 // Update merges p into the config on disk and persists the result.
-//
-// The clock's look (style, position, size) is saved per theme, so a patch that
-// changes it also records the new look under Themes[themeID]. A patch that
-// leaves the look as it is records nothing: the clock's on/off switch is
-// global, and pinning the theme's clock because it changed would stop the
-// theme from following its own defaults. Comparing with
-// the current look, instead of asking which fields the patch names, keeps this
-// true for a client that still sends the whole config.
-//
-// A patch that changes nothing writes nothing, so it neither creates the file
-// nor reformats one the user wrote.
 func (m *Manager) Update(themeID string, p Patch) (Config, error) {
-	if err := p.Validate(); err != nil {
+	return m.EditTheme(Edit{ThemeID: themeID, Patch: p})
+}
+
+// Edit is one change to overlay.json.
+type Edit struct {
+	// ThemeID is the theme the clock's look is saved for.
+	ThemeID string
+	// ThemeDefault is the clock look that theme sets itself: what a reset returns to.
+	ThemeDefault ClockPreset
+	// Inactive marks a theme other than the one in use. Only its saved look
+	// changes; the clock on screen stays.
+	Inactive bool
+	// Patch names the fields to change.
+	Patch Patch
+	// Reset names the fields to return to the theme's own value, or to the
+	// default for the on/off switch: "clock.style". It wins over Patch.
+	Reset []string
+}
+
+// EditTheme makes the change on the file on disk and persists the result.
+//
+// The clock's look (style, position, size) is saved per theme, so an edit that
+// changes it also records the new look under Themes. One that leaves the look
+// as it is records nothing: the clock's on/off switch is global, and pinning
+// the theme's clock because it changed would stop the theme from following its
+// own defaults. Comparing with the current look, instead of asking which
+// fields the patch names, keeps this true for a client that still sends the
+// whole config.
+//
+// An edit that changes nothing writes nothing, so it neither creates the file
+// nor reformats one the user wrote.
+func (m *Manager) EditTheme(e Edit) (Config, error) {
+	if err := errors.Join(e.Patch.Validate(), e.ThemeDefault.Validate()); err != nil {
+		return Config{}, err
+	}
+	own := themedClock(DefaultConfig().Clock, e.ThemeDefault)
+	back, err := own.only(e.Reset)
+	if err != nil {
 		return Config{}, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	cur, err := m.configLocked()
+	file, err := m.configLocked()
 	if err != nil {
 		return Config{}, err
 	}
-	next := cur
-	next.Clock = cur.Clock.WithPreset(p.Clock)
-	if next.Clock == cur.Clock {
-		return cur, nil
+	cur := file.Clock
+	if e.Inactive {
+		cur = themedClock(file.Clock, file.lookOf(e.ThemeID, e.ThemeDefault))
 	}
-	next.Themes = maps.Clone(cur.Themes)
-	if themeID != "" && next.Clock.ToPreset() != cur.Clock.ToPreset() {
-		if next.Themes == nil {
-			next.Themes = make(map[string]ClockPreset)
-		}
-		next.Themes[themeID] = next.Clock.ToPreset()
+	clock := cur.WithPreset(e.Patch.Clock).WithPreset(back)
+	if clock == cur {
+		return file, nil
+	}
+	next := file
+	next.Clock.Enabled = clock.Enabled
+	if !e.Inactive {
+		next.Clock = clock
+	}
+	if clock.ToPreset() != cur.ToPreset() {
+		next.Themes = e.saveLook(file.Themes, clock.ToPreset(), own.ToPreset())
 	}
 	return m.saveLocked(next)
+}
+
+// saveLook is the per-theme map with the edited theme's look in it.
+func (e Edit) saveLook(themes map[string]ClockPreset, look, own ClockPreset) map[string]ClockPreset {
+	next := maps.Clone(themes)
+	if e.ThemeID == "" {
+		return next
+	}
+	if len(e.Reset) > 0 && look == own {
+		// Nothing of the user's is left: the theme is followed again.
+		delete(next, e.ThemeID)
+		return next
+	}
+	if next == nil {
+		next = make(map[string]ClockPreset)
+	}
+	next[e.ThemeID] = look
+	return next
+}
+
+// lookOf is the clock look a switch to the theme would use: the saved one, otherwise the theme's.
+func (c Config) lookOf(themeID string, themeDefault ClockPreset) ClockPreset {
+	if saved, ok := c.Themes[themeID]; ok {
+		return saved
+	}
+	return themeDefault
+}
+
+// only keeps the named fields of the clock.
+func (c ClockConfig) only(fields []string) (ClockPreset, error) {
+	var out ClockPreset
+	for _, f := range fields {
+		switch f {
+		case "clock.enabled":
+			out.Enabled = &c.Enabled
+		case "clock.style":
+			out.Style = c.Style
+		case "clock.position":
+			out.Position = c.Position
+		case "clock.size":
+			out.Size = c.Size
+		default:
+			return ClockPreset{}, fmt.Errorf("%w: unknown field %q (one of clock.enabled, clock.style, clock.position, clock.size)", ErrInvalidConfig, f)
+		}
+	}
+	return out, nil
 }
 
 // ApplyThemePreset applies any saved override for themeID (or themeDefault) onto active clock settings and persists overlay.json.
@@ -139,12 +215,8 @@ func (m *Manager) ApplyThemePreset(themeID string, themeDefault ClockPreset) (Co
 	if err != nil {
 		return Config{}, err
 	}
-	preset := themeDefault
-	if override, ok := cur.Themes[themeID]; ok {
-		preset = override
-	}
 	next := cur
-	next.Clock = themedClock(cur.Clock, preset)
+	next.Clock = themedClock(cur.Clock, cur.lookOf(themeID, themeDefault))
 	next.Themes = maps.Clone(cur.Themes)
 	return m.saveLocked(next)
 }

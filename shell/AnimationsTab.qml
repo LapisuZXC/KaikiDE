@@ -7,18 +7,23 @@ SettingsSection {
 
     sectionId: "animations"
     title: "Animations"
-    hint: sourceHint !== "" ? sourceHint : "←↑↓→/hjkl · Enter · R theme default"
+    hint: "←↑↓→/hjkl · Enter · R resets the setting in focus"
     entryItem: engineChoice
     sources: kaiki.animSources
 
-    readonly property var cfg: kaiki.animConfig || ({})
+    // With an anim.json kaikid cannot read there is nothing true to light.
+    readonly property bool readable: kaiki.animError === ""
+    readonly property var cfg: readable ? (kaiki.animConfig || ({})) : ({})
     readonly property bool isNative: kaiki.animEffective === "native"
-    readonly property string intensity: cfg.intensity || "full"
+    readonly property string intensity: cfg.intensity || ""
 
     // Sends only the changed field. kaikid merges it into the file on disk, so
     // a second click made before the first one's event arrives cannot undo it.
+    // It names the theme on screen, so a theme switch that lands first does
+    // not turn the click into an override of the new theme.
     function send(patch) {
         var themeTag = tab.themeTag;
+        patch.theme_id = kaiki.themeId;
         tab.statusMessage("Applying animations for " + themeTag + "...", false);
         kaiki.call("v1/anim.set", patch, function(res, err) {
             if (err) {
@@ -34,19 +39,24 @@ SettingsSection {
             var eff = (applyRes && applyRes.resolution && applyRes.resolution.effective_engine)
                 ? applyRes.resolution.effective_engine
                 : (kaiki.animEffective || cfg.engine || "auto");
+            themeTag = tab.tagOf(res ? res.theme_id : "", themeTag);
+            // The saved entry of that theme; without one it follows itself, and
+            // the config is the look in force.
+            var look = (res && cfg.themes && cfg.themes[res.theme_id]) || cfg;
             var stateText = reloaded ? ("Applied for " + themeTag + " (Hyprland reloaded)") : ("Saved for " + themeTag);
-            tab.statusMessage(stateText + " · " + eff + " · " + cfg.window_style + " · blur " + (cfg.blur_enabled ? "ON" : "OFF"), false);
+            tab.statusMessage(stateText + " · " + eff + " · " + look.window_style + " · blur " + (look.blur_enabled ? "ON" : "OFF"), false);
         });
     }
 
     function resetToThemeDefault() {
         var themeTag = tab.themeTag;
         tab.statusMessage("Resetting animations for " + themeTag + " to theme default...", false);
-        kaiki.call("v1/anim.set", { reset_theme: true }, function(res, err) {
+        kaiki.call("v1/anim.set", { reset_theme: true, theme_id: kaiki.themeId }, function(res, err) {
             if (err) {
                 tab.statusMessage("Reset error: " + err.message, true);
                 return;
             }
+            themeTag = tab.tagOf(res ? res.theme_id : "", themeTag);
             var styleName = (res && res.config && res.config.window_style) || "default";
             tab.statusMessage("Restored theme default for " + themeTag + " · " + styleName, false);
         });
@@ -54,7 +64,7 @@ SettingsSection {
 
     function handleKey(event) {
         if (event.key !== Qt.Key_R) return false;
-        resetToThemeDefault();
+        resetFocused(function(key) { send({ reset: [key] }); });
         return true;
     }
 
@@ -77,7 +87,7 @@ SettingsSection {
 
                 Text {
                     textFormat: Text.PlainText
-                    text: "Theme: " + kaiki.themeShort + " · Active: " + kaiki.animEffective + " · Plugin: " + (kaiki.pluginLoaded ? "yes" : "no")
+                    text: "Theme: " + kaiki.themeShort + (tab.readable ? " · Active: " + kaiki.animEffective + " · Plugin: " + (kaiki.pluginLoaded ? "yes" : "no") : "")
                     color: kaiki.accent1
                     font.family: kaiki.fontUI
                     font.pixelSize: 12
@@ -102,6 +112,17 @@ SettingsSection {
                     textColor: kaiki.accent1
                     onClicked: tab.resetToThemeDefault()
                 }
+            }
+
+            Text {
+                visible: !tab.readable
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: "Not in effect, the last animations that worked stay: " + tab.kaiki.animError
+                color: tab.kaiki.err
+                font.family: tab.kaiki.fontUI
+                font.pixelSize: 11
             }
 
             Text {
@@ -165,8 +186,10 @@ SettingsSection {
                 onPicked: function(id) { tab.send({ speed: id }); }
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Effects & Physics" }
+            // A switch always reads ON or OFF, so an unreadable file hides them.
+            SettingHeading { visible: tab.readable; kaiki: tab.kaiki; title: "Effects & Physics" }
             Row {
+                visible: tab.readable
                 spacing: 10
 
                 SettingToggle {
@@ -192,7 +215,7 @@ SettingsSection {
                     checked: !!tab.cfg.border_shimmer
                     sourceKey: "border_shimmer"
                     overridden: tab.overridden("border_shimmer")
-                    note: tab.intensity !== "full" ? "full only" : ""
+                    note: tab.intensity !== "" && tab.intensity !== "full" ? "full only" : ""
                     onToggled: function(checked) { tab.send({ border_shimmer: checked }); }
                 }
             }

@@ -67,7 +67,7 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 		t.Fatalf("Apply bundle-src: %v", err)
 	}
 	sz := 12
-	if _, err := srcSvc.ApplyFonts(ctx, "bundle-src", theme.FontConfig{UI: "Bundle Sans", Size: &sz}, false); err != nil {
+	if _, err := srcSvc.ApplyFonts(ctx, "bundle-src", theme.FontConfig{UI: "Bundle Sans", Size: &sz}, theme.FontsReset{}); err != nil {
 		t.Fatalf("ApplyFonts bundle-src: %v", err)
 	}
 	// Fake bundled yomi wallpapers under bundle-src so SetWallpaper + Export test full cycle cleanly.
@@ -399,7 +399,7 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	if _, err := svc.Apply(ctx, "sibling", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatalf("Apply sibling: %v", err)
 	}
-	if _, err := svc.ApplyFonts(ctx, "sibling", theme.FontConfig{UI: "SibFont"}, false); err != nil {
+	if _, err := svc.ApplyFonts(ctx, "sibling", theme.FontConfig{UI: "SibFont"}, theme.FontsReset{}); err != nil {
 		t.Fatalf("ApplyFonts sibling: %v", err)
 	}
 
@@ -432,7 +432,7 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	if _, err := svc.Apply(ctx, "imported-test", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatalf("Apply imported-test: %v", err)
 	}
-	if _, err := svc.ApplyFonts(ctx, "imported-test", theme.FontConfig{UI: "ImpFont"}, false); err != nil {
+	if _, err := svc.ApplyFonts(ctx, "imported-test", theme.FontConfig{UI: "ImpFont"}, theme.FontsReset{}); err != nil {
 		t.Fatalf("ApplyFonts imported-test: %v", err)
 	}
 

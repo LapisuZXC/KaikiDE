@@ -7,17 +7,23 @@ SettingsSection {
 
     sectionId: "clock"
     title: "Clock & Overlay"
-    hint: sourceHint !== "" ? sourceHint : "←↑↓→/hjkl · Enter · R theme default"
+    hint: "←↑↓→/hjkl · Enter · R resets the setting in focus"
     sources: kaiki.overlaySources
 
-    readonly property var clock: (kaiki.overlayConfig && kaiki.overlayConfig.clock) || ({})
+    // With an overlay.json kaikid cannot read there is nothing true to light.
+    readonly property bool readable: kaiki.overlayError === ""
+    readonly property var clock: (readable && kaiki.overlayConfig && kaiki.overlayConfig.clock) || ({})
 
     // Sends only the changed field; kaikid merges it. The clock's look is
-    // saved per theme, its on/off switch is not.
+    // saved per theme, its on/off switch is not. The patch names the theme on
+    // screen, so a theme switch that lands first does not change its target.
     function send(clockPatch) {
+        sendPatch({ clock: clockPatch }, clockPatch.enabled === undefined);
+    }
+
+    function sendPatch(patch, perTheme) {
         var themeTag = tab.themeTag;
-        var patch = { clock: clockPatch };
-        var perTheme = clockPatch.enabled === undefined;
+        patch.theme_id = kaiki.themeId;
         tab.statusMessage("Updating overlay...", false);
         kaiki.call("v1/overlay.set", patch, function(res, err) {
             if (err) {
@@ -25,6 +31,7 @@ SettingsSection {
                 return;
             }
             if (res && res.clock) kaiki.overlayConfig = res;
+            themeTag = tab.tagOf(res ? res.theme_id : "", themeTag);
             tab.statusMessage(perTheme ? ("Clock saved for " + themeTag) : "Overlay saved", false);
         });
     }
@@ -32,11 +39,12 @@ SettingsSection {
     function resetToThemeDefault() {
         var themeTag = tab.themeTag;
         tab.statusMessage("Resetting clock for " + themeTag + " to theme default...", false);
-        kaiki.call("v1/overlay.set", { reset_theme: true }, function(res, err) {
+        kaiki.call("v1/overlay.set", { reset_theme: true, theme_id: kaiki.themeId }, function(res, err) {
             if (err) {
                 tab.statusMessage("Overlay reset error: " + err.message, true);
                 return;
             }
+            themeTag = tab.tagOf(res ? res.theme_id : "", themeTag);
             var styleName = (res && res.clock && res.clock.style) ? res.clock.style : "default";
             tab.statusMessage("Restored clock default for " + themeTag + " · " + styleName, false);
         });
@@ -44,7 +52,7 @@ SettingsSection {
 
     function handleKey(event) {
         if (event.key !== Qt.Key_R) return false;
-        resetToThemeDefault();
+        resetFocused(function(key) { sendPatch({ reset: [key] }, key !== "clock.enabled"); });
         return true;
     }
 
@@ -62,6 +70,7 @@ SettingsSection {
                 spacing: 12
 
                 SettingToggle {
+                    visible: tab.readable
                     kaiki: tab.kaiki
                     title: "Desktop Clock"
                     checked: !!tab.clock.enabled
@@ -76,6 +85,17 @@ SettingsSection {
                     textColor: kaiki.accent1
                     onClicked: tab.resetToThemeDefault()
                 }
+            }
+
+            Text {
+                visible: !tab.readable
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: "Not in effect, the clock keeps its last look: " + tab.kaiki.overlayError
+                color: tab.kaiki.err
+                font.family: tab.kaiki.fontUI
+                font.pixelSize: 11
             }
 
             Text {

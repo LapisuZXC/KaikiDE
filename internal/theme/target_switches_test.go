@@ -174,7 +174,7 @@ func TestApplyFontsLeavesObsidianAloneWhileItIsOff(t *testing.T) {
 	if _, err := svc.Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
-	if _, err := svc.ApplyFonts(context.Background(), "yomi", theme.FontConfig{Mono: "Iosevka Nerd Font"}, false); err != nil {
+	if _, err := svc.ApplyFonts(context.Background(), "yomi", theme.FontConfig{Mono: "Iosevka Nerd Font"}, theme.FontsReset{}); err != nil {
 		t.Fatalf("ApplyFonts failed: %v", err)
 	}
 	if pathExistsForTest(filepath.Join(vaultDir, ".obsidian", "snippets")) {

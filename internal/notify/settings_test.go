@@ -92,7 +92,7 @@ func TestSettingsPatchResetKeepsTheRules(t *testing.T) {
 	keys := settingsKeys(t, `{"layout":"stacks","history":false,"popup":{"max":1},"rules":{"telegram":{"mute":true}}}`)
 	layout := "stacks"
 	// A reset that also names a field: the field is set on top of the defaults.
-	if err := (notify.SettingsPatch{Reset: true, Layout: &layout}).Apply(keys); err != nil {
+	if err := (notify.SettingsPatch{Reset: notify.Reset{All: true}, Layout: &layout}).Apply(keys); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	got, _ := json.Marshal(keys)

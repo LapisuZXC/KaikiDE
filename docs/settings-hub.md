@@ -63,7 +63,7 @@ Every control works without a mouse.
 | `1`–`9`, `Tab`, `Shift + Tab` | switch sections: a digit jumps to the section with that number in the column, except while a number has the focus |
 | arrows or `h` `j` `k` `l` | move the focus ring; in Wallpapers, move the selection in the grid |
 | `Enter`, `Space` | press the focused button, apply the focused font or the selected wallpaper; in Files, open the focused file in the editor, or fold and unfold a group |
-| `R` | Theme Default, in Animations, Clock & Overlay and Fonts; the defaults, in Notifications (on the card shape: the theme's shape); in Desktop, the default of the row the focus is in (the Theme Default button resets them all); reload the list, in Files |
+| `R` | the setting the focus is on, and only that one, back to the theme's own value or the default (in the font list: the font of the selected role); the reset buttons cover a whole section or group; reload the list, in Files |
 | `Y` | in Files, copy the focused file's path |
 | `G` | in Files, go to the section that edits the focused file (Animations, Clock & Overlay, Fonts, Desktop, Notifications, Sounds, Calendar) |
 | `←` `→` or `h` `l` on a number | step it; with `Shift` in larger steps; `R` puts the focused number back to its default |
