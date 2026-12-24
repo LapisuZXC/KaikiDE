@@ -32,8 +32,7 @@ SettingsSection {
     readonly property bool follows: st.layout_choice === "follow"
     readonly property string layoutNote: {
         if (follows) return "Now " + layoutChoice.words(st.layout) + ", with the " + layoutChoice.words(kaiki.style) + " style";
-        var desk = kaiki.desktopStatus;
-        return desk && desk.overridden.indexOf("style") < 0 ? "The style goes with it until you choose one in Desktop" : "The hub and the popups";
+        return "The hub and the popups";
     }
     readonly property bool dnd: !!(kaiki.notifyState && kaiki.notifyState.dnd)
 
@@ -49,7 +48,9 @@ SettingsSection {
     readonly property bool glows: st.layout === "talismans" && look !== null && kaiki.themeVariant !== "light"
 
     // Turning the history off deletes its file, so that takes a second press.
+    // The second half of a double click is not one.
     property bool historyArmed: false
+    property double historyArmedAt: 0
 
     signal rulesRequested()
 
@@ -62,10 +63,12 @@ SettingsSection {
     function setHistory(on) {
         if (!on && !historyArmed) {
             historyArmed = true;
+            historyArmedAt = Date.now();
             historyDisarm.restart();
             tab.statusMessage("Press again to turn it off and delete the saved history", true);
             return;
         }
+        if (!on && Date.now() - historyArmedAt < Qt.styleHints.mouseDoubleClickInterval) return;
         historyArmed = false;
         send({ history: on }, "history on disk " + (on ? "on" : "off"));
     }
