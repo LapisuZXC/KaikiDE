@@ -9,14 +9,13 @@ SettingsSection {
 
     sectionId: "sounds"
     title: "Sounds"
-    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift bigger steps · R default"
-        : "↑↓←→/hjkl move · Enter pick, on/off · P preview · R default"
+    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting"
+        : "↑↓←→/hjkl move · Enter pick or switch · P play · R reset this setting"
 
     // v1/sound.status; null until kaikid answered.
     property var status: null
     readonly property var events: status ? status.events : []
     readonly property var defaults: (status && status.defaults) || ({ enabled: true, theme: "", volume: 0 })
-    readonly property bool hasLocal: events.some(function(e) { return !!e.local_file; })
 
     function load() {
         kaiki.call("v1/sound.status", null, function(res, err) {
@@ -52,7 +51,7 @@ SettingsSection {
     // Back to the event's default switch. Its sound file, if a settings file
     // names one, is not a thing this section sets, so it stays.
     function resetEvent(e) {
-        tab.send({ event: e.id, event_enabled: e.default }, e.label + ": default (" + (e.default ? "on" : "off") + ")");
+        tab.send({ event: e.id, event_enabled: e.default }, e.label + ": default, " + (e.default ? "on" : "off"));
     }
 
     // Plays the sound whatever the switches say: hearing it comes before
@@ -74,6 +73,18 @@ SettingsSection {
         });
     }
 
+    // The first group back to its defaults, in one write.
+    function resetSounds() {
+        tab.send({ enabled: tab.defaults.enabled, volume: tab.defaults.volume, theme: tab.defaults.theme }, "Restored the default sound settings");
+    }
+
+    // Every event's switch back to its default. kaikid takes one event a call.
+    function resetEvents() {
+        tab.events.filter(function(e) { return e.enabled !== e.default; }).forEach(function(e) {
+            tab.send({ event: e.id, event_enabled: e.default }, "Restored the default events");
+        });
+    }
+
     function handleKey(event) {
         var e = list.activeFocus && list.currentRow ? list.currentRow : null;
         if (event.key === Qt.Key_P && e) {
@@ -82,9 +93,9 @@ SettingsSection {
         } else if (event.key === Qt.Key_R && e) {
             tab.resetEvent(e);
         } else if (event.key === Qt.Key_R && masterToggle.activeFocus) {
-            tab.send({ enabled: tab.defaults.enabled }, "Sounds: default (" + (tab.defaults.enabled ? "on" : "off") + ")");
+            tab.send({ enabled: tab.defaults.enabled }, "Sounds: default, " + (tab.defaults.enabled ? "on" : "off"));
         } else if (event.key === Qt.Key_R && themeFlow.focusedTheme !== "") {
-            tab.send({ theme: tab.defaults.theme }, "Sound theme: default (" + tab.defaults.theme + ")");
+            tab.send({ theme: tab.defaults.theme }, "Sound theme: default, " + tab.defaults.theme);
         } else {
             return false;
         }
@@ -108,7 +119,7 @@ SettingsSection {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: 6
 
         Text {
             Layout.fillWidth: true
@@ -123,14 +134,22 @@ SettingsSection {
             font.pixelSize: 11
         }
 
+        SettingHeading {
+            kaiki: tab.kaiki
+            title: "Sounds"
+            note: "For every theme"
+            resetLabel: "Defaults"
+            resettable: !!tab.status && (tab.status.enabled !== tab.defaults.enabled || tab.status.volume !== tab.defaults.volume || tab.status.theme !== tab.defaults.theme)
+            onResetRequested: tab.resetSounds()
+        }
         // The switch and the volume each have a line: a number takes Left
         // and Right for itself, so nothing beside it could be reached.
         SettingToggle {
             id: masterToggle
             kaiki: tab.kaiki
             enabled: !!tab.status
-            opacity: enabled ? 1 : 0.55
-            title: "Sounds"
+            dim: !enabled
+            title: "Play sounds"
             checked: !!tab.status && tab.status.enabled
             onToggled: function(checked) { tab.send({ enabled: checked }, "Sounds: " + (checked ? "on" : "off")); }
         }
@@ -147,13 +166,13 @@ SettingsSection {
             suffix: " %"
             defaultValue: tab.status ? tab.defaults.volume : -1
             onMoved: function(value) { tab.send({ volume: value }, "Volume: " + value + " %"); }
-            onResetRequested: tab.send({ volume: tab.defaults.volume }, "Volume: default (" + tab.defaults.volume + " %)")
+            onResetRequested: tab.send({ volume: tab.defaults.volume }, "Volume: default, " + tab.defaults.volume + " %")
         }
 
         SettingHeading {
+            sub: true
             kaiki: tab.kaiki
-            title: "Sound Theme"
-            note: "installed freedesktop sound themes"
+            title: "Sound theme"
         }
         Flow {
             id: themeFlow
@@ -174,7 +193,7 @@ SettingsSection {
                     required property string modelData
                     readonly property string themeName: modelData
                     kaiki: tab.kaiki
-                    label: modelData + (modelData === tab.defaults.theme ? " (default)" : "")
+                    label: modelData + (modelData === tab.defaults.theme ? " · default" : "")
                     on: !!tab.status && tab.status.theme === modelData
                     bold: on
                     onClicked: if (!on) tab.send({ theme: modelData }, "Sound theme: " + modelData)
@@ -187,15 +206,17 @@ SettingsSection {
             text: "The theme in sounds.json, " + (tab.status ? tab.status.theme : "") + ", is not installed: events have no sound."
             color: tab.kaiki.warn
             font.family: tab.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
         }
 
         SettingHeading {
             kaiki: tab.kaiki
+            wide: true
             title: "Events"
-            note: tab.hasLocal
-                ? "machine-local files are in local.json and stay on this machine; change them with kaiki sound event <id> file"
-                : "a sound of your own: kaiki sound event <id> file <path>"
+            note: "Your own sound: kaiki sound event <id> file <path>"
+            resetLabel: "Defaults"
+            resettable: tab.events.some(function(e) { return e.enabled !== e.default; })
+            onResetRequested: tab.resetEvents()
         }
         SettingList {
             id: list

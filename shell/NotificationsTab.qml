@@ -3,22 +3,25 @@ import QtQuick.Layouts
 
 // Settings hub tab: notifications.json (the hub's look, the popups, the
 // history) through v1/notify.settings, and Do Not Disturb. The per-app rules
-// stay in the notification hub; this tab links to them. The card shape is the
-// one setting here that belongs to the theme (ui.json, v1/theme.ui_set): only
-// the stacks cards are drawn by it, so it sits under the layout it shapes.
+// stay in the notification hub; this tab links to them. Two settings here belong
+// to the theme (ui.json, v1/theme.ui_set): the shape of the stacks cards and the
+// glow of the talismans. Each shows only with the layout that draws it.
 SettingsSection {
     id: tab
 
     sectionId: "notifications"
     title: "Notifications"
-    hint: "↑↓/jk · ←→/hl · Enter · R resets the setting in focus"
+    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓←→/hjkl move · Enter pick · R reset this setting"
     entryItem: layoutChoice
     // notifications.json's fields are "notify.<field>" here: its "layout" is
     // the hub's look, the "layout" of ui.json is the card shape.
     sources: {
         var out = {};
         for (var key in (st.sources || {})) out["notify." + key] = st.sources[key];
-        if (look) out.layout = look.sources.layout;
+        if (look) {
+            out.layout = look.sources.layout;
+            out.glow_intensity = look.sources.glow_intensity;
+        }
         return out;
     }
 
@@ -33,6 +36,9 @@ SettingsSection {
     property var look: null
     // Talismans have one shape of their own; only the plain cards take the theme's.
     readonly property bool shaped: st.layout === "stacks" && look !== null
+    // The glow is the raised edge of a talisman's characters, which light
+    // themes draw flat.
+    readonly property bool glows: st.layout === "talismans" && look !== null && kaiki.themeVariant !== "light"
 
     // Turning the history off deletes its file, so that takes a second press.
     property bool historyArmed: false
@@ -58,6 +64,7 @@ SettingsSection {
 
     function resetSetting(key) {
         if (key === "layout") sendLook({ reset: ["layout"] }, "Resetting the card shape", "Restored the theme's card shape");
+        else if (key === "glow_intensity") sendLook({ reset: [key] }, "Resetting the talisman glow", "Restored the theme's talisman glow");
         else send({ reset: [key.slice("notify.".length)] }, "the default");
     }
 
@@ -97,7 +104,7 @@ SettingsSection {
     function reloadLook() {
         kaiki.call("v1/theme.ui_status", null, function(res, err) {
             if (!tab) return;
-            if (err) tab.statusMessage("Card shape: " + err.message, true);
+            if (err) tab.statusMessage("Theme look: " + err.message, true);
             else tab.look = res;
         });
     }
@@ -110,7 +117,7 @@ SettingsSection {
         kaiki.call("v1/theme.ui_set", patch, function(res, err) {
             if (!tab) return;
             if (err) {
-                tab.statusMessage("Card shape: " + err.message, true);
+                tab.statusMessage("Theme look: " + err.message, true);
                 reloadLook();
                 return;
             }
@@ -146,7 +153,7 @@ SettingsSection {
 
     Connections {
         target: tab.kaiki
-        // A theme switch, `kaiki theme ui set` from a terminal, the Desktop section's Theme Default.
+        // A theme switch, `kaiki theme ui set` from a terminal, the Desktop section.
         function onEventReceived(topic, eventType, data) {
             if (topic === "theme" && tab.visible) tab.reloadLook();
         }
@@ -163,16 +170,27 @@ SettingsSection {
         ColumnLayout {
             id: col
             width: parent.width
-            spacing: 8
+            spacing: 6
 
             SettingHeading {
                 kaiki: tab.kaiki
+                title: "Notifications"
+                note: "For every theme"
+                resetLabel: "Defaults"
+                resettable: tab.stale || tab.anyOverridden(Object.keys(tab.sources).filter(function(key) { return key.indexOf("notify.") === 0; }))
+                onResetRequested: tab.send({ reset: true }, "the defaults")
+            }
+
+            SettingHeading {
+                sub: true
+                kaiki: tab.kaiki
                 title: "Layout"
                 overridden: tab.overridden("notify.layout")
-                note: "(the hub and the popups; the apps hub follows it)"
+                note: "The hub, the popups and the apps hub"
             }
             SettingChoice {
                 id: layoutChoice
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: tab.st.layouts
                 value: tab.st.layout
@@ -181,27 +199,10 @@ SettingsSection {
             }
 
             SettingHeading {
-                visible: tab.shaped
-                kaiki: tab.kaiki
-                title: "Card shape"
-                note: "(the stacks cards of " + tab.themeTag + "; saved per theme in ui.json)"
-                overridden: tab.shaped && tab.look.overridden.indexOf("layout") >= 0
-            }
-            SettingChoice {
-                visible: tab.shaped
-                kaiki: tab.kaiki
-                options: tab.shaped ? tab.look.layouts : []
-                value: tab.shaped ? tab.look.values.layout : ""
-                sourceKey: "layout"
-                onPicked: function(id) {
-                    tab.sendLook({ layout: id }, "Saving card shape " + id, "Saved card shape " + id);
-                }
-            }
-
-            SettingHeading {
+                sub: true
                 kaiki: tab.kaiki
                 title: "Popups"
-                note: "(critical ones stay; a sender's own time wins)"
+                note: "Critical ones stay, and a sender's own time wins"
             }
             // A number takes Left and Right for itself, so each has a line.
             SettingStepper {
@@ -249,9 +250,10 @@ SettingsSection {
             }
 
             SettingHeading {
+                sub: true
                 kaiki: tab.kaiki
                 title: "History"
-                note: tab.historyArmed ? "press again: the saved history will be deleted" : "(off: in memory only, the file is deleted)"
+                note: tab.historyArmed ? "Press again: the saved history will be deleted" : "Off keeps it in memory only and deletes the file"
                 warn: tab.historyArmed
             }
             SettingToggle {
@@ -264,34 +266,62 @@ SettingsSection {
             }
 
             SettingHeading {
+                sub: true
                 kaiki: tab.kaiki
                 title: "Quiet"
-                note: "(critical notifications still pop up)"
+                note: "Critical notifications still pop up"
             }
-            Row {
-                spacing: 10
+            SettingToggle {
+                kaiki: tab.kaiki
+                title: "Do Not Disturb"
+                checked: tab.dnd
+                onToggled: function(checked) { tab.setDnd(checked); }
+            }
+            SettingButton {
+                kaiki: tab.kaiki
+                label: "Rules for single apps →"
+                bold: false
+                onClicked: tab.rulesRequested()
+            }
 
-                SettingToggle {
-                    kaiki: tab.kaiki
-                    title: "Do Not Disturb"
-                    checked: tab.dnd
-                    onToggled: function(checked) { tab.setDnd(checked); }
+            SettingHeading {
+                Layout.topMargin: 6
+                visible: tab.shaped || tab.glows
+                kaiki: tab.kaiki
+                title: tab.shaped ? "Card shape" : "Talismans"
+                note: "For this theme"
+                overridden: tab.shaped && tab.look.overridden.indexOf("layout") >= 0
+                resetLabel: "Theme default"
+                resettable: tab.look !== null && tab.look.overridden.indexOf(tab.shaped ? "layout" : "glow_intensity") >= 0
+                onResetRequested: tab.resetSetting(tab.shaped ? "layout" : "glow_intensity")
+            }
+            SettingChoice {
+                visible: tab.shaped
+                Layout.fillWidth: true
+                kaiki: tab.kaiki
+                options: tab.shaped ? tab.look.layouts : []
+                value: tab.shaped ? tab.look.values.layout : ""
+                sourceKey: "layout"
+                onPicked: function(id) {
+                    tab.sendLook({ layout: id }, "Saving card shape " + id, "Saved card shape " + id);
                 }
-                SettingButton {
-                    kaiki: tab.kaiki
-                    label: "Per-app rules →"
-                    implicitHeight: 32
-                    padding: 12
-                    onClicked: tab.rulesRequested()
-                }
-                SettingButton {
-                    kaiki: tab.kaiki
-                    label: "Reset all notification settings"
-                    implicitHeight: 32
-                    padding: 12
-                    textColor: kaiki.accent1
-                    onClicked: tab.send({ reset: true }, "the defaults")
-                }
+            }
+            SettingStepper {
+                visible: tab.glows
+                kaiki: tab.kaiki
+                title: "Talisman glow"
+                sourceKey: "glow_intensity"
+                overridden: tab.glows && tab.look.overridden.indexOf("glow_intensity") >= 0
+                // The file holds a share of one; the row counts in percent.
+                value: tab.glows ? Math.round(tab.look.values.glow_intensity * 100) : 0
+                from: tab.glows ? Math.round(tab.look.limits.glow_intensity.min * 100) : 0
+                to: tab.glows ? Math.round(tab.look.limits.glow_intensity.max * 100) : 0
+                step: 5
+                bigStep: 20
+                suffix: "%"
+                defaultValue: tab.glows ? Math.round(tab.look.defaults.glow_intensity * 100) : from - 1
+                onMoved: function(v) { tab.sendLook({ glow_intensity: v / 100 }, "Saving talisman glow " + v + "%", "Saved talisman glow " + v + "%"); }
+                onResetRequested: tab.resetSetting("glow_intensity")
             }
         }
     }

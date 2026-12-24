@@ -62,7 +62,7 @@ Item {
         text: row.modelData.groupTitle || ""
         color: row.kaiki.accent1
         font.family: row.kaiki.fontUI
-        font.pixelSize: 10
+        font.pixelSize: 11
         font.bold: true
     }
 
@@ -137,7 +137,7 @@ Item {
                     text: row.stateText
                     color: row.stateColor
                     font.family: row.kaiki.fontUI
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     font.bold: row.broken
                     elide: Text.ElideRight
                 }
@@ -151,7 +151,7 @@ Item {
                     text: row.modelData.id || ""
                     color: row.kaiki.noteColor
                     font.family: row.kaiki.fontMono
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                 }
                 Text {
                     Layout.fillWidth: true
@@ -159,7 +159,7 @@ Item {
                     text: row.modelData.purpose || ""
                     color: row.kaiki.noteColor
                     font.family: row.kaiki.fontUI
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     elide: Text.ElideRight
                 }
                 // A mouse shortcut for the G key. It is not a focus stop:
@@ -169,7 +169,7 @@ Item {
                     text: "Go to section →"
                     color: linkMouse.containsMouse ? row.kaiki.fg0 : row.kaiki.accent1
                     font.family: row.kaiki.fontUI
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     font.bold: true
                     font.underline: linkMouse.containsMouse
 

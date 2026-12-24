@@ -8,7 +8,7 @@ SettingsSection {
 
     sectionId: "calendar"
     title: "Calendar"
-    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift bigger steps · R default" : "↑↓←→/hjkl move · Enter pick"
+    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓←→/hjkl move · Enter pick"
 
     // v1/calendar.settings; null until kaikid answered, and again after a
     // failed read: the rows then say why instead of showing made-up values.
@@ -105,7 +105,7 @@ SettingsSection {
         ColumnLayout {
             id: col
             width: parent.width
-            spacing: 12
+            spacing: 6
 
             Text {
                 Layout.fillWidth: true
@@ -123,7 +123,7 @@ SettingsSection {
             SettingHeading {
                 kaiki: tab.kaiki
                 title: "Notes"
-                note: tab.vaultMissing ? "the Obsidian vault picked last is gone; notes are in Local" : "where daily notes are read and written"
+                note: tab.vaultMissing ? "The Obsidian vault picked last is gone; notes are in Local" : "Where daily notes are read and written"
                 warn: tab.vaultMissing
             }
             Flow {
@@ -152,10 +152,18 @@ SettingsSection {
                     : "Notes are plain Markdown files in KaikiDE's own Local vault. Obsidian vaults are offered here once Obsidian has some."
                 color: tab.kaiki.noteColor
                 font.family: tab.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Reminders"; note: "every event also reminds when it starts" }
+            SettingHeading {
+                Layout.topMargin: 6
+                kaiki: tab.kaiki
+                title: "Reminders"
+                note: "Every event also reminds when it starts"
+                resetLabel: "Defaults"
+                resettable: !!tab.settings && tab.leadProblem === "" && tab.settings.reminder_lead_min !== tab.range("reminder_lead_min").default
+                onResetRequested: tab.patch({ reset: ["reminder_lead_min"] }, "reminder lead")
+            }
             SettingStepper {
                 kaiki: tab.kaiki
                 enabled: !!tab.settings && tab.leadProblem === ""
@@ -172,9 +180,13 @@ SettingsSection {
             }
 
             SettingHeading {
+                Layout.topMargin: 6
                 kaiki: tab.kaiki
                 title: "Pomodoro"
-                note: tab.pomodoro.status && tab.pomodoro.status !== "idle" ? "a timer is " + tab.pomodoro.status + ": new lengths apply from the next interval" : ""
+                note: tab.pomodoro.status && tab.pomodoro.status !== "idle" ? "A timer is " + tab.pomodoro.status + ": this counts from the next interval" : ""
+                resetLabel: "Defaults"
+                resettable: !!tab.settings && (tab.pomodoro.focus_min !== tab.range("focus_min").default || tab.pomodoro.break_min !== tab.range("break_min").default)
+                onResetRequested: tab.setPreset({ focus_min: tab.range("focus_min").default, break_min: tab.range("break_min").default }, "the default lengths")
             }
             SettingStepper {
                 kaiki: tab.kaiki

@@ -75,7 +75,7 @@ FocusScope {
     readonly property string keyHint: {
         if (!current) return "";
         var own = current.capturesKeys || current.listOpen;
-        var switching = own ? "" : (current.onNumber ? "Tab section" : "1-" + sections.length + "/Tab section");
+        var switching = own ? "" : (current.onNumber ? "Tab next section" : "1-" + sections.length + "/Tab switch section");
         return [switching, current.hint, own ? "Esc back" : "Esc close"].filter(function(s) { return s !== ""; }).join(" · ");
     }
 
@@ -131,27 +131,68 @@ FocusScope {
                 Layout.minimumWidth: 150
                 Layout.fillWidth: false
                 Layout.fillHeight: true
-                spacing: 6
+                spacing: 4
 
                 Repeater {
                     model: panel.sections
-                    delegate: SettingButton {
+                    // The section on screen is a quiet slip with an edge: the
+                    // accent fill means "this value is chosen", nothing else.
+                    delegate: Rectangle {
+                        id: place
                         required property var modelData
                         required property int index
+                        readonly property bool here: panel.current === modelData
+
                         Layout.fillWidth: true
-                        kaiki: panel.kaiki
-                        label: (index + 1) + "  " + modelData.title
-                        on: panel.current === modelData
-                        alignLeft: true
-                        implicitHeight: 32
-                        padding: 12
-                        textSize: 12
-                        radius: kaiki.corner(10)
-                        onClicked: panel.show(modelData)
+                        // On a low screen the places draw closer, so the
+                        // column never pushes the status line out.
+                        Layout.fillHeight: true
+                        Layout.minimumHeight: placeRow.implicitHeight + 2
+                        Layout.maximumHeight: implicitHeight
+                        implicitWidth: placeRow.implicitWidth + 24
+                        implicitHeight: Math.max(32, placeRow.implicitHeight + 12)
+                        radius: panel.kaiki.corner(8)
+                        color: here ? panel.kaiki.bg2 : (placeMouse.containsMouse ? panel.kaiki.bg0 : "transparent")
+                        Behavior on color { ColorAnimation { duration: panel.kaiki.hoverMs } }
+
+                        Rectangle {
+                            visible: place.here
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: parent.height - 2 * Math.max(6, parent.radius)
+                            color: panel.kaiki.accent2
+                        }
+                        Row {
+                            id: placeRow
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+                            Text {
+                                text: place.index + 1
+                                color: panel.kaiki.noteColor
+                                font.family: panel.kaiki.fontUI
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                textFormat: Text.PlainText
+                                text: place.modelData.title
+                                color: place.here || placeMouse.containsMouse ? panel.kaiki.fg0 : panel.kaiki.fg1
+                                font.family: panel.kaiki.fontUI
+                                font.pixelSize: 12
+                                font.bold: place.here
+                            }
+                        }
+                        MouseArea {
+                            id: placeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: panel.show(place.modelData)
+                        }
                     }
                 }
 
-                Item { Layout.fillHeight: true }
+                Item { Layout.fillHeight: true; Layout.preferredHeight: 0 }
             }
 
             ColumnLayout {
@@ -256,9 +297,16 @@ FocusScope {
             Layout.fillWidth: true
             implicitHeight: statusGrid.implicitHeight + 14
             radius: kaiki.corner(8)
-            color: kaiki.bg0
-            border.width: 1
-            border.color: panel.status.error ? kaiki.err : kaiki.borderIn
+            color: panel.status.error ? kaiki.bg0 : "transparent"
+            border.width: panel.status.error ? 1 : 0
+            border.color: kaiki.err
+
+            Rectangle {
+                visible: !panel.status.error
+                width: parent.width
+                height: 1
+                color: kaiki.borderIn
+            }
 
             GridLayout {
                 id: statusGrid
@@ -296,6 +344,8 @@ FocusScope {
                     color: kaiki.noteColor
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
                     elide: Text.ElideRight
                 }
             }

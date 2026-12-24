@@ -5,26 +5,18 @@ import QtQuick
 // Enter, Space or a click opens the list over the section, where the arrows
 // (or j and k) move, Enter picks and Esc closes with nothing changed. Moving
 // over a row never applies it.
-Rectangle {
+SettingRow {
     id: dropdown
 
-    required property var kaiki
     // The list is drawn over this item, not inside the pane that scrolls and
     // clips the row: the section.
     required property Item popupHost
-    property string title: ""
     // [{ id, label, images: [url, ...], note }]; `images` and `note` may be absent.
     property var options: []
     property string value: ""
-    // Marked in the list, and named beside the value when the value differs;
+    // Marked in the list, and named beside the title when the value differs;
     // "" for none.
     property string defaultValue: ""
-    // The field the setting writes, as the tab's `sources` name it, and
-    // whether the user changed it: the title then carries the override dot.
-    property string sourceKey: ""
-    property bool overridden: false
-    // SettingsSection collects the items that carry this as its focus stops.
-    property bool settingFocusable: true
     readonly property bool open: popup.visible
     readonly property var current: optionOf(value)
     // Every row keeps room for as many pictures as the richest option has,
@@ -32,9 +24,6 @@ Rectangle {
     readonly property int imageSlots: options.reduce(function(n, o) { return Math.max(n, (o.images || []).length); }, 0)
     // As wide as the longest option needs, from this up to the section.
     property int popupWidth: 380
-    // The row's limit; a longer name is cut in the middle, since cursor
-    // themes often differ only at the end.
-    property real maxWidth: Infinity
     property int rowHeight: 36
 
     signal picked(string id)
@@ -107,14 +96,9 @@ Rectangle {
     }
 
     FontMetrics { id: labelMetrics; font.family: dropdown.kaiki.fontUI; font.pixelSize: 12; font.bold: true }
-    FontMetrics { id: noteMetrics; font.family: dropdown.kaiki.fontUI; font.pixelSize: 10 }
+    FontMetrics { id: noteMetrics; font.family: dropdown.kaiki.fontUI; font.pixelSize: 11 }
 
-    implicitWidth: Math.min(maxWidth, row.implicitWidth + 20)
-    implicitHeight: 32
-    radius: kaiki.corner(8)
-    color: kaiki.bg0
-    border.width: 1
-    border.color: kaiki.borderIn
+    note: defaultValue !== "" && value !== defaultValue ? "default " + defaultValue : ""
 
     onVisibleChanged: if (!visible) close(false)
     onEnabledChanged: if (!enabled) close(false)
@@ -128,6 +112,7 @@ Rectangle {
     }
 
     MouseArea {
+        parent: dropdown
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
@@ -138,105 +123,61 @@ Rectangle {
         onContainsMouseChanged: box.hovered = containsMouse
     }
 
-    Row {
-        id: row
-        anchors.verticalCenter: parent.verticalCenter
-        x: 10
-        spacing: 8
-        // What the title, the dot, the picture and the edges leave for the
-        // value and the default's name.
-        readonly property real textRoom: dropdown.maxWidth - titleText.implicitWidth - 120
+    Rectangle {
+        id: box
+        property bool hovered: false
 
-        Text {
-            id: titleText
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: dropdown.title
-            color: dropdown.kaiki.fg0
-            font.family: dropdown.kaiki.fontUI
-            font.pixelSize: 11
-            font.bold: true
-        }
+        width: boxRow.implicitWidth + 16
+        height: 24
+        radius: dropdown.kaiki.corner(6)
+        color: hovered || dropdown.open ? dropdown.kaiki.bg2 : dropdown.kaiki.bg1
+        Behavior on color { ColorAnimation { duration: dropdown.kaiki.hoverMs } }
+        border.width: 1
+        border.color: dropdown.kaiki.borderIn
 
-        SettingSourceDot {
-            anchors.verticalCenter: parent.verticalCenter
-            kaiki: dropdown.kaiki
-            visible: dropdown.overridden
-        }
+        Row {
+            id: boxRow
+            anchors.centerIn: parent
+            spacing: 6
 
-        Rectangle {
-            id: box
-            property bool hovered: false
-
-            anchors.verticalCenter: parent.verticalCenter
-            width: boxRow.implicitWidth + 16
-            height: 24
-            radius: dropdown.kaiki.corner(6)
-            color: hovered || dropdown.open ? dropdown.kaiki.bg2 : dropdown.kaiki.bg1
-            Behavior on color { ColorAnimation { duration: dropdown.kaiki.hoverMs } }
-            border.width: 1
-            border.color: dropdown.kaiki.borderIn
-
-            Row {
-                id: boxRow
-                anchors.centerIn: parent
-                spacing: 6
-
-                Repeater {
-                    // The first picture names the option; the list shows them all.
-                    model: dropdown.current && dropdown.current.images ? dropdown.current.images.slice(0, 1) : []
-                    delegate: Image {
-                        required property string modelData
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 18
-                        height: 18
-                        source: modelData
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        mipmap: true
-                    }
-                }
-                Text {
-                    id: valueText
+            Repeater {
+                // The first picture names the option; the list shows them all.
+                model: dropdown.current && dropdown.current.images ? dropdown.current.images.slice(0, 1) : []
+                delegate: Image {
+                    required property string modelData
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, row.textRoom - defaultText.shownWidth)
-                    elide: Text.ElideMiddle
-                    // A value the list does not have is still what is set.
-                    textFormat: Text.PlainText
-                    text: dropdown.current ? dropdown.current.label : dropdown.value
-                    color: dropdown.kaiki.accent1
-                    font.family: dropdown.kaiki.fontUI
-                    font.pixelSize: 12
-                    font.bold: true
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "▾"
-                    color: dropdown.kaiki.fg1
-                    font.family: dropdown.kaiki.fontUI
-                    font.pixelSize: 12
+                    width: 18
+                    height: 18
+                    source: modelData
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    mipmap: true
                 }
             }
+            Text {
+                id: valueText
+                anchors.verticalCenter: parent.verticalCenter
+                // A longer name is cut in the middle, since cursor themes
+                // often differ only at the end. A default beside the title
+                // keeps some room to be read.
+                width: Math.min(implicitWidth, dropdown.controlRoom - 70 - (dropdown.note !== "" ? 110 : 0))
+                elide: Text.ElideMiddle
+                // A value the list does not have is still what is set.
+                textFormat: Text.PlainText
+                text: dropdown.current ? dropdown.current.label : dropdown.value
+                color: dropdown.kaiki.accent1
+                font.family: dropdown.kaiki.fontUI
+                font.pixelSize: 12
+                font.bold: true
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "▾"
+                color: dropdown.kaiki.fg1
+                font.family: dropdown.kaiki.fontUI
+                font.pixelSize: 12
+            }
         }
-
-        Text {
-            id: defaultText
-            readonly property real shownWidth: visible ? Math.min(implicitWidth, row.textRoom * 0.4) : 0
-            anchors.verticalCenter: parent.verticalCenter
-            width: shownWidth
-            elide: Text.ElideMiddle
-            visible: dropdown.defaultValue !== "" && dropdown.value !== dropdown.defaultValue
-            textFormat: Text.PlainText
-            text: "default " + dropdown.defaultValue
-            color: dropdown.kaiki.noteColor
-            font.family: dropdown.kaiki.fontUI
-            font.pixelSize: 10
-        }
-    }
-
-    SettingFocusRing {
-        kaiki: dropdown.kaiki
-        visible: dropdown.activeFocus
     }
 
     // The open list. It has the keyboard while it shows and uses every key,
@@ -331,7 +272,7 @@ Rectangle {
                         text: option.isValue ? "●" : ""
                         color: dropdown.kaiki.accent1
                         font.family: dropdown.kaiki.fontUI
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                     }
 
                     Row {
@@ -380,7 +321,7 @@ Rectangle {
                         text: option.note
                         color: dropdown.kaiki.noteColor
                         font.family: dropdown.kaiki.fontUI
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                     }
 
                     SettingFocusRing {

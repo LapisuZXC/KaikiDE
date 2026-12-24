@@ -257,7 +257,7 @@ SettingsSection {
                             text: "In use"
                             color: kaiki.accent1Fg
                             font.family: kaiki.fontUI
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             font.bold: true
                         }
                     }
@@ -269,18 +269,31 @@ SettingsSection {
                         height: 24
 
                         Text {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
+                            id: sizeText
+                            anchors.right: parent.right
                             anchors.rightMargin: 8
+                            height: parent.height
+                            verticalAlignment: Text.AlignVCenter
+                            text: modelData.width + "×" + modelData.height
+                            color: kaiki.noteColor
+                            font.family: kaiki.fontUI
+                            font.pixelSize: 11
+                        }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.right: sizeText.left
+                            anchors.rightMargin: 8
+                            height: parent.height
                             verticalAlignment: Text.AlignVCenter
                             textFormat: Text.PlainText
-                            text: modelData.name + " (" + modelData.width + "×" + modelData.height + ")"
+                            text: modelData.name
                             color: isFocused ? kaiki.accent1 : kaiki.fg1
                             Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki.hoverMs } }
                             font.family: kaiki.fontUI
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             font.bold: isFocused
-                            elide: Text.ElideRight
+                            elide: Text.ElideMiddle
                         }
                     }
 

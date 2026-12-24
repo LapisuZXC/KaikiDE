@@ -7,7 +7,7 @@ SettingsSection {
 
     sectionId: "animations"
     title: "Animations"
-    hint: "←↑↓→/hjkl · Enter · R resets the setting in focus"
+    hint: "←↑↓→/hjkl move · Enter pick · R reset this setting"
     entryItem: engineChoice
     sources: kaiki.animSources
 
@@ -44,7 +44,7 @@ SettingsSection {
             // the config is the look in force.
             var look = (res && cfg.themes && cfg.themes[res.theme_id]) || cfg;
             var stateText = reloaded ? ("Applied for " + themeTag + " (Hyprland reloaded)") : ("Saved for " + themeTag);
-            tab.statusMessage(stateText + " · " + eff + " · " + look.window_style + " · blur " + (look.blur_enabled ? "ON" : "OFF"), false);
+            tab.statusMessage(stateText + " · " + eff + " · " + look.window_style + " · blur " + (look.blur_enabled ? "on" : "off"), false);
         });
     }
 
@@ -81,37 +81,13 @@ SettingsSection {
             width: parent.width
             spacing: 6
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Text {
-                    textFormat: Text.PlainText
-                    text: "Theme: " + kaiki.themeShort + (tab.readable ? " · Active: " + kaiki.animEffective + " · Plugin: " + (kaiki.pluginLoaded ? "yes" : "no") : "")
-                    color: kaiki.accent1
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 12
-                    font.bold: true
-                }
-
-                Text {
-                    textFormat: Text.PlainText
-                    text: kaiki.animFallbackReason !== "" ? "(" + kaiki.animFallbackReason + ")" : ""
-                    color: kaiki.warn
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                }
-
-                SettingButton {
-                    kaiki: tab.kaiki
-                    label: "Theme Default"
-                    implicitHeight: 28
-                    padding: 10
-                    textColor: kaiki.accent1
-                    onClicked: tab.resetToThemeDefault()
-                }
+            SettingHeading {
+                kaiki: tab.kaiki
+                title: "Animations"
+                note: "For this theme"
+                resetLabel: "Theme default"
+                resettable: !tab.readable || tab.anyOverridden(Object.keys(tab.sources || {}))
+                onResetRequested: tab.resetToThemeDefault()
             }
 
             Text {
@@ -125,31 +101,39 @@ SettingsSection {
                 font.pixelSize: 11
             }
 
-            Text {
-                text: "Saved per theme — switching themes restores each theme's animation preset."
-                color: kaiki.noteColor
-                font.family: kaiki.fontUI
-                font.pixelSize: 10
-            }
-
-            SettingHeading { kaiki: tab.kaiki; title: "Engine"; overridden: tab.overridden("engine") }
+            SettingHeading { sub: true; kaiki: tab.kaiki; title: "Engine"; overridden: tab.overridden("engine") }
             SettingChoice {
                 id: engineChoice
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: ["auto", "hyprimate", "native"]
                 value: tab.cfg.engine || ""
                 sourceKey: "engine"
                 onPicked: function(id) { tab.send({ engine: id }); }
             }
+            // Said while it explains something on screen: the window styles
+            // below are dimmed without hyprimate.
+            Text {
+                visible: tab.readable && tab.isNative
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: "Native runs now" + (tab.kaiki.animFallbackReason !== "" ? ": " + tab.kaiki.animFallbackReason : "") + "."
+                color: tab.kaiki.warn
+                font.family: tab.kaiki.fontUI
+                font.pixelSize: 11
+            }
 
             SettingHeading {
+                sub: true
                 kaiki: tab.kaiki
-                title: "Window Style"
+                title: "Window style"
                 overridden: tab.overridden("window_style")
-                note: tab.isNative ? "(hyprimate only — switch Engine from native)" : "(hyprimate physics shader)"
+                note: tab.isNative ? "Needs the hyprimate engine" : "How a window bends and opens"
                 warn: tab.isNative
             }
             SettingChoice {
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: ["liquid", "cloth", "paper", "bubble", "smoke", "swarm", "construction", "burn"]
                 value: tab.cfg.window_style || ""
@@ -159,12 +143,14 @@ SettingsSection {
             }
 
             SettingHeading {
+                sub: true
                 kaiki: tab.kaiki
                 title: "Intensity"
                 overridden: tab.overridden("intensity")
-                note: "(full: physics + shimmer · reduced: softer · minimal: fastest; notifications follow it)"
+                note: "Notifications follow it too"
             }
             SettingChoice {
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: ["full", "reduced", "minimal"]
                 value: tab.intensity
@@ -173,12 +159,14 @@ SettingsSection {
             }
 
             SettingHeading {
+                sub: true
                 kaiki: tab.kaiki
                 title: "Speed"
                 overridden: tab.overridden("speed")
-                note: "(Hyprland workspace, window & layer curve speed; notification motion too)"
+                note: "Windows, workspaces and notifications"
             }
             SettingChoice {
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: ["fast", "normal", "smooth"]
                 value: tab.cfg.speed || ""
@@ -186,38 +174,39 @@ SettingsSection {
                 onPicked: function(id) { tab.send({ speed: id }); }
             }
 
-            // A switch always reads ON or OFF, so an unreadable file hides them.
-            SettingHeading { visible: tab.readable; kaiki: tab.kaiki; title: "Effects & Physics" }
-            Row {
+            // A switch always reads On or Off, so an unreadable file hides them.
+            SettingHeading { sub: true; visible: tab.readable; kaiki: tab.kaiki; title: "Effects" }
+            SettingToggle {
                 visible: tab.readable
-                spacing: 10
-
-                SettingToggle {
-                    kaiki: tab.kaiki
-                    title: "Drag Physics"
-                    checked: !!tab.cfg.drag_enabled
-                    sourceKey: "drag_enabled"
-                    overridden: tab.overridden("drag_enabled")
-                    note: tab.intensity === "minimal" ? "off in minimal" : ""
-                    onToggled: function(checked) { tab.send({ drag_enabled: checked }); }
-                }
-                SettingToggle {
-                    kaiki: tab.kaiki
-                    title: "Blur (Kitty & Layers)"
-                    checked: !!tab.cfg.blur_enabled
-                    sourceKey: "blur_enabled"
-                    overridden: tab.overridden("blur_enabled")
-                    onToggled: function(checked) { tab.send({ blur_enabled: checked }); }
-                }
-                SettingToggle {
-                    kaiki: tab.kaiki
-                    title: "Border Shimmer"
-                    checked: !!tab.cfg.border_shimmer
-                    sourceKey: "border_shimmer"
-                    overridden: tab.overridden("border_shimmer")
-                    note: tab.intensity !== "" && tab.intensity !== "full" ? "full only" : ""
-                    onToggled: function(checked) { tab.send({ border_shimmer: checked }); }
-                }
+                kaiki: tab.kaiki
+                title: "Drag physics"
+                checked: !!tab.cfg.drag_enabled
+                sourceKey: "drag_enabled"
+                overridden: tab.overridden("drag_enabled")
+                dim: note !== ""
+                note: tab.intensity === "minimal" ? "off at minimal intensity" : ""
+                onToggled: function(checked) { tab.send({ drag_enabled: checked }); }
+            }
+            SettingToggle {
+                visible: tab.readable
+                kaiki: tab.kaiki
+                title: "Blur"
+                note: "terminal and panels"
+                checked: !!tab.cfg.blur_enabled
+                sourceKey: "blur_enabled"
+                overridden: tab.overridden("blur_enabled")
+                onToggled: function(checked) { tab.send({ blur_enabled: checked }); }
+            }
+            SettingToggle {
+                visible: tab.readable
+                kaiki: tab.kaiki
+                title: "Border shimmer"
+                checked: !!tab.cfg.border_shimmer
+                sourceKey: "border_shimmer"
+                overridden: tab.overridden("border_shimmer")
+                dim: note !== ""
+                note: tab.intensity !== "" && tab.intensity !== "full" ? "needs full intensity" : ""
+                onToggled: function(checked) { tab.send({ border_shimmer: checked }); }
             }
         }
     }

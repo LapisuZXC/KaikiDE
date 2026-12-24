@@ -13,7 +13,7 @@ Rectangle {
     signal removeClicked()
 
     width: ListView.view.width
-    height: 40
+    height: Math.max(42, names.implicitHeight + 10)
     radius: kaiki.corner(6)
     color: rowMouse.containsMouse ? kaiki.bg2 : kaiki.bg1
     Behavior on color { ColorAnimation { duration: row.kaiki.hoverMs } }
@@ -40,6 +40,7 @@ Rectangle {
         spacing: 6
 
         ColumnLayout {
+            id: names
             Layout.fillWidth: true
             spacing: 1
 
@@ -48,7 +49,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 text: row.modelData.family ? row.modelData.family : row.modelData.name
                 color: row.kaiki.fg0
-                font.family: row.modelData.family ? row.modelData.family : row.kaiki.fontUI
+                font.family: row.kaiki.fontUI
                 font.pixelSize: 11
                 font.bold: true
                 elide: Text.ElideRight
@@ -59,7 +60,7 @@ Rectangle {
                 text: row.modelData.name + " · " + row.modelData.size_kb + " KB"
                 color: row.kaiki.noteColor
                 font.family: row.kaiki.fontUI
-                font.pixelSize: 9
+                font.pixelSize: 11
                 elide: Text.ElideRight
             }
         }
@@ -76,7 +77,7 @@ Rectangle {
                 text: "✕"
                 color: delMouse.containsMouse ? row.kaiki.accent1Fg : row.kaiki.noteColor
                 Behavior on color { ColorAnimation { duration: row.kaiki.hoverMs } }
-                font.pixelSize: 10
+                font.pixelSize: 11
                 font.bold: true
             }
 

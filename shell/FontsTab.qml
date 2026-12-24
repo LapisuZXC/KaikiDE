@@ -9,7 +9,7 @@ SettingsSection {
 
     sectionId: "fonts"
     title: "Fonts"
-    hint: "←↑↓→ · Enter · / search · I import · R resets the font in focus · Del"
+    hint: "←↑↓→ move · Enter apply · / search · I import · R reset this font · Del remove"
     capturesKeys: filterInput.activeFocus
     entryItem: roleRow
 
@@ -217,7 +217,17 @@ SettingsSection {
         anchors.fill: parent
         spacing: 8
 
-        // Top import bar + Theme Default reset
+        SettingHeading {
+            wide: true
+            kaiki: root.kaiki
+            title: "Fonts"
+            note: "For this theme"
+            resetLabel: "Theme default"
+            resettable: root.hasOverride
+            onResetRequested: root.resetThemeFonts()
+        }
+
+        // Import bar
         Rectangle {
             Layout.fillWidth: true
             height: 36
@@ -234,7 +244,7 @@ SettingsSection {
                 Text {
                     text: fontDropArea.containsDrag
                         ? "Release font files (.ttf/.otf/.ttc) to install"
-                        : "Drop .ttf/.otf/.ttc here or + Import · " + root.allFamilies.length + " families · " + root.importedFiles.length + " managed"
+                        : "Drop .ttf, .otf or .ttc files here to add them"
                     color: fontDropArea.containsDrag ? kaiki.accent1 : kaiki.fg1
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
@@ -254,16 +264,6 @@ SettingsSection {
                     textColor: kaiki.accent1
                     onClicked: fontFileDialog.open()
                 }
-
-                SettingButton {
-                    kaiki: root.kaiki
-                    label: "Theme Default"
-                    implicitHeight: 22
-                    padding: 8
-                    radius: kaiki.corner(6)
-                    textColor: kaiki.accent1
-                    onClicked: root.resetThemeFonts()
-                }
             }
         }
 
@@ -278,32 +278,31 @@ SettingsSection {
             font.pixelSize: 11
         }
 
-        // Per-theme hint + active size row
+        // Font size
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
 
             Text {
                 textFormat: Text.PlainText
-                text: "Saved per theme (" + kaiki.themeShort + (root.hasOverride ? " · custom" : " · default") + ") — applied live on switch"
+                text: "The size is for apps; these panels keep their own"
                 color: kaiki.noteColor
                 font.family: kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
 
             SettingChoice {
                 kaiki: root.kaiki
-                caption: "Size:"
+                caption: "Size"
                 options: [9, 10, 11, 12, 13, 14]
                 value: String(root.activeFonts.size)
                 sourceKey: "size"
                 overridden: root.overridden("size")
                 chipWidth: 28
-                chipHeight: 22
+                chipHeight: 24
                 chipRadius: 5
-                textSize: 10
                 onPicked: function(id) { root.applyFontSize(parseInt(id)); }
             }
         }
@@ -364,7 +363,7 @@ SettingsSection {
                             color: roleCard.active ? kaiki.accent1 : kaiki.noteColor
                             Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                             font.family: kaiki.fontUI
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                             font.bold: true
                         }
                         Text {
@@ -372,7 +371,7 @@ SettingsSection {
                             textFormat: Text.PlainText
                             text: roleCard.curFamily || "—"
                             color: kaiki.fg0
-                            font.family: roleCard.curFamily || kaiki.fontUI
+                            font.family: kaiki.fontUI
                             font.pixelSize: 11
                             font.bold: true
                             elide: Text.ElideRight
@@ -382,7 +381,7 @@ SettingsSection {
                             text: modelData.scope
                             color: kaiki.noteColor
                             font.family: kaiki.fontUI
-                            font.pixelSize: 9
+                            font.pixelSize: 11
                             elide: Text.ElideRight
                         }
                     }
@@ -469,13 +468,12 @@ SettingsSection {
                         options: [
                             { id: "all", label: "All" },
                             { id: "mono", label: "Mono" },
-                            { id: "imported", label: "User" }
+                            { id: "imported", label: "Yours" }
                         ]
                         value: root.filterMode
                         chipHeight: 28
                         chipRadius: 6
                         chipPadding: 7
-                        textSize: 10
                         onPicked: function(id) {
                             root.filterMode = id;
                             root.rebuildFilter(false);
@@ -495,6 +493,7 @@ SettingsSection {
                     onActivated: function(row) { root.applyRoleFont(root.selectedRole, row.family); }
                     delegate: FontFamilyRow {
                         kaiki: root.kaiki
+                        sample: root.selectedRole === "cjk" ? "永あア漢字 Aa" : "Quick fox 0123"
                         current: root.roleFamily(root.selectedRole) === modelData.family
                         onClicked: root.applyRoleFont(root.selectedRole, modelData.family)
                     }
@@ -509,7 +508,7 @@ SettingsSection {
                 spacing: 6
 
                 Text {
-                    text: "Managed Font Files (" + root.importedFiles.length + ")"
+                    text: "Your font files · " + root.importedFiles.length
                     color: kaiki.fg1
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
@@ -523,7 +522,7 @@ SettingsSection {
                     kaiki: root.kaiki
                     model: root.importedFiles
                     spacing: 4
-                    emptyText: "No imported fonts yet.\nDrop .ttf / .otf / .ttc files or click + Import."
+                    emptyText: "No font files of your own yet"
                     onActivated: function(row) { root.applyRoleFont(root.selectedRole, row.family); }
                     onRemoveAsked: function(row) { root.statusMessage("Press Delete or ✕ again to remove " + row.name + " for good", true); }
                     onRemoveRequested: function(row) { root.deleteManagedFont(row.name); }

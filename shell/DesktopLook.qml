@@ -12,7 +12,7 @@ Column {
     readonly property bool ready: status !== null
     // Where each value comes from, for the section's hint: `sources` of the status.
     readonly property var sources: (status && status.sources) || ({})
-    readonly property string themeTag: kaiki.themeShort || kaiki.themeId || "theme"
+    readonly property string themeTag: kaiki.themeName || "this theme"
     // The item the cursor list opens over: the section, above the pane that scrolls.
     required property Item popupHost
     // v1/theme.cursors by theme name: the PNGs kaikid renders of each
@@ -22,7 +22,7 @@ Column {
 
     signal statusMessage(string msg, bool isError)
 
-    spacing: 8
+    spacing: 6
 
     function refresh() {
         kaiki.call("v1/theme.ui_status", null, function(res, err) {
@@ -90,8 +90,12 @@ Column {
         send({ reset: [field] }, "Resetting " + name, "Restored the theme's " + name);
     }
 
+    // What this group shows. ui.json holds two fields more, the card shape and
+    // the talisman glow; they are set in Notifications and reset there.
+    readonly property var fields: ["radius", "border_width", "cursor", "cursor_size"]
+
     function resetAll() {
-        send({ reset_theme: true }, "Resetting the look", "Restored the theme's own look");
+        send({ reset: fields }, "Resetting the look", "Restored the theme's own look");
     }
 
     onVisibleChanged: if (visible) refresh()
@@ -108,22 +112,13 @@ Column {
         }
     }
 
-    Row {
-        spacing: 12
-
-        SettingHeading {
-            anchors.verticalCenter: parent.verticalCenter
-            kaiki: look.kaiki
-            title: "Look of " + look.themeTag
-            note: "saved per theme in ui.json"
-        }
-        SettingButton {
-            kaiki: look.kaiki
-            label: "Theme Default"
-            textColor: look.kaiki.accent1
-            dim: !look.ready || look.status.overridden.length === 0
-            onClicked: look.resetAll()
-        }
+    SettingHeading {
+        kaiki: look.kaiki
+        title: "Look"
+        note: "For this theme"
+        resetLabel: "Theme default"
+        resettable: look.ready && look.fields.some(look.overridden)
+        onResetRequested: look.resetAll()
     }
 
     Text {
@@ -176,28 +171,9 @@ Column {
         onResetRequested: look.reset("border_width")
     }
 
-    SettingStepper {
-        kaiki: look.kaiki
-        visible: look.ready
-        title: "Glow"
-        sourceKey: "glow_intensity"
-        overridden: look.overridden("glow_intensity")
-        // The file holds a share of one; the row counts in percent.
-        value: look.ready ? Math.round(look.value("glow_intensity") * 100) : 0
-        from: look.ready ? Math.round(look.status.limits.glow_intensity.min * 100) : 0
-        to: look.ready ? Math.round(look.status.limits.glow_intensity.max * 100) : 0
-        step: 5
-        bigStep: 20
-        suffix: "%"
-        defaultValue: look.ready ? Math.round(look.status.defaults.glow_intensity * 100) : from - 1
-        onMoved: function(v) { look.set("glow_intensity", v / 100); }
-        onResetRequested: look.reset("glow_intensity")
-    }
-
     SettingDropdown {
         id: cursorPicker
         kaiki: look.kaiki
-        maxWidth: look.width
         popupHost: look.popupHost
         visible: look.ready
         title: "Cursor"

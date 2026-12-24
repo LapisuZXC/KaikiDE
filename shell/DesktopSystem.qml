@@ -19,7 +19,7 @@ Column {
 
     signal statusMessage(string msg, bool isError)
 
-    spacing: 8
+    spacing: 6
 
     function pick(obj, field) {
         var parts = field.split(".");
@@ -157,22 +157,13 @@ Column {
     onVisibleChanged: if (visible) kaiki.refreshDesktop()
     Component.onCompleted: if (visible) kaiki.refreshDesktop()
 
-    Row {
-        spacing: 12
-
-        SettingHeading {
-            anchors.verticalCenter: parent.verticalCenter
-            kaiki: sys.kaiki
-            title: "When idle"
-            note: "saved in desktop.json, applied through hypridle"
-        }
-        SettingButton {
-            kaiki: sys.kaiki
-            label: "Defaults"
-            textColor: sys.kaiki.accent1
-            dim: sys.managedBy !== "" || !sys.anyChanged("idle.")
-            onClicked: sys.reset(["idle.lock", "idle.dpms", "idle.suspend"], "idle times")
-        }
+    SettingHeading {
+        kaiki: sys.kaiki
+        title: "When idle"
+        note: "For every theme"
+        resetLabel: "Defaults"
+        resettable: sys.managedBy === "" && sys.anyChanged("idle.")
+        onResetRequested: sys.reset(["idle.lock", "idle.dpms", "idle.suspend"], "idle times")
     }
 
     Text {
@@ -239,31 +230,22 @@ Column {
         }
     }
 
-    Item { width: 1; height: 6 }
+    Item { width: 1; height: 1 }
 
-    Row {
-        spacing: 12
-
-        SettingHeading {
-            anchors.verticalCenter: parent.verticalCenter
-            kaiki: sys.kaiki
-            title: "Volume and brightness keys"
-            note: "saved in desktop.json"
-        }
-        SettingButton {
-            kaiki: sys.kaiki
-            label: "Defaults"
-            textColor: sys.kaiki.accent1
-            dim: !sys.anyChanged("osd.")
-            onClicked: sys.reset(["osd.volume_step", "osd.brightness_step", "osd.timeout_ms"], "key steps")
-        }
+    SettingHeading {
+        kaiki: sys.kaiki
+        title: "Volume and brightness keys"
+        note: "For every theme"
+        resetLabel: "Defaults"
+        resettable: sys.anyChanged("osd.")
+        onResetRequested: sys.reset(["osd.volume_step", "osd.brightness_step", "osd.timeout_ms"], "key steps")
     }
 
     Repeater {
         model: [
             { field: "osd.volume_step", label: "Volume step", size: 1, limit: "step" },
             { field: "osd.brightness_step", label: "Brightness step", size: 1, limit: "step" },
-            { field: "osd.timeout_ms", label: "Display stays", size: 100, limit: "timeout_ms" }
+            { field: "osd.timeout_ms", label: "Level stays on screen", size: 100, limit: "timeout_ms" }
         ]
 
         SettingStepper {

@@ -13,6 +13,11 @@ Scope {
     property string themeShort: "KGE"
     property string themeLabel: "Kage · Obsidian Monochrome"
     property string themeVariant: "dark"
+    // "Kage", the name alone; the label is "Kage · Obsidian Monochrome".
+    readonly property string themeName: nameOf({ id: themeId, label: themeLabel })
+    function nameOf(theme) {
+        return (theme.label || "").split(" · ")[0] || theme.id || "";
+    }
     property string themeGlyph: "󰖔"
     property color bg0: "#09090b"
     property color bg1: "#111114"
