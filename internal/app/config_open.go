@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -21,6 +22,8 @@ type configOpenParams struct {
 	// ID is a listed file's id. There is no path parameter: kaikid starts a
 	// program on this request, so the list alone decides on what.
 	ID string `json:"id"`
+	// Line is where to put the cursor, in an editor known to take it.
+	Line int `json:"line,omitempty"`
 }
 
 type configOpenResult struct {
@@ -57,17 +60,31 @@ func editorFields(getenv func(string) string) []string {
 // editor in kitty, the terminal KaikiDE ships, or else xdg-open, which picks
 // by file type and so may pick no text editor at all. path is a
 // listed file's absolute path and goes in as one argument.
-func openerArgv(getenv func(string) string, path string) ([]string, error) {
+func openerArgv(getenv func(string) string, path string, line int) ([]string, error) {
 	if editor := editorFields(getenv); editor != nil {
 		if _, err := exec.LookPath("kitty"); err == nil {
 			argv := append([]string{"kitty", "--class", "kaiki-terminal"}, editor...)
-			return append(argv, path), nil
+			return append(append(argv, lineArg(editor[0], line)...), path), nil
 		}
 	}
 	if _, err := exec.LookPath("xdg-open"); err == nil {
 		return []string{"xdg-open", path}, nil
 	}
 	return nil, errNoOpener
+}
+
+// lineArg is the argument that puts the cursor on a line. Only editors that
+// read `+12` that way get it: another would open a file of that name.
+func lineArg(editor string, line int) []string {
+	if line <= 0 {
+		return nil
+	}
+	switch filepath.Base(editor) {
+	case "nvim", "vim", "vi", "nano", "micro", "kak":
+		return []string{"+" + strconv.Itoa(line)}
+	default:
+		return nil
+	}
 }
 
 // openerName is the program the user will see: the editor, not the terminal
@@ -79,13 +96,14 @@ func openerName(argv []string) string {
 	return argv[0]
 }
 
-// openConfigFile starts the opener for a listed file and returns at once.
-func openConfigFile(id string, stderr io.Writer) (configOpenResult, error) {
+// openConfigFile starts the opener for a listed file and returns at once. It opens
+// at line, when it is not 0 and the editor can be told.
+func openConfigFile(id string, line int, stderr io.Writer) (configOpenResult, error) {
 	f, err := openableConfigFile(id)
 	if err != nil {
 		return configOpenResult{}, err
 	}
-	argv, err := openerArgv(os.Getenv, f.Path)
+	argv, err := openerArgv(os.Getenv, f.Path, line)
 	if err != nil {
 		return configOpenResult{}, err
 	}
@@ -123,7 +141,7 @@ func (d *daemonRuntime) registerConfigHandlers() {
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
 		}
-		res, err := openConfigFile(p.ID, d.stderr)
+		res, err := openConfigFile(p.ID, p.Line, d.stderr)
 		if err != nil {
 			return nil, configOpenRPCError(err)
 		}

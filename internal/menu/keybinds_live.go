@@ -59,7 +59,7 @@ func bindTrigger(b hypripc.Bind) string {
 // order of the user's config, so reordering `hl.bind` lines reorders the reference.
 // The catalog only labels combos Hyprland actually binds: a default the user never
 // bound would document a dead shortcut.
-func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind) []KeybindEntry {
+func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlaceFunc) []KeybindEntry {
 	live = distinctBinds(normalizeLuaBinds(live))
 	catalog := make(map[string]KeybindEntry, len(curated))
 	for _, entry := range curated {
@@ -75,21 +75,27 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind) []KeybindEntry {
 		family digitFamily
 		first  int
 	}
-	shown := make(map[shownRun]bool)
+	shown := make(map[shownRun]int)
 	out := make([]KeybindEntry, 0, len(live))
 	for _, b := range live {
+		file, line := placeOf(NormalizeCombo(b.Modmask&^lockModifiers, bindKey(b)), b.Description)
 		if family, run, ok := digitRunOf(b, runs); ok {
 			id := shownRun{family, run.first}
-			if !shown[id] {
-				shown[id] = true
-				out = append(out, collapsedDigitEntry(family, run, b))
+			if at, exists := shown[id]; exists {
+				out[at].joinPlace(file, line)
+				continue
 			}
+			shown[id] = len(out)
+			entry := collapsedDigitEntry(family, run, b)
+			entry.File, entry.Line = file, line
+			out = append(out, entry)
 			continue
 		}
 		entry, ok := liveEntry(b, catalog)
 		if !ok {
 			continue
 		}
+		entry.File, entry.Line = file, line
 		// Without a key name two binds cannot be told to share a key.
 		entry.AlsoBound = bindKey(b) != "" && presses[pressOf(b)] > 1
 		out = append(out, entry)

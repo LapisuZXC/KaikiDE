@@ -30,7 +30,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Keybind reference:** a second bind on the same key is listed and marked "also bound" instead of being dropped; submap, long-press and release binds are marked; a group appears once; binds on digits keep their own descriptions.
 - **Keybind reference:** an undescribed bind of your own is no longer labelled with KaikiDE's default for that key, and `kaiki menu keybinds` no longer runs that default in its place.
 - **Keybind panel:** says when nothing matches, when the match is in another group, when kaikid is not running and when it shows the shipped defaults. Long combos are never cut off, the search hint is readable in dark themes, and PgUp, PgDn, Home and End work.
-- **Keybind reference** (`SUPER + /`) is now a board: every bind at once, in columns of groups, or one group by its tab, with only the final key drawn as a cap. A search dims the rest and leaves every row in its place. The window is up to 1040×716 and takes fewer columns on a small screen or with a wide font.
+- **Keybind reference** (`SUPER + /`) is now a board: every bind at once, in columns of groups, or one group by its tab, with only the final key drawn as a cap. A search dims the rest and leaves every row in its place. The window is up to 1040×736 and takes fewer columns on a small screen or with a wide font.
+- **Open a keybind's file from the board (`SUPER + /`):** the line at the bottom names the file the selected bind is written in, and `Ctrl+E` or a click opens it in your editor, at the right line where the editor allows it. Files of packs (`hypr/user.d/*.lua`) are now in the Files section of Settings and in `kaiki config files`.
 - **Four arrow binds that do the same thing** ("Focus left", "Focus right" and so on) are one row in the keybind reference, `kaiki menu keybinds` and the terminal UI.
 - `v1/keybinds.list` also returns `id`, `final_caps` and `search_only`.
 

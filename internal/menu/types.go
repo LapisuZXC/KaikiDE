@@ -57,13 +57,22 @@ type Deps struct {
 	Runner CommandRunner
 	Hypr   HyprClient
 	Picker Picker
+	// BindPlaces reads the config for one keybind list and answers where a bind
+	// is written; nil leaves the places out.
+	BindPlaces func() BindPlaceFunc
 }
+
+// BindPlaceFunc names the config file (an id of v1/config.files) and the line of
+// a bind, by its combo and its raw description. file is empty when the config
+// does not say it for certain, line is 0 when only the file is certain.
+type BindPlaceFunc func(combo, description string) (file string, line int)
 
 // Service coordinates power, wifi, keybinds, and clip flows.
 type Service struct {
 	runner CommandRunner
 	hypr   HyprClient
 	picker Picker
+	places func() BindPlaceFunc
 }
 
 // NewService constructs a menu Service with injected ports.
@@ -72,6 +81,7 @@ func NewService(deps Deps) *Service {
 		runner: deps.Runner,
 		hypr:   deps.Hypr,
 		picker: deps.Picker,
+		places: deps.BindPlaces,
 	}
 }
 

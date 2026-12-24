@@ -92,6 +92,9 @@ func TestFilesFindsThemesKeybindsAndGeneratedFilesOnDisk(t *testing.T) {
 	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "keybinds", "kaiki.lua"), "")
 	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "keybinds", "apps.lua"), "")
 	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "keybinds", "README.md"), "")
+	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "user.d", "jp.lua"), "")
+	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "user.d", "Not Loaded.lua"), "")
+	writeFile(t, filepath.Join(d.ConfigRoot, "hypr", "user.d", "jp.lua.bak"), "")
 	writeFile(t, filepath.Join(d.Config, "generated", "hypr-kaiki.lua"), "")
 
 	var ids []string
@@ -102,7 +105,7 @@ func TestFilesFindsThemesKeybindsAndGeneratedFilesOnDisk(t *testing.T) {
 	}
 	want := []string{
 		"themes/kage.json", "themes/mine.json",
-		"hypr/hyprland.lua", "hypr/user.lua", "hypr/keybinds/apps.lua", "hypr/keybinds/kaiki.lua",
+		"hypr/hyprland.lua", "hypr/user.lua", "hypr/keybinds/apps.lua", "hypr/keybinds/kaiki.lua", "hypr/user.d/jp.lua",
 		"generated/hypr-kaiki.lua", "hypr/theme.lua", "waybar/theme.css", "kitty/theme.conf", "rofi/theme.rasi", "cache/animations.lua",
 	}
 	if !slices.Equal(ids, want) {

@@ -1,4 +1,4 @@
-package deploy
+package hyprbinds
 
 import (
 	"regexp"
@@ -21,14 +21,29 @@ var (
 	bindKeyName = regexp.MustCompile(`^[A-Za-z0-9_:]{1,40}$`)
 )
 
-// parseHyprBinds finds the hl.bind calls of one Lua file outside comments
-// and strings.
-func parseHyprBinds(src, mod string) []hyprBind {
+// parseBinds finds the hl.bind calls of one Lua file whose key can be read.
+func parseBinds(src, mod string) []Bind {
+	vars := luaStrings(src, mod)
+	var binds []Bind
+	eachBindCall(src, func(_ int, keyExpr, rest string) {
+		if b, ok := newBind(keyExpr, rest, vars, mod); ok {
+			binds = append(binds, b)
+		}
+	})
+	return binds
+}
+
+// luaStrings are the string variables a key may be put together from.
+func luaStrings(src, mod string) map[string]string {
 	vars := map[string]string{"mainMod": mod}
 	for _, m := range luaStringAssign.FindAllStringSubmatch(src, -1) {
 		vars[m[1]] = m[2]
 	}
-	var binds []hyprBind
+	return vars
+}
+
+// eachBindCall visits the hl.bind calls outside comments and strings.
+func eachBindCall(src string, visit func(at int, keyExpr, rest string)) {
 	for i := 0; i < len(src); {
 		if end := luaSkipLexeme(src, i); end > i {
 			i = end
@@ -43,12 +58,9 @@ func parseHyprBinds(src, mod string) []hyprBind {
 			continue
 		}
 		keyExpr, rest, end := luaCallArgs(src, i+len(call)-1)
-		if b, ok := newHyprBind(keyExpr, rest, vars, mod); ok {
-			binds = append(binds, b)
-		}
+		visit(i, keyExpr, rest)
 		i = end
 	}
-	return binds
 }
 
 // luaSkipLexeme returns the end of the comment or string that starts at i,
@@ -138,19 +150,19 @@ func isLuaIdentByte(c byte) bool {
 	return c == '_' || c == '.' || c == ':' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-func newHyprBind(keyExpr, rest string, vars map[string]string, mod string) (hyprBind, bool) {
+func newBind(keyExpr, rest string, vars map[string]string, mod string) (Bind, bool) {
 	keys, ok := evalLuaConcat(keyExpr, vars, mod)
 	if !ok {
-		return hyprBind{}, false
+		return Bind{}, false
 	}
 	b, ok := normalizeBindKeys(keys)
 	if !ok {
-		return hyprBind{}, false
+		return Bind{}, false
 	}
 	if m := luaDescription.FindStringSubmatch(rest); m != nil {
 		// The description goes into a line of the plan; a control character
 		// in it could rewrite what the terminal shows.
-		b.comment = strings.Map(func(r rune) rune {
+		b.Comment = strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) {
 				return -1
 			}
@@ -185,7 +197,7 @@ func evalLuaConcat(expr string, vars map[string]string, mod string) (string, boo
 
 // normalizeBindKeys turns "shift + SUPER + o" into SUPER+SHIFT+O, so the
 // order and case the two files happen to use do not hide a match.
-func normalizeBindKeys(keys string) (hyprBind, bool) {
+func normalizeBindKeys(keys string) (Bind, bool) {
 	var mods []string
 	key := ""
 	for part := range strings.SplitSeq(keys, "+") {
@@ -194,19 +206,19 @@ func normalizeBindKeys(keys string) (hyprBind, bool) {
 			continue
 		}
 		if !bindKeyName.MatchString(part) {
-			return hyprBind{}, false
+			return Bind{}, false
 		}
 		if name := bindModifierName(part); name != "" {
 			mods = append(mods, name)
 			continue
 		}
 		if key != "" {
-			return hyprBind{}, false
+			return Bind{}, false
 		}
 		key = part
 	}
 	if key == "" {
-		return hyprBind{}, false
+		return Bind{}, false
 	}
 	slices.SortFunc(mods, func(a, b string) int {
 		const order = "SUPER CTRL ALT SHIFT"
@@ -217,9 +229,9 @@ func normalizeBindKeys(keys string) (hyprBind, bool) {
 	if len(key) == 1 {
 		shownKey = strings.ToUpper(key)
 	}
-	return hyprBind{
-		id:    strings.Join(append(slices.Clone(mods), strings.ToLower(key)), "+"),
-		shown: strings.Join(append(mods, shownKey), "+"),
+	return Bind{
+		ID:    strings.Join(append(slices.Clone(mods), strings.ToLower(key)), "+"),
+		Shown: strings.Join(append(mods, shownKey), "+"),
 	}, true
 }
 

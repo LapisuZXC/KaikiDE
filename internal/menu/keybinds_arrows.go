@@ -27,7 +27,7 @@ func foldArrows(entries []KeybindEntry) []KeybindEntry {
 			arrows[family] = append(arrows[family], arrow)
 		}
 	}
-	shown := make(map[arrowFamily]bool)
+	shown := make(map[arrowFamily]int)
 	out := make([]KeybindEntry, 0, len(entries))
 	for _, entry := range entries {
 		family, _, ok := parseArrowBind(entry)
@@ -35,10 +35,12 @@ func foldArrows(entries []KeybindEntry) []KeybindEntry {
 			out = append(out, entry)
 			continue
 		}
-		if !shown[family] {
-			shown[family] = true
-			out = append(out, foldedArrowEntry(entry, family))
+		if at, exists := shown[family]; exists {
+			out[at].joinPlace(entry.File, entry.Line)
+			continue
 		}
+		shown[family] = len(out)
+		out = append(out, foldedArrowEntry(entry, family))
 	}
 	return out
 }

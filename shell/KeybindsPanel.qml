@@ -21,6 +21,9 @@ ColumnLayout {
     property string shownQuery: ""
     property bool loaded: false
     property string loadError: ""
+    // What came of opening the selected bind's file.
+    property string openNote: ""
+    property bool openFailed: false
     // Hyprland gave no binds, so kaikid answered with the shipped defaults.
     property bool showsDefaults: false
 
@@ -279,6 +282,12 @@ ColumnLayout {
 
     function handleKey(event) {
         var all;
+        // Ctrl is no typing, so this one works with text in the field as well.
+        if (event.modifiers === Qt.ControlModifier && kaiki.shortcutKey(event) === Qt.Key_E) {
+            openSelectedFile();
+            event.accepted = true;
+            return;
+        }
         switch (event.key) {
         case Qt.Key_Up: step(-1); break;
         case Qt.Key_Down: step(1); break;
@@ -298,6 +307,21 @@ ColumnLayout {
         event.accepted = true;
     }
 
+    // Opens the file the selected bind is written in. Its id is one of
+    // v1/config.files, the only thing v1/config.open takes.
+    function openSelectedFile() {
+        var entry = selectedEntry;
+        if (!entry || !entry.file) return;
+        kaiki.call("v1/config.open", { id: entry.file, line: entry.line || 0 }, function(res, err) {
+            // The answer to a bind that is no longer selected would stand under another one.
+            if (selectedEntry !== entry) return;
+            openFailed = !!err;
+            openNote = err ? "Could not open it: " + (err.message || String(err)) : "Opened with " + res.opens_with + ".";
+        });
+    }
+
+    onSelectedEntryChanged: openNote = ""
+
     // What the selected bind is, beyond what its row shows.
     function details(e) {
         var parts = [[e.group, e.subgroup].filter(function(s) { return !!s; }).join(" › ")];
@@ -312,6 +336,10 @@ ColumnLayout {
             parts.push(others.length > 0 ? "the same key also runs: " + others.join(", ") : "the key has another bind");
         }
         return parts.filter(function(s) { return s !== ""; }).join(" · ");
+    }
+
+    function hint(moves, hasFile) {
+        return moves + " · Tab next group" + (hasFile ? " · Ctrl+E open its file" : "") + " · Esc close";
     }
 
     spacing: 8
@@ -555,7 +583,8 @@ ColumnLayout {
     // The selected bind in full, and the keys of the board.
     GridLayout {
         Layout.fillWidth: true
-        columns: hintText.implicitWidth + 300 <= panel.width ? 2 : 1
+        // By the longest hint, so that a bind without a file does not move the strip.
+        columns: longestHint.width + 300 <= panel.width ? 2 : 1
         columnSpacing: 20
         rowSpacing: 4
 
@@ -582,13 +611,56 @@ ColumnLayout {
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
             }
+            // The line stays when there is no file, so the strip keeps its height.
+            Flow {
+                width: parent.width
+                spacing: 8
+
+                Text {
+                    id: fileText
+                    readonly property string file: panel.selectedEntry && panel.selectedEntry.file ? panel.selectedEntry.file : ""
+                    width: Math.min(implicitWidth, parent.width)
+                    textFormat: Text.PlainText
+                    text: file || " "
+                    color: fileMouse.containsMouse ? kaiki.fg0 : kaiki.noteColor
+                    font.family: kaiki.fontUI
+                    font.pixelSize: 11
+                    font.underline: file !== ""
+                    elide: Text.ElideMiddle
+
+                    MouseArea {
+                        id: fileMouse
+                        anchors.fill: parent
+                        enabled: fileText.file !== ""
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.openSelectedFile()
+                    }
+                }
+                Text {
+                    width: Math.min(implicitWidth, parent.width)
+                    visible: panel.openNote !== ""
+                    textFormat: Text.PlainText
+                    text: panel.openNote
+                    color: panel.openFailed ? kaiki.err : kaiki.fg1
+                    font.family: kaiki.fontUI
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+
+        TextMetrics {
+            id: longestHint
+            font: hintText.font
+            text: panel.hint("↑↓←→ move", true)
         }
 
         Text {
             id: hintText
             Layout.alignment: Qt.AlignRight | Qt.AlignBottom
             textFormat: Text.PlainText
-            text: (searchInput.text !== "" ? "↑↓ next match" : panel.columnCount > 1 ? "↑↓←→ move" : "↑↓ move") + " · Tab next group · Esc close"
+            text: panel.hint(searchInput.text !== "" ? "↑↓ next match" : panel.columnCount > 1 ? "↑↓←→ move" : "↑↓ move", !!panel.selectedEntry && !!panel.selectedEntry.file)
             color: kaiki.noteColor
             font.family: kaiki.fontUI
             font.pixelSize: 11
