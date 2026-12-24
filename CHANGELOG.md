@@ -4,6 +4,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Keybind board:** a group named `Tools` has its mark in the Kaiki style, 工.
+
 ### Performance
 - **The language button** in the bar waits for Hyprland and fcitx5 to announce a switch instead of asking them 2.5 times a second: some 6 wakeups a second instead of 130.
 
