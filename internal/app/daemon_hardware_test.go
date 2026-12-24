@@ -323,9 +323,13 @@ var (
 
 func TestDaemonRunsWithoutItsHardware(t *testing.T) {
 	env := setupSoundEnv(t)
+	// The socket answers before the device loops start, so a stop right after
+	// an answer could come before kaikid has looked for its hardware.
+	var asked sync.WaitGroup
+	asked.Add(2)
 	stop := startHardwareDaemon(t, env, app.Hardware{
-		UEvents: func() (uevent.Conn, error) { return nil, errNoNetlink },
-		System:  func() (app.SystemBus, error) { return nil, errNoBus },
+		UEvents: func() (uevent.Conn, error) { asked.Done(); return nil, errNoNetlink },
+		System:  func() (app.SystemBus, error) { asked.Done(); return nil, errNoBus },
 	})
 	c := dialTestDaemon(t, env.sock)
 	if got := playOutcome(t, c, map[string]any{"event": "screen-capture"}); got != "played" {
@@ -333,6 +337,7 @@ func TestDaemonRunsWithoutItsHardware(t *testing.T) {
 	}
 	_ = c.Close()
 
+	asked.Wait()
 	log := stop()
 	for _, want := range []string{
 		"kaikid: no USB sounds: socket: operation not permitted\n",
