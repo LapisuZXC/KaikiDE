@@ -116,7 +116,7 @@ func TestListFontsNamesTheLayerOfEachFont(t *testing.T) {
 	}
 
 	size := 13
-	cat, err = svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter", Size: &size}, false)
+	cat, err = svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter", Size: &size}, theme.FontsReset{})
 	if err != nil {
 		t.Fatalf("ApplyFonts: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestListFontsNamesTheLayerOfEachFont(t *testing.T) {
 		t.Errorf("sources with an override = %+v, want %+v", cat.Sources, want)
 	}
 
-	cat, err = svc.ApplyFonts(ctx, "", theme.FontConfig{}, true)
+	cat, err = svc.ApplyFonts(ctx, "", theme.FontConfig{}, theme.FontsReset{Theme: true})
 	if err != nil {
 		t.Fatalf("reset: %v", err)
 	}

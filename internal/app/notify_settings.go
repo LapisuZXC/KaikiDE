@@ -64,7 +64,7 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 	if !requireNoArgs(fs.Args(), notifySettingsUsage, stderr) {
 		return notify.SettingsPatch{}, false, false
 	}
-	patch := notify.SettingsPatch{Reset: *reset}
+	patch := notify.SettingsPatch{Reset: notify.Reset{All: *reset}}
 	var ok bool
 	if patch.History, ok = optionalBoolFlag(*history, "kaiki notify settings", "history", stderr); !ok {
 		return notify.SettingsPatch{}, false, false

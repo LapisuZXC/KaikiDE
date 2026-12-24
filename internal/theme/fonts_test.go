@@ -86,7 +86,7 @@ func TestPerThemeFontPersistenceSwitchAndReset(t *testing.T) {
 	}
 
 	sz := 12
-	cat, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter", Mono: "Iosevka Nerd Font", Size: &sz}, false)
+	cat, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter", Mono: "Iosevka Nerd Font", Size: &sz}, theme.FontsReset{})
 	if err != nil {
 		t.Fatalf("ApplyFonts yomi: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestPerThemeFontPersistenceSwitchAndReset(t *testing.T) {
 	}
 
 	// Reset yomi to theme defaults.
-	resetCat, err := svc.ApplyFonts(ctx, "yomi", theme.FontConfig{}, true)
+	resetCat, err := svc.ApplyFonts(ctx, "yomi", theme.FontConfig{}, theme.FontsReset{Theme: true})
 	if err != nil {
 		t.Fatalf("reset ApplyFonts: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestFontImportListAndDeleteCleanup(t *testing.T) {
 	}
 
 	// Bind active theme UI font to Custom Sans, then remove CustomSans.ttf from disk + fc-list.
-	if _, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Custom Sans"}, false); err != nil {
+	if _, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Custom Sans"}, theme.FontsReset{}); err != nil {
 		t.Fatalf("ApplyFonts Custom Sans: %v", err)
 	}
 	runner.mu.Lock()

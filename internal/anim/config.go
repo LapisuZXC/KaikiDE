@@ -380,39 +380,6 @@ func (s *Service) SaveConfig(cfg Config) error {
 	return writeFileAtomic(path, append(raw, '\n'), 0o600)
 }
 
-// UpdateConfigForTheme merges patch into anim.json and records the result as
-// themeID's preset, leaving the presets of other themes alone.
-//
-// The merge starts from the file on disk, so a caller names only what it
-// changes and cannot write back a stale copy of the rest. A file that does not
-// parse is an error and stays as the user left it. A patch that changes
-// nothing writes nothing: choosing the value already in effect must not turn a
-// theme's defaults into a saved override.
-func (s *Service) UpdateConfigForTheme(themeID string, patch ThemePreset) (Config, error) {
-	if err := patch.Validate(); err != nil {
-		return Config{}, err
-	}
-	cur, err := s.LoadConfig()
-	if err != nil {
-		return Config{}, err
-	}
-	next := cur.WithPreset(patch)
-	if next.ToPreset().equal(cur.ToPreset()) {
-		return cur, nil
-	}
-	next.Themes = maps.Clone(cur.Themes)
-	if themeID != "" {
-		if next.Themes == nil {
-			next.Themes = make(map[string]ThemePreset)
-		}
-		next.Themes[themeID] = next.ToPreset()
-	}
-	if err := s.SaveConfig(next); err != nil {
-		return Config{}, err
-	}
-	return next, nil
-}
-
 // ResetThemeOverride removes any custom override for themeID and applies DefaultConfig overlaid with themeDefault.
 func (s *Service) ResetThemeOverride(themeID string, themeDefault ThemePreset) (Config, error) {
 	if err := themeDefault.Validate(); err != nil {

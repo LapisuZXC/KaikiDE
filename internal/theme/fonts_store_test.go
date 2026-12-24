@@ -42,11 +42,11 @@ func TestBrokenFontsStoreIsAnErrorAndIsNotOverwritten(t *testing.T) {
 	} {
 		writeRawFile(t, fontsFile, []byte(broken))
 
-		_, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, false)
+		_, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, theme.FontsReset{})
 		if !errors.Is(err, theme.ErrInvalidFontsStore) || !strings.Contains(err.Error(), "fonts.json") {
 			t.Errorf("ApplyFonts over %q: err = %v, want ErrInvalidFontsStore naming the file", broken, err)
 		}
-		if _, err := svc.ApplyFonts(ctx, "", theme.FontConfig{}, true); !errors.Is(err, theme.ErrInvalidFontsStore) {
+		if _, err := svc.ApplyFonts(ctx, "", theme.FontConfig{}, theme.FontsReset{Theme: true}); !errors.Is(err, theme.ErrInvalidFontsStore) {
 			t.Errorf("reset over %q: err = %v, want ErrInvalidFontsStore", broken, err)
 		}
 		if got := readFileStr(t, fontsFile); got != broken {
@@ -61,7 +61,7 @@ func TestBrokenFontsStoreIsAnErrorAndIsNotOverwritten(t *testing.T) {
 
 	// Once repaired, a change keeps the other themes' entries.
 	writeRawFile(t, fontsFile, []byte(`{"themes": {"kage": {"ui": "Inter"}}}`))
-	if _, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, false); err != nil {
+	if _, err := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, theme.FontsReset{}); err != nil {
 		t.Fatalf("ApplyFonts after repair: %v", err)
 	}
 	if got := readFileStr(t, fontsFile); !strings.Contains(got, `"kage"`) || !strings.Contains(got, `"yomi"`) {
@@ -79,7 +79,7 @@ func TestSavedChangeWithABrokenTargetSaysItIsSaved(t *testing.T) {
 	ctx := context.Background()
 
 	radius := 3
-	_, fontErr := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, false)
+	_, fontErr := svc.ApplyFonts(ctx, "", theme.FontConfig{UI: "Inter"}, theme.FontsReset{})
 	_, uiErr := svc.ApplyUI(ctx, "", theme.UIOverride{Radius: &radius}, theme.UIReset{})
 	for name, err := range map[string]error{"fonts": fontErr, "ui": uiErr} {
 		if !errors.Is(err, theme.ErrTargetFailed) || errors.Is(err, theme.ErrInvalidFont) {
