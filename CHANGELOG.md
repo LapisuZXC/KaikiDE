@@ -4,9 +4,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
-- **Keybind board:** a group named `Tools` has its mark in the Kaiki style, 工.
+- **The Japanese of the Kaiki style** is whole words now, as long as each word is: 設定 beside Settings, 早見表 beside the keybind board, and on the board 怪奇 for Kaiki, アプリ for Apps, メディア for Media, スクショ for Screenshots, 本体 for System, 窓 for Windows, 作業場 for Workspaces. A group named `Tools` has one too, 道具. On the keybind board the word now closes the line of its group at the right, so group names line up. A mark of your own group is a Japanese word of up to eight kanji and kana, ー and ・ included: `[Japanese:日本] ...`, `[Games:あそび] ...`.
+- **KaikiDE knows which packs are installed.** `kaiki pack list` without a source shows them. A pack that would overwrite another pack's file is refused unless you pass `--take-over`, `kaiki deploy rollback` keeps pack files you edited since (a theme switch is no edit), and Hyprland reloads after a pack or a rollback changed its binds. Apply a pack you already have once more to record it. If you applied it with 0.4 and switched themes since, a rollback keeps its `anim.json` and `overlay.json`: 0.4 left no record that tells the switch from an edit.
+- **Clipboard history** shows a small preview of every copied picture.
 
 ### Performance
+
 - **The language button** in the bar waits for Hyprland and fcitx5 to announce a switch instead of asking them 2.5 times a second: some 6 wakeups a second instead of 130.
 
 ## 0.4.0

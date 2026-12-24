@@ -73,6 +73,18 @@ func (d *daemonRuntime) registerAssetsHandlers() {
 	d.srv.Handle(protocol.MethodAssetsImport, d.rpcAssetsImport)
 }
 
+func (d *daemonRuntime) rpcClipThumb(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p clipLineParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	uri, err := d.menuSvc.ClipThumb(ctx, p.RawLine)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return map[string]string{"data_uri": uri}, nil
+}
+
 func (d *daemonRuntime) registerClipHandlers() {
 	d.srv.Handle(protocol.MethodClipList, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		items, err := d.menuSvc.ClipList(ctx)
@@ -81,6 +93,7 @@ func (d *daemonRuntime) registerClipHandlers() {
 		}
 		return items, nil
 	})
+	d.srv.Handle(protocol.MethodClipThumb, d.rpcClipThumb)
 	d.srv.Handle(protocol.MethodClipCopy, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p clipLineParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {

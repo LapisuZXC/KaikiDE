@@ -1,24 +1,30 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 )
 
-const packListUsage = "Usage: kaiki pack [--json] list <dir|archive.tar.gz|git-url>"
+const packListUsage = "Usage: kaiki pack [--json] list [<dir|archive.tar.gz|git-url>]"
 
-// runPackList shows what --pack can name, so nobody has to browse the shared
-// repository to find out. It only reads: a git URL is cloned and deleted.
-func runPackList(ctx context.Context, args []string, asJSON bool, stdout, stderr io.Writer) int {
+// runPackList shows the installed packs, or, given a source, what --pack can
+// name, so nobody has to browse the shared repository to find out. It only
+// reads: a git URL is cloned and deleted.
+func runPackList(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if fs.NArg() == 0 {
+		return runInstalledPacks(svc, asJSON, stdout, stderr)
 	}
 	if fs.NArg() != 1 {
 		_, _ = fmt.Fprintln(stderr, packListUsage)
@@ -39,6 +45,50 @@ func runPackList(ctx context.Context, args []string, asJSON bool, stdout, stderr
 		_, _ = fmt.Fprintf(stderr, "kaiki pack list: %q is skipped: a pack folder is named with lowercase letters, digits and '-'\n", "packs/"+name)
 	}
 	return writeOutput(stdout, stderr, asJSON, listing.Packs, func(w io.Writer) { formatPackList(w, src, listing) })
+}
+
+func runInstalledPacks(svc *deploy.Service, asJSON bool, stdout, stderr io.Writer) int {
+	packs, err := svc.InstalledPacks()
+	if err != nil {
+		return deployError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, packs, func(w io.Writer) { formatInstalledPacks(w, packs) })
+}
+
+func formatInstalledPacks(w io.Writer, packs []deploy.InstalledPack) {
+	if len(packs) == 0 {
+		_, _ = fmt.Fprintln(w, "No installed packs are recorded; one applied before kaiki kept records is recorded when you apply it again")
+		return
+	}
+	_, _ = fmt.Fprintln(w, "Installed packs:")
+	rows := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	for _, p := range packs {
+		if p.Error != "" {
+			_, _ = fmt.Fprintf(rows, "  %s\t-\t%s\t%s\n", p.Name, p.Status, p.Error)
+			continue
+		}
+		source := p.Source
+		if p.Pack != "" {
+			source = p.Pack + " from " + p.Source
+		}
+		_, _ = fmt.Fprintf(rows, "  %s\t%s\t%s\t%s\t%s\n", p.Name, cmp.Or(p.PackVersion, "-"), p.Status, fileCount(p.Files), source+lostFiles(p))
+	}
+	_ = rows.Flush()
+}
+
+// lostFiles explains a count lower than the pack brought.
+func lostFiles(p deploy.InstalledPack) string {
+	if len(p.LostTo) == 0 {
+		return ""
+	}
+	return " (files taken over by " + strings.Join(p.LostTo, ", ") + ")"
+}
+
+func fileCount(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
 }
 
 func formatPackList(w io.Writer, src string, listing deploy.PackListing) {

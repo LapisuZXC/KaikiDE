@@ -45,8 +45,10 @@ func TestSnapshotsInTheSameTickStayApart(t *testing.T) {
 	if first.SnapshotID > second.SnapshotID {
 		t.Errorf("ids sort %q after %q: the latest must sort last", first.SnapshotID, second.SnapshotID)
 	}
-	if _, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: first.SnapshotID}); err != nil {
-		t.Fatal(err)
+	for _, id := range []string{second.SnapshotID, first.SnapshotID} {
+		if _, err := svc.Rollback(ctx, deploy.RollbackOptions{SnapshotID: id}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := readStr(t, userLua); got != "-- mine\n" {
 		t.Errorf("rollback of the first apply restored %q, want the user's own file", got)
