@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"cmp"
 	"fmt"
 	"net/url"
 	"path"
@@ -9,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
@@ -28,6 +28,13 @@ type packClaim struct {
 	taken map[string]bool
 	// snapshotID is the snapshot of this apply, once it is taken.
 	snapshotID string
+	// ops are all files of the apply, those of the package lists included.
+	ops []packOp
+	// oldLists says the receipt is from before package names were recorded, so
+	// the snapshots have to tell which of them the pack brought.
+	oldLists bool
+	// copies are earlier versions this claim needs from other packs.
+	copies []receipt.PriorCopy
 }
 
 func (s *Service) stateDir() string {
@@ -90,7 +97,12 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 	if err != nil {
 		return nil, fmt.Errorf("%w; move that file away and apply the pack again to record it anew", err)
 	}
+	if old.Removing != "" {
+		// Its receipt names files that are gone or another pack's again.
+		return nil, fmt.Errorf("%w: run kaiki pack remove %s once more, then apply the pack", ErrRemovalPending, rep.PackID)
+	}
 	claim := &packClaim{
+		ops:     ops,
 		written: make(map[string]string, len(ops)),
 		taken:   make(map[string]bool),
 		rec: receipt.Receipt{
@@ -107,15 +119,25 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 	if err := claim.addFiles(ops, old); err != nil {
 		return nil, err
 	}
-	claim.rec.CreatedDirs = claim.createdDirs(old)
-	claim.rec.ConfigSkipped = skippedConfigDirs(old, rep)
 	if err := s.settleOwners(claim, opts.TakeOver, rep); err != nil {
 		return nil, err
 	}
 	claim.rec.LostTo = slices.DeleteFunc(slices.Clone(old.LostTo), func(name string) bool {
 		return slices.ContainsFunc(rep.TakenOver, func(t TakenPath) bool { return t.Pack == name })
 	})
-	return claim, nil
+	return claim, s.claimShared(claim, old, known, rep)
+}
+
+// claimShared records what the pack does where it is not alone: directories,
+// package lists, and app configs with files of the user's.
+func (s *Service) claimShared(claim *packClaim, old receipt.Receipt, known bool, rep *PackReport) (err error) {
+	claim.rec.CreatedDirs = claim.createdDirs(old)
+	claim.rec.ConfigSkipped = skippedConfigDirs(old, rep)
+	if err := claim.claimLists(old, known && !old.ListsRecorded, rep); err != nil {
+		return err
+	}
+	claim.rec.ConfigDirs, err = s.sharedConfigDirs(claim.ops, old)
+	return err
 }
 
 func sourceOf(r receipt.Receipt) string {
@@ -166,9 +188,7 @@ func (c *packClaim) createdDirs(old receipt.Receipt) []string {
 		paths = append(paths, p)
 	}
 	dirs := append(missingParentDirs(paths), old.CreatedDirs...)
-	slices.SortFunc(dirs, func(a, b string) int {
-		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
-	})
+	sortDeepestFirst(dirs)
 	return slices.Compact(dirs)
 }
 
@@ -195,11 +215,15 @@ func (s *Service) settleOwners(claim *packClaim, takeOver bool, rep *PackReport)
 	for _, b := range broken {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("cannot check whether pack %q owns a file of this pack: %v", b.Name, b.Err))
 	}
+	guard := s.packWriteGuard()
 	for _, other := range others {
 		if other.Name == claim.rec.Name {
 			continue
 		}
-		rep.TakenOver = append(rep.TakenOver, claim.takeFrom(other)...)
+		if err := claim.awaitsRemoval(other); err != nil {
+			return err
+		}
+		rep.TakenOver = append(rep.TakenOver, claim.takeFrom(guard, other)...)
 	}
 	if len(rep.TakenOver) > 0 && !takeOver {
 		return ownedError(rep.TakenOver)
@@ -207,12 +231,28 @@ func (s *Service) settleOwners(claim *packClaim, takeOver bool, rep *PackReport)
 	return nil
 }
 
+// awaitsRemoval refuses to write what a removal that was cut short still names:
+// the file may be the pack's, the user's or an earlier owner's again, and only
+// finishing the removal settles which.
+func (c *packClaim) awaitsRemoval(r receipt.Receipt) error {
+	if r.Removing == "" || !slices.ContainsFunc(r.Files, func(f receipt.File) bool { return c.written[f.Path] != "" }) {
+		return nil
+	}
+	return fmt.Errorf("%w: run kaiki pack remove %s once more, then apply the pack", ErrRemovalPending, r.Name)
+}
+
 // takeFrom moves the files of other that this pack writes too to this pack.
-func (c *packClaim) takeFrom(other receipt.Receipt) []TakenPath {
+func (c *packClaim) takeFrom(guard *writeguard.Guard, other receipt.Receipt) []TakenPath {
 	var taken []TakenPath
 	for _, f := range other.Files {
 		if c.written[f.Path] != "" {
 			c.taken[f.Path] = true
+			// Had this pack owned the file before other did, that part of the
+			// line is over: it starts anew with what stands there now.
+			was, copies := receipt.Unlink(other.Name, f, c.rec.Name)
+			c.copies = append(c.copies, copies...)
+			i := slices.IndexFunc(c.rec.Files, func(own receipt.File) bool { return own.Path == f.Path })
+			c.rec.Files[i].TakenFrom = &receipt.Taken{Pack: other.Name, File: was, Edited: packFileChanged(guard, f)}
 			taken = append(taken, TakenPath{Path: f.Path, Pack: other.Name})
 		}
 	}
@@ -242,6 +282,10 @@ func ownedError(taken []TakenPath) error {
 // all before its first file. The packs that lose a file are saved first: cut
 // short in between, a file has no owner for a moment, never two.
 func (s *Service) openClaim(claim *packClaim, label string) error {
+	// keepPriors reads the copies that the earlier owners are given here.
+	if err := s.copyPriors(claim.copies); err != nil {
+		return err
+	}
 	if err := s.keepPriors(claim, label); err != nil {
 		return err
 	}
@@ -266,8 +310,8 @@ type InstalledPack struct {
 	Source      string `json:"source,omitempty"`
 	// Pack is the folder of packs/ in Source, for a shared repository.
 	Pack string `json:"pack,omitempty"`
-	// Status is installed, pending (an apply that did not finish) or
-	// unreadable, and Error then says why.
+	// Status is installed, pending (an apply that did not finish), removing (a
+	// removal that did not) or unreadable, and Error then says why.
 	Status  string `json:"status"`
 	Enabled bool   `json:"enabled"`
 	// Files is how many files the pack owns.
@@ -285,6 +329,9 @@ func (s *Service) InstalledPacks() ([]InstalledPack, error) {
 	}
 	packs := make([]InstalledPack, 0, len(receipts)+len(broken))
 	for _, r := range receipts {
+		if r.Removing != "" {
+			r.Status = "removing"
+		}
 		packs = append(packs, InstalledPack{
 			Name: r.Name, PackVersion: r.PackVersion, Source: r.Source, Pack: r.Pack,
 			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files), LostTo: r.LostTo,

@@ -61,6 +61,11 @@ var (
 	// ErrLaterRun is returned when a rollback would undo a run from under a
 	// later one that changed the same pack files.
 	ErrLaterRun = errors.New("a later run changed the same files")
+	// ErrRemovalPending is returned when an apply would write files of a pack
+	// whose removal was cut short.
+	ErrRemovalPending = errors.New("the removal of a pack did not finish")
+	// ErrPackNotInstalled is returned when there is no receipt of the pack to remove.
+	ErrPackNotInstalled = errors.New("no installed pack is recorded under that name")
 )
 
 // Runner executes external commands needed during deploy or status checks.
@@ -332,6 +337,10 @@ type BackupEntry struct {
 	// KaikiWrote says the write ledger knew the file, as it was before the run,
 	// for KaikiDE's own output.
 	KaikiWrote bool `json:"kaiki_wrote,omitempty"`
+	// RestoredSHA256 is what the removal of a pack left in the file: the version
+	// from before the pack, a saved edit, or a package list without the pack's
+	// names. Unlike WrittenSHA256 it is not KaikiDE's own output.
+	RestoredSHA256 string `json:"restored_sha256,omitempty"`
 }
 
 // SnapshotManifest stores the reversible state captured before a deploy apply run.

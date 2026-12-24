@@ -692,23 +692,37 @@ func buildPackPayload(op packOp) ([]byte, error) {
 func mergePackageList(existing, incoming []byte) []byte {
 	seen := make(map[string]struct{})
 	var lines []string
-	appendUnique := func(raw []byte) {
-		for line := range strings.SplitSeq(string(raw), "\n") {
-			trimmed := strings.TrimSpace(line)
-			if trimmed == "" {
-				continue
-			}
-			if _, ok := seen[trimmed]; ok {
-				continue
-			}
-			seen[trimmed] = struct{}{}
-			lines = append(lines, trimmed)
+	for _, line := range listLines(existing) {
+		seen[line] = struct{}{}
+	}
+	for _, line := range listLines(incoming) {
+		if _, ok := seen[line]; !ok {
+			lines = append(lines, line)
 		}
 	}
-	appendUnique(existing)
-	appendUnique(incoming)
-	if len(lines) == 0 {
-		return nil
+	return appendListLines(existing, lines)
+}
+
+// listLines are the lines of a package list, each once, blank ones left out.
+func listLines(raw []byte) []string {
+	var lines []string
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !slices.Contains(lines, line) {
+			lines = append(lines, line)
+		}
 	}
-	return []byte(strings.Join(lines, "\n") + "\n")
+	return lines
+}
+
+// appendListLines leaves what is in the list byte for byte, so that taking the
+// lines out again gives the user's file back.
+func appendListLines(existing []byte, lines []string) []byte {
+	if len(lines) == 0 {
+		return existing
+	}
+	out := slices.Clone(existing)
+	if len(out) > 0 && out[len(out)-1] != '\n' {
+		out = append(out, '\n')
+	}
+	return append(out, strings.Join(lines, "\n")+"\n"...)
 }

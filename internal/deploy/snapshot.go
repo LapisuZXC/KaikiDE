@@ -69,6 +69,10 @@ type snapshotTarget struct {
 	receipt bool
 	// kaikiWrote is BackupEntry.KaikiWrote.
 	kaikiWrote bool
+	// restored is BackupEntry.RestoredSHA256.
+	restored string
+	// untouched says the run leaves the file as it is and only names it.
+	untouched bool
 }
 
 func plainTargets(paths []string) []snapshotTarget {
@@ -125,10 +129,14 @@ func missingParentDirs(targetPaths []string) []string {
 			dirs = append(dirs, dir)
 		}
 	}
+	sortDeepestFirst(dirs)
+	return dirs
+}
+
+func sortDeepestFirst(dirs []string) {
 	slices.SortFunc(dirs, func(a, b string) int {
 		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
 	})
-	return dirs
 }
 
 // removeCreatedDirs deletes the directories the run created that are empty
@@ -143,7 +151,7 @@ func removeCreatedDirs(dirs []string) {
 
 func backupTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntry, error) {
 	cleanTarget := filepath.Clean(target.path)
-	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt, KaikiWrote: target.kaikiWrote}
+	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt, KaikiWrote: target.kaikiWrote, RestoredSHA256: target.restored}
 	info, err := os.Stat(cleanTarget)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

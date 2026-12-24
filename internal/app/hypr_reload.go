@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -9,10 +10,40 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
+
+// packsChangedTimeout bounds the word to kaikid: the files are in place, and
+// the command must not wait for a daemon that does not answer.
+const packsChangedTimeout = 2 * time.Second
+
+// refreshAfterPack brings the session in line with the files a pack apply, a
+// pack removal or a rollback changed: Hyprland first, so that a shell kaikid
+// then tells about the change reads the binds as they are now.
+func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr io.Writer) {
+	if !slices.ContainsFunc(actions, func(a deploy.ActionResult) bool { return slices.Contains(changedStatuses(), a.Status) }) {
+		return
+	}
+	reloadHyprAfter(ctx, actions, stderr)
+	ctx, cancel := context.WithTimeout(ctx, packsChangedTimeout)
+	defer cancel()
+	// Without kaikid nobody is listening, and one from before this method
+	// refuses it. Neither is the user's concern.
+	_, _ = tryDaemonCall(ctx, protocol.MethodPacksChanged, nil, nil)
+}
+
+func changedStatuses() []string { return []string{"applied", "restored", "removed", "changed"} }
+
+func (d *daemonRuntime) registerPacksHandlers() {
+	d.srv.Handle(protocol.MethodPacksChanged, func(context.Context, json.RawMessage) (any, *protocol.RPCError) {
+		d.publishEvent(protocol.TopicPacks, "changed", nil)
+		return struct{}{}, nil
+	})
+}
 
 // reloadHyprAfter has the Hyprland of this session read its config again when
 // the actions of a pack apply or a rollback changed a file of it, so new binds
@@ -37,7 +68,7 @@ func reloadHyprAfter(ctx context.Context, actions []deploy.ActionResult, stderr 
 }
 
 func changedHyprConfig(a deploy.ActionResult) bool {
-	if !slices.Contains([]string{"applied", "restored", "removed"}, a.Status) {
+	if !slices.Contains(changedStatuses(), a.Status) {
 		return false
 	}
 	root := kaikiConfigRoot()

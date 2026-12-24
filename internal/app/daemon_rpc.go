@@ -27,6 +27,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerOverlayHandlers()
 	d.registerClipHandlers()
 	d.registerKeybindsHandlers()
+	d.registerPacksHandlers()
 	d.registerLangHandlers()
 	d.registerNotifyHandlers()
 	d.registerNotifyRuleHandlers()

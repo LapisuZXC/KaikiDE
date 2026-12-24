@@ -17,6 +17,8 @@ import (
 // Service orchestrates declarative KaikiDE deployment, status reporting, and rollback.
 type Service struct {
 	deps Deps
+	// beforeStage lets a test stop a pack removal between two of its stages.
+	beforeStage func(stage string) error
 }
 
 // New constructs a Service with safe defaults applied to Deps.

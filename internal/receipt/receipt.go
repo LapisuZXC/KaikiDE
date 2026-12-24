@@ -54,8 +54,37 @@ type Receipt struct {
 	CreatedDirs []string `json:"created_dirs,omitempty"`
 	// ConfigSkipped are the config/<dir> directories the pack stayed out of.
 	ConfigSkipped []string `json:"config_skipped,omitempty"`
+	// ConfigDirs are the config/<dir> directories the pack went into although
+	// the user had files there.
+	ConfigDirs []ConfigDir `json:"config_dirs,omitempty"`
 	// LostTo are the packs that took files of this one over.
 	LostTo []string `json:"lost_to,omitempty"`
+	// ListsRecorded says Lists is complete. A receipt from before it existed
+	// cannot tell which package names the pack brought.
+	ListsRecorded bool   `json:"lists_recorded,omitempty"`
+	Lists         []List `json:"lists,omitempty"`
+	// Removing is the snapshot of a removal that has started. Until it is done
+	// the receipt is pending.
+	Removing string `json:"removing,omitempty"`
+}
+
+// ConfigDir is a directory the pack shares with files of the user's.
+type ConfigDir struct {
+	Path string `json:"path"`
+	// Beside are the files that were there before the pack and that it did not
+	// replace, relative to Path.
+	Beside []string `json:"beside,omitempty"`
+}
+
+// List is what the pack did to a package list, which no pack owns. Lines are
+// kept as they stand in the file, comments included.
+type List struct {
+	Path string `json:"path"`
+	// Lines is all the pack brought, Added the part that was not there before.
+	Lines []string `json:"lines"`
+	Added []string `json:"added,omitempty"`
+	// Dropped are the lines a pack with "strategy": "replace" took out.
+	Dropped []string `json:"dropped,omitempty"`
 }
 
 // File is one file a pack owns.
@@ -67,6 +96,18 @@ type File struct {
 	SHA256 string `json:"sha256"`
 	// Prior is what the pack replaced; nil when there was no file.
 	Prior *Prior `json:"prior,omitempty"`
+	// TakenFrom is the record of the pack that owned the file before, for a
+	// file that was taken over. It goes back there when this pack is removed.
+	TakenFrom *Taken `json:"taken_from,omitempty"`
+}
+
+// Taken is a file as the receipt of Pack had it.
+type Taken struct {
+	Pack string `json:"pack"`
+	File File   `json:"file"`
+	// Edited says the user had changed the file by the time it was taken over,
+	// so what stood there was not only Pack's.
+	Edited bool `json:"edited,omitempty"`
 }
 
 // Prior names a saved copy by its content, so a receipt holds no path that

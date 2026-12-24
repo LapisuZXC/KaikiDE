@@ -74,6 +74,11 @@ func formatInstalledPacks(w io.Writer, packs []deploy.InstalledPack) {
 		_, _ = fmt.Fprintf(rows, "  %s\t%s\t%s\t%s\t%s\n", p.Name, cmp.Or(p.PackVersion, "-"), p.Status, fileCount(p.Files), source+lostFiles(p))
 	}
 	_ = rows.Flush()
+	for _, p := range packs {
+		if p.Status == "removing" {
+			_, _ = fmt.Fprintf(w, "The removal of %[1]s did not finish; finish it with: kaiki pack remove %[1]s\n", p.Name)
+		}
+	}
 }
 
 // lostFiles explains a count lower than the pack brought.

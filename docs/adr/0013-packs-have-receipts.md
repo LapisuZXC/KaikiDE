@@ -16,15 +16,16 @@ pacman and the dotfile managers that remove cleanly solve this the same way: a f
 
 1. **One receipt per pack,** a JSON file in `~/.local/state/kaiki/packs/`. It names the files the pack wrote, their hashes and a saved copy of what each replaced. It is written as `pending` before the first file and as `installed` after the last, so an interrupted apply is visible and is finished by applying again.
 2. **One owner per file.** This narrows ADR-0007's "replace": a pack replaces the user's file, as before, but another pack's only with `--take-over`.
-3. **Shared files have no owner.** The package lists are merged from the user and every pack, and the bar file is generated from all plugins. A pack adds to them and never owns them.
+3. **Shared files have no owner,** but the receipt notes the lines a pack added to the package lists, so a removal can take them out. The package lists are merged from the user and every pack, and the bar file is generated from all plugins. A pack adds to them and never owns them.
 4. **Installed packs are adopted by applying them again.** There is no separate command.
 5. **A rollback includes the receipts** and keeps the pack files the user changed. KaikiDE's own rewrites, a theme switch above all, are recorded in the write ledger and are no edit; a change made in the settings hub is one. Exempting `anim.json` and `overlay.json` altogether was rejected, as it would lose real edits. A run cannot be undone from under a later one that changed the same pack files: any order that is allowed leaves receipts that are true.
-6. **A receipt that cannot be read is reported and left alone.** It may be damaged or from a newer KaikiDE, and it may be the only record.
-7. **Boundaries.** `internal/receipt` reads and writes records and knows nothing of packs' contents. `internal/deploy` plans and executes. Reloading Hyprland stays in `internal/app`.
+6. **A removal undoes the receipt, not the runs.** Unchanged files go or make way for their `prior`; an edited file stays, or is moved to where nothing loads it when leaving it would keep the pack running. A `config/<dir>` goes or stays whole. A file that was taken over returns to its earlier owner, so packs can be removed in any order. The receipt goes last, and a removal that was cut short is finished by running it again.
+7. **A receipt that cannot be read is reported and left alone.** It may be damaged or from a newer KaikiDE, and it may be the only record.
+8. **Boundaries.** `internal/receipt` reads and writes records and knows nothing of packs' contents. `internal/deploy` plans and executes. Reloading Hyprland stays in `internal/app`.
 
 ## Consequences
 
-- A pack can later be removed, switched off or upgraded without guessing; none of that exists yet.
+- A pack can be removed without guessing. Switching one off, and dropping the files a new version no longer has, can be built on the same record.
 - Two packs that ship the same file, a font or a cursor theme for example, conflict even when the files are identical.
 - Undoing an older snapshot is sometimes refused where it used to work.
 - Snapshots from before receipts say less. Where they cannot tell an edit from KaikiDE's output, the file is kept.
