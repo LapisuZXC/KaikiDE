@@ -99,7 +99,7 @@ func TestKeybindGroupMarks(t *testing.T) {
 		{"[Apps] Terminal", row{"Apps", "アプリ", "", "Terminal"}},
 		{"[apps|Web] Browser", row{"apps", "アプリ", "Web", "Browser"}},
 		{"[Kaiki] Theme", row{"Kaiki", "怪奇", "", "Theme"}},
-		{"[Screenshots] Area", row{"Screenshots", "撮影", "", "Area"}},
+		{"[Screenshots] Area", row{"Screenshots", "スクショ", "", "Area"}},
 		{"[Media] Play", row{"Media", "メディア", "", "Play"}},
 		{"[System] Lock", row{"System", "本体", "", "Lock"}},
 		{"[Windows] Close", row{"Windows", "窓", "", "Close"}},

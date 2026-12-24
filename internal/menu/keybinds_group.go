@@ -46,7 +46,7 @@ func groupMark(group string) string {
 		"apps":        "アプリ",  // apps
 		"kaiki":       "怪奇",   // kaiki itself
 		"media":       "メディア", // media
-		"screenshots": "撮影",   // taking a picture
+		"screenshots": "スクショ", // screenshot, as people say it
 		"system":      "本体",   // the machine itself
 		"tools":       "道具",   // tool
 		"windows":     "窓",    // window
