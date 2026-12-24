@@ -38,6 +38,9 @@ type notifySoundPlayer struct {
 
 func (p notifySoundPlayer) Play(name string)       { p.svc.PlayNamed(name) }
 func (p notifySoundPlayer) PlayEvent(event string) { p.svc.Play(event) }
+func (p notifySoundPlayer) PlaySender(sound, event string) {
+	p.svc.PlayInstead(event, sound)
+}
 
 // newSoundService builds the sound service; Do Not Disturb is the
 // notification service's.

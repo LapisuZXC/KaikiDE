@@ -78,6 +78,9 @@ type Incoming struct {
 	// SuppressSound is the sender's suppress-sound hint: it makes its own
 	// sound, or wants none.
 	SuppressSound bool
+	// Sound is the sender's own sound, a theme name or an absolute path. It
+	// plays in place of the urgency's.
+	Sound string
 	// SoundEvent names the desktop event whose sound this notification
 	// makes instead of its urgency's; kaikid's own notifications set it.
 	SoundEvent string

@@ -110,6 +110,33 @@ func (s *Service) Play(event string) Outcome {
 	return s.start(e.ID, file, err, true)
 }
 
+// PlayInstead plays another sound, by theme name or absolute path, where the
+// event's would play and under the same switches. When there is no such sound
+// (a sandboxed app names a path only it can see) the event's own plays.
+func (s *Service) PlayInstead(event, sound string) Outcome {
+	e, ok := FindEvent(event)
+	if !ok {
+		return UnknownEvent
+	}
+	if out, done := s.playInstead(e, sound); done {
+		return out
+	}
+	return s.Play(event)
+}
+
+func (s *Service) playInstead(e Event, sound string) (Outcome, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if out, ok := s.gate(e); !ok {
+		return out, true
+	}
+	file, err := s.deps.Resolver.Named(s.settings, sound)
+	if errors.Is(err, ErrNotFound) {
+		return "", false
+	}
+	return s.start(sound, file, err, false), true
+}
+
 // Preview makes the event's sound for someone choosing settings: the master
 // switch, the event's switch and Do Not Disturb do not apply, since the sound
 // is what was asked for. The volume, a theme's .disabled marker and the rate

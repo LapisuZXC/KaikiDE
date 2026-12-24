@@ -86,6 +86,7 @@ func incomingFromRequest(req dbus.NotifyRequest) notify.Incoming {
 		HasReply:         req.HasReply,
 		ReplyPlaceholder: req.ReplyPlaceholder,
 		SuppressSound:    req.SuppressSound,
+		Sound:            req.Sound,
 	}
 }
 

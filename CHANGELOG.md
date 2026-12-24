@@ -38,6 +38,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Open a keybind's file from the board (`SUPER + /`):** the line at the bottom names the file the selected bind is written in, and `Ctrl+E` or a click opens it in your editor, at the right line where the editor allows it. Files of packs (`hypr/user.d/*.lua`) are now in the Files section of Settings and in `kaiki config files`.
 - **Four arrow binds that do the same thing** ("Focus left", "Focus right" and so on) are one row in the keybind reference, `kaiki menu keybinds` and the terminal UI.
 - `v1/keybinds.list` also returns `id`, `final_caps` and `search_only`.
+- **Sound: Silent, Mute and Do Not Disturb now silence Telegram.** It used to play its own tone past every rule. KaikiDE now plays the sound an app sends with a notification, so without a rule Telegram rings once, with its own tone, at the volume of `kaiki sound volume`.
 
 ## 0.3.0
 
