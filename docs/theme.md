@@ -105,7 +105,7 @@ Switch them on in `~/.config/kaiki/targets.json`, under `builtin`:
 
 ## Fonts in other apps
 
-GTK and Qt apps get the theme's fonts from their toolkit, and any app that asks for `sans-serif`, `system-ui` or `monospace` gets them from fontconfig. An app that names a font (`Segoe UI`, `Roboto`, `Consolas`) needs a line in `~/.config/kaiki/targets.json`:
+GTK and Qt apps get the theme's fonts from their toolkit, and any app that asks for `sans-serif`, `system-ui` or `monospace` gets them from fontconfig. An app that names a font (`Segoe UI`, `Roboto`, `Consolas`) must be named. Do it in the settings hub, **Fonts → Other apps** (`kaiki ui settings fonts`), which lists the open programs to pick from, or in `~/.config/kaiki/targets.json`:
 
 ```json
 {
@@ -122,7 +122,7 @@ GTK and Qt apps get the theme's fonts from their toolkit, and any app that asks 
 - **It cannot reach a font the app brings with it.** Such an app needs support of its own, as LearnHarness has.
 - **Leave out PDF viewers, office suites and browsers.** Their documents and pages name fonts too and would be shown with the wrong ones.
 
-**LearnHarness** brings its own fonts. Set `"learnharness": true` under `builtin`, switch the theme once, then open **Settings → Community plugins** in LearnHarness, leave its restricted mode if it is on (that allows every community plugin you enable), refresh the list and enable **Kaiki font**. From then on a new font shows as soon as its window gets the focus.
+**LearnHarness** brings its own fonts. Switch it on in the hub, or set `"learnharness": true` under `builtin` and switch the theme once. Then open **Settings → Community plugins** in LearnHarness, leave its restricted mode if it is on (that allows every community plugin you enable), refresh the list and enable **Kaiki font**. From then on a new font shows as soon as its window gets the focus.
 
 **Telegram** reads its font only when it starts, and only with the system font chosen in its settings. With `"telegram-restart": true` KaikiDE quits a running Telegram and starts it again (its window on the workspace it had, or in the tray if it had none) when the theme's text font changes, and once after you set the switch. A call or an upload in progress is cut off, which is why it is off by default. A Telegram that is not running stays closed.
 

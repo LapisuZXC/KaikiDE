@@ -129,6 +129,19 @@ func TestDaemonUIRPCsOverSocket(t *testing.T) {
 		t.Fatalf("v1/keybinds.list = (%d entries, %v)", len(binds), err)
 	}
 
+	// Fonts in other apps: targets.json through the hub's page.
+	var fontApps theme.FontAppsStatus
+	if err := client.Call(context.Background(), protocol.MethodThemeFontAppsSet, map[string]any{"add": " Pritunl "}, &fontApps); err != nil || len(fontApps.Apps) != 1 || fontApps.Apps[0].Program != "Pritunl" {
+		t.Fatalf("v1/theme.font_apps_set = (%+v, %v)", fontApps, err)
+	}
+	fontApps = theme.FontAppsStatus{}
+	if err := client.Call(context.Background(), protocol.MethodThemeFontApps, nil, &fontApps); err != nil || len(fontApps.Apps) != 1 || fontApps.Open == nil {
+		t.Fatalf("v1/theme.font_apps = (%+v, %v)", fontApps, err)
+	}
+	if err := client.Call(context.Background(), protocol.MethodThemeFontAppsSet, map[string]any{"add": "a/b"}, nil); err == nil {
+		t.Error("v1/theme.font_apps_set took a path for a program")
+	}
+
 	// 5. theme.fonts_import -> theme.fonts_list -> theme.fonts_set -> theme.fonts_delete
 	srcFont := filepath.Join(tmp, "TestFont.ttf")
 	if err := os.WriteFile(srcFont, append([]byte{0x00, 0x01, 0x00, 0x00}, []byte("dummy-ttf")...), 0o600); err != nil {

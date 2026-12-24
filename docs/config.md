@@ -221,7 +221,7 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 
 ## `targets.json`
 
-Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)). Edited by hand; [`examples/targets.json`](examples/targets.json) is a complete file.
+Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)). Edited by hand, but for `font_apps` and the switches `learnharness` and `telegram-restart`, which the settings hub sets too; [`examples/targets.json`](examples/targets.json) is a complete file.
 
 | Key | Values | Default |
 |---|---|---|

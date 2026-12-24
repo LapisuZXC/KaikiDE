@@ -18,6 +18,8 @@ const (
 	MethodThemeFontsSet     = "v1/theme.fonts_set"
 	MethodThemeFontsImport  = "v1/theme.fonts_import"
 	MethodThemeFontsDelete  = "v1/theme.fonts_delete"
+	MethodThemeFontApps     = "v1/theme.font_apps"
+	MethodThemeFontAppsSet  = "v1/theme.font_apps_set"
 	MethodThemeUIStatus     = "v1/theme.ui_status"
 	MethodThemeUISet        = "v1/theme.ui_set"
 	MethodThemeCursors      = "v1/theme.cursors"
