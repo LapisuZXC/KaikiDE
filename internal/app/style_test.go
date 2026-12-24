@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -87,13 +88,75 @@ func TestStyleAndLayoutChangesReachTheShell(t *testing.T) {
 	nextStyle(t, desk, "kaiki")
 
 	mustCall(t, client, protocol.MethodDesktopSet, map[string]any{"reset": []string{"style"}}, nil)
-	mustCall(t, client, protocol.MethodNotifySettings, map[string]any{"layout": "stacks"}, nil)
+	writeNotifySettingsFile(t, filepath.Join(cfgDir, "notifications.json"), `{"layout":"stacks"}`)
 	nextStyle(t, desk, "plain")
+}
 
-	// Resetting the layout that decided the style resets both.
-	mustCall(t, client, protocol.MethodNotifySettings, map[string]any{"reset": []string{"layout"}}, nil)
-	nextStyle(t, desk, "kaiki")
-	nextNotifySettings(t, notes, notify.Settings{Layout: "talismans", History: true, Popup: popup})
+// Choosing or resetting the layout leaves the style that was in force, also
+// when the layout had decided it: "Defaults" of Notifications is not about the
+// titles and the apps hub.
+func TestChangingTheLayoutKeepsTheStyle(t *testing.T) {
+	for _, tc := range []struct {
+		name, desktop, notify string
+		params                map[string]any
+		cli                   []string
+		style, layout         string
+	}{
+		{"stacks on a new desktop", "", "", map[string]any{"layout": "stacks"}, []string{"layout", "stacks"}, "kaiki", "stacks"},
+		{"follow after an upgrade with stacks", "", `{"layout":"stacks"}`, map[string]any{"layout": "follow"}, []string{"layout", "follow"}, "plain", "stacks"},
+		{"reset after an upgrade with stacks", "", `{"layout":"stacks"}`, map[string]any{"reset": []string{"layout"}}, nil, "plain", "stacks"},
+		{"talismans after an upgrade with stacks", "", `{"layout":"stacks"}`, map[string]any{"layout": "talismans"}, []string{"layout", "talismans"}, "plain", "talismans"},
+		{"another setting", "", `{"layout":"stacks"}`, map[string]any{"history": false}, nil, "plain", "stacks"},
+		{"a chosen style", `{"style":"plain"}`, "", map[string]any{"layout": "talismans"}, []string{"layout", "talismans"}, "plain", "talismans"},
+	} {
+		check := func(t *testing.T, change func(client *ipc.Client)) {
+			t.Helper()
+			client, cfgDir := settingsDaemon(t)
+			for file, content := range map[string]string{"desktop.json": tc.desktop, "notifications.json": tc.notify} {
+				if content != "" {
+					writeNotifySettingsFile(t, filepath.Join(cfgDir, file), content)
+				}
+			}
+			change(client)
+			var desk desktop.Status
+			mustCall(t, client, protocol.MethodDesktopStatus, nil, &desk)
+			var st notify.SettingsStatus
+			mustCall(t, client, protocol.MethodNotifySettings, nil, &st)
+			if desk.Values.Style != tc.style || st.Layout != tc.layout {
+				t.Errorf("style %q, layout %q, want %q, %q", desk.Values.Style, st.Layout, tc.style, tc.layout)
+			}
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			check(t, func(client *ipc.Client) {
+				var st notify.SettingsStatus
+				mustCall(t, client, protocol.MethodNotifySettings, tc.params, &st)
+				if st.Layout != tc.layout {
+					t.Errorf("the answer says layout %q, want %q", st.Layout, tc.layout)
+				}
+			})
+		})
+		if tc.cli != nil {
+			t.Run(tc.name+", command", func(t *testing.T) {
+				check(t, func(*ipc.Client) {
+					if _, errOut, code := runNotifyCLI(t, tc.cli...); code != 0 {
+						t.Fatalf("code %d: %s", code, errOut)
+					}
+				})
+			})
+		}
+	}
+}
+
+// A desktop.json that does not read cannot keep the style, and must neither be
+// replaced nor stop the notifications.
+func TestChangingTheLayoutBesideABrokenDesktopFile(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	path := filepath.Join(cfgDir, "desktop.json")
+	writeNotifySettingsFile(t, path, `{"style":`)
+	mustCall(t, client, protocol.MethodNotifySettings, map[string]any{"layout": "stacks"}, nil)
+	if raw, err := os.ReadFile(filepath.Clean(path)); err != nil || string(raw) != `{"style":` {
+		t.Errorf("desktop.json = %q, %v, want it untouched", raw, err)
+	}
 }
 
 func TestRunCLINotifyLayoutFollowsTheStyle(t *testing.T) {

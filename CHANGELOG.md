@@ -5,7 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 - **Style:** Settings → Desktop, or `kaiki desktop set --style=kaiki|plain`, chooses the look of the whole shell. Kaiki, the default, puts a small kanji beside the titles of Settings and the keybind board and beside its groups; Plain has none. The apps hub follows the style, and so do the notifications until you choose a layout for them. Your desktop looks as before: whoever chose the stacks layout starts with Plain.
-- **Notification layout** can be "Follow the style" (`kaiki notify layout follow`), which is also what a reset gives.
+- **Notification layout** can be "Follow the style" (`kaiki notify layout follow`), which is also what a reset gives. Changing the layout never changes the style.
 - **Marks for your own keybind groups:** `[Games:遊|Steam] Library` in a description puts 遊 beside the group Games.
 - **Settings has one form in every section:** a title at the left and its control in one column at the right, real switches in place of "X: ON" buttons, a flat list of sections, and the reset at the right end of the group it resets. Sounds and Calendar have reset buttons too.
 - **Settings shows what you pick:** the position of the desktop clock is chosen on a small screen, by click or with the arrows, and Kaiki and Plain each have a small drawing in the colours of the theme.
