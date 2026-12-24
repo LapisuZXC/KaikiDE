@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
@@ -202,6 +204,68 @@ func TestConcurrentGuardsMakeNoBackups(t *testing.T) {
 	wg.Wait()
 }
 
+// Applying the theme that is already on rewrites every config with what it
+// holds. That must not touch the disk.
+func TestSameContentIsNotWrittenAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "written.json")
+	own := filepath.Join(dir, "kaiki")
+	g := writeguard.New(ledger, []string{own})
+	for _, path := range []string{filepath.Join(dir, "a.conf"), filepath.Join(own, "b.conf")} {
+		if err := g.Write(path, []byte("same\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := []os.FileInfo{stat(t, path), stat(t, ledger)}
+		if err := g.Write(path, []byte("same\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if !os.SameFile(before[0], stat(t, path)) || !os.SameFile(before[1], stat(t, ledger)) {
+			t.Errorf("writing the same content to %s replaced a file", path)
+		}
+	}
+}
+
+// Theme targets write side by side through one guard, over files of their own.
+func TestParallelWritesAllReachTheLedger(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "written.json")
+	g := writeguard.New(ledger, nil)
+	path := func(i int) string { return filepath.Join(dir, fmt.Sprintf("%d.conf", i)) }
+	write(t, path(0), "mine\n")
+	for version := range 3 {
+		var wg sync.WaitGroup
+		for i := range 40 {
+			wg.Go(func() {
+				if err := g.Write(path(i), fmt.Appendf(nil, "file %d, version %d\n", i, version), 0o600); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		// A guard of another process must know every file by now.
+		other := writeguard.New(ledger, nil)
+		for i := range 40 {
+			if got := other.Plan(path(i), []byte("new\n")); got != "" {
+				t.Errorf("version %d: Plan(%d.conf) = %q: the ledger lost the entry", version, i, got)
+			}
+		}
+	}
+	if got, want := g.TakeBackups(), []string{path(0) + ".kaiki-backup"}; !slices.Equal(got, want) {
+		t.Errorf("backups = %v, want %v", got, want)
+	}
+}
+
+func stat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
 // Carry follows a rewrite the user did not ask for, and only of KaikiDE's own
 // content: around an edit the file stays the user's.
 func TestCarryRecordsOnlyARewriteOfOwnContent(t *testing.T) {
@@ -244,5 +308,45 @@ func TestCarryRecordsOnlyARewriteOfOwnContent(t *testing.T) {
 	ran := false
 	if err := none.Carry(path, func() error { ran = true; return nil }); err != nil || !ran {
 		t.Errorf("without a guard: ran=%v err=%v", ran, err)
+	}
+}
+
+// A theme switch writes some configs and carries others through one guard at
+// the same time. Both need the ledger's lock, and waiting for each other would
+// hang the switch.
+func TestWritesAndCarriesOverlap(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "written.json")
+	guard := writeguard.New(ledger, nil)
+	var wg sync.WaitGroup
+	var paths []string
+	for i := range 40 {
+		path := filepath.Join(dir, strconv.Itoa(i)+".conf")
+		paths = append(paths, path)
+		wg.Go(func() {
+			var err error
+			if i%2 == 0 {
+				err = guard.Write(path, []byte("written"), 0o600)
+			} else {
+				err = guard.Carry(path, func() error { return os.WriteFile(path, []byte("carried"), 0o600) })
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("writes and carries wait for each other")
+	}
+	fresh := writeguard.New(ledger, nil)
+	for _, path := range paths {
+		if !fresh.Recorded(path) {
+			t.Errorf("%s is not in the ledger", filepath.Base(path))
+		}
 	}
 }

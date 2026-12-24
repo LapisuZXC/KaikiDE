@@ -120,7 +120,9 @@ Scope {
     // At most one refresh per interval, however fast the events come.
     Timer { id: refreshSoon; interval: 150; onTriggered: appsHub.refresh() }
 
+    ShellCalls { kaiki: appsHub.kaiki; handler: appsIpc }
     IpcHandler {
+        id: appsIpc
         target: "apps"
         function toggle(): void { appsHub.toggle(); }
         function open(): void { appsHub.setShown(true); }

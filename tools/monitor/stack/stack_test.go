@@ -225,3 +225,20 @@ func TestTheDropInSurvivesOddPaths(t *testing.T) {
 		t.Errorf("drop-in = %s", raw)
 	}
 }
+
+func TestStoppedNamesWhatDiedBesideTheOthers(t *testing.T) {
+	t.Parallel()
+	s, sys := newStack(t)
+	if got := s.Stopped(t.Context()); len(got) != 0 {
+		t.Errorf("Stopped with everything off = %v, want nothing", got)
+	}
+	if err := s.Up(t.Context(), stack.Live); err != nil {
+		t.Fatal(err)
+	}
+	if err := sys.Stop(t.Context(), "kaiki-monitor-tempo"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Stopped(t.Context()); !slices.Equal(got, []string{"tempo"}) {
+		t.Errorf("Stopped = %v, want tempo", got)
+	}
+}

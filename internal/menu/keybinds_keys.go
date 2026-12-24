@@ -15,10 +15,14 @@ type keyName struct {
 	aliases []string
 }
 
+// keyTable maps an upper-case key name to how it is shown.
+type keyTable map[string]keyName
+
 // namedKeys is the one table of readable key names: the caps every UI draws and
-// the search both use it, so what is on screen can always be typed.
-func namedKeys() map[string]keyName {
-	return map[string]keyName{
+// the search both use it, so what is on screen can always be typed. A request
+// builds it once and hands it down: building it per key was half of a search.
+func namedKeys() keyTable {
+	return keyTable{
 		"SUPER":                 {"SUPER", []string{"win", "windows", "meta", "mod"}},
 		"CTRL":                  {"CTRL", []string{"control"}},
 		"ALT":                   {"ALT", []string{"option"}},
@@ -104,8 +108,8 @@ func bindKey(b hypripc.Bind) string {
 	}
 }
 
-// keyCaps lists the labels a UI draws for a combo, one per key.
-func keyCaps(modmask int, key string) []string {
+// caps lists the labels a UI draws for a combo, one per key.
+func (names keyTable) caps(modmask int, key string) []string {
 	mods := modifierNames(modmask)
 	upper := strings.ToUpper(strings.TrimSpace(key))
 	if mod, ok := sidedModifier(upper); ok {
@@ -118,12 +122,12 @@ func keyCaps(modmask int, key string) []string {
 	if upper == "" {
 		return mods
 	}
-	return append(mods, keyLabel(key))
+	return append(mods, names.label(key))
 }
 
-func keyLabel(key string) string {
+func (names keyTable) label(key string) string {
 	upper := strings.ToUpper(strings.TrimSpace(key))
-	if named, ok := namedKeys()[upper]; ok {
+	if named, ok := names[upper]; ok {
 		return named.label
 	}
 	if from, to, ok := strings.Cut(upper, "-"); ok && isDigitKey(from) && isDigitKey(to) {

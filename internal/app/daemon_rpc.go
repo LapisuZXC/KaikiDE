@@ -37,6 +37,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.registerDesktopHandlers()
 	d.registerAppsHandlers()
 	d.srv.Handle(protocol.MethodPluginsList, rpcPluginsList)
+	d.srv.Handle(protocol.MethodShellCall, d.rpcShellCall)
 	d.registerConfigHandlers()
 }
 

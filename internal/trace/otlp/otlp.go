@@ -28,6 +28,8 @@ type Exporter struct {
 	version string
 	client  *http.Client
 	queue   chan trace.Span
+	// waiting has a token while Run has spans to send.
+	waiting chan struct{}
 	lost    atomic.Int64
 }
 
@@ -36,6 +38,7 @@ func New(endpoint, service, version string) *Exporter {
 	return &Exporter{
 		url: endpoint + "/v1/traces", service: service, version: version,
 		client: &http.Client{Timeout: sendTimeout}, queue: make(chan trace.Span, queueSize),
+		waiting: make(chan struct{}, 1),
 	}
 }
 
@@ -43,6 +46,10 @@ func New(endpoint, service, version string) *Exporter {
 func (e *Exporter) Record(s trace.Span) {
 	select {
 	case e.queue <- s:
+		select {
+		case e.waiting <- struct{}{}:
+		default:
+		}
 	default:
 		e.lost.Add(1)
 	}
@@ -51,17 +58,21 @@ func (e *Exporter) Record(s trace.Span) {
 // Lost returns how many spans did not reach the store.
 func (e *Exporter) Lost() int64 { return e.lost.Load() }
 
-// Run sends spans until ctx ends. Flush sends what comes after.
+// Run sends spans until ctx ends. Flush sends what comes after. It sleeps while
+// there are none, so tracing does not wake an idle kaikid it is there to measure.
 func (e *Exporter) Run(ctx context.Context) {
-	tick := time.NewTicker(flushEvery)
-	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
-			e.Flush(ctx)
+		case <-e.waiting:
 		}
+		select { // let a batch gather
+		case <-ctx.Done():
+			return
+		case <-time.After(flushEvery):
+		}
+		e.Flush(ctx)
 	}
 }
 

@@ -65,7 +65,7 @@ func TestDaemonAnimSetTakesPartialPatches(t *testing.T) {
 	var st anim.StatusReport
 	mustCall(t, client, protocol.MethodAnimStatus, nil, &st)
 	for name, cfg := range map[string]anim.Config{"anim.set result": res.Config, "anim.status": st.Config} {
-		if cfg.Engine != anim.EngineNative || cfg.BlurEnabled || !cfg.DragEnabled || !cfg.NativeWobble || !cfg.BorderShimmer || cfg.Intensity != anim.IntensityFull {
+		if cfg.Engine != anim.EngineNative || cfg.BlurEnabled || !cfg.DragEnabled || !cfg.NativeWobble || cfg.BorderShimmer || cfg.Intensity != anim.IntensityFull {
 			t.Errorf("%s = %+v, want native engine, blur off and the rest untouched", name, cfg)
 		}
 		if len(cfg.Themes) != 1 {
@@ -195,7 +195,7 @@ func TestDaemonAppliesGoldenPatchRequests(t *testing.T) {
 	mustCall(t, client, protocol.MethodAnimSet, goldenParams(t, "request_anim_set_patch.golden.json", protocol.MethodAnimSet), &animRes)
 	want := anim.DefaultConfig()
 	if got := animRes.Config; got.BlurEnabled || got.Engine != want.Engine || got.Intensity != want.Intensity || got.Speed != want.Speed ||
-		!got.DragEnabled || !got.NativeWobble || !got.BorderShimmer || animRes.Apply.Written {
+		!got.DragEnabled || !got.NativeWobble || got.BorderShimmer || animRes.Apply.Written {
 		t.Errorf("golden anim.set patch = %+v, want blur off, nothing applied, the rest untouched", animRes)
 	}
 

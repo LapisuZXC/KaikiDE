@@ -155,3 +155,15 @@ func (s *Server) handleSubscribe(sess *connSession, req protocol.Request, add bo
 	}
 	return out
 }
+
+// HasSubscriber reports whether anyone listens to topic now.
+func (s *Server) HasSubscriber(topic protocol.Topic) bool {
+	s.subMu.RLock()
+	defer s.subMu.RUnlock()
+	for sess := range s.sessions {
+		if sess.topics[topic] {
+			return true
+		}
+	}
+	return false
+}

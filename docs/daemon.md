@@ -23,5 +23,5 @@
 - `kaiki calendar` and `kaiki pomodoro` route calls to a live `kaiki.sock` and transparently fall back to a local `calendar.Service` when `kaikid` is not running.
 - `kaiki theme switch` and `kaiki anim apply` also go through `kaiki.sock` when the daemon is alive, so Waybar subscribers update instantly.
 - `kaiki waybar battery` is the exception: it prints one line and exits, and Waybar runs it on an interval and after each click (see [`power.md`](power.md)).
-- `kaiki waybar lang` streams without `kaikid`: it polls Hyprland and fcitx5 itself, because neither announces a language switch (see [`lang.md`](lang.md)).
+- `kaiki waybar lang` streams without `kaikid`: it listens to Hyprland and fcitx5 itself (see [`lang.md`](lang.md)).
 - `kaiki waybar <pomodoro|theme>` keeps one persistent connection to `kaiki.sock` (**no fork/exec per tick**): it subscribes to the topic, requests a fresh state snapshot, and prints `WaybarPayload` frames line by line to `stdout`. When `kaikid` restarts, it reconnects with exponential backoff (`500ms` → `5s`).

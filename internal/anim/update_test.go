@@ -34,7 +34,7 @@ func TestUpdateConfigForThemeMergesPartialPatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update(blur): %v", err)
 	}
-	if cfg.Engine != anim.EngineNative || cfg.BlurEnabled || !cfg.DragEnabled || !cfg.NativeWobble || !cfg.BorderShimmer ||
+	if cfg.Engine != anim.EngineNative || cfg.BlurEnabled || !cfg.DragEnabled || !cfg.NativeWobble || cfg.BorderShimmer ||
 		cfg.WindowStyle != anim.StyleSwarm || cfg.Speed != anim.SpeedNormal {
 		t.Errorf("config after two patches = %+v, want native engine, blur off, the rest untouched", cfg)
 	}

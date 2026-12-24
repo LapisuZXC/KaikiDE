@@ -97,7 +97,9 @@ Scope {
         }
     }
 
+    ShellCalls { kaiki: menu.kaiki; handler: langIpc }
     IpcHandler {
+        id: langIpc
         target: "lang"
 
         function toggle(): void {

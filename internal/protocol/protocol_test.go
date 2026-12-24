@@ -223,7 +223,7 @@ func TestDecodeRequestValidationErrors(t *testing.T) {
 func TestValidTopicAndSchemasAreValidJSON(t *testing.T) {
 	t.Parallel()
 
-	for _, topic := range []protocol.Topic{"theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "desktop", "packs"} {
+	for _, topic := range []protocol.Topic{"theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "desktop", "packs", "shell"} {
 		if !protocol.ValidTopic(topic) {
 			t.Errorf("ValidTopic(%q) = false, want true", topic)
 		}

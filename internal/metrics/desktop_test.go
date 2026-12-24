@@ -34,6 +34,9 @@ func TestDesktopAddsUpOurProcessesOnly(t *testing.T) {
 	add("14", "waybar", "waybar\x00")
 	add("15", "waybar", "waybar\x00")
 	add("16", "firefox", "firefox\x00")
+	add("17", "kaiki", "kaiki\x00waybar\x00lang\x00")
+	add("18", "kaiki", "kaiki\x00theme\x00list\x00")
+	add("19", "fcitx5", "/usr/bin/fcitx5\x00")
 
 	now := time.Unix(0, 0)
 	d := metrics.NewDesktop(proc, 10, func() time.Time { return now })
@@ -50,8 +53,8 @@ func TestDesktopAddsUpOurProcessesOnly(t *testing.T) {
 		return got
 	}
 	got := cpu()
-	if len(got) != 3 || got["kaikid"] != 2 || got["shell"] != 2 || got["waybar"] != 4 {
-		t.Errorf("CPU = %v, want kaikid 2, shell 2, waybar 4", got)
+	if len(got) != 5 || got["waybar-buttons"] != 2 || got["fcitx5"] != 2 || got["kaikid"] != 2 || got["shell"] != 2 || got["waybar"] != 4 {
+		t.Errorf("CPU = %v, want kaikid, shell, waybar-buttons and fcitx5 2, waybar 4", got)
 	}
 
 	// A process that starts later is found at the next scan, not at once.

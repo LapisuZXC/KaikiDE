@@ -435,9 +435,10 @@ Scope {
                 }, function() {
                     if (sock.connected) client.refreshAll();
                 });
-                // On its own: a kaikid from before an update, still running,
-                // refuses the whole request over one topic it does not know.
+                // On their own: a kaikid from before an update, still running,
+                // refuses a whole request over one topic it does not know.
                 client.call("v1/subscribe", { topics: ["packs"] });
+                client.call("v1/subscribe", { topics: ["shell"] });
                 // The login sound. kaikid plays it once per login session,
                 // so a restarted shell or a reconnect stays quiet.
                 client.call("v1/sound.play", { event: "desktop-login", once: true });
