@@ -574,7 +574,9 @@ func mustWriteFile(t *testing.T, path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatalf("mkdir %s: %v", path, err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	// Whether gosec flags this depends on what else it analyzes, so nolint would
+	// at times be reported as unused.
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil { // #nosec G703 -- test helper, paths under t.TempDir()
 		t.Fatalf("write %s: %v", path, err)
 	}
 }
