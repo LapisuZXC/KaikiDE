@@ -62,10 +62,20 @@ type Deps struct {
 	BindPlaces func() BindPlaceFunc
 }
 
-// BindPlaceFunc names the config file (an id of v1/config.files) and the line of
-// a bind, by its combo and its raw description. file is empty when the config
-// does not say it for certain, line is 0 when only the file is certain.
-type BindPlaceFunc func(combo, description string) (file string, line int)
+// BindPlace is where a bind is written, as far as the text of the config says.
+// A row that stands for several binds has only what holds for all of them.
+type BindPlace struct {
+	// File is the config file, by its v1/config.files id, and Line the line
+	// there, 0 when only the file is certain.
+	File string `json:"file,omitempty"`
+	Line int    `json:"line,omitempty"`
+	// GroupFile is a guess given instead of File: the bind was not found, and
+	// this is the one file whose descriptions name its group.
+	GroupFile string `json:"group_file,omitempty"`
+}
+
+// BindPlaceFunc finds the place of a bind by its combo and its raw description.
+type BindPlaceFunc func(combo, description string) BindPlace
 
 // Service coordinates power, wifi, keybinds, and clip flows.
 type Service struct {

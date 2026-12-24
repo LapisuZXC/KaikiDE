@@ -20,11 +20,14 @@ func readBindPlaces() menu.BindPlaceFunc {
 		}
 	}
 	index := hyprbinds.ReadIndex(sources, hyprbinds.Modifier(filepath.Join(dirs.ConfigRoot, "hypr")))
-	return func(combo, description string) (string, int) {
+	return func(combo, description string) menu.BindPlace {
 		place, ok := index.Find(combo, description)
 		if !ok {
-			return "", 0
+			return menu.BindPlace{}
 		}
-		return place.Name, place.Line
+		if place.GroupOnly {
+			return menu.BindPlace{GroupFile: place.Name}
+		}
+		return menu.BindPlace{File: place.Name, Line: place.Line}
 	}
 }

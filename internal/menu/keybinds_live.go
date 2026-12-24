@@ -79,16 +79,16 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlac
 	shown := make(map[shownRun]int)
 	out := make([]KeybindEntry, 0, len(live))
 	for _, b := range live {
-		file, line := placeOf(NormalizeCombo(b.Modmask&^lockModifiers, bindKey(b)), b.Description)
+		place := placeOf(NormalizeCombo(b.Modmask&^lockModifiers, bindKey(b)), b.Description)
 		if family, run, ok := digitRunOf(b, runs); ok {
 			id := shownRun{family, run.first}
 			if at, exists := shown[id]; exists {
-				out[at].joinPlace(file, line)
+				out[at].joinPlace(place)
 				continue
 			}
 			shown[id] = len(out)
 			entry := collapsedDigitEntry(family, run, b)
-			entry.File, entry.Line = file, line
+			entry.BindPlace = place
 			out = append(out, entry)
 			continue
 		}
@@ -96,7 +96,7 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlac
 		if !ok {
 			continue
 		}
-		entry.File, entry.Line = file, line
+		entry.BindPlace = place
 		// Without a key name two binds cannot be told to share a key.
 		entry.AlsoBound = bindKey(b) != "" && presses[pressOf(b)] > 1
 		out = append(out, entry)

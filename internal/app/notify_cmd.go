@@ -208,12 +208,22 @@ func runNotifyLayout(args []string, dryRun bool, stdout, stderr io.Writer) int {
 // setNotifyLayout writes the layout alone, not through editNotifySettings: a
 // broken "popup" is not `kaiki notify layout`'s business.
 func setNotifyLayout(path, layout string) error {
+	settings, err := readNotifySettings(path)
+	if err != nil {
+		return err
+	}
+	if notify.ChosenLayout(settings) != layout {
+		if err := keepStyle(); err != nil {
+			return err
+		}
+	}
 	unlock, err := lockNotifySettings(path, true)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	settings, err := readNotifySettings(path)
+	// Another writer may have come first.
+	settings, err = readNotifySettings(path)
 	if err != nil {
 		return err
 	}

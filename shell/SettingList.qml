@@ -25,15 +25,19 @@ FocusScope {
 
     // The row the first ask was for, or -1.
     property int removeArmed: -1
+    property double removeArmedAt: 0
 
-    // Delete and a row's own cross both come here.
+    // Delete and a row's own cross both come here. The second half of a double
+    // click does not confirm the first.
     function askRemove(index, row) {
         if (removeArmed === index) {
+            if (Date.now() - removeArmedAt < Qt.styleHints.mouseDoubleClickInterval) return;
             removeArmed = -1;
             removeRequested(row);
             return;
         }
         removeArmed = index;
+        removeArmedAt = Date.now();
         disarm.restart();
         removeAsked(row);
     }
@@ -96,7 +100,7 @@ FocusScope {
                 } else if (currentItem && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
                     box.activated(currentItem.modelData);
                 } else if (currentItem && event.key === Qt.Key_Delete) {
-                    box.askRemove(currentIndex, currentItem.modelData);
+                    if (!event.isAutoRepeat) box.askRemove(currentIndex, currentItem.modelData);
                 } else {
                     return;
                 }

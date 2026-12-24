@@ -307,12 +307,16 @@ ColumnLayout {
         event.accepted = true;
     }
 
-    // Opens the file the selected bind is written in. Its id is one of
-    // v1/config.files, the only thing v1/config.open takes.
+    // The file of the selected bind, or, when the bind was not found, the one
+    // that names its group.
+    readonly property string selectedFile: selectedEntry ? selectedEntry.file || selectedEntry.group_file || "" : ""
+
+    // Opens that file. Its id is one of v1/config.files, the only thing
+    // v1/config.open takes.
     function openSelectedFile() {
         var entry = selectedEntry;
-        if (!entry || !entry.file) return;
-        kaiki.call("v1/config.open", { id: entry.file, line: entry.line || 0 }, function(res, err) {
+        if (!selectedFile) return;
+        kaiki.call("v1/config.open", { id: selectedFile, line: entry.line || 0 }, function(res, err) {
             // The answer to a bind that is no longer selected would stand under another one.
             if (selectedEntry !== entry) return;
             openFailed = !!err;
@@ -625,10 +629,12 @@ ColumnLayout {
 
                 Text {
                     id: fileText
-                    readonly property string file: panel.selectedEntry && panel.selectedEntry.file ? panel.selectedEntry.file : ""
+                    readonly property string file: panel.selectedFile
+                    // Not found there: said, so a guess does not pass for the bind's own file.
+                    readonly property bool guess: file !== "" && !panel.selectedEntry.file
                     width: Math.min(implicitWidth, parent.width)
                     textFormat: Text.PlainText
-                    text: file || " "
+                    text: guess ? "Not found; its group is in " + file : file || " "
                     color: fileMouse.containsMouse ? kaiki.fg0 : kaiki.noteColor
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
@@ -667,7 +673,7 @@ ColumnLayout {
             id: hintText
             Layout.alignment: Qt.AlignRight | Qt.AlignBottom
             textFormat: Text.PlainText
-            text: panel.hint(searchInput.text !== "" ? "↑↓ next match" : panel.columnCount > 1 ? "↑↓←→ move" : "↑↓ move", !!panel.selectedEntry && !!panel.selectedEntry.file)
+            text: panel.hint(searchInput.text !== "" ? "↑↓ next match" : panel.columnCount > 1 ? "↑↓←→ move" : "↑↓ move", panel.selectedFile !== "")
             color: kaiki.noteColor
             font.family: kaiki.fontUI
             font.pixelSize: 11

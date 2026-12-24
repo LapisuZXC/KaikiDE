@@ -27,7 +27,7 @@ func TestKeybindsFourArrowsBecomeOneRow(t *testing.T) {
 			"[Windows|Move] Move window Up a bit", "[Windows|Move] Move window Down a bit"),
 	)
 	entries := listKeybinds(t, binds, "")
-	wantRows(t, entries, "SUPER+ARROWS Focus", "SUPER+Q Close window", "SUPER+SHIFT+ARROWS Move window a bit")
+	wantRows(t, entries, "SUPER+Arrows Focus", "SUPER+Q Close window", "SUPER+SHIFT+Arrows Move window a bit")
 
 	first := entries[0]
 	if want := []string{"SUPER", "← → ↑ ↓"}; !slices.Equal(first.Caps, want) {
@@ -40,7 +40,7 @@ func TestKeybindsFourArrowsBecomeOneRow(t *testing.T) {
 		t.Errorf("a single key has final caps %q", entries[1].FinalCaps)
 	}
 	for _, query := range []string{"left", "→", "super up", "arrows", "arrow", "focus"} {
-		if got := listKeybinds(t, binds, query); len(got) == 0 || got[0].Keys != "SUPER+ARROWS" {
+		if got := listKeybinds(t, binds, query); len(got) == 0 || got[0].Keys != "SUPER+Arrows" {
 			t.Errorf("query %q finds %q, want the focus row first", query, rowLabels(got))
 		}
 	}

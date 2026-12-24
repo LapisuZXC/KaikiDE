@@ -59,7 +59,6 @@ func TestFindNamesTheFileOfABind(t *testing.T) {
 		{"no description, other order and case", "SUPER+SHIFT+X", "", "user.lua", 4},
 		{"options in a variable", "SUPER+M", "Anything", "", 0},
 		{"description beside a look-alike in a string", "SUPER+N", "Real, with a ) in it", "user.lua", 7},
-		{"only the group is written out", "SUPER+F2", "[Extra] Two", "user.lua", 0},
 		{"a group no file names", "SUPER+F2", "[Other] Two", "", 0},
 		{"in a comment", "SUPER+P", "in a comment", "", 0},
 		{"in a string", "SUPER+Y", "in a string", "", 0},
@@ -96,6 +95,37 @@ func TestFindSaysNothingForAGroupInTwoFiles(t *testing.T) {
 	}
 }
 
+// A file that only names the group is told apart from one that holds the bind.
+func TestFindMarksAFileThatOnlyNamesTheGroup(t *testing.T) {
+	t.Parallel()
+	ix := indexOf(t, map[string]string{"windows.lua": windows, "user.lua": user})
+	if place, ok := ix.Find("SUPER+F2", "[Extra] Two"); !ok || place != (hyprbinds.Place{Name: "user.lua", GroupOnly: true}) {
+		t.Errorf("Find = %+v, %v, want user.lua for the group only", place, ok)
+	}
+}
+
+// The description of a call that binds another key says nothing of this one,
+// wherever in the call it stands. One in a table or beside an unread key does.
+func TestFindIgnoresTheDescriptionOfAnotherKey(t *testing.T) {
+	t.Parallel()
+	ix := indexOf(t, map[string]string{
+		"apps.lua": "hl.bind(\"SUPER + Return\", f, {\n  description = \"Open the terminal\",\n})\n",
+		"more.lua": "local t = { \"Open the editor\" }\nhl.bind(keys.web, f, wrap(\"Open the browser\"))\n",
+	})
+	for text, want := range map[string]hyprbinds.Place{
+		"Open the terminal": {},
+		"Open the editor":   {Name: "more.lua", Line: 1},
+		"Open the browser":  {Name: "more.lua", Line: 2},
+	} {
+		if place, ok := ix.Find("SUPER+T", text); place != want || ok != (want.Name != "") {
+			t.Errorf("Find(%q) = %+v, %v, want %+v", text, place, ok, want)
+		}
+	}
+	if place, ok := ix.Find("SUPER+Return", "Open the terminal"); !ok || place.Line != 1 {
+		t.Errorf("Find of the call itself = %+v, %v, want line 1", place, ok)
+	}
+}
+
 // The mark of a group is no part of its name: one file may name the mark once
 // and leave it out elsewhere.
 func TestFindReadsAGroupWithAMark(t *testing.T) {
@@ -104,7 +134,7 @@ func TestFindReadsAGroupWithAMark(t *testing.T) {
 		"games.lua": `hl.bind("SUPER + T", f, { description = "[Games:遊|Steam] Library" })`,
 		"apps.lua":  `hl.bind("SUPER + B", f, { description = "[Apps] Browser" })`,
 	})
-	if place, ok := ix.Find("SUPER+Z", "[Games] Lutris"); !ok || place.Name != "games.lua" {
+	if place, ok := ix.Find("SUPER+Z", "[Games] Lutris"); !ok || place.Name != "games.lua" || !place.GroupOnly {
 		t.Errorf("Find = %+v, %v, want games.lua", place, ok)
 	}
 }

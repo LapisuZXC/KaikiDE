@@ -20,32 +20,57 @@ const notifySettingsUsage = "Usage: kaiki notify [--dry-run] settings [--json] [
 // false), and a file kaikid cannot read is an error, never replaced.
 func editNotifySettings(patch notify.SettingsPatch, dryRun bool) (notify.Settings, bool, error) {
 	path := notifySettingsPath()
-	unlock, err := lockNotifySettings(path, !dryRun && !patch.Empty())
+	plan, err := planNotifySettings(path, patch)
+	if err != nil {
+		return notify.Settings{}, false, err
+	}
+	if !plan.changed || dryRun {
+		// What keepStyle would write down is the style in force now.
+		return plan.after.Following(layoutOfStyle(styleInForce())), plan.changed, nil
+	}
+	if plan.layoutChanged {
+		if err := keepStyle(); err != nil {
+			return notify.Settings{}, false, err
+		}
+	}
+	unlock, err := lockNotifySettings(path, true)
 	if err != nil {
 		return notify.Settings{}, false, err
 	}
 	defer unlock()
+	// Another writer may have come first.
+	plan, err = planNotifySettings(path, patch)
+	if err != nil {
+		return notify.Settings{}, false, err
+	}
+	return plan.after.Following(followedLayout()), true, writeNotifySettings(path, plan.keys)
+}
+
+// notifySettingsPlan is what a patch makes of notifications.json as it is now.
+type notifySettingsPlan struct {
+	keys                   map[string]json.RawMessage
+	after                  notify.Settings
+	changed, layoutChanged bool
+}
+
+func planNotifySettings(path string, patch notify.SettingsPatch) (notifySettingsPlan, error) {
 	keys, err := readNotifySettings(path)
 	if err != nil {
-		return notify.Settings{}, false, err
+		return notifySettingsPlan{}, err
 	}
+	layout := notify.ChosenLayout(keys)
 	before, err := notify.ParseSettings(keys)
 	if err != nil {
-		return notify.Settings{}, false, fmt.Errorf("%s: %w", path, err)
+		return notifySettingsPlan{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := patch.Apply(keys); err != nil {
-		return notify.Settings{}, false, err
+		return notifySettingsPlan{}, err
 	}
 	after, err := notify.ParseSettings(keys)
 	if err != nil {
-		return notify.Settings{}, false, err
+		return notifySettingsPlan{}, err
 	}
-	changed := after != before
-	after = after.Following(followedLayout())
-	if !changed || dryRun {
-		return after, changed, nil
-	}
-	return after, true, writeNotifySettings(path, keys)
+	return notifySettingsPlan{keys: keys, after: after, changed: after != before, layoutChanged: notify.ChosenLayout(keys) != layout}, nil
 }
 
 // parseNotifySettingsFlags maps the flags to a patch: a flag left out is a

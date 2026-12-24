@@ -46,11 +46,7 @@ type KeybindEntry struct {
 	Trigger string `json:"trigger,omitempty"`
 	// AlsoBound marks a key with several binds: Hyprland runs all of them.
 	AlsoBound bool `json:"also_bound,omitempty"`
-	// File is the config file the bind is written in, by its v1/config.files id,
-	// and Line its line there. Both are left out when they are not certain; a row
-	// that stands for several binds has them only when all of its binds agree.
-	File string `json:"file,omitempty"`
-	Line int    `json:"line,omitempty"`
+	BindPlace
 
 	// SearchOnly marks a plain media key: its cap says what it does, so only a
 	// search lists it.
@@ -152,18 +148,23 @@ func (s *Service) Keybinds(ctx context.Context, category, query string) ([]Keybi
 
 func (s *Service) bindPlaces() BindPlaceFunc {
 	if s.places == nil {
-		return func(string, string) (string, int) { return "", 0 }
+		return func(string, string) BindPlace { return BindPlace{} }
 	}
 	return s.places()
 }
 
 // joinPlace keeps in a collapsed row only what holds for another of its binds too.
-func (e *KeybindEntry) joinPlace(file string, line int) {
-	if e.File != file {
-		e.File = ""
-	}
-	if e.File == "" || e.Line != line {
-		e.Line = 0
+func (e *KeybindEntry) joinPlace(other BindPlace) {
+	place := e.BindPlace
+	switch {
+	case place == other:
+	case place.File != "" && place.File == other.File:
+		e.BindPlace = BindPlace{File: place.File}
+	case place.File+place.GroupFile == other.File+other.GroupFile:
+		// Certain for one of them only.
+		e.BindPlace = BindPlace{GroupFile: place.File + place.GroupFile}
+	default:
+		e.BindPlace = BindPlace{}
 	}
 }
 

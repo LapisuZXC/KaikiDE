@@ -46,7 +46,7 @@ kaiki desktop set --style=plain
 kaiki desktop reset style
 ```
 
-The style in force is the one in `desktop.json`; without it, the one that belongs to a notification `layout` you chose (`stacks` is Plain, `talismans` is Kaiki); without either, Kaiki. The middle step keeps the look of a desktop set up before there was a style. A notification layout you chose stays when you choose a style ([`notifications.md`](notifications.md#layout)).
+The style in force is the one in `desktop.json`; without it, the one that belongs to a notification `layout` you chose (`stacks` is Plain, `talismans` is Kaiki); without either, Kaiki. The middle step keeps the look of a desktop set up before there was a style. From then on the two are apart: changing the layout writes the style in force into `desktop.json`, so the style stays, and a notification layout you chose stays when you choose a style ([`notifications.md`](notifications.md#layout)).
 
 A mark only repeats the title beside it. It is drawn in the theme's CJK font; `noto-fonts-cjk`, which has every shipped mark, is a dependency of the package.
 

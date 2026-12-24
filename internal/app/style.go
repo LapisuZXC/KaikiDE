@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"slices"
+
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -10,7 +13,9 @@ import (
 // other while only one of them is chosen: a style decides a layout that
 // follows it, and a layout chosen before there was a style decides the style,
 // so an upgrade changes nobody's look. A chosen layout never follows and a
-// chosen style is never derived, so the two cannot chase each other.
+// chosen style is never derived, so the two cannot chase each other. Changing
+// the layout changes the layout alone: keepStyle writes the derived style down
+// first.
 
 // layoutOfStyle is the notification layout that belongs to a style.
 func layoutOfStyle(style string) string {
@@ -34,6 +39,30 @@ func styleOfLayout(layout string) string {
 
 // followedLayout is the layout a notification layout that is not chosen takes.
 func followedLayout() string { return layoutOfStyle(buildDesktopService().ChosenStyle()) }
+
+// styleInForce is the style the shell shows now.
+func styleInForce() string {
+	values, _ := buildDesktopService().Settings()
+	return values.Style
+}
+
+// keepStyle writes the style in force into desktop.json when it names none,
+// before a change of the notification layout would move it. A desktop.json that
+// does not read is the user's to repair, and must not stop the notifications.
+//
+// Call it without the lock of notifications.json: both files are guarded by
+// the lock on their directory, which this takes.
+func keepStyle() error {
+	svc := buildDesktopService()
+	st := svc.Status()
+	if st.FileError != "" || slices.Contains(st.Overridden, "style") {
+		return nil
+	}
+	// A style touches neither hypridle nor the session, so there is nothing
+	// for a context to cancel.
+	_, err := svc.Set(context.Background(), desktop.Patch{Style: &st.Values.Style}, nil)
+	return err
+}
 
 // derivedStyle is the style the chosen notification layout stands for, and
 // notifications.json. A file that does not read derives nothing.

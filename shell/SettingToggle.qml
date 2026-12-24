@@ -17,7 +17,8 @@ SettingRow {
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            toggle.toggled(!toggle.checked);
+            // A held key would answer the question its first press asks.
+            if (!event.isAutoRepeat) toggle.toggled(!toggle.checked);
             event.accepted = true;
         }
     }
