@@ -435,6 +435,8 @@ Scope {
                 }, function() {
                     if (sock.connected) client.refreshAll();
                 });
+                // On its own: a kaikid older than this topic refuses a list with it.
+                client.call("v1/subscribe", { topics: ["shell"] });
                 // The login sound. kaikid plays it once per login session,
                 // so a restarted shell or a reconnect stays quiet.
                 client.call("v1/sound.play", { event: "desktop-login", once: true });

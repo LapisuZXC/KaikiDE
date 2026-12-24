@@ -34,7 +34,7 @@ flowchart TD
 
 Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <panel>` picks one per call; `auto` is the default, and there is no config setting for it ([ADR-0004](adr/0004-rice-first-priorities.md), [ADR-0006](adr/0006-quickshell-pretty-ui-and-templates.md)):
 
-- **`pretty`** — Quickshell Qt6 QML panels triggered via `qs ipc call kaiki toggle <panel>`;
+- **`pretty`** — Quickshell Qt6 QML panels triggered by the shell's `kaiki toggle <panel>`, through `kaikid` ([`v1/shell.call`](protocol.md#shell-calls)) or else `qs ipc call`;
 - **`fast`** — the keyboard TUI (`kaiki tui`) in a terminal.
 
 Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode and falls back to `kaiki tui` when Quickshell is unavailable. The settings hub (`kaiki ui settings [section]`) has no TUI: there the fallback names the commands that change the same settings ([`settings-hub.md`](settings-hub.md)). Both frontends sit on the same domain logic behind `kaiki.sock`.
@@ -47,7 +47,7 @@ kaikid is the notification daemon ([ADR-0010](adr/0010-kaikid-notification-daemo
 
 `internal/plugin` reads the plugins a config pack installed (`~/.config/kaiki/plugins/<name>/plugin.json`): it validates the manifest, keeps the disabled set and writes the Waybar file of their bar buttons. `internal/deploy` uses the same validator for the plan of `kaiki pack apply`, so the commands the user agrees to are the ones a click runs. See [`plugins.md`](plugins.md).
 
-The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD with `qs ipc call osd level`; see [`overlay.md`](overlay.md#volume-and-brightness-osd).
+The volume and brightness keys call `kaiki osd`, which applies the change and hands the new level to the shell's OSD the same way (`osd level`); see [`overlay.md`](overlay.md#volume-and-brightness-osd).
 
 ## Principles (`codebase-design` vocabulary)
 

@@ -59,7 +59,7 @@ func printOSDPlan(w io.Writer, kind osd.Kind, apply, read []string) {
 	if read != nil {
 		_, _ = fmt.Fprintf(w, "would run: %s\n", strings.Join(read, " "))
 	}
-	_, _ = fmt.Fprintf(w, "would run: qs ipc -c kaiki call osd level %s <percent> <muted>\n", kind)
+	_, _ = fmt.Fprintf(w, "would show in the shell: osd level %s <percent> <muted>\n", kind)
 }
 
 func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, steps osd.Steps, stdout, stderr io.Writer) int {
@@ -75,26 +75,13 @@ func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, steps osd.S
 	_, _ = fmt.Fprintf(stdout, "%s %d%%%s\n", level.Kind, level.Percent, muted)
 	// The change already happened; a shell that is down or not installed only
 	// costs the popup, so the key press still succeeds.
-	if err := showOSD(ctx, level); err != nil && !errors.Is(err, errNoQuickshell) {
+	if err := callShell(ctx, "osd", "level", osd.ShowArgs(level)...); err != nil && !errors.Is(err, errNoQuickshell) {
 		_, _ = fmt.Fprintf(stderr, "kaiki osd: the shell did not show the level: %v\n", err)
 	}
 	if event := osdSoundEvent(level); event != "" {
 		playSoundEvent(ctx, event)
 	}
 	return 0
-}
-
-var errNoQuickshell = errors.New("quickshell (qs) is not installed")
-
-func showOSD(ctx context.Context, level osd.Level) error {
-	bin, err := findQuickshellBin()
-	if err != nil {
-		return errNoQuickshell
-	}
-	if _, errOut, err := (execRunner{}).Run(ctx, bin, osd.ShowArgs(level)...); err != nil {
-		return fmt.Errorf("qs ipc: %w (%s)", err, strings.TrimSpace(errOut))
-	}
-	return nil
 }
 
 // osdSoundEvent is the sound a level change makes. A muted sink makes none:

@@ -86,7 +86,9 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
+    ShellCalls { kaiki: root.kaikiClient; handler: kaikiIpc }
     IpcHandler {
+        id: kaikiIpc
         target: "kaiki"
 
         function toggle(panel: string): void {

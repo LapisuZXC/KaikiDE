@@ -183,7 +183,7 @@ func TestApplyFailures(t *testing.T) {
 func TestShowArgs(t *testing.T) {
 	t.Parallel()
 	got := osd.ShowArgs(osd.Level{Kind: "volume", Percent: 35, Muted: true})
-	want := []string{"ipc", "-c", "kaiki", "call", "osd", "level", "volume", "35", "true"}
+	want := []string{"volume", "35", "true"}
 	if !slices.Equal(got, want) {
 		t.Errorf("ShowArgs = %q, want %q", got, want)
 	}

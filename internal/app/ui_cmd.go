@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -79,24 +80,19 @@ func tryQuickshellPanel(ctx context.Context, panel string, strict bool, stderr i
 	return callQuickshell(ctx, strict, stderr, "kaiki", "toggle", panel)
 }
 
-// callQuickshell calls a function of an IpcHandler target in the kaiki shell.
-func callQuickshell(ctx context.Context, strict bool, stderr io.Writer, target string, fnArgs ...string) bool {
-	bin, err := findQuickshellBin()
-	if err != nil {
-		if strict {
-			_, _ = fmt.Fprintln(stderr, "kaiki ui: quickshell (qs) is not installed; run: sudo pacman -S quickshell")
-		}
-		return false
+// callQuickshell calls the shell and reports whether that worked; strict says why not.
+func callQuickshell(ctx context.Context, strict bool, stderr io.Writer, target, function string, args ...string) bool {
+	err := callShell(ctx, target, function, args...)
+	if err == nil {
+		return true
 	}
-	argv := append([]string{"ipc", "-c", "kaiki", "call", target}, fnArgs...)
-	_, errOut, runErr := execRunner{}.Run(ctx, bin, argv...)
-	if runErr != nil {
-		if strict {
-			_, _ = fmt.Fprintf(stderr, "kaiki ui: qs ipc call failed: %v (%s)\n", runErr, errOut)
+	if strict {
+		if errors.Is(err, errNoQuickshell) {
+			err = fmt.Errorf("%w; run: sudo pacman -S quickshell", err)
 		}
-		return false
+		_, _ = fmt.Fprintf(stderr, "kaiki ui: %v\n", err)
 	}
-	return true
+	return false
 }
 
 func findQuickshellBin() (string, error) {
@@ -118,7 +114,8 @@ func printUIUsage(w io.Writer) {
 // the next language as the button did before the dropdown.
 func runUILang(ctx context.Context, mode string, stdout, stderr io.Writer) int {
 	if mode != "fast" {
-		if callQuickshell(ctx, mode == "pretty", stderr, "lang", langMenuCall(ctx)...) {
+		call := langMenuCall(ctx)
+		if callQuickshell(ctx, mode == "pretty", stderr, "lang", call[0], call[1:]...) {
 			return 0
 		}
 		if mode == "pretty" {
