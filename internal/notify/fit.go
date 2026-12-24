@@ -19,10 +19,10 @@ func (st State) Fit() State {
 	history := make([]Notification, 0, len(st.History))
 	for i, n := range st.History {
 		older := (len(st.History) - i - 1) * (stateEntryMax + 1)
-		size := jsonSize(n)
+		size := n.wireSize()
 		if size > left-older {
 			n = n.shortened()
-			size = jsonSize(n)
+			size = n.wireSize()
 		}
 		left -= size + 1 // the comma
 		history = append(history, n)
@@ -31,15 +31,32 @@ func (st State) Fit() State {
 	return st
 }
 
-// withShort prepares the cut form of a notification too large for a full
-// state. Cutting rebuilds the body's rich text, which is slow, and a state
-// goes out on every change: so it is done once, on arrival.
-func (n Notification) withShort() Notification {
-	if jsonSize(n) > stateEntryMax {
+// measured prepares what Fit needs of a notification: its size, and the cut
+// form of one too large for a full state. Encoding a notification to measure it
+// and rebuilding the rich text of a cut body are slow, and a state goes out on
+// every change: so both are done once, on arrival.
+func (n Notification) measured() Notification {
+	n.size = unreadSize(n)
+	if n.size > stateEntryMax {
 		short := n.cutTo(stateEntryMax)
+		short.size = unreadSize(short)
 		n.short = &short
 	}
 	return n
+}
+
+func (n Notification) wireSize() int {
+	if n.size == 0 {
+		return jsonSize(n)
+	}
+	return n.size
+}
+
+// unreadSize holds for the notification's whole life: "read" turns from false
+// to true later, which is shorter.
+func unreadSize(n Notification) int {
+	n.Read = false
+	return jsonSize(n)
 }
 
 func (n Notification) shortened() Notification {

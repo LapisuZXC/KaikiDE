@@ -128,7 +128,7 @@ func (s *Store) Notify(in Incoming) Arrival {
 		arr.Evicted = s.capTransients()
 		return arr
 	}
-	s.history = slices.Insert(s.history, at, n.withShort())
+	s.history = slices.Insert(s.history, at, n.measured())
 	if len(s.history) > HistoryLimit {
 		arr.Evicted = append(arr.Evicted, s.history[HistoryLimit:]...)
 		s.history = s.history[:HistoryLimit]

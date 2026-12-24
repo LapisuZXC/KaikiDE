@@ -112,6 +112,9 @@ type Notification struct {
 	Muted bool `json:"muted"`
 	// short is the cut form State.Fit uses; nil when it needs none.
 	short *Notification
+	// size is what the notification takes on the wire while it is unread, the
+	// longer of its two forms; 0 when it was not measured.
+	size int
 }
 
 func (n Notification) clone() Notification {
