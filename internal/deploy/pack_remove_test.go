@@ -492,7 +492,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 	for seed := range uint64(40) {
 		svc, home := uninstallHome(t, "")
 		r := &orderRun{
-			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{},
+			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, onlyLua: true,
 			rng: rand.New(rand.NewPCG(seed, 7)), //nolint:gosec // G404: a repeatable test sequence, not a secret
 		}
 		for _, rel := range []string{"hypr/user.lua", "kaiki/anim.json", "waybar/style.css", "kaiki/pkg_user.lst", "kaiki/desktop.json"} {

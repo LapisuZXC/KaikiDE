@@ -77,10 +77,10 @@ func (r Receipt) check(name string) error {
 		problem = fmt.Sprintf("unknown status %q", r.Status)
 	case slices.ContainsFunc(r.Files, File.invalid):
 		problem = "an entry of files is damaged"
-	case slices.ContainsFunc(r.CreatedDirs, isNotCleanAbs):
-		problem = "an entry of created_dirs is damaged"
-	case slices.ContainsFunc(r.Lists, func(l List) bool { return isNotCleanAbs(l.Path) }):
-		problem = "an entry of lists is damaged"
+	case slices.ContainsFunc(r.Offers, Offer.invalid):
+		problem = "an entry of offers is damaged"
+	default:
+		problem = r.checkPaths()
 	}
 	if problem != "" {
 		return errors.New(problem) //nolint:err113 // wrapped in ErrUnreadable by Load
@@ -91,6 +91,20 @@ func (r Receipt) check(name string) error {
 func (f File) invalid() bool {
 	return isNotCleanAbs(f.Path) || !isSHA256(f.SHA256) || (f.Prior != nil && !isSHA256(f.Prior.SHA256)) ||
 		(f.TakenFrom != nil && (!ValidName(f.TakenFrom.Pack) || f.TakenFrom.File.Path != f.Path || f.TakenFrom.File.invalid()))
+}
+
+func (r Receipt) checkPaths() string {
+	switch {
+	case slices.ContainsFunc(r.CreatedDirs, isNotCleanAbs):
+		return "an entry of created_dirs is damaged"
+	case slices.ContainsFunc(r.Lists, func(l List) bool { return isNotCleanAbs(l.Path) }):
+		return "an entry of lists is damaged"
+	}
+	return ""
+}
+
+func (o Offer) invalid() bool {
+	return !filepath.IsLocal(o.As) || isNotCleanAbs(o.Path) || !isSHA256(o.SHA256)
 }
 
 func isNotCleanAbs(path string) bool {
@@ -187,16 +201,25 @@ func (s Store) Delete(name string) error {
 }
 
 // Free picks where to keep data as rel among the files saved for the named
-// pack. A copy saved before is never overwritten; there tells that the very
-// same content is there already.
-func (s Store) Free(name, rel string, data []byte) (path string, there bool, err error) {
+// pack. A copy saved before is never overwritten, nor one of planned, content by
+// path that the caller is about to save; there tells that the very same content
+// is there already.
+func (s Store) Free(name, rel string, data []byte, planned map[string][]byte) (path string, there bool, err error) {
 	if !ValidName(name) || !filepath.IsLocal(rel) {
 		return "", false, fmt.Errorf("%w: %q", ErrInvalidName, name)
 	}
-	base := filepath.Join(s.Dir, name, "saved", rel)
+	return free(filepath.Join(s.Dir, name, "saved", rel), data, planned, func(string, []byte) bool { return false })
+}
+
+// free finds the first of base, base.1, base.2 and so on that is not taken, that
+// holds data already or that mayReplace gives up.
+func free(base string, data []byte, planned map[string][]byte, mayReplace func(path string, have []byte) bool) (path string, there bool, err error) {
 	path = base
 	for n := 1; ; n++ {
 		have, err := os.ReadFile(filepath.Clean(path))
+		if soon, ok := planned[path]; ok {
+			have, err = soon, nil
+		}
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return path, false, nil
@@ -204,10 +227,50 @@ func (s Store) Free(name, rel string, data []byte) (path string, there bool, err
 			return "", false, err
 		case bytes.Equal(have, data):
 			return path, true, nil
+		case mayReplace(path, have):
+			return path, false, nil
 		}
 		path = fmt.Sprintf("%s.%d", base, n)
 	}
 }
+
+func (s Store) offerDir(name string) string { return filepath.Join(s.Dir, name, "new") }
+
+// OfferPath is where the offer o of the named pack is.
+func (s Store) OfferPath(name string, o Offer) string {
+	return filepath.Join(s.offerDir(name), o.As)
+}
+
+// Offer picks where to keep the pack's version of a file, data, as rel among the
+// new versions of the named pack. It may replace one of old, but not when the
+// user has worked in it.
+func (s Store) Offer(name, rel string, data []byte, old []Offer) (as string, there bool, err error) {
+	if !ValidName(name) || !filepath.IsLocal(rel) {
+		return "", false, fmt.Errorf("%w: %q", ErrInvalidName, name)
+	}
+	path, there, err := free(filepath.Join(s.offerDir(name), rel), data, nil, func(path string, have []byte) bool {
+		return slices.ContainsFunc(old, func(o Offer) bool { return s.OfferPath(name, o) == path && o.holds(have) })
+	})
+	if err != nil {
+		return "", false, err
+	}
+	as, err = filepath.Rel(s.offerDir(name), path)
+	return as, there, err
+}
+
+func (o Offer) holds(data []byte) bool {
+	sum := sha256.Sum256(data)
+	return o.SHA256 == hex.EncodeToString(sum[:])
+}
+
+// OfferUntouched reports whether the offer is there as it was made.
+func (s Store) OfferUntouched(name string, o Offer) bool {
+	have, err := os.ReadFile(filepath.Clean(s.OfferPath(name, o)))
+	return err == nil && o.holds(have)
+}
+
+// TidyOffers deletes the empty directories that offers leave behind.
+func (s Store) TidyOffers(name string) { removeEmptyDirs(s.offerDir(name)) }
 
 // DropPriors deletes the copies r names, for a receipt that is gone, except
 // those of the paths in keep.
@@ -229,8 +292,23 @@ func (s Store) DropPriors(r Receipt, keep []string) error {
 			return fmt.Errorf("remove a saved copy of pack %s: %w", r.Name, err)
 		}
 	}
+	s.TidyOffers(r.Name)
 	// Both fail on a directory that still holds something, which is the point.
 	_ = os.Remove(s.priorDir(r.Name))
 	_ = os.Remove(filepath.Join(s.Dir, r.Name))
 	return nil
+}
+
+// removeEmptyDirs deletes dir and what is below it as far as there is no file.
+func removeEmptyDirs(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			removeEmptyDirs(filepath.Join(dir, e.Name()))
+		}
+	}
+	_ = os.Remove(dir) // fails on one that still holds something
 }

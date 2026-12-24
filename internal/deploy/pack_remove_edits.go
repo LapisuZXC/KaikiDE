@@ -30,8 +30,14 @@ func (a asideEdit) run() error {
 func (s *Service) movesAside(f receipt.File) bool { return s.savedName(f) != "" }
 
 // planAside finds where the edits go. A copy that cannot be read could not have
-// come back either; the note says which.
-func (s *Service) planAside(name string, edits []receipt.Edit) (asides []asideEdit, notes []string, err error) {
+// come back either; the note says which. steps may save edits of the same files.
+func (s *Service) planAside(name string, edits []receipt.Edit, steps []removeStep) (asides []asideEdit, notes []string, err error) {
+	planned := make(map[string][]byte)
+	for _, st := range steps {
+		if st.savedAs != "" {
+			planned[st.savedAs] = st.now.data
+		}
+	}
 	for _, e := range edits {
 		from := s.receipts().PriorPath(e.Holder, e.Prior)
 		data, readErr := s.receipts().ReadPrior(e.Holder, e.Prior)
@@ -39,10 +45,11 @@ func (s *Service) planAside(name string, edits []receipt.Edit) (asides []asideEd
 			notes = append(notes, fmt.Sprintf("your edited version of %s cannot be read: %v", e.File.Path, readErr))
 			continue
 		}
-		path, there, err := s.receipts().Free(name, s.savedName(e.File), data)
+		path, there, err := s.receipts().Free(name, s.savedName(e.File), data, planned)
 		if err != nil {
 			return nil, nil, err
 		}
+		planned[path] = data
 		asides = append(asides, asideEdit{savedAs: path, from: from, data: data, there: there})
 	}
 	return asides, notes, nil
@@ -53,7 +60,7 @@ func (s *Service) planAside(name string, edits []receipt.Edit) (asides []asideEd
 func (s *Service) moveEditsAside(rem *removal, after []receipt.Receipt, rep *RemoveReport) error {
 	var notes []string
 	var err error
-	if rem.asides, notes, err = s.planAside(rem.rec.Name, rem.edits); err != nil {
+	if rem.asides, notes, err = s.planAside(rem.rec.Name, rem.edits, rem.steps); err != nil {
 		return err
 	}
 	rep.Notes = append(rep.Notes, notes...)

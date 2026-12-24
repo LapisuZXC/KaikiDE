@@ -37,7 +37,9 @@ type removeStep struct {
 	// what the pack had replaced cannot come back.
 	there   fileVersion
 	blocked bool
-	reason  string
+	// unsure says the step could not be planned: something cannot be read.
+	unsure bool
+	reason string
 	// savedAs is where removeSave moves the file; saved says a run that was cut
 	// short has put the copy there.
 	savedAs string
@@ -52,7 +54,9 @@ func (st removeStep) moved() bool { return st.at != st.dest }
 
 func (st removeStep) changes() bool { return st.action != removeKeep && st.action != removeNothing }
 
-func (s *Service) planFileSteps(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, rep *RemoveReport) ([]removeStep, error) {
+// planFileSteps decides on each file of rec. In the config directories still the
+// pack stays, so there each file is judged alone.
+func (s *Service) planFileSteps(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, still []string, rep *RemoveReport) ([]removeStep, error) {
 	steps := make([]removeStep, 0, len(rec.Files))
 	for _, f := range rec.Files {
 		st, err := s.planFileStep(guard, rec.Name, f, others)
@@ -64,7 +68,7 @@ func (s *Service) planFileSteps(guard *writeguard.Guard, rec receipt.Receipt, ot
 		}
 		steps = append(steps, st)
 	}
-	s.keepConfigUnits(guard, rec, others, steps, rep)
+	s.keepConfigUnits(guard, rec, others, still, steps, rep)
 	for _, st := range steps {
 		if st.action == removeKeep && st.reason != "" {
 			rep.Kept = append(rep.Kept, KeptFile{Path: st.file.Path, Reason: st.reason, Prior: s.priorOf(rec.Name, st.file)})
@@ -88,6 +92,7 @@ func (s *Service) planFileStep(guard *writeguard.Guard, name string, f receipt.F
 		return st, nil
 	}
 	if st.reason = s.readStep(name, &st); st.reason != "" {
+		st.unsure = true
 		return st, nil
 	}
 	return st, s.chooseAction(guard, name, &st)
@@ -143,14 +148,14 @@ func (s *Service) chooseAction(guard *writeguard.Guard, name string, st *removeS
 	switch {
 	case st.done():
 		st.action = removeNothing
-	case !s.editedByUser(guard, *st):
+	case !s.editedByUser(guard, st.file):
 		st.action = removeDelete
 		if st.to.exists {
 			st.action = removeRestore
 		}
 	case s.savedName(st.file) != "":
 		st.action = removeSave
-		st.savedAs, st.saved, err = s.receipts().Free(name, s.savedName(st.file), st.now.data)
+		st.savedAs, st.saved, err = s.receipts().Free(name, s.savedName(st.file), st.now.data, nil)
 	default:
 		st.reason = "changed since the pack wrote it"
 	}
@@ -164,12 +169,16 @@ func (st removeStep) done() bool {
 	return st.now.same(st.to)
 }
 
-// editedByUser asks what a rollback asks, so that both keep the same files.
-func (s *Service) editedByUser(guard *writeguard.Guard, st removeStep) bool {
-	if st.file.Path == s.hypridlePath() {
-		return st.now.exists && s.userTookOver(BackupEntry{TargetPath: st.file.Path, WrittenSHA256: st.file.SHA256})
+// editedByUser asks what a rollback asks, so that all of them keep the same files.
+func (s *Service) editedByUser(guard *writeguard.Guard, f receipt.File) bool {
+	if f.Path != s.hypridlePath() {
+		return packFileChanged(guard, f)
 	}
-	return packFileChanged(guard, st.file)
+	now, err := readVersion(f.Path)
+	if err != nil || !now.exists || f.Wrote(sha256Hex(now.data)) {
+		return err != nil
+	}
+	return s.userTookOver(BackupEntry{TargetPath: f.Path, WrittenSHA256: f.SHA256})
 }
 
 // savedName is where among the saved files an edited one goes, "" for a file
@@ -190,7 +199,7 @@ func (s *Service) savedName(f receipt.File) string {
 // keepConfigUnits treats each ~/.config/<dir> as a whole, as an apply does. A
 // file that was changed or added there works with the pack's files, and half of
 // an app's config is worse than either version of it.
-func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, steps []removeStep, rep *RemoveReport) {
+func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, still []string, steps []removeStep, rep *RemoveReport) {
 	units := make(map[string][]int)
 	var dirs []string
 	for i, st := range steps {
@@ -198,6 +207,9 @@ func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, 
 			continue
 		}
 		unit := s.configUnit(st.file.Path)
+		if slices.Contains(still, unit) {
+			continue
+		}
 		if units[unit] == nil {
 			dirs = append(dirs, unit)
 		}

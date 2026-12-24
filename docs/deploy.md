@@ -126,7 +126,7 @@ kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
 kaiki pack [--json] remove|enable|disable [--dry-run] [--yes] <name>
-kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--take-over] <dir|archive.tar.gz|git-url>
+kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--replace-edited=all|FILE[,FILE]] [--take-over] <dir|archive.tar.gz|git-url>
 kaiki plugin [--json] list | enable|disable [--dry-run] <name> | run <name> <button>
 kaiki pack [--json] list [<dir|archive.tar.gz|git-url>]   # without a source: the installed packs
 kaiki deploy [--json] rollback [--snapshot=id | --all [--yes]] [--dry-run]
@@ -159,13 +159,35 @@ Installed packs:
 - **The name** is `name` in `pack.json` when it is made of lowercase letters, digits and `-`. Otherwise the folder, archive or repository name stands in for it, cleaned the same way, and the plan says so. Two packs recorded under one name count as one pack; when the source differs from the last one, the plan says so.
 - **What a pack owns:** every file it writes whole, in every module, one that was there before and identical included. **What it does not own:** `pkg_user.lst` and `pkg_aur.lst`, also with `"strategy": "replace"`, because they hold your names and those of other packs; the generated `waybar-plugins.jsonc`; and everything in a `config/<dir>` it skipped, files identical to the pack's included, since the directory is one unit.
 - **One owner per file.** A pack that would write a file another one owns is refused before anything is written, in `--dry-run` too, and the message names the file and its owner. `--take-over` moves those files to the new pack; the old owner's version becomes their `prior`, and `pack list` names the packs that took files behind the old owner's count, which can reach 0.
-- **Applying again** keeps the first `prior`, never the pack's own earlier file. Files the new version no longer has, or that `--only` left out, stay on disk and stay the pack's. A file you edited is replaced as before: your version goes to `<file>.kaiki-backup` outside KaikiDE's directories, and is in the snapshot.
+- **Applying again** keeps the first `prior`, never the pack's own earlier file. See [Upgrading a pack](#upgrading-a-pack) for files you edited and files the new version no longer has.
 - **`pending`** means an apply did not finish (a failed write, a crash). Apply the pack again to finish it, or undo it with `kaiki deploy rollback`.
 - **A pack from before receipts** gets one when you apply it again. A file identical to the pack's is recorded as the pack's, with your copy as `prior` when nothing shows that the pack wrote it. For one that differs, the snapshots and the write ledger tell the pack's own older output from what stood there before it, and only the latter becomes `prior`; the older output of another pack counts as what stood there. An old snapshot names only the folder the pack was applied from. A run counts as the same pack when that folder has the same name, or the pack's name with `-main`, `-master` or a version behind it, or when the runs share a `user.d` file or most of their files (at least two). Failing all of these, an older version of the pack is taken for another pack's file and becomes `prior`.
 - **A receipt that cannot be read** (damaged, or from a newer KaikiDE) is listed as `unreadable` and never changed or deleted. That pack does not apply until you move the file away; others do, with a note that its files could not be checked.
 - **Rollback** brings the receipt back as it was before the run, or removes it. It compares every file the pack owns with what the pack wrote. What KaikiDE itself rewrote since is no edit and goes back: theme targets, and `anim.json` and `overlay.json`, which follow every theme switch (the write ledger records these rewrites unless the file held an edit of yours). One you changed since, in an editor, in the settings hub or with a `kaiki` command, or replaced with a link, stays and is reported as `skipped`, with the path of the version from before the pack when there was one. A `hypridle.conf` follows its own rule (invariant 4). A run whose pack files a later run changed too cannot be undone first; the error names the snapshot to undo before it, or the later snapshot that cannot be read. A later run that only listed a file and left it as it was does not count.
 - **Runs from before receipts** get the same check for edits, except in the package lists. One thing cannot be told there: a settings file such as `anim.json` that a theme switch rewrote counts as edited and stays, because KaikiDE 0.4 did not record that it had written it.
 - **Hyprland** reloads its config once after an apply, a switch, a removal or a rollback that changed a `.lua` file of it, so new binds work and undone ones go at once. Without a session, or without a `hyprland.lua`, nothing is reloaded.
+
+### Upgrading a pack
+
+To upgrade a pack, apply its new version: `kaiki pack apply` compares it with the receipt. `--dry-run` shows what it would do.
+
+| A file of the pack | What happens |
+|---|---|
+| Not edited | Gets the new version, with no backup |
+| Edited by you, same in both versions | Stays, without a word; `--json` lists it under `edited` |
+| Edited by you, and changed by the pack | Yours stays. The new version goes to `~/.local/state/kaiki/packs/<name>/new/`, never beside your file, and the report gives its path once |
+| Missing | Written again |
+| No longer in the new version | Goes by the rules of a [removal](#removing-a-pack), as do its package names, plugins and empty directories |
+
+- **To take the pack's version** of files you edited, apply again with `--replace-edited=<file>` (comma-separated for several) or `--replace-edited=all`. Your versions go to `~/.local/state/kaiki/packs/<name>/saved/`.
+- **Every module works like this,** those with the strategy `replace` too: a strategy says how a pack goes into what it finds the first time. Your file from before the pack is still replaced then, with a `.kaiki-backup`.
+- **What KaikiDE rewrites itself,** as a theme switch does, is no edit. A `hypridle.conf` that KaikiDE generated is none either.
+- **`~/.config/<dir>` is one unit.** When the pack has a new version of it and you edited or added files there, the whole directory stays as it is, and the new version goes to `new/config/<dir>`. `--replace-config=<dir>` takes it: files of the pack you edited go to `saved/`, files you added stay, and one in the way of a new file is kept as `<file>.kaiki-backup`.
+- **A disabled pack** stays disabled. If a new Hyprland file of its would find a file of yours at that path, nothing is applied and the message names it.
+- **`--only` drops nothing** in the modules it leaves out.
+- **Once you take the pack's version, or edit your file to match it,** the copy in `new/` goes. One you have changed yourself is never overwritten or deleted.
+- **A pack from before receipts** has no record of edits or dropped files: the first apply works as it did, and later ones as described here.
+- **Undo** and **cut short:** a rollback brings back the earlier version whole, and an apply that did not finish is finished by running it again. Neither mistakes the pack's older files for your edits.
 
 ### Switching a pack off and on
 

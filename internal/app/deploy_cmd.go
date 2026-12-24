@@ -251,7 +251,11 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	if rep.Pack != "" {
 		source = rep.Pack + " from " + rep.PackPath
 	}
-	_, _ = fmt.Fprintf(w, "%s pack %s (replaced=%d added=%d snapshot=%s)\n", verb, source, rep.Replaced, rep.Added, rep.SnapshotID)
+	removed := ""
+	if rep.Removed > 0 {
+		removed = fmt.Sprintf(" removed=%d", rep.Removed)
+	}
+	_, _ = fmt.Fprintf(w, "%s pack %s (replaced=%d added=%d%s snapshot=%s)\n", verb, source, rep.Replaced, rep.Added, removed, rep.SnapshotID)
 	formatPackAbout(w, rep)
 	for _, a := range rep.Actions {
 		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)
@@ -259,6 +263,8 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	formatPackTakenOver(w, rep)
 	formatPackConfigSkipped(w, rep)
 	formatPackBackups(w, rep)
+	formatPackEdited(w, rep)
+	formatPackDropped(w, rep)
 	formatPackBuiltinTargets(w, rep)
 	formatPackTargets(w, rep)
 	formatPackPlugins(w, rep)
@@ -303,7 +309,14 @@ func formatPackConfigSkipped(w io.Writer, rep deploy.PackReport) {
 			line += ")"
 		}
 		_, _ = fmt.Fprintln(w, line)
-		if skip.Replaceable {
+		if skip.NewVersion != "" {
+			_, _ = fmt.Fprintf(w, "  The pack's new version: %s\n", skip.NewVersion)
+		}
+		switch {
+		case !skip.Replaceable:
+		case skip.NewVersion != "":
+			_, _ = fmt.Fprintf(w, "  To take it, with your versions of its files kept elsewhere: --replace-config=%s\n", skip.Dir)
+		default:
 			_, _ = fmt.Fprintf(w, "  To replace them, each kept as <file>.kaiki-backup: --replace-config=%s\n", skip.Dir)
 		}
 	}

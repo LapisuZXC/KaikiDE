@@ -1,6 +1,8 @@
 package deploy_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -36,18 +38,24 @@ type orderRun struct {
 	log              string
 	// legacy plays KaikiDE 0.4: no receipts, and snapshots that name no pack.
 	legacy bool
+	// recorded says there never was a run without receipts.
+	recorded bool
+	// onlyLua leaves out edits of files that stay when their pack goes.
+	onlyLua bool
 }
 
+// packFiles is a random version of a pack: up to half of its files are left out,
+// and each is one of three versions.
 func (r *orderRun) packFiles(name string) map[string]string {
 	files := map[string][]string{
-		"one":   {"wm/hypr/user.lua", "wm/hypr/user.d/a.lua", "wm/anim.json", "config/nvim/init.lua"},
+		"one":   {"wm/hypr/user.lua", "wm/hypr/user.d/a.lua", "wm/anim.json", "config/nvim/init.lua", "config/nvim/lua/a.lua", "config/nvim/lua/b.lua"},
 		"two":   {"wm/waybar/style.css", "wm/hypr/user.d/b.lua", "wm/anim.json", "wm/overlay.json", "config/kitty/theme.conf", "wm/hypr/user.d/shared.lua"},
 		"three": {"wm/hypr/user.lua", "wm/waybar/style.css", "wm/hypr/user.d/c.lua", "wm/desktop.json", "wm/ui.json", "wm/hypr/user.d/shared.lua"},
 	}[name]
-	dropped := r.rng.IntN(2 * len(files))
-	out := map[string]string{"packages/pkg_user.lst": name + "\n"}
-	for i, rel := range files {
-		if i != dropped {
+	drop := r.rng.IntN(5) // of ten files so many are left out
+	out := map[string]string{"packages/pkg_user.lst": fmt.Sprintf("%s\n%s-%d\ncommon\n", name, name, r.rng.IntN(2))}
+	for _, rel := range files {
+		if r.rng.IntN(10) >= drop {
 			out[rel] = fmt.Sprintf("%s %d", name, r.rng.IntN(3))
 		}
 	}
@@ -59,26 +67,94 @@ func (r *orderRun) apply() {
 	folder := name + []string{"", "-main", "-0.2"}[r.rng.IntN(3)]
 	pack := v2Pack(r.t, folder, r.packFiles(name))
 	mustWriteFile(r.t, filepath.Join(pack, "pack.json"), `{"version": 2, "name": "`+name+`"}`)
-	takeOver := r.legacy || r.rng.IntN(2) == 0
-	if !r.legacy && r.rng.IntN(2) == 0 {
-		r.svc.BeforeStage(failAt("record")) // killed when all but this was done
+	opts := deploy.PackOptions{Path: pack, TakeOver: r.legacy || r.rng.IntN(2) == 0}
+	stage := ""
+	if !r.legacy {
+		stage = r.vary(name, &opts)
 	}
-	rep, err := r.svc.ApplyPack(r.t.Context(), deploy.PackOptions{Path: pack, TakeOver: takeOver})
+	for _, at := range []string{stage, ""} {
+		if !r.applyOnce(folder, opts, at) || at == "" || r.rng.IntN(4) == 0 {
+			return // done, refused, or it stays cut short
+		}
+		r.log += ", again"
+	}
+}
+
+// assertSameReport compares what a dry run said with what the run did.
+func (r *orderRun) assertSameReport(plan deploy.PackReport, planErr error, rep deploy.PackReport) {
+	r.t.Helper()
+	statuses := strings.NewReplacer("dry-run", "applied", "would-remove", "removed", "would-restore", "restored", "would-change", "changed", "would-move", "moved")
+	told := func(rep deploy.PackReport) string {
+		var b strings.Builder
+		for _, a := range rep.Actions {
+			fmt.Fprintf(&b, "%s %s %s\n", statuses.Replace(a.Status), a.Path, a.Detail)
+		}
+		fmt.Fprintf(&b, "%+v\n%+v\n%+v\n%+v\n%+v\n%+v\n%v\n%v", rep.Edited, rep.Kept, rep.KeptDirs, rep.Saved, rep.Returned, rep.ConfigSkipped, rep.DroppedPackages, rep.Backups)
+		return b.String()
+	}
+	if want, got := told(plan), told(rep); planErr != nil || want != got {
+		r.t.Errorf("%s: the dry run (%v) said\n%s\nand the run\n%s", r.log, planErr, want, got)
+	}
+}
+
+// vary edits files of the pack before an apply, picks its flags, and the stage
+// at which it is cut short.
+func (r *orderRun) vary(name string, opts *deploy.PackOptions) (stage string) {
+	if r.rng.IntN(2) == 0 {
+		stage = applyStages()[r.rng.IntN(len(applyStages()))]
+	}
+	installed := slices.ContainsFunc(packs(r.t, r.svc), func(p deploy.InstalledPack) bool { return p.Name == name })
+	if installed && r.rng.IntN(3) == 0 {
+		if r.onlyLua {
+			r.editUserD()
+		} else {
+			r.editOneOf(name)
+		}
+	}
+	if r.rng.IntN(4) == 0 {
+		opts.ReplaceEdited = []string{deploy.ReplaceAllEdited}
+	}
+	if r.rng.IntN(5) == 0 {
+		opts.Modules = []string{deploy.PackModuleWM}
+	} else if _, err := os.Stat(filepath.Join(opts.Path, "config", "nvim")); err == nil && r.rng.IntN(3) == 0 {
+		opts.ReplaceConfig = []string{"nvim"}
+	}
+	return stage
+}
+
+// applyOnce reports whether the run was cut short.
+func (r *orderRun) applyOnce(folder string, opts deploy.PackOptions, stage string) bool {
+	edits := r.allEdits()
+	dry := opts
+	dry.DryRun = true
+	plan, planErr := r.svc.ApplyPack(r.t.Context(), dry)
+	r.svc.BeforeStage(failAt(stage))
+	rep, err := r.svc.ApplyPack(r.t.Context(), opts)
 	r.svc.BeforeStage(nil)
-	if errors.Is(err, errKilled) {
-		err = nil
-	}
-	r.log += fmt.Sprintf(", apply %s (%v)", folder, err != nil)
+	r.log += fmt.Sprintf(", apply %s %q (%v)", folder, stage, err != nil)
 	if refused(err) {
-		return
+		return false
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, errKilled) {
 		r.t.Fatalf("%s: %v", r.log, err)
 	}
-	r.ids = append(r.ids, rep.SnapshotID)
+	if rep.SnapshotID != "" {
+		r.ids = append(r.ids, rep.SnapshotID)
+	}
 	if r.legacy {
 		makeLegacy(r.t, r.svc, r.home, rep.SnapshotID)
+		return false
 	}
+	if err == nil {
+		r.assertSameReport(plan, planErr, rep)
+	}
+	r.assertEditsSomewhere(edits)
+	for _, e := range rep.Edited {
+		if body := readStr(r.t, e.Path); err == nil && !strings.HasPrefix(body, "edit ") && !strings.Contains(body, "+") {
+			r.t.Errorf("%s: %s is called edited and holds %q", r.log, e.Path, body)
+		}
+	}
+	return err != nil
 }
 
 // refused are the answers a command may give after which nothing has changed.
@@ -228,12 +304,14 @@ func (r *orderRun) assertEditsSomewhere(edits map[string]string) {
 // savedEdits are the copies removals made, which may be the only ones.
 func (r *orderRun) savedEdits() map[string]string {
 	out := make(map[string]string)
-	paths, err := filepath.Glob(filepath.Join(r.home, ".local", "state", "kaiki", "packs", "*", "saved", "*", "*"))
-	if err != nil {
-		r.t.Fatal(err)
+	state := filepath.Join(r.home, ".local", "state", "kaiki")
+	if _, err := os.Stat(state); err != nil {
+		return out
 	}
-	for _, path := range paths {
-		out[path] = readStr(r.t, path)
+	for _, rel := range homeFiles(r.t, state) {
+		if strings.HasPrefix(rel, "packs/") && strings.Contains(rel, "/saved/") {
+			out[rel] = readStr(r.t, filepath.Join(state, rel))
+		}
 	}
 	return out
 }
@@ -392,12 +470,11 @@ func (r *orderRun) assertReceiptsTrue() {
 	}
 	guard := r.guard()
 	owner := make(map[string]string)
+	settled := true
 	for _, rec := range receipts {
-		if rec.Status != "installed" && rec.Removing == "" {
-			t.Errorf("%s: %s is %s", r.log, rec.Name, rec.Status)
-		}
+		settled = settled && rec.Status == "installed" && rec.Switching == ""
 		for _, f := range rec.Files {
-			if rec.Removing != "" || rec.Switching != "" {
+			if rec.Removing != "" || rec.Switching != "" || rec.Status == "pending" {
 				continue // half of it may be another pack's again, or not moved yet
 			}
 			path := f.Standing()
@@ -416,14 +493,44 @@ func (r *orderRun) assertReceiptsTrue() {
 			if !strings.HasPrefix(body, rec.Name+" ") && !strings.HasPrefix(body, "edit ") && !strings.HasPrefix(strings.TrimPrefix(body, "mine"), "+") && !guard.Recorded(path) {
 				t.Errorf("%s: %s, which %s owns, holds %q", r.log, f.Path, rec.Name, body)
 			}
+			if strings.HasPrefix(body, rec.Name+" ") && !strings.Contains(body, "+") && !f.Wrote(shaOf(body)) {
+				t.Errorf("%s: %s holds %q, which is not the version %s has a record of", r.log, path, body, rec.Name)
+			}
 			if f.Prior == nil {
 				continue
 			}
-			if prior := readStr(t, store.PriorPath(rec.Name, *f.Prior)); strings.HasPrefix(prior, rec.Name+" ") {
+			prior, err := store.ReadPrior(rec.Name, *f.Prior)
+			if err != nil {
+				t.Errorf("%s: what %s replaced at %s: %v", r.log, rec.Name, f.Path, err)
+			}
+			if strings.HasPrefix(string(prior), rec.Name+" ") {
 				t.Errorf("%s: %s took its own %q in %s for what it replaced", r.log, rec.Name, prior, f.Path)
 			}
 		}
 	}
+	if settled && r.recorded {
+		r.assertNothingStale(owner)
+	}
+}
+
+// assertNothingStale finds files of a pack that no receipt names. A config
+// directory that a removal kept whole is the user's by then.
+func (r *orderRun) assertNothingStale(owner map[string]string) {
+	r.t.Helper()
+	for rel, body := range r.contents() {
+		pack, _, _ := strings.Cut(body, " ")
+		if !slices.Contains([]string{"one", "two", "three"}, pack) || strings.Contains(rel, "nvim/") || strings.Contains(rel, "kitty/") {
+			continue
+		}
+		if got := owner[filepath.Join(r.home, strings.TrimSuffix(rel, ".off"))]; got != pack {
+			r.t.Errorf("%s: %s holds %q and belongs to %q", r.log, rel, body, got)
+		}
+	}
+}
+
+func shaOf(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
 }
 
 // Applies from any folder, take-overs, deploys, theme switches, edits and
@@ -435,7 +542,7 @@ func TestReceiptsStayTrueInAnyOrder(t *testing.T) {
 	for seed := range uint64(40) {
 		svc, home := uninstallHome(t, "")
 		r := &orderRun{
-			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, editBeforeRemove: true,
+			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, recorded: seed%2 == 1, editBeforeRemove: true,
 			rng: rand.New(rand.NewPCG(seed, 1)), //nolint:gosec // G404: a repeatable test sequence, not a secret
 		}
 		mustWriteFile(t, filepath.Join(r.cfg, "hypr", "user.lua"), "mine")

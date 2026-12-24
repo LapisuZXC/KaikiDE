@@ -1,8 +1,11 @@
 package deploy
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -26,6 +29,9 @@ type packClaim struct {
 	// present content is still to be looked at.
 	fresh []packOp
 	taken map[string]bool
+	// leftBy are this pack's files from before the pack they are taken from now
+	// had them. That one's run may have been cut short before it wrote its own.
+	leftBy map[string]receipt.File
 	// snapshotID is the snapshot of this apply, once it is taken.
 	snapshotID string
 	// ops are all files of the apply, those of the package lists included.
@@ -47,6 +53,15 @@ type packClaim struct {
 	unfinished bool
 	// opened says the receipt has been written as pending.
 	opened bool
+	// offers are the pack's versions of files the user keeps, stale the earlier
+	// ones no longer needed, and saves the user's versions that are replaced.
+	offers []offeredFile
+	stale  []receipt.Offer
+	saves  []asideEdit
+	// dropped is what becomes of the files only the earlier version had.
+	dropped *removal
+	// brought are the package names this version brings.
+	brought []receipt.List
 	// clear are the files that were switched off with the pack they are taken from.
 	clear []string
 }
@@ -114,12 +129,15 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 	if known && !old.Enabled {
 		s.keepSwitchedOff(ops, rep)
 	}
+	ops, withheld := splitWithheld(ops)
 	claim := &packClaim{
+		dropped:    &removal{},
 		ops:        ops,
 		movesAside: s.movesAside,
 		unfinished: known && old.Status == receipt.StatusPending,
 		written:    make(map[string]string, len(ops)),
 		taken:      make(map[string]bool),
+		leftBy:     make(map[string]receipt.File),
 		rec: receipt.Receipt{
 			Name:        rep.PackID,
 			PackVersion: rep.PackVersion,
@@ -129,18 +147,20 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 		},
 	}
 	if known && sourceOf(old) != sourceOf(claim.rec) {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("a pack recorded as %q was applied from %s before; this one counts as a new version of it", rep.PackID, sourceOf(old)))
+		rep.Notes = append(rep.Notes, fmt.Sprintf("a pack recorded as %q was applied from %s before; this one counts as a new version of it, and what it does not have is removed", rep.PackID, sourceOf(old)))
 	}
-	if err := claim.addFiles(ops, old); err != nil {
-		return nil, err
+	for _, step := range []func() error{
+		func() error { return claim.addFiles(ops, old) },
+		func() error { return s.settleOwners(claim, opts.TakeOver, rep) },
+		func() error { return s.settleEdits(claim, old, withheld, opts, rep) },
+		func() error { return s.claimShared(claim, old, known, rep) },
+		func() error { return s.planDropped(claim, old, opts, rep) },
+	} {
+		if err := step(); err != nil {
+			return nil, err
+		}
 	}
-	if err := s.settleOwners(claim, opts.TakeOver, rep); err != nil {
-		return nil, err
-	}
-	claim.rec.LostTo = slices.DeleteFunc(slices.Clone(old.LostTo), func(name string) bool {
-		return slices.ContainsFunc(rep.TakenOver, func(t TakenPath) bool { return t.Pack == name })
-	})
-	return claim, s.claimShared(claim, old, known, rep)
+	return claim, nil
 }
 
 // receiptToApplyOver refuses a pack whose files are half way somewhere else.
@@ -161,6 +181,9 @@ func (s *Service) receiptToApplyOver(name string) (receipt.Receipt, bool, error)
 // claimShared records what the pack does where it is not alone: directories,
 // package lists, and app configs with files of the user's.
 func (s *Service) claimShared(claim *packClaim, old receipt.Receipt, known bool, rep *PackReport) (err error) {
+	claim.rec.LostTo = slices.DeleteFunc(slices.Clone(old.LostTo), func(name string) bool {
+		return slices.ContainsFunc(rep.TakenOver, func(t TakenPath) bool { return t.Pack == name })
+	})
 	claim.rec.CreatedDirs = claim.createdDirs(old)
 	claim.rec.ConfigSkipped = skippedConfigDirs(old, rep)
 	if err := claim.claimLists(old, known && !old.ListsRecorded, rep); err != nil {
@@ -170,7 +193,7 @@ func (s *Service) claimShared(claim *packClaim, old receipt.Receipt, known bool,
 		return err
 	}
 	var notes []string
-	claim.asides, notes, err = s.planAside(claim.rec.Name, claim.edits)
+	claim.asides, notes, err = s.planAside(claim.rec.Name, claim.edits, nil)
 	rep.Notes = append(rep.Notes, notes...)
 	for _, a := range claim.asides {
 		rep.Notes = append(rep.Notes, "an edited file of this pack that another pack had taken over is kept as "+a.savedAs)
@@ -186,8 +209,8 @@ func sourceOf(r receipt.Receipt) string {
 }
 
 // addFiles lists the files of this apply and those of earlier ones it does not
-// write: a run with --only, or a version that dropped a file, leaves the file
-// on disk, and it is still the pack's.
+// write: a run with --only leaves them on disk, and they are still the pack's.
+// So are those a new version dropped, until the apply is done.
 func (c *packClaim) addFiles(ops []packOp, old receipt.Receipt) error {
 	before := make(map[string]receipt.File, len(old.Files))
 	for _, f := range old.Files {
@@ -206,6 +229,7 @@ func (c *packClaim) addFiles(ops []packOp, old receipt.Receipt) error {
 		if !known {
 			c.fresh = append(c.fresh, op)
 		}
+		f.Earlier = earlierOf(f, sha256Hex(payload))
 		// Prior stays the first one: by now the pack replaces its own file.
 		f.Path, f.Module, f.SHA256, f.Off = op.dst, op.module, sha256Hex(payload), f.Off || op.off
 		c.written[f.Path] = f.SHA256
@@ -218,6 +242,14 @@ func (c *packClaim) addFiles(ops []packOp, old receipt.Receipt) error {
 	}
 	slices.SortFunc(c.rec.Files, func(a, b receipt.File) int { return strings.Compare(a.Path, b.Path) })
 	return nil
+}
+
+// earlierOf lists what the pack may have in the file until it holds sum.
+func earlierOf(f receipt.File, sum string) []string {
+	if f.SHA256 == "" || f.SHA256 == sum {
+		return f.Earlier
+	}
+	return without(union(f.Earlier, []string{f.SHA256}), []string{sum})
 }
 
 func (c *packClaim) createdDirs(old receipt.Receipt) []string {
@@ -282,6 +314,14 @@ func (c *packClaim) awaitsRemoval(r receipt.Receipt) error {
 	return removalPending(r.Name, ", then apply the pack")
 }
 
+func (c *packClaim) noteLeftBy(f receipt.File) {
+	for link := f.TakenFrom; link != nil; link = link.File.TakenFrom {
+		if link.Pack == c.rec.Name && link.File.SHA256 != f.SHA256 {
+			c.leftBy[f.Path] = link.File
+		}
+	}
+}
+
 // takeFrom moves the files of other that this pack writes too to this pack.
 func (c *packClaim) takeFrom(guard *writeguard.Guard, other receipt.Receipt) []TakenPath {
 	var taken []TakenPath
@@ -290,6 +330,7 @@ func (c *packClaim) takeFrom(guard *writeguard.Guard, other receipt.Receipt) []T
 			c.taken[f.Path] = true
 			// Had this pack owned the file before other did, that part of the
 			// line is over: it starts anew with what stands there now.
+			c.noteLeftBy(f)
 			was, out := receipt.Unlink(other.Name, f, c.rec.Name, c.movesAside)
 			c.copies, c.edits = append(c.copies, out.Copies...), append(c.edits, out.Edits...)
 			if f.Standing() != f.Path {
@@ -343,6 +384,9 @@ func (s *Service) openClaim(claim *packClaim, label string) error {
 			return err
 		}
 	}
+	if err := s.writeOffers(claim); err != nil {
+		return err
+	}
 	claim.rec.Status = receipt.StatusPending
 	err := s.receipts().Save(claim.rec)
 	claim.opened = err == nil
@@ -350,8 +394,16 @@ func (s *Service) openClaim(claim *packClaim, label string) error {
 }
 
 func (s *Service) closeClaim(claim *packClaim) error {
-	claim.rec.Status = receipt.StatusInstalled
-	return s.receipts().Save(claim.rec)
+	if err := s.dropOffers(claim.rec.Name, claim.stale); err != nil {
+		return err
+	}
+	done := claim.withoutDropped()
+	// One that went with the last dropped file may be the user's when it is back.
+	done.CreatedDirs = slices.DeleteFunc(slices.Clone(done.CreatedDirs), func(dir string) bool {
+		_, err := os.Lstat(dir)
+		return errors.Is(err, fs.ErrNotExist)
+	})
+	return s.receipts().Save(done)
 }
 
 // InstalledPack is one line of kaiki pack list without a source.

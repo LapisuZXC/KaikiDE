@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
 // maxSkipExamples is how many of the user's files a skipped directory names.
@@ -18,7 +19,10 @@ const maxSkipExamples = 3
 // collectConfigOps plans the config module. A directory is applied whole or
 // not at all: where the user has files of their own it is skipped, unless
 // they named it in --replace-config.
-func (s *Service) collectConfigOps(rootReal string, replace []string) ([]packOp, []ConfigSkip, error) {
+//
+// One the pack is in already, as the receipt old says, is updated whole or not
+// at all; see installedUnit.
+func (s *Service) collectConfigOps(rootReal string, old receipt.Receipt, replace []string) ([]packOp, []ConfigSkip, error) {
 	dirs, err := packConfigDirs(rootReal)
 	if err != nil {
 		return nil, nil, err
@@ -43,20 +47,42 @@ func (s *Service) collectConfigOps(rootReal string, replace []string) ([]packOp,
 		if len(files) == 0 {
 			continue
 		}
-		dstDir := filepath.Join(s.deps.ConfigDir, dir)
-		mayReplace := slices.Contains(replace, dir)
-		skip, err := configDirSkip(guard, dstDir, files, mayReplace)
+		added, skip, err := s.collectConfigDir(guard, old, dir, files, slices.Contains(replace, dir))
 		if err != nil {
 			return nil, nil, err
 		}
 		if skip != nil {
-			skip.Dir, skip.Path = dir, dstDir
 			skipped = append(skipped, *skip)
-			continue
 		}
-		ops = append(ops, configDirOps(dstDir, files, mayReplace)...)
+		ops = append(ops, added...)
 	}
 	return ops, skipped, nil
+}
+
+// collectConfigDir plans one directory. The files of a new version it does not
+// let in come back as withheld.
+func (s *Service) collectConfigDir(guard *writeguard.Guard, old receipt.Receipt, dir string, files []configFile, mayReplace bool) ([]packOp, *ConfigSkip, error) {
+	dstDir := filepath.Join(s.deps.ConfigDir, dir)
+	unit, err := installedUnit(old, dstDir, files)
+	if err != nil {
+		return nil, nil, err
+	}
+	skip, err := unit.skip(s, guard, files, mayReplace)
+	if err != nil {
+		return nil, nil, err
+	}
+	ops := configDirOps(dstDir, files, mayReplace)
+	if skip == nil {
+		return ops, nil, nil
+	}
+	skip.Dir, skip.Path = dir, dstDir
+	if !unit.behind() {
+		return nil, skip, nil
+	}
+	for i := range ops {
+		ops[i].withheld = true
+	}
+	return ops, skip, nil
 }
 
 func configDirOps(dstDir string, files []configFile, mayReplace bool) []packOp {

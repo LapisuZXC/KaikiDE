@@ -42,6 +42,7 @@ func (c *packClaim) claimLists(old receipt.Receipt, unknown bool, rep *PackRepor
 			list.Dropped = union(list.Dropped, without(have, slices.Concat(brought, list.Lines)))
 		}
 		list.Lines = union(list.Lines, brought)
+		c.brought = append(c.brought, receipt.List{Path: op.dst, Lines: brought})
 	}
 	return nil
 }
@@ -197,7 +198,7 @@ func packFileChanged(guard *writeguard.Guard, f receipt.File) bool {
 		return true
 	}
 	now, err := readVersion(path)
-	return err != nil || (now.exists && sha256Hex(now.data) != f.SHA256 && !guard.Recorded(path))
+	return err != nil || (now.exists && !f.Wrote(sha256Hex(now.data)) && !guard.Recorded(path))
 }
 
 // copyPriors gives packs the earlier versions they take over from others.

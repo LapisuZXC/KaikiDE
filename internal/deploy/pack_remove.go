@@ -88,6 +88,12 @@ type removal struct {
 	// pluginsOn and pluginsOff change with the state of the packs they go from
 	// and to.
 	pluginsOn, pluginsOff []string
+	// goes picks the files that leave the pack; nil means all of them.
+	goes func(receipt.File) bool
+	// stays are the files the pack still has afterwards.
+	stays []receipt.File
+	// offFiles are switched off files of the pack that no receipt names itself.
+	offFiles []string
 	// opened says the receipt names the snapshot, gone that there is none any more.
 	opened, gone bool
 }
@@ -124,7 +130,7 @@ func (s *Service) removePack(ctx context.Context, name string, dryRun bool) (Rem
 	if err := s.commitRemoval(rem, &rep); err != nil {
 		return rep, fmt.Errorf("%w (%s)", err, rem.advice(rec.Removing, rep.SnapshotID))
 	}
-	if slices.ContainsFunc(rem.steps, func(st removeStep) bool { return st.changes() && s.isPackFont(st.file.Path) }) {
+	if rem.changesFont(s) {
 		s.refreshFontCache(ctx)
 	}
 	return rep, nil
@@ -183,7 +189,7 @@ func (s *Service) planRemoval(rec receipt.Receipt, rep *RemoveReport) (*removal,
 	before := slices.DeleteFunc(all, func(r receipt.Receipt) bool { return r.Name == rec.Name })
 	rem := &removal{rec: rec}
 	guard := s.packWriteGuard()
-	if rem.steps, err = s.planFileSteps(guard, rec, before, rep); err != nil {
+	if rem.steps, err = s.planFileSteps(guard, rec, before, nil, rep); err != nil {
 		return nil, err
 	}
 	rem.plugins = slices.ContainsFunc(rec.Files, func(f receipt.File) bool { return f.Module == PackModulePlugins })
@@ -194,6 +200,8 @@ func (s *Service) planRemoval(rec receipt.Receipt, rep *RemoveReport) (*removal,
 	s.planLists(rem, before, rep)
 	rem.keepChanged(before, after)
 	rem.findUnusedCopies(s.receipts())
+	rem.findLeftOff(before, after)
+	s.dropAllOffers(rem, rep)
 	if err := s.moveEditsAside(rem, after, rep); err != nil {
 		return nil, err
 	}
@@ -232,7 +240,7 @@ func (s *Service) commitRemoval(rem *removal, rep *RemoveReport) error {
 		{"open", func() error { return s.openRemoval(rem, rep.SnapshotID) }},
 		{"files", func() error { return s.runRemoveSteps(rem, rep) }},
 		{"bar", func() error { return s.syncBarAfter(rem) }},
-		{"others", func() error { return s.saveOthers(rem) }},
+		{"others", func() error { return errors.Join(removeFiles(rem.offFiles), s.saveOthers(rem)) }},
 		{"record", func() error { return s.RecordWritten(rep.SnapshotID) }},
 		{"receipt", func() error {
 			err := s.receipts().Delete(rem.rec.Name)
@@ -303,11 +311,19 @@ func (s *Service) saveOthers(rem *removal) error {
 	return nil
 }
 
-func (s *Service) dropCopies(rem *removal) error {
-	for _, path := range rem.drop {
+// removeFiles deletes files that may be gone already.
+func removeFiles(paths []string) error {
+	for _, path := range paths {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("remove a saved copy of pack %s: %w", rem.rec.Name, err)
+			return err
 		}
+	}
+	return nil
+}
+
+func (s *Service) dropCopies(rem *removal) error {
+	if err := removeFiles(rem.drop); err != nil {
+		return fmt.Errorf("remove a saved copy of pack %s: %w", rem.rec.Name, err)
 	}
 	// It fails, as it should, while a copy the report names is still there.
 	return s.receipts().DropPriors(receipt.Receipt{Name: rem.rec.Name}, nil)
@@ -340,7 +356,7 @@ func (s *Service) removalTargets(rem *removal) []snapshotTarget {
 	if rem.plugins {
 		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
 	}
-	for _, path := range rem.drop {
+	for _, path := range slices.Concat(rem.drop, rem.offFiles) {
 		targets = append(targets, snapshotTarget{path: path, pack: name})
 	}
 	for _, r := range append(slices.Clone(rem.others), rem.rec) {
@@ -410,23 +426,38 @@ func (rem *removal) handOver(others []receipt.Receipt, movesAside func(receipt.F
 	for i, r := range others {
 		r.Files, r.CreatedDirs = slices.Clone(r.Files), slices.Clone(r.CreatedDirs)
 		for f := range r.Files {
-			r.Files[f] = rem.unlink(r.Name, r.Files[f], movesAside)
-		}
-		for _, f := range rem.rec.Files {
-			if f.TakenFrom == nil || f.TakenFrom.Pack != r.Name || slices.ContainsFunc(r.Files, func(o receipt.File) bool { return o.Path == f.Path }) {
-				continue
+			if rem.goes == nil || rem.goes(r.Files[f]) {
+				r.Files[f] = rem.unlink(r.Name, r.Files[f], movesAside)
 			}
-			back := rem.unlink(r.Name, f.TakenFrom.File, movesAside)
-			back.Off = isHyprUserFile(f.Path) && !r.Enabled
-			r.Files = append(r.Files, back)
-			rep.Returned = append(rep.Returned, TakenPath{Path: f.Path, Pack: r.Name})
 		}
+		r.Files = append(r.Files, rem.giveBack(r, movesAside, rep)...)
 		slices.SortFunc(r.Files, func(a, b receipt.File) int { return strings.Compare(a.Path, b.Path) })
-		r.LostTo = without(r.LostTo, []string{name})
+		if !slices.ContainsFunc(rem.stays, takenFrom(r.Name)) {
+			r.LostTo = without(r.LostTo, []string{name})
+		}
 		r.CreatedDirs = rem.dirsFor(r)
 		after[i] = r
 	}
 	return after
+}
+
+// giveBack are the files r gets back.
+func (rem *removal) giveBack(r receipt.Receipt, movesAside func(receipt.File) bool, rep *RemoveReport) []receipt.File {
+	var files []receipt.File
+	for _, f := range slices.DeleteFunc(slices.Clone(rem.rec.Files), func(f receipt.File) bool { return !takenFrom(r.Name)(f) }) {
+		if slices.ContainsFunc(r.Files, func(o receipt.File) bool { return o.Path == f.Path }) {
+			continue
+		}
+		back := rem.unlink(r.Name, f.TakenFrom.File, movesAside)
+		back.Off = isHyprUserFile(f.Path) && !r.Enabled
+		files = append(files, back)
+		rep.Returned = append(rep.Returned, TakenPath{Path: f.Path, Pack: r.Name})
+	}
+	return files
+}
+
+func takenFrom(pack string) func(receipt.File) bool {
+	return func(f receipt.File) bool { return f.TakenFrom != nil && f.TakenFrom.Pack == pack }
 }
 
 func (rem *removal) unlink(holder string, f receipt.File, movesAside func(receipt.File) bool) receipt.File {

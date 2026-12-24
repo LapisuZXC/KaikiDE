@@ -61,53 +61,73 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackExport(w, rep) })
 }
 
-const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--take-over] <dir|archive.tar.gz|git-url>"
+const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--replace-edited=all|FILE[,FILE]] [--take-over] <dir|archive.tar.gz|git-url>"
 
-func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
+// packApplyFlags fills opts with what the command line says and returns the
+// pack's source.
+func packApplyFlags(args []string, opts *deploy.PackOptions, stderr io.Writer) (src string, yes, ok bool) {
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan pack install without modifying files")
-	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
+	agreed := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
 	only := fs.String("only", "", "comma-separated modules to apply (themes,wm,apps,packages,config,plugins)")
 	pack := fs.String("pack", "", "apply packs/NAME of a shared pack repository instead of a pack at its root")
 	replaceConfig := fs.String("replace-config", "", "comma-separated config/DIR directories the pack may write although ~/.config/DIR holds your own files (each replaced file is kept as <file>.kaiki-backup)")
+	replaceEdited := fs.String("replace-edited", "", "comma-separated files of the pack to overwrite although you changed them since it wrote them, or all (your versions are kept in the pack's directory of saved files)")
 	takeOver := fs.Bool("take-over", false, "write files another installed pack owns and make this pack their owner")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return "", false, false
 	}
 	if fs.NArg() != 1 {
 		_, _ = fmt.Fprintln(stderr, packApplyUsage)
-		return 2
+		return "", false, false
 	}
 	// The name is checked before the clone, so a typo costs no fetch.
 	if flagWasSet(fs, "pack") {
 		if err := deploy.ValidatePackName(*pack); err != nil {
-			return deployError(stderr, err)
+			_ = deployError(stderr, err)
+			return "", false, false
 		}
 	}
-	opts, cleanup, err := resolvePackSource(ctx, fs.Arg(0))
+	opts.Pack = *pack
+	opts.DryRun = *dryRun
+	opts.Modules = splitPackOnlyFlag(*only)
+	opts.ReplaceConfig = splitCommaList(*replaceConfig)
+	opts.ReplaceEdited = splitCommaList(*replaceEdited)
+	opts.TakeOver = *takeOver
+	return fs.Arg(0), *agreed, true
+}
+
+func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
+	var opts deploy.PackOptions
+	src, yes, ok := packApplyFlags(args, &opts, stderr)
+	if !ok {
+		return 2
+	}
+	from, cleanup, err := resolvePackSource(ctx, src)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki pack: %v\n", err)
 		return 1
 	}
 	defer cleanup()
-	opts.Pack = *pack
-	opts.DryRun = *dryRun
-	opts.Modules = splitPackOnlyFlag(*only)
-	opts.ReplaceConfig = splitCommaList(*replaceConfig)
-	opts.TakeOver = *takeOver
-	if !opts.DryRun && !*yes {
+	opts.Path, opts.Source = from.Path, from.Source
+	if !opts.DryRun && !yes {
 		if code, ok := confirmPackPlan(ctx, svc, &opts, in, stderr); !ok {
 			return code
 		}
 	}
+	theme := activeThemeID()
 	// A pack can install plugins, and with them bar buttons.
 	return reloadBarIfChanged(func() int {
 		rep, err := svc.ApplyPack(ctx, opts)
+		if !opts.DryRun {
+			// Also after a failure: the binds whose file is gone should go.
+			refreshAfterPack(ctx, rep.Actions, stderr)
+		}
 		if err != nil {
 			return deployError(stderr, err)
 		}
-		refreshAfterPack(ctx, rep.Actions, stderr)
+		noteActiveTheme(rep.Actions, &rep.Notes, theme)
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
 	})
 }
@@ -145,12 +165,14 @@ func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts *deploy.Pack
 		_, _ = fmt.Fprintln(stderr, "kaiki pack apply: not running in a terminal; pass --yes to apply non-interactively (or --dry-run to preview)")
 		return 2, false
 	}
+	opts.Shown = new(deploy.PackReport)
+	*opts.Shown = plan // without the note, which the service does not make
+	noteActiveTheme(plan.Actions, &plan.Notes, activeThemeID())
 	formatDeployPack(stderr, plan)
 	if !in.confirm(stderr, "Apply this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/N] ") {
 		_, _ = fmt.Fprintln(stderr, "kaiki pack apply: aborted, nothing changed")
 		return 1, false
 	}
-	opts.Shown = &plan
 	return 0, true
 }
 

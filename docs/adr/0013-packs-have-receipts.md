@@ -23,11 +23,18 @@ pacman and the dotfile managers that remove cleanly solve this the same way: a f
 7. **One run at a time.** Apply, enable, disable, remove and rollback plan from receipts and snapshots, so each holds one lock from reading them to its last write. It is on the directory of the snapshots, apart from the lock of the write ledger, which is taken inside it. The user is asked without the lock, and a plan that changed meanwhile is not carried out.
 8. **A receipt that cannot be read is reported and left alone.** It may be damaged or from a newer KaikiDE, and it may be the only record.
 9. **Disabling withdraws only code with a place of its own.** A Hyprland file in `user.d` is renamed with a suffix the loader does not take, and plugins go to the disabled set they already had. A pack's `hypr/user.lua`, bar or `hypridle.conf` stays: the session needs a file there, and putting the user's older one back would be a removal, with every question about edits that brings. The report says what stays in force instead. Files are renamed, never copied, and a rollback works from the two receipts and not from saved content, so no edit can be lost by switching.
-10. **Boundaries.** `internal/receipt` reads and writes records and knows nothing of packs' contents. `internal/deploy` plans and executes. Reloading Hyprland stays in `internal/app`.
+10. **An upgrade is an apply over a receipt.** What only the older version had goes by the rules of a removal. A file the user edited stays, and when the pack has changed it too, the new version is put in the state directory, as a copy beside the file could be loaded by the app. This replaces the backup and overwrite of before, which undid the user's work on every update.
+    - The strategy `replace` is no exception. It is about the user's file from before the pack; an edit made since is a decision about this pack's file.
+    - `hypridle.conf` is edited when a rollback would say so, and KaikiDE's rewrites, known from the write ledger, are no edits.
+    - A `config/<dir>` moves to the new version whole or not at all, since its files depend on each other. If the pack did not change it, the user's edits need no decision.
+    - The receipt then holds the hash of the version held back, so the file still counts as edited in a later upgrade, a removal and a rollback. While an apply is pending it also holds the hashes being replaced, so a run cut short does not turn the pack's older file into an edit.
+    - Taking the pack's version is explicit, `--replace-edited` or `--replace-config`, and keeps the user's.
+11. **Boundaries.** `internal/receipt` reads and writes records and knows nothing of packs' contents. `internal/deploy` plans and executes. Reloading Hyprland stays in `internal/app`.
 
 ## Consequences
 
-- A pack can be removed without guessing. Dropping the files a new version no longer has can be built on the same record.
+- A pack can be removed without guessing. The same record tells an upgrade what the older version left behind.
+- Applying another pack that has the same name counts as an upgrade and removes what the first one had. The plan says so before anything is written.
 - Two packs that ship the same file, a font or a cursor theme for example, conflict even when the files are identical.
 - Undoing an older snapshot is sometimes refused where it used to work.
 - Snapshots from before receipts say less. Where they cannot tell an edit from KaikiDE's output, the file is kept.

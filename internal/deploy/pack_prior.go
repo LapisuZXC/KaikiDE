@@ -25,6 +25,11 @@ func (s *Service) keepPriors(claim *packClaim, label string) error {
 		if err != nil {
 			return err
 		}
+		if now.exists {
+			// Until the pack's version is there, this one is no edit of it, and
+			// neither the ledger nor the prior need know it.
+			claim.noteEarlier(op.dst, sha256Hex(now.data))
+		}
 		if !claim.taken[op.dst] {
 			now = s.beforePack(guard, runs, op, now)
 		} else if err := s.lookPastTaken(claim, runs, op.dst); err != nil {
@@ -46,7 +51,15 @@ func (s *Service) keepPriors(claim *packClaim, label string) error {
 // earlier apply. Anywhere else a file that was there already, just so, is the
 // user's as well, and stays when the pack goes.
 func (c *packClaim) isOwnFromBefore(op packOp, now fileVersion) bool {
+	if left, ok := c.leftBy[op.dst]; ok && left.Wrote(sha256Hex(now.data)) {
+		return true
+	}
 	return op.name == hyprUserDirOp && !c.taken[op.dst] && sha256Hex(now.data) == c.written[op.dst]
+}
+
+func (c *packClaim) noteEarlier(path, sum string) {
+	i := slices.IndexFunc(c.rec.Files, func(f receipt.File) bool { return f.Path == path })
+	c.rec.Files[i].Earlier = union(c.rec.Files[i].Earlier, []string{sum})
 }
 
 func (c *packClaim) setPrior(path string, prior receipt.Prior) {
@@ -109,25 +122,28 @@ func (s *Service) earlierPackRuns(claim *packClaim, label string) []earlierPackR
 
 // compareRun reads the pack apply of m and judges whether it was of this pack.
 func (c *packClaim) compareRun(dir string, m SnapshotManifest, label string) earlierPackRun {
-	run := earlierPackRun{unhashed: !keepsHashes(m), dir: dir, profiles: m.Profiles, files: make(map[string]BackupEntry, len(m.Files)), lists: make(map[string]BackupEntry)}
+	run := earlierPackRun{owner: ownerOf(m), unhashed: !keepsHashes(m), dir: dir, profiles: m.Profiles, files: make(map[string]BackupEntry, len(m.Files)), lists: make(map[string]BackupEntry)}
 	for _, entry := range m.Files {
 		if entry.Pack != "" && !entry.Receipt {
 			run.files[onPath(entry.TargetPath)] = entry
-			// A run that keeps hashes always has one for a file it created.
-			// One of a KaikiDE that knows receipts says it for certain.
-			run.unhashed = run.unhashed || (!entry.Existed && entry.WrittenSHA256 == "")
+			run.unhashed = run.unhashed || (run.owner == "" && entry.lacksHash())
 		}
 		if entry.Pack == "" {
 			run.lists[entry.TargetPath] = entry
 		}
 	}
-	if run.owner = ownerOf(m); run.owner != "" {
+	if run.owner != "" {
 		run.same = run.owner == c.rec.Name
 		return run
 	}
 	run.same = run.appliedAs(c.rec.Name) || slices.Contains(m.Profiles, packProfilePrefix+label) || c.sharesMostOf(run.files)
 	return run
 }
+
+// lacksHash reports a file that was created without a note of what was written,
+// which a run that keeps hashes never does. One of a KaikiDE that knows receipts
+// has such entries for what it left alone.
+func (e BackupEntry) lacksHash() bool { return !e.Existed && e.WrittenSHA256 == "" }
 
 // keepsHashes reports whether the run noted what it wrote. One that knows of
 // receipts always does, even when it changed nothing.

@@ -30,6 +30,12 @@ type packOp struct {
 	// off says the pack is disabled, so its Hyprland file goes where nothing
 	// loads it; dst stays the path the file is known by.
 	off bool
+	// keep says the user's version of the file stays; ours that the file is known
+	// to hold nothing of the user's that is not saved.
+	keep, ours bool
+	// withheld says the file belongs to a config directory the pack is in
+	// already and does not write now; it is only kept for the user to look at.
+	withheld bool
 }
 
 // at is where the op writes.
@@ -90,7 +96,7 @@ func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, labe
 	}
 
 	rep, ops, err := s.planPackApply(rootReal, displayPath, label, opts)
-	if err != nil || len(ops) == 0 {
+	if err != nil || (len(ops) == 0 && !s.recorded(rep.PackID)) {
 		return rep, err
 	}
 	claim, err := s.planClaim(ops, opts, &rep)
@@ -102,7 +108,7 @@ func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, labe
 
 func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, claim *packClaim, rep *PackReport) error {
 	if dryRun {
-		return s.writePackFiles(claim, true, rep)
+		return errors.Join(s.removeDropped(claim, rep), s.writePackFiles(claim, true, rep))
 	}
 	if err := s.runApplyStages(label, claim, rep); err != nil {
 		if claim.opened {
@@ -110,7 +116,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 		}
 		return err
 	}
-	if hasFontPackOps(claim.ops) {
+	if hasFontPackOps(claim.ops) || claim.dropped.changesFont(s) {
 		s.refreshFontCache(ctx)
 	}
 	return nil
@@ -123,9 +129,12 @@ func (s *Service) runApplyStages(label string, claim *packClaim, rep *PackReport
 	}{
 		{"snapshot", func() error { return s.capturePackSnapshot(label, claim, rep) }},
 		{"open", func() error { return s.openClaim(claim, label) }},
+		{"dropped", func() error { return s.removeDropped(claim, rep) }},
 		{"files", func() error { return s.writePackFiles(claim, false, rep) }},
 		{"clear", func() error { return s.clearTaken(claim, rep) }},
+		{"others", func() error { return errors.Join(removeFiles(claim.dropped.offFiles), s.saveOthers(claim.dropped)) }},
 		{"close", func() error { return s.closeClaim(claim) }},
+		{"copies", func() error { return s.dropUnusedCopies(claim.dropped) }},
 	} {
 		if err := s.stopBefore(stage.name); err != nil {
 			return err
@@ -140,7 +149,7 @@ func (s *Service) runApplyStages(label string, claim *packClaim, rep *PackReport
 // writePackFiles writes the files of the pack. In a dry run it lists them.
 func (s *Service) writePackFiles(claim *packClaim, dryRun bool, rep *PackReport) error {
 	if dryRun {
-		if err := s.executePackOps(claim.ops, true, rep); err != nil || !hasPluginOps(claim.ops) {
+		if err := s.executePackOps(claim.ops, true, rep); err != nil || !claim.changesPlugins() {
 			return err
 		}
 		return s.syncPluginBar(true, rep)
@@ -265,7 +274,11 @@ func (s *Service) planConfigModule(rootReal string, active map[string]string, re
 		}
 		return nil, nil
 	}
-	ops, skipped, err := s.collectConfigOps(rootReal, replace)
+	old, _, err := s.receipts().Load(rep.PackID)
+	if err != nil {
+		return nil, err
+	}
+	ops, skipped, err := s.collectConfigOps(rootReal, old, replace)
 	rep.ConfigSkipped = skipped
 	return ops, err
 }
@@ -274,6 +287,10 @@ func (s *Service) capturePackSnapshot(label string, claim *packClaim, rep *PackR
 	guard, ops := s.packWriteGuard(), claim.ops
 	targets := make([]snapshotTarget, 0, len(ops)+1)
 	for _, op := range ops {
+		if op.keep {
+			targets = append(targets, snapshotTarget{path: op.at(), pack: claim.rec.Name, untouched: true})
+			continue
+		}
 		target := snapshotTarget{path: op.at()}
 		if sum, owned := claim.written[op.dst]; owned {
 			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.at())
@@ -285,11 +302,13 @@ func (s *Service) capturePackSnapshot(label string, claim *packClaim, rep *PackR
 	}
 	// The bar file is rewritten after the plugin manifests, so rollback
 	// has to put it back with them.
-	if hasPluginOps(ops) {
+	if claim.changesPlugins() {
 		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
 	}
-	for _, r := range append(slices.Clone(claim.losers), claim.rec) {
-		targets = append(targets, snapshotTarget{path: s.receipts().Path(r.Name), pack: r.Name, receipt: true})
+	targets = append(targets, s.editTargets(claim)...)
+	targets = append(targets, s.droppedTargets(claim, targets)...)
+	for _, name := range claim.recordsChanged() {
+		targets = append(targets, snapshotTarget{path: s.receipts().Path(name), pack: name, receipt: true})
 	}
 	snapID, err := captureSnapshot(s.backupsDir(), s.now(), s.deps.HomeDir, []string{packProfilePrefix + label}, targets)
 	if err != nil {
@@ -637,6 +656,11 @@ func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) err
 	guard := s.packWriteGuard()
 	for _, op := range ops {
 		act := ActionResult{Name: op.name, Path: op.at(), Detail: op.strategy}
+		if op.keep {
+			act.Status = "kept"
+			rep.Actions = append(rep.Actions, act)
+			continue
+		}
 		payload, err := buildPackPayload(op)
 		if err == nil {
 			act.Detail = op.effect(payload)
@@ -686,15 +710,28 @@ func (op packOp) effect(payload []byte) string {
 // backup the write would make, so the plan the user agrees to lists it.
 func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool, rep *PackReport) (string, error) {
 	if dryRun {
-		if backup := guard.Plan(op.at(), payload); backup != "" {
+		if backup := guard.Plan(op.at(), payload); backup != "" && !op.ours {
 			rep.Backups = append(rep.Backups, backup)
 		}
 		return "dry-run", nil
+	}
+	if err := op.claimContent(guard); err != nil {
+		return "", err
 	}
 	if err := guard.Write(op.at(), payload, 0o644); err != nil {
 		return "", err
 	}
 	return "applied", nil
+}
+
+// claimContent tells the guard of content the receipt knows and the ledger does
+// not, so that it makes no backup of it.
+func (op packOp) claimContent(guard *writeguard.Guard) error {
+	now, err := readVersion(op.at())
+	if err != nil || !op.ours || !now.exists || guard.Recorded(op.at()) {
+		return err
+	}
+	return guard.Record(op.at(), now.data)
 }
 
 // isSettingsFile picks the files KaikiDE itself rewrites in its own directory,

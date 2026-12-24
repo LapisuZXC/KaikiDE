@@ -86,6 +86,10 @@ func (c *packClaim) nothingInTheWay() error {
 		if now.exists && sha256Hex(now.data) != c.written[op.dst] {
 			return inTheWay(op.at(), "a file of this disabled pack")
 		}
+		if there, err := exists(op.dst); (err != nil || there) && !c.taken[op.dst] {
+			// The two would be one file to a later enable and to a rollback.
+			return errors.Join(err, inTheWay(op.dst, "a file of this disabled pack"))
+		}
 	}
 	return c.freePlaceOfTaken()
 }
@@ -157,8 +161,40 @@ func (s *Service) clearTaken(claim *packClaim, rep *PackReport) error {
 			return err
 		}
 	}
-	if !hasPluginOps(claim.ops) {
+	if len(claim.dropped.rec.Files) > 0 {
+		removeCreatedDirs(claim.dropped.rec.CreatedDirs)
+	}
+	if !claim.changesPlugins() {
 		return nil
 	}
 	return s.syncPluginBar(false, rep)
+}
+
+// findLeftOff finds switched off files of this pack that another one took over
+// in a run that was cut short before it cleared them. Once no record names this
+// pack, nobody else would.
+func (rem *removal) findLeftOff(before, after []receipt.Receipt) {
+	inUse := make(map[string]bool)
+	for _, r := range after {
+		for _, f := range r.Files {
+			inUse[f.Standing()] = true
+		}
+	}
+	for _, r := range before {
+		for _, f := range r.Files {
+			for link := f.TakenFrom; link != nil; link = link.File.TakenFrom {
+				if rem.leftOff(*link) && !inUse[link.File.Standing()] {
+					rem.offFiles = append(rem.offFiles, link.File.Standing())
+				}
+			}
+		}
+	}
+}
+
+func (rem *removal) leftOff(link receipt.Taken) bool {
+	if link.Pack != rem.rec.Name || !link.File.Off || (rem.goes != nil && !rem.goes(link.File)) {
+		return false
+	}
+	now, err := readVersion(link.File.Standing())
+	return err == nil && now.exists && link.File.Wrote(sha256Hex(now.data))
 }
