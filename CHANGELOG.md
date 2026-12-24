@@ -14,6 +14,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ### Performance
 
+- **The notification hub** builds its talismans when it opens and no longer keeps a full history of 200 of them behind a closed drawer: some 60 MB less memory until the hub is first opened, and a notification takes the shell a third of the CPU time.
 - **Panels and the volume and brightness display** open some 30 ms sooner after a key press: the call goes through `kaikid` to the running shell instead of starting `qs` each time.
 - **Switching themes** writes its files side by side and leaves those that would not change alone: about 12 ms instead of 60 before the apps reload.
 - **The language button** in the bar waits for Hyprland and fcitx5 to announce a switch instead of asking them 2.5 times a second: some 6 wakeups a second instead of 130.

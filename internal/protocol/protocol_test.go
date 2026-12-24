@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -41,39 +42,28 @@ func TestGoldenWireEncodingAndDecoding(t *testing.T) {
 	errResp := protocol.NewErrorResponse(nil, -32601, "method not found", json.RawMessage(nil))
 	assertMatchesGolden(t, "response_error.golden.json", errResp)
 
-	wbRaw, err := json.Marshal(protocol.WaybarPayload{
+	payload := protocol.WaybarPayload{
 		Text:       "󱎫 24:59",
 		Tooltip:    "Focus session",
 		Class:      "focus",
 		Percentage: 1,
-	})
-	if err != nil {
-		t.Fatalf("marshal waybar: %v", err)
 	}
-	note, err := protocol.NewEventNotification(protocol.Event{
-		Topic:     "pomodoro",
-		Type:      "tick",
-		Timestamp: "2026-12-11T00:00:00Z",
-		Data:      wbRaw,
-	})
-	if err != nil {
-		t.Fatalf("NewEventNotification: %v", err)
-	}
-	assertMatchesGolden(t, "event_pomodoro.golden.json", note)
+	assertEventMatchesGolden(t, "event_pomodoro.golden.json", "pomodoro", "tick", payload)
 }
 
 func TestGoldenResyncEvent(t *testing.T) {
 	t.Parallel()
 
-	note, err := protocol.NewEventNotification(protocol.Event{
-		Topic:     "notify",
-		Type:      protocol.EventTypeResync,
-		Timestamp: "2026-12-11T00:00:00Z",
-	})
+	assertEventMatchesGolden(t, "event_resync.golden.json", "notify", protocol.EventTypeResync, nil)
+}
+
+func assertEventMatchesGolden(t *testing.T, golden string, topic protocol.Topic, eventType string, data any) {
+	t.Helper()
+	line, err := protocol.EncodeEvent(topic, eventType, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), data)
 	if err != nil {
-		t.Fatalf("NewEventNotification: %v", err)
+		t.Fatalf("EncodeEvent: %v", err)
 	}
-	assertMatchesGolden(t, "event_resync.golden.json", note)
+	assertMatchesGolden(t, golden, json.RawMessage(line))
 }
 
 // The settings writes take patches: a request names only the fields it

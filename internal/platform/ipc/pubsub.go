@@ -24,17 +24,9 @@ func (s *Server) Publish(topic protocol.Topic, eventType string, data any) error
 	if strings.TrimSpace(eventType) == "" {
 		return fmt.Errorf("%w: event type is required", ErrProtocol)
 	}
-	var raw json.RawMessage
-	if data != nil {
-		b, err := json.Marshal(data)
-		if err != nil {
-			return fmt.Errorf("marshal event data: %w", err)
-		}
-		raw = b
-	}
-	line, err := encodeEvent(topic, eventType, raw)
+	line, err := protocol.EncodeEvent(topic, eventType, time.Now(), data)
 	if err != nil {
-		return err
+		return fmt.Errorf("encode event: %w", err)
 	}
 
 	lost := 0
@@ -53,19 +45,6 @@ func (s *Server) Publish(topic protocol.Topic, eventType string, data any) error
 		s.observer.Published(topic, lost)
 	}
 	return nil
-}
-
-func encodeEvent(topic protocol.Topic, eventType string, data json.RawMessage) ([]byte, error) {
-	note, err := protocol.NewEventNotification(protocol.Event{
-		Topic:     topic,
-		Type:      eventType,
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
-		Data:      data,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return protocol.EncodeLine(note)
 }
 
 // offer queues an event, or drops it when the queue is full and remembers
@@ -107,7 +86,7 @@ func (sess *connSession) writeEvents() error {
 			return err
 		}
 		for _, topic := range sess.takeLagged() {
-			resync, err := encodeEvent(topic, protocol.EventTypeResync, nil)
+			resync, err := protocol.EncodeEvent(topic, protocol.EventTypeResync, time.Now(), nil)
 			if err != nil {
 				return err
 			}

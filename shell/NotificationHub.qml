@@ -12,11 +12,11 @@ Scope {
     required property var center
     required property var kaiki
 
-    // Under the other layout this hub keeps no rows, so only one of the two
-    // holds a view for every notification.
     readonly property bool current: center.layout !== "stacks"
     readonly property bool shown: center.hubOpen && current
-    onCurrentChanged: syncRopes()
+    // The rows are up: what comes now is new, and may glitch in.
+    readonly property bool live: shown && !isFinite(room)
+    onShownChanged: syncRopes()
 
     // One row per app, newest first, kept in place by syncModel: a rope that
     // stays keeps its talismans, and a rope whose last talisman burned is
@@ -25,17 +25,48 @@ Scope {
         id: ropeModel
     }
 
+    // Rows exist only while the drawer shows them: a full history is 200
+    // talismans, some 70 MB, and each of them would follow every change.
     function syncRopes() {
-        if (current) center.syncApps(ropeModel);
-        else if (!drawer.visible) ropeModel.clear();
+        if (shown || drawer.visible) {
+            limits = shareRoom();
+            center.syncApps(ropeModel);
+        } else {
+            ropeModel.clear();
+            room = firstScreen;
+        }
+    }
+
+    // Building 200 talismans at once would hold the shell up for 0.4 s. The
+    // first screenful comes with the drawer, the rest below it in small steps
+    // once the drawer stands still.
+    readonly property int firstScreen: 20
+    property real room: firstScreen
+    onRoomChanged: syncRopes()
+    // How many of its talismans each app may hang up by now.
+    property var limits: ({})
+
+    function shareRoom() {
+        const out = {};
+        let left = room;
+        for (const app of center.appOrder()) {
+            out[app] = Math.max(0, left);
+            left -= center.idsOf(app).length;
+        }
+        return out;
+    }
+
+    Timer {
+        running: hub.shown && isFinite(hub.room)
+        repeat: true
+        interval: hub.room === hub.firstScreen ? drawer.slideMs + 40 : 16
+        onTriggered: hub.room = hub.room < hub.center.history.length ? hub.room + 4 : Infinity
     }
 
     Connections {
         target: hub.center
         function onRevisionChanged() { hub.syncRopes(); }
     }
-
-    Component.onCompleted: syncRopes()
 
     // Clear all, with the fire: every talisman on the board burns, then the
     // history is emptied (also of anything the board did not show).
@@ -135,7 +166,8 @@ Scope {
                             center: hub.center
                             kaiki: hub.kaiki
                             owner: ropeModel
-                            live: hub.shown
+                            limit: hub.limits[app] || 0
+                            live: hub.live
                         }
                     }
                     // Nothing on the board.

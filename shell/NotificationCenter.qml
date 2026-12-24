@@ -159,8 +159,17 @@ Scope {
             hasReply: !!n.has_reply,
             replyPlaceholder: n.reply_placeholder || "",
             transient: !!n.transient,
-            muted: !!n.muted
+            muted: !!n.muted,
+            wire: n
         };
+    }
+
+    // Whether kaikid sent the same notification again. Every change brings the
+    // whole history, nearly all of it unchanged.
+    function sameWire(a, b) {
+        const keys = Object.keys(a);
+        return keys.length === Object.keys(b).length && keys.every(k =>
+            a[k] === b[k] || (typeof a[k] === "object" && JSON.stringify(a[k]) === JSON.stringify(b[k])));
     }
 
     // Go writes a rule's "popup" only when it is off.
@@ -200,25 +209,31 @@ Scope {
         if (sound) rpc("v1/notify.sound", { sound: sound });
     }
 
-    // kaikid's state replaces the mirror; entries are new objects, so the
-    // views holding them see the change. What left the history leaves the
-    // popups too.
+    // kaikid's state replaces the mirror. An entry that changed is a new
+    // object, so the views holding it see the change; one that did not stays
+    // the same object, so its view has nothing to redo. What left the history
+    // leaves the popups too.
     function applyState(st) {
         if (!st) return;
         if (st.seq !== undefined) {
             if (st.seq < seq) return;
             seq = st.seq;
         }
-        const before = history.map(e => e.nid);
-        history = (st.history || []).map(fromWire);
+        const before = byId;
+        history = (st.history || []).map(n => {
+            const old = before[n.id];
+            return old && sameWire(old.wire, n) ? old : fromWire(n);
+        });
+        const now = {};
+        for (const e of history) now[e.nid] = e;
+        byId = now;
         dnd = !!st.dnd;
         hubOpen = !!st.hub_open;
         unread = st.unread || 0;
         rules = fromWireRules(st.rules || {});
         revision++;
-        const now = history.map(e => e.nid);
-        for (const nid of before) {
-            if (!now.includes(nid)) retracted(nid);
+        for (const nid of Object.keys(before)) {
+            if (!now[nid]) retracted(Number(nid));
         }
         // A transient the sender withdrew (or that went elsewhere) leaves its popup.
         const live = st.popups || [];
@@ -268,8 +283,11 @@ Scope {
     // of the history, until its popup goes.
     property var transients: ({})
 
+    // The history's entries by id.
+    property var byId: ({})
+
     function find(nid) {
-        return history.find(e => e.nid === nid) || transients[nid] || null;
+        return byId[nid] || transients[nid] || null;
     }
 
     // Its popup went: a transient notification is done with, the others stay
