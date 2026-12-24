@@ -52,3 +52,17 @@ func TestExporterCountsWhatAMissingStoreLoses(t *testing.T) {
 		t.Errorf("lost %d spans, want 2", e.Lost())
 	}
 }
+
+func TestRunSendsWhatIsRecordedLater(t *testing.T) {
+	t.Parallel()
+	sent := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { sent <- struct{}{} }))
+	defer srv.Close()
+	e := otlp.New(srv.URL, "kaikid", "1.0")
+	go e.Run(t.Context())
+	e.Record(trace.Span{Name: "a"})
+	<-sent
+	if e.Lost() != 0 {
+		t.Errorf("lost %d spans, want none", e.Lost())
+	}
+}
