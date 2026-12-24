@@ -65,7 +65,7 @@ func TestKeybindsAreNotHiddenByTheirWords(t *testing.T) {
 		described(luaBind(64, "A", "exec_cmd", 2), "Audio mixer (pavucontrol)"),
 		{Modmask: 64, Key: "u", Dispatcher: "exec", Arg: "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"},
 		described(luaBind(64, "O", "exec_cmd", 3), "[Hidden] Power menu"),
-		described(luaBind(64, "XF86PowerOff", "exec_cmd", 4), "[System] Power menu"),
+		described(luaBind(0, "XF86PowerOff", "exec_cmd", 4), "[System] Power menu"),
 	})
 	for _, keys := range []string{"SUPER+I", "SUPER+A", "SUPER+U"} {
 		if _, ok := byKeys[keys]; !ok {

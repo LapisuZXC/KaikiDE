@@ -164,14 +164,10 @@ func isDigit(b byte) bool {
 
 func filterKeybindRows(entries []menu.KeybindEntry, q string) []listRow {
 	rows := make([]listRow, 0, len(entries))
-	for i := range entries {
-		e := entries[i]
-		if !matchesFilter(q, e.Keys, e.Action, e.Category, e.Command) {
-			continue
-		}
+	for _, e := range menu.FilterKeybinds(entries, q) {
 		rows = append(rows, listRow{
 			id:      e.Keys,
-			label:   fmt.Sprintf("%-18s %s", e.Keys, e.Action),
+			label:   fmt.Sprintf("%-18s %s", e.Keys, e.Label()),
 			desc:    e.Category,
 			keybind: &e,
 		})

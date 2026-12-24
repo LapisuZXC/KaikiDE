@@ -13,32 +13,120 @@ ColumnLayout {
     property var groups: [allGroup]
     property int selectedIdx: 0
     readonly property int smallRadius: Math.max(4, Math.min(kaiki.uiRadius, 10))
-    // Wide enough for "SUPER + SHIFT + Wheel ↓" so action labels line up in one column.
-    readonly property int keysColumnWidth: 220
+    // Caps of every bind seen so far, so the column does not jump while typing.
+    property var widestCaps: []
+    // One column for all rows, as wide as the widest combo. Past half the panel
+    // the caps wrap instead: a cut combo would hide the key that matters.
+    readonly property int keysColumnWidth: {
+        var widest = 220;
+        for (var i = 0; i < widestCaps.length; i++)
+            widest = Math.max(widest, capsWidth(widestCaps[i], capMetrics.height, plusMetrics.height));
+        return Math.min(widest, Math.max(220, Math.floor(panel.width / 2)));
+    }
+
+    // What the last answer was for: "" while the whole list is shown.
+    property string shownQuery: ""
+    property bool loaded: false
+    property string loadError: ""
+    // Matches that the chosen group leaves out.
+    property int elsewhere: 0
+    // Hyprland gave no binds, so kaikid answered with the shipped defaults.
+    property bool showsDefaults: false
+
+    readonly property string notice: {
+        if (rows.count === 0) return "";
+        if (!kaiki.connected) return "kaikid is not running, so this list may be out of date.";
+        if (loadError !== "") return "Could not refresh the keybinds: " + loadError;
+        if (showsDefaults) return "Could not read your binds from Hyprland. These are the shipped defaults.";
+        return "";
+    }
+    readonly property string emptyText: {
+        if (rows.count > 0) return "";
+        if (!kaiki.connected) return "kaikid is not running, so the keybinds cannot be read.";
+        if (loadError !== "") return "Could not read the keybinds: " + loadError;
+        if (!loaded) return "";
+        if (elsewhere > 0) return "Nothing in " + group + " matches “" + shownQuery + "”.";
+        if (shownQuery !== "") return "Nothing is bound to “" + shownQuery + "”.";
+        return "No keybinds to show.";
+    }
+    readonly property string emptyAction: {
+        if (emptyText === "" || !kaiki.connected) return "";
+        if (loadError !== "") return "Try again";
+        if (elsewhere > 0) return "Show " + elsewhere + " in other groups";
+        return shownQuery !== "" ? "Clear the search" : "";
+    }
+
+    FontMetrics { id: capMetrics; font.family: kaiki.fontMono; font.pixelSize: 11; font.bold: true }
+    FontMetrics { id: plusMetrics; font.family: kaiki.fontMono; font.pixelSize: 10 }
+
+    // The heights are passed only so that a font change measures again.
+    function capsWidth(caps, capHeight, plusHeight) {
+        var total = 0;
+        for (var i = 0; i < caps.length; i++)
+            total += capWidth(capMetrics.advanceWidth(caps[i])) + (i > 0 ? Math.ceil(plusMetrics.advanceWidth("+")) + 8 : 0);
+        return total + 2;
+    }
+
+    function capWidth(textWidth) { return Math.max(24, Math.ceil(textWidth) + 14); }
+
+    function runEmptyAction() {
+        if (loadError !== "") loadKeybinds();
+        else if (elsewhere > 0) selectGroup(allGroup);
+        else searchInput.clear();
+        searchInput.forceActiveFocus();
+    }
 
     spacing: 10
 
     function loadKeybinds() {
-        var query = searchInput.text;
+        var query = searchInput.text.trim();
         kaiki.call("v1/keybinds.list", { category: "", query: query }, function(res, err) {
             // What is on screen stays until kaikid is back.
             if (err && !kaiki.connected) return;
+            loadError = err ? (err.message || String(err)) : "";
+            if (err) return;
             var list = res || [];
             // Pills reflect the whole config, not the current search.
-            if (query === "") groups = [allGroup].concat(distinctGroups(list));
+            if (query === "") {
+                groups = [allGroup].concat(distinctGroups(list));
+                if (groups.indexOf(group) < 0) group = allGroup;
+                showsDefaults = list.length > 0 && list.every(function(e) { return e.source === "catalog"; });
+                widestCaps = [];
+            }
+            var caps = widestCaps.slice();
+            var others = 0;
             rows.clear();
             for (var i = 0; i < list.length; i++) {
                 var e = list[i];
-                if (group !== allGroup && e.group !== group) continue;
+                if (group !== allGroup && e.group !== group) { others++; continue; }
+                var entryCaps = e.caps || (e.keys || "").split("+");
+                caps.push(entryCaps);
                 rows.append({
-                    keys: e.keys || "",
-                    action: e.action || e.command || "",
-                    group: e.group || "",
-                    subgroup: e.subgroup || ""
+                    caps: entryCaps.join("\n"),
+                    action: e.action || "",
+                    section: group === allGroup && query === "" ? (e.group || "") : "",
+                    note: rowNote(e, query !== "")
                 });
             }
+            widestCaps = caps;
+            elsewhere = others;
+            shownQuery = query;
+            loaded = true;
             selectedIdx = 0;
+            kbList.positionViewAtBeginning();
         });
+    }
+
+    // The quiet text at the right end. Search results are ranked, not grouped, so
+    // there each row names its group.
+    function rowNote(e, searching) {
+        var notes = [];
+        if (e.trigger === "hold") notes.push("hold");
+        if (e.trigger === "release") notes.push("on release");
+        if (e.also_bound) notes.push("also bound");
+        if (searching && e.group) notes.push(e.group);
+        else if (e.subgroup) notes.push(e.subgroup);
+        return notes.join(" · ");
     }
 
     function distinctGroups(list) {
@@ -69,17 +157,26 @@ ColumnLayout {
         kbList.positionViewAtIndex(selectedIdx, ListView.Contain);
     }
 
-    // Splits "SUPER+SHIFT+MOUSE_DOWN" into keycap labels; the combo stays raw in the
-    // protocol so search keeps matching what Hyprland reports.
-    function keyCaps(combo) {
-        var names = {
-            "RETURN": "Enter", "SLASH": "/", "SPACE": "Space",
-            "LEFT": "←", "RIGHT": "→", "UP": "↑", "DOWN": "↓",
-            "MOUSE:272": "LMB", "MOUSE:273": "RMB",
-            "MOUSE_DOWN": "Wheel ↓", "MOUSE_UP": "Wheel ↑", "1-0": "1–0"
-        };
-        return (combo || "").split("+").filter(function(k) { return k !== ""; })
-            .map(function(k) { return names[k] || k; });
+    function selectRow(idx) {
+        if (rows.count === 0) return;
+        selectedIdx = Math.max(0, Math.min(rows.count - 1, idx));
+        if (selectedIdx === 0) kbList.positionViewAtBeginning();
+        else kbList.positionViewAtIndex(selectedIdx, ListView.Contain);
+    }
+
+    function pageRows() {
+        return Math.max(1, Math.floor(kbList.height * rows.count / Math.max(1, kbList.contentHeight)) - 1);
+    }
+
+    function handleListKey(ev) {
+        switch (ev.key) {
+        case Qt.Key_PageDown: selectRow(selectedIdx + pageRows()); break;
+        case Qt.Key_PageUp: selectRow(selectedIdx - pageRows()); break;
+        case Qt.Key_Home: selectRow(0); break;
+        case Qt.Key_End: selectRow(rows.count - 1); break;
+        default: return;
+        }
+        ev.accepted = true;
     }
 
     Connections {
@@ -101,6 +198,7 @@ ColumnLayout {
         id: searchInput
         Layout.fillWidth: true
         placeholderText: "Type to filter keybinds... (↑↓ scroll · Tab group · Esc close)"
+        placeholderTextColor: kaiki.fg1
         color: kaiki.fg0
         font.family: kaiki.fontUI
         font.pixelSize: 13
@@ -111,6 +209,7 @@ ColumnLayout {
             border.color: searchInput.activeFocus ? kaiki.accent1 : kaiki.borderIn
         }
         onTextChanged: panel.loadKeybinds()
+        Keys.onPressed: function(ev) { panel.handleListKey(ev); }
         Keys.onUpPressed: function(ev) { panel.moveSelection(-1); ev.accepted = true; }
         Keys.onDownPressed: function(ev) { panel.moveSelection(1); ev.accepted = true; }
         Keys.onTabPressed: function(ev) { panel.cycleGroup(1); ev.accepted = true; }
@@ -127,7 +226,7 @@ ColumnLayout {
             delegate: Rectangle {
                 required property string modelData
                 property bool selected: panel.group === modelData
-                width: catTxt.implicitWidth + 20; height: 28; radius: 7
+                width: catTxt.implicitWidth + 20; height: Math.max(28, catTxt.implicitHeight + 10); radius: 7
                 color: selected ? kaiki.accent1 : kaiki.bg0
                 Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                 border.width: 1; border.color: kaiki.borderIn
@@ -156,6 +255,17 @@ ColumnLayout {
         id: rows
     }
 
+    Text {
+        Layout.fillWidth: true
+        visible: text !== ""
+        textFormat: Text.PlainText
+        text: panel.notice
+        color: kaiki.fg1
+        font.family: kaiki.fontUI
+        font.pixelSize: 11
+        wrapMode: Text.WordWrap
+    }
+
     ListView {
         id: kbList
         Layout.fillWidth: true
@@ -164,12 +274,64 @@ ColumnLayout {
         spacing: 4
         model: rows
 
-        section.property: panel.group === panel.allGroup ? "group" : ""
+        ColumnLayout {
+            // A plain child of a ListView would scroll with its content.
+            parent: kbList
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 40, 460)
+            visible: panel.emptyText !== ""
+            spacing: 10
+
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
+                text: panel.emptyText
+                color: kaiki.fg1
+                font.family: kaiki.fontUI
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
+            }
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                visible: panel.emptyAction !== ""
+                implicitWidth: emptyActionText.implicitWidth + 24
+                implicitHeight: emptyActionText.implicitHeight + 14
+                radius: panel.smallRadius
+                color: emptyActionArea.containsMouse ? kaiki.bg2 : kaiki.bg0
+                border.width: 1
+                border.color: kaiki.borderIn
+
+                Text {
+                    id: emptyActionText
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: panel.emptyAction
+                    color: kaiki.fg0
+                    font.family: kaiki.fontUI
+                    font.pixelSize: 12
+                }
+
+                MouseArea {
+                    id: emptyActionArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: panel.runEmptyAction()
+                }
+            }
+        }
+
+        // Constant on purpose: changing it while the list holds rows crashes Qt.
+        // Rows without a header carry an empty section instead.
+        section.property: "section"
         section.criteria: ViewSection.FullString
         section.delegate: Item {
             required property string section
             width: kbList.width
-            height: 30
+            height: section === "" ? 0 : Math.max(30, sectionText.implicitHeight + 14)
+            visible: section !== ""
 
             RowLayout {
                 anchors.fill: parent
@@ -178,6 +340,7 @@ ColumnLayout {
                 spacing: 8
 
                 Text {
+                    id: sectionText
                     textFormat: Text.PlainText
                     text: section
                     color: kaiki.accent1
@@ -198,13 +361,13 @@ ColumnLayout {
 
         delegate: Rectangle {
             id: row
-            required property string keys
+            required property string caps
             required property string action
-            required property string subgroup
+            required property string note
             required property int index
             property bool isFocused: panel.selectedIdx === index
             width: kbList.width
-            height: 38
+            height: Math.max(38, capsFlow.implicitHeight + 14, actionText.implicitHeight + 14)
             radius: panel.smallRadius
             color: isFocused ? kaiki.bg2 : "transparent"
             Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki.hoverMs } }
@@ -225,14 +388,15 @@ ColumnLayout {
                 Item {
                     Layout.preferredWidth: panel.keysColumnWidth
                     Layout.fillHeight: true
-                    clip: true
 
-                    Row {
+                    Flow {
+                        id: capsFlow
+                        width: parent.width
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 4
 
                         Repeater {
-                            model: panel.keyCaps(row.keys)
+                            model: row.caps === "" ? [] : row.caps.split("\n")
                             delegate: Row {
                                 required property string modelData
                                 required property int index
@@ -249,7 +413,7 @@ ColumnLayout {
 
                                 // Keycap: a raised face over a darker base edge.
                                 Rectangle {
-                                    width: Math.max(24, capTxt.implicitWidth + 14)
+                                    width: panel.capWidth(capTxt.implicitWidth)
                                     height: 24
                                     radius: 5
                                     color: kaiki.borderIn
@@ -283,6 +447,7 @@ ColumnLayout {
                 }
 
                 Text {
+                    id: actionText
                     textFormat: Text.PlainText
                     text: row.action
                     color: kaiki.fg0
@@ -294,8 +459,8 @@ ColumnLayout {
 
                 Text {
                     textFormat: Text.PlainText
-                    text: row.subgroup
-                    color: kaiki.muted
+                    text: row.note
+                    color: kaiki.fg1
                     font.family: kaiki.fontUI
                     font.pixelSize: 10
                 }
