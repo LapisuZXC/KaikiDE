@@ -13,7 +13,7 @@ ShellRoot {
         calendar:  { title: "Calendar & Pomodoro", width: 840, height: 520, source: "CalendarPanel.qml" },
         settings:  { title: "Settings",            mark: "設定", width: 900, height: 620, source: "SettingsHub.qml" },
         theme:     { title: "Theme Selector",      width: 480, height: 440, source: "ThemePanel.qml" },
-        keybinds:  { title: "Keybind Reference",   mark: "鍵盤", width: 1040, height: 736, source: "KeybindsPanel.qml" },
+        keybinds:  { title: "Keybind Reference",   mark: "早見表", width: 1040, height: 736, source: "KeybindsPanel.qml" },
         clip:      { title: "Clipboard History",   width: 680, height: 460, source: "ClipPanel.qml" }
     })
 
@@ -176,7 +176,7 @@ ShellRoot {
 
                         StyleMark {
                             kaiki: root.kaikiClient
-                            kanji: win.meta.mark || ""
+                            word: win.meta.mark || ""
                             font.pixelSize: 18
                         }
 

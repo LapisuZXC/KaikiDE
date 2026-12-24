@@ -4,7 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
-- **Kanji of the Kaiki style** are whole words now: 設定 beside Settings, 鍵盤 beside the keybind board, 怪奇 beside the group Kaiki, and so on. A group named `Tools` has one too, 道具. A mark of your own group can have one or two characters: `[Japanese:日本] ...`.
+- **The Japanese of the Kaiki style** is whole words now, as long as each word is: 設定 beside Settings, 早見表 beside the keybind board, and on the board 怪奇 for Kaiki, アプリ for Apps, メディア for Media, 本体 for System, 窓 for Windows, 作業場 for Workspaces. A group named `Tools` has one too, 道具. On the keybind board the word now closes the line of its group at the right, so group names line up. A mark of your own group is a Japanese word of up to eight kanji and kana, ー and ・ included: `[Japanese:日本] ...`, `[Games:あそび] ...`.
 
 ## 0.4.0
 

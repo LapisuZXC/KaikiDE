@@ -1,8 +1,8 @@
 package menu
 
 import (
+	"regexp"
 	"strings"
-	"unicode"
 )
 
 // bindLabel is a bind description split by the HyDE-compatible
@@ -37,56 +37,42 @@ func parseBindLabel(desc string) bindLabel {
 	return label
 }
 
-// groupMark is the mark of a group KaikiDE ships binds in, or of the common name
-// "Tools", or "". An add-on pack names the mark of its own group. A mark says
-// what the name says; it never stands alone.
+// groupMark is the Japanese word of a group KaikiDE ships binds in, or of the
+// common name "Tools", or "". An add-on pack names the mark of its own group. A
+// mark says what the name says, in the word that looks best there, and never
+// stands alone.
 func groupMark(group string) string {
 	return map[string]string{
-		"apps":        "応用", // application
-		"kaiki":       "怪奇", // kaiki itself
-		"media":       "音響", // sound
-		"screenshots": "撮影", // taking a picture
-		"system":      "管理", // management
-		"tools":       "道具", // tool
-		"windows":     "画面", // screen, view
-		"workspaces":  "空間", // space
+		"apps":        "アプリ",  // apps
+		"kaiki":       "怪奇",   // kaiki itself
+		"media":       "メディア", // media
+		"screenshots": "撮影",   // taking a picture
+		"system":      "本体",   // the machine itself
+		"tools":       "道具",   // tool
+		"windows":     "窓",    // window
+		"workspaces":  "作業場",  // a place to work in
 	}[strings.ToLower(group)]
 }
 
-// splitGroupMark splits "Games:遊" into the name and its mark. Anything but one
-// or two characters after the colon, or an ASCII one ("Layer:1"), is part of the
-// name.
+// splitGroupMark splits "Games:あそび" into the name and its mark. A tail that is
+// not a mark ("Layer:1", "Games:") is part of the name.
 func splitGroupMark(group string) (name, mark string) {
 	at := strings.LastIndex(group, ":")
 	if at < 0 {
 		return group, ""
 	}
 	name, mark = strings.TrimSpace(group[:at]), strings.TrimSpace(group[at+1:])
-	if name == "" || !isGroupMark(mark) {
+	if name == "" || !markWord.MatchString(mark) {
 		return group, ""
 	}
 	return name, mark
 }
 
-// markChars is the longest mark: a word of two kanji, as in 日本. A longer one
-// would compete with the name it stands beside.
-const markChars = 2
-
-// isGroupMark reports one or two letters or symbols outside ASCII, each with
-// whatever combining marks belong to it.
-func isGroupMark(s string) bool {
-	chars := 0
-	for _, r := range s {
-		if chars > 0 && unicode.IsMark(r) {
-			continue
-		}
-		if r <= unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsSymbol(r)) {
-			return false
-		}
-		chars++
-	}
-	return chars > 0 && chars <= markChars
-}
+// markWord is a Japanese word of one to eight characters: kanji and kana, and
+// after the first also ー and ・, as in ゲーム and 覚え書き. A dakuten written
+// apart belongs to its kana. Eight is アプリケーション; a longer mark would crowd
+// the name it only repeats. internal/hyprbinds strips the same pattern.
+var markWord = regexp.MustCompile(`^[\p{Han}\p{Hiragana}\p{Katakana}]\pM*(?:[\p{Han}\p{Hiragana}\p{Katakana}ー・]\pM*){0,7}$`)
 
 // defaultGroup names the group of a bind whose author did not choose one.
 func defaultGroup(category string) string {

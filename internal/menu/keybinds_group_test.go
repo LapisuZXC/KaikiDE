@@ -87,8 +87,8 @@ func TestKeybindsHiddenWorkspaceBindDoesNotNameTheRange(t *testing.T) {
 	}
 }
 
-// A mark is one character that is not ASCII, so "[Layer:1]" and a colon inside
-// a name stay what they were before there were marks.
+// A mark is a Japanese word of up to eight characters, so "[Layer:1]" and a
+// colon inside a name stay what they were before there were marks.
 func TestKeybindGroupMarks(t *testing.T) {
 	t.Parallel()
 	type row struct{ group, mark, subgroup, action string }
@@ -96,14 +96,14 @@ func TestKeybindGroupMarks(t *testing.T) {
 		desc string
 		want row
 	}{
-		{"[Apps] Terminal", row{"Apps", "応用", "", "Terminal"}},
-		{"[apps|Web] Browser", row{"apps", "応用", "Web", "Browser"}},
+		{"[Apps] Terminal", row{"Apps", "アプリ", "", "Terminal"}},
+		{"[apps|Web] Browser", row{"apps", "アプリ", "Web", "Browser"}},
 		{"[Kaiki] Theme", row{"Kaiki", "怪奇", "", "Theme"}},
 		{"[Screenshots] Area", row{"Screenshots", "撮影", "", "Area"}},
-		{"[Media] Play", row{"Media", "音響", "", "Play"}},
-		{"[System] Lock", row{"System", "管理", "", "Lock"}},
-		{"[Windows] Close", row{"Windows", "画面", "", "Close"}},
-		{"[Workspaces] Next", row{"Workspaces", "空間", "", "Next"}},
+		{"[Media] Play", row{"Media", "メディア", "", "Play"}},
+		{"[System] Lock", row{"System", "本体", "", "Lock"}},
+		{"[Windows] Close", row{"Windows", "窓", "", "Close"}},
+		{"[Workspaces] Next", row{"Workspaces", "作業場", "", "Next"}},
 		{"[Tools] Colors", row{"Tools", "道具", "", "Colors"}},
 		{"[Notes] Today", row{"Notes", "", "", "Today"}},
 		{"[Games:遊|Steam] Library", row{"Games", "遊", "Steam", "Library"}},
@@ -111,10 +111,22 @@ func TestKeybindGroupMarks(t *testing.T) {
 		{"[Apps:武] Editor", row{"Apps", "武", "", "Editor"}},
 		{"[Name:か\u3099] Combining", row{"Name", "か\u3099", "", "Combining"}},
 		{"[Japanese:日本] Two characters", row{"Japanese", "日本", "", "Two characters"}},
-		{"[Name:か\u3099き\u3099] Two combining", row{"Name", "か\u3099き\u3099", "", "Two combining"}},
-		{"[Games:遊戯室] Three characters", row{"Games:遊戯室", "", "", "Three characters"}},
+		{"[Games:あそび] Hiragana", row{"Games", "あそび", "", "Hiragana"}},
+		{"[Notes:覚え書き] Mixed", row{"Notes", "覚え書き", "", "Mixed"}},
+		{"[Games:ゲーム] A long vowel", row{"Games", "ゲーム", "", "A long vowel"}},
+		{"[Music:ロック・ジャズ] A middle dot", row{"Music", "ロック・ジャズ", "", "A middle dot"}},
+		{"[Garden:木の実] The particle", row{"Garden", "木の実", "", "The particle"}},
+		{"[People:人々] A repeated kanji", row{"People", "人々", "", "A repeated kanji"}},
+		{"[Apps:アプリケーション] Eight", row{"Apps", "アプリケーション", "", "Eight"}},
+		{"[Name:か\u3099き\u3099く\u3099け\u3099こ\u3099さ\u3099し\u3099す\u3099] Eight combining", row{"Name", "か\u3099き\u3099く\u3099け\u3099こ\u3099さ\u3099し\u3099す\u3099", "", "Eight combining"}},
+		{"[Shots:スクリーンショット] Nine", row{"Shots:スクリーンショット", "", "", "Nine"}},
+		{"[Games:ー遊] A long vowel first", row{"Games:ー遊", "", "", "A long vowel first"}},
+		{"[Games:・遊] A dot first", row{"Games:・遊", "", "", "A dot first"}},
+		{"[Games:遊 戯] A space", row{"Games:遊 戯", "", "", "A space"}},
 		{"[Games:遊1] Half ASCII", row{"Games:遊1", "", "", "Half ASCII"}},
 		{"[Layer:1] One", row{"Layer:1", "", "", "One"}},
+		{"[Работа:дом] Another alphabet", row{"Работа:дом", "", "", "Another alphabet"}},
+		{"[Music:♪] A symbol", row{"Music:♪", "", "", "A symbol"}},
 		{"[Games:] None", row{"Games:", "", "", "None"}},
 		{"[Games:—] A dash", row{"Games:—", "", "", "A dash"}},
 		{"[:遊] No name", row{":遊", "", "", "No name"}},
