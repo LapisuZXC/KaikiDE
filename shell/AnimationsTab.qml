@@ -106,7 +106,7 @@ SettingsSection {
 
             Text {
                 text: "Saved per theme — switching themes restores each theme's animation preset."
-                color: kaiki.muted
+                color: kaiki.noteColor
                 font.family: kaiki.fontUI
                 font.pixelSize: 10
             }

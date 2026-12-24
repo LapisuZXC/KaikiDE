@@ -81,7 +81,7 @@ SettingsSection {
             Text {
                 textFormat: Text.PlainText
                 text: "Clock style, position and size are saved per theme (" + kaiki.themeShort + "). On/off is global."
-                color: kaiki.muted
+                color: kaiki.noteColor
                 font.family: kaiki.fontUI
                 font.pixelSize: 10
             }

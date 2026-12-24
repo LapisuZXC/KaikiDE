@@ -159,15 +159,20 @@ SettingsSection {
         return true;
     }
 
-    Component.onCompleted: loadFonts()
+    // The list costs kaikid a scan of every font, so it is read only while the
+    // section shows.
+    onVisibleChanged: if (visible) loadFonts()
+    Component.onCompleted: if (visible) loadFonts()
 
     Connections {
         target: root.kaiki
-        function onEventReceived(topic) {
+        function onEventReceived(topic, eventType) {
+            // A radius or a cursor changes no font.
+            if (!root.visible || (topic === "theme" && eventType === "ui_updated")) return;
             if (topic === "theme" || topic === "assets") root.loadFonts();
         }
         function onConnectedChanged() {
-            if (root.kaiki.connected) root.loadFonts();
+            if (root.visible && root.kaiki.connected) root.loadFonts();
         }
     }
 
@@ -197,7 +202,7 @@ SettingsSection {
         Rectangle {
             Layout.fillWidth: true
             height: 36
-            radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+            radius: kaiki.corner(10)
             color: fontDropArea.containsDrag ? kaiki.bg2 : kaiki.bg0
             border.width: fontDropArea.containsDrag ? 2 : 1
             border.color: fontDropArea.containsDrag ? kaiki.accent1 : kaiki.borderIn
@@ -224,7 +229,7 @@ SettingsSection {
                     label: "+ Import"
                     implicitHeight: 22
                     padding: 8
-                    radius: 6
+                    radius: kaiki.corner(6)
                     fill: kaiki.bg2
                     on: hovered
                     textColor: kaiki.accent1
@@ -237,7 +242,7 @@ SettingsSection {
                     label: "Theme Default"
                     implicitHeight: 22
                     padding: 8
-                    radius: 6
+                    radius: kaiki.corner(6)
                     textColor: kaiki.accent1
                     onClicked: root.resetThemeFonts()
                 }
@@ -252,7 +257,7 @@ SettingsSection {
             Text {
                 textFormat: Text.PlainText
                 text: "Saved per theme (" + kaiki.themeShort + (root.hasOverride ? " · custom" : " · default") + ") — applied live on switch"
-                color: kaiki.muted
+                color: kaiki.noteColor
                 font.family: kaiki.fontUI
                 font.pixelSize: 10
                 elide: Text.ElideRight
@@ -301,7 +306,7 @@ SettingsSection {
                     Layout.fillHeight: true
                     // A UI font with tall lines needs more than the usual 56.
                     implicitHeight: Math.max(56, roleText.implicitHeight + 12)
-                    radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+                    radius: kaiki.corner(10)
                     color: active ? kaiki.bg2 : kaiki.bg0
                     border.width: active ? 2 : 1
                     border.color: active ? kaiki.accent1 : kaiki.borderIn
@@ -316,7 +321,7 @@ SettingsSection {
 
                         Text {
                             text: modelData.label
-                            color: roleCard.active ? kaiki.accent1 : kaiki.muted
+                            color: roleCard.active ? kaiki.accent1 : kaiki.noteColor
                             Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
                             font.family: kaiki.fontUI
                             font.pixelSize: 10
@@ -335,7 +340,7 @@ SettingsSection {
                         Text {
                             Layout.fillWidth: true
                             text: modelData.scope
-                            color: kaiki.muted
+                            color: kaiki.noteColor
                             font.family: kaiki.fontUI
                             font.pixelSize: 9
                             elide: Text.ElideRight
@@ -380,7 +385,7 @@ SettingsSection {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: 6
+                            radius: kaiki.corner(6)
                             color: kaiki.bg0
                             border.width: 1
                             border.color: searchBox.activeFocus ? kaiki.accent1 : kaiki.borderIn
@@ -411,7 +416,7 @@ SettingsSection {
                             Text {
                                 anchors.fill: parent
                                 text: "Search installed fonts..."
-                                color: kaiki.muted
+                                color: kaiki.noteColor
                                 font: parent.font
                                 visible: parent.text === "" && !parent.activeFocus
                             }

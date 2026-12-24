@@ -34,7 +34,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        radius: Math.max(4, Math.min(box.kaiki.uiRadius, 10))
+        radius: box.kaiki.corner(10)
         color: box.kaiki.bg0
         border.width: 1
         border.color: box.activeFocus ? box.kaiki.accent1 : box.kaiki.borderIn
@@ -74,7 +74,7 @@ FocusScope {
             horizontalAlignment: Text.AlignHCenter
             textFormat: Text.PlainText
             text: box.emptyText
-            color: box.kaiki.muted
+            color: box.kaiki.noteColor
             font.family: box.kaiki.fontUI
             font.pixelSize: 11
         }
