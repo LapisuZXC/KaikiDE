@@ -66,7 +66,10 @@ func (s *Stack) tempo(ctx context.Context, address string) (Service, error) {
 		}},
 	})
 	return Service{
-		Name: unitPrefix + "tempo", MemoryMB: 400, Command: []string{root + "/usr/bin/tempo", "-config.file=" + config},
+		Name: unitPrefix + "tempo", MemoryMB: 600, Command: []string{root + "/usr/bin/tempo", "-config.file=" + config},
+		// Go frees memory in time only when it knows of a limit: without one Tempo
+		// grew into MemoryMax and was killed after eight minutes.
+		Env: []string{"GOMEMLIMIT=450MiB"},
 	}, err
 }
 
