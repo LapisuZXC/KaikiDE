@@ -118,3 +118,16 @@ func TestRestoredHistoryFits(t *testing.T) {
 		t.Errorf("state is %d bytes, want it under a 1 MiB line", n)
 	}
 }
+
+// A state goes to the shell on every change, so fitting a full history must
+// not encode each notification again to learn its size.
+func TestFitDoesNotMeasureAgain(t *testing.T) {
+	s := newStore(t)
+	for range 200 {
+		s.Notify(notify.Incoming{AppName: "Chat", Summary: "Hello", Body: strings.Repeat("a", 500), Urgency: notify.UrgencyNormal, ExpireMS: -1})
+	}
+	st := s.State()
+	if n := testing.AllocsPerRun(20, func() { st.Fit() }); n > 5 {
+		t.Errorf("Fit makes %.0f allocations for a history that fits", n)
+	}
+}

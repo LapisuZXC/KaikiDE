@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Protocol version and JSON-RPC envelope version constants.
@@ -133,17 +134,22 @@ func encodeErrorData(data any) json.RawMessage {
 	return b
 }
 
-// NewEventNotification wraps a server Event in a `v1/event` JSON-RPC 2.0 notification.
-func NewEventNotification(ev Event) (Notification, error) {
-	b, err := json.Marshal(ev)
-	if err != nil {
-		return Notification{}, fmt.Errorf("marshal event: %w", err)
+// EncodeEvent serializes an event with its data into the line of a `v1/event`
+// JSON-RPC 2.0 notification. The envelope is encoded together with the data:
+// wrapping data that is encoded already would read all of it again for every
+// layer, and the notification state can be close to a mebibyte.
+func EncodeEvent(topic Topic, eventType string, at time.Time, data any) ([]byte, error) {
+	type params struct {
+		Topic     Topic  `json:"topic"`
+		Type      string `json:"type"`
+		Timestamp string `json:"timestamp"`
+		Data      any    `json:"data,omitempty"`
 	}
-	return Notification{
-		JSONRPC: JSONRPCVersion,
-		Method:  MethodEvent,
-		Params:  b,
-	}, nil
+	return EncodeLine(struct {
+		JSONRPC string `json:"jsonrpc"`
+		Method  string `json:"method"`
+		Params  params `json:"params"`
+	}{JSONRPCVersion, MethodEvent, params{topic, eventType, at.UTC().Format(time.RFC3339Nano), data}})
 }
 
 // DecodeRequest parses and validates one NDJSON JSON-RPC 2.0 request line.
