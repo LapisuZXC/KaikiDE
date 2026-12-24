@@ -31,8 +31,10 @@ type KeybindEntry struct {
 	Source     string `json:"source"`
 	// Group and Subgroup come from a `[Group|Subgroup]` description prefix, or
 	// default to the category's title; UIs group and filter rows by them.
-	Group    string `json:"group,omitempty"`
-	Subgroup string `json:"subgroup,omitempty"`
+	Group string `json:"group,omitempty"`
+	// GroupMark is the kanji shown beside the group's name, if it has one.
+	GroupMark string `json:"group_mark,omitempty"`
+	Subgroup  string `json:"subgroup,omitempty"`
 	// Caps are the readable names of Keys, one per key, for a UI to draw.
 	Caps []string `json:"caps,omitempty"`
 	// FinalCaps are the keys after the modifiers when the row stands for several

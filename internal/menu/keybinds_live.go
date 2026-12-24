@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -119,10 +120,12 @@ func distinctBinds(live []hypripc.Bind) []hypripc.Bind {
 }
 
 // gatherGroups puts the rows of a group together, at the group's first place, so
-// a bind added at the end of the config does not open a second section.
+// a bind added at the end of the config does not open a second section. The first
+// mark a bind of the group names is the group's; without one groupMark has it.
 func gatherGroups(entries []KeybindEntry) []KeybindEntry {
 	places := make(map[string]int)
 	names := make([]string, 0)
+	marks := make(map[string]string)
 	for i, entry := range entries {
 		key := strings.ToLower(entry.Group)
 		place, exists := places[key]
@@ -132,6 +135,13 @@ func gatherGroups(entries []KeybindEntry) []KeybindEntry {
 			names = append(names, entry.Group)
 		}
 		entries[i].Group = names[place]
+		if marks[key] == "" {
+			marks[key] = entry.GroupMark
+		}
+	}
+	for i, entry := range entries {
+		key := strings.ToLower(entry.Group)
+		entries[i].GroupMark = cmp.Or(marks[key], groupMark(key))
 	}
 	slices.SortStableFunc(entries, func(a, b KeybindEntry) int {
 		return places[strings.ToLower(a.Group)] - places[strings.ToLower(b.Group)]
@@ -179,6 +189,7 @@ func newLiveEntry(b hypripc.Bind, label bindLabel, action, category string) Keyb
 	}, label)
 	if entry.Submap != "" {
 		// These keys work only inside the submap, so they never sit among global ones.
+		entry.GroupMark = ""
 		entry.Group = "In " + strings.TrimSuffix(entry.Submap, " mode") + " mode"
 	}
 	return entry

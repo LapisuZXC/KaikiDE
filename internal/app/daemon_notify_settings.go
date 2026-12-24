@@ -29,6 +29,7 @@ func (d *daemonRuntime) registerNotifySettingsHandlers() {
 		if changed {
 			// The watcher would tell the shell too, a debounce later.
 			d.announceNotifySettings(st)
+			d.announceStyle()
 			// "history": false deletes the file at once.
 			d.requestNotifySave()
 		}
@@ -50,7 +51,7 @@ func (d *daemonRuntime) publishNotifySettings() {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: notification settings: %v; keeping the previous ones\n", err)
 		return
 	}
-	d.announceNotifySettings(st)
+	d.announceNotifySettings(st.Following(followedLayout()))
 }
 
 // announceNotifySettings publishes the settings unless the shell was told

@@ -239,7 +239,8 @@ func (d *daemonRuntime) syncPluginBar() {
 
 // runSettingsWatcher follows the settings files kaikid reads from the config
 // directory, so an edit by hand or by the command line applies at once:
-// notifications.json (rules, history) and the sound settings.
+// notifications.json (rules, history), the style in desktop.json and the
+// sound settings.
 func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 	notifyPath := notifySettingsPath()
 	dir := filepath.Dir(notifyPath)
@@ -260,19 +261,7 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 				d.publishNotifySettings()
 				d.reloadSoundSettings()
 				d.syncPluginBar()
-				_ = w.Run(ctx, func(changed string) {
-					switch filepath.Clean(changed) {
-					case pluginStore().Settings:
-						d.syncPluginBar()
-					case notifyPath:
-						d.reloadNotifyRules()
-						d.publishNotifySettings()
-						// "history": false deletes the file at once.
-						d.requestNotifySave()
-					case soundConfigPath(), soundLocalPath():
-						d.reloadSoundSettings()
-					}
-				})
+				_ = w.Run(ctx, d.settingsFileChanged)
 				_ = w.Close()
 			}
 		}
@@ -280,5 +269,25 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 		case <-ctx.Done():
 		case <-time.After(notifyWatchRetry):
 		}
+	}
+}
+
+func (d *daemonRuntime) settingsFileChanged(path string) {
+	notifyPath := notifySettingsPath()
+	switch filepath.Clean(path) {
+	case pluginStore().Settings:
+		d.syncPluginBar()
+	case filepath.Join(filepath.Dir(notifyPath), "desktop.json"):
+		// Only the style: the other settings are read when used.
+		d.announceStyle()
+		d.publishNotifySettings()
+	case notifyPath:
+		d.reloadNotifyRules()
+		d.publishNotifySettings()
+		d.announceStyle()
+		// "history": false deletes the file at once.
+		d.requestNotifySave()
+	case soundConfigPath(), soundLocalPath():
+		d.reloadSoundSettings()
 	}
 }

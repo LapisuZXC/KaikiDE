@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -17,7 +18,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
-const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [talismans|stacks]|settings [...]|rules|rule <app> ...>"
+const notifyUsage = "Usage: kaiki notify [--dry-run] <toggle|open|close|clear|dnd [on|off|toggle]|layout [follow|talismans|stacks]|settings [...]|rules|rule <app> ...>"
 
 // kaikid owns the notifications (ADR-0010), so every subcommand is one call
 // to it: the keybind, the Waybar bell and a terminal all drive one state, and
@@ -171,15 +172,14 @@ func readNotifySettings(path string) (map[string]json.RawMessage, error) {
 // notifyLayoutOf reads the layout alone, not through ParseSettings: a broken
 // "popup" is not `kaiki notify layout`'s business.
 func notifyLayoutOf(settings map[string]json.RawMessage) string {
-	var layout string
-	if json.Unmarshal(settings["layout"], &layout) == nil && layout == notify.LayoutStacks {
-		return notify.LayoutStacks
+	if layout := notify.ChosenLayout(settings); layout != notify.LayoutFollow {
+		return layout
 	}
-	return notify.LayoutTalismans
+	return followedLayout()
 }
 
 func runNotifyLayout(args []string, dryRun bool, stdout, stderr io.Writer) int {
-	if len(args) > 1 || (len(args) == 1 && args[0] != notify.LayoutTalismans && args[0] != notify.LayoutStacks) {
+	if len(args) > 1 || (len(args) == 1 && !slices.Contains(notify.Layouts(), args[0])) {
 		_, _ = fmt.Fprintln(stderr, notifyUsage)
 		return 2
 	}
@@ -217,7 +217,7 @@ func setNotifyLayout(path, layout string) error {
 	if err != nil {
 		return err
 	}
-	settings["layout"], _ = json.Marshal(layout)
+	notify.SetLayout(settings, layout)
 	return writeNotifySettings(path, settings)
 }
 

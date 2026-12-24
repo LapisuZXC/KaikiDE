@@ -25,20 +25,23 @@ func TestParseSettingsDefaultsAndValues(t *testing.T) {
 		want      notify.Settings
 	}{
 		{"an empty file is the defaults", `{}`,
-			notify.Settings{Layout: "talismans", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
+			notify.Settings{Layout: "talismans", LayoutChoice: "follow", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
 		{"every key set", `{"layout":"stacks","history":false,"popup":{"low_ms":2000,"normal_ms":10000,"max":2}}`,
-			notify.Settings{Layout: "stacks", History: false, Popup: notify.Popup{LowMS: 2000, NormalMS: 10000, Max: 2}}},
+			notify.Settings{Layout: "stacks", LayoutChoice: "stacks", History: false, Popup: notify.Popup{LowMS: 2000, NormalMS: 10000, Max: 2}}},
 		{"a popup key left out keeps its default", `{"popup":{"max":6}}`,
-			notify.Settings{Layout: "talismans", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 6}}},
+			notify.Settings{Layout: "talismans", LayoutChoice: "follow", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 6}}},
 		// A hand edit past the range still gives a popup that fits the screen.
 		{"values past the range are clamped", `{"popup":{"low_ms":5,"normal_ms":900000,"max":40}}`,
-			notify.Settings{Layout: "talismans", History: true, Popup: notify.Popup{LowMS: 1000, NormalMS: 60000, Max: 6}}},
+			notify.Settings{Layout: "talismans", LayoutChoice: "follow", History: true, Popup: notify.Popup{LowMS: 1000, NormalMS: 60000, Max: 6}}},
 		// As before popup settings: an unknown layout is talismans, and only
 		// an explicit false turns the history off.
 		{"an unknown layout and a non-boolean history", `{"layout":"grid","history":"no"}`,
-			notify.Settings{Layout: "talismans", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
+			notify.Settings{Layout: "talismans", LayoutChoice: "follow", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
 		{"null popup", `{"popup":null}`,
-			notify.Settings{Layout: "talismans", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
+			notify.Settings{Layout: "talismans", LayoutChoice: "follow", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
+		// The default's name is a choice too: it stays when the style changes.
+		{"talismans spelled out", `{"layout":"talismans"}`,
+			notify.Settings{Layout: "talismans", LayoutChoice: "talismans", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}},
 	} {
 		got, err := notify.ParseSettings(settingsKeys(t, tc.raw))
 		if err != nil || got != tc.want {
@@ -82,7 +85,7 @@ func TestSettingsPatchChangesOnlyWhatItNames(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	st, err := notify.ParseSettings(keys)
-	wantSt := notify.Settings{Layout: "talismans", History: false, Popup: notify.Popup{LowMS: 3000, NormalMS: 9000, Max: 2}}
+	wantSt := notify.Settings{Layout: "talismans", LayoutChoice: "talismans", History: false, Popup: notify.Popup{LowMS: 3000, NormalMS: 9000, Max: 2}}
 	if err != nil || st != wantSt {
 		t.Errorf("settings = %+v, %v; want %+v", st, err, wantSt)
 	}
@@ -126,14 +129,14 @@ func TestSettingsPatchRefusesBadValues(t *testing.T) {
 }
 
 func TestSettingsStatusCarriesDefaultsAndRanges(t *testing.T) {
-	st := notify.StatusOf(notify.Settings{Layout: "stacks", History: false, Popup: notify.Popup{LowMS: 2000, NormalMS: 9000, Max: 2}})
+	st := notify.StatusOf(notify.Settings{Layout: "stacks", LayoutChoice: "stacks", History: false, Popup: notify.Popup{LowMS: 2000, NormalMS: 9000, Max: 2}}, "talismans")
 	got, err := json.Marshal(st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"layout":"stacks","history":false,"popup":{"low_ms":2000,"normal_ms":9000,"max":2},` +
+	want := `{"layout":"stacks","history":false,"popup":{"low_ms":2000,"normal_ms":9000,"max":2},"layout_choice":"stacks",` +
 		`"defaults":{"layout":"talismans","history":true,"popup":{"low_ms":4000,"normal_ms":7000,"max":4}},` +
-		`"layouts":["talismans","stacks"],` +
+		`"layouts":["follow","talismans","stacks"],` +
 		`"ranges":{"popup_ms":{"min":1000,"max":60000},"popup_max":{"min":1,"max":6}}}`
 	if string(got) != want {
 		t.Errorf("status:\n got %s\nwant %s", got, want)
@@ -152,5 +155,25 @@ func TestSettingsSourcesMarkWhatDiffersFromTheDefaults(t *testing.T) {
 	}
 	if got := s.Sources("/c/notifications.json"); !reflect.DeepEqual(got, want) {
 		t.Errorf("Sources = %+v, want %+v", got, want)
+	}
+}
+
+func TestALayoutThatIsNotChosenFollows(t *testing.T) {
+	for raw, want := range map[string]string{`{}`: "stacks", `{"layout":"grid"}`: "stacks", `{"layout":"talismans"}`: "talismans"} {
+		s, err := notify.ParseSettings(settingsKeys(t, raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Following("stacks").Layout; got != want {
+			t.Errorf("%s under a style of stacks = %q, want %q", raw, got, want)
+		}
+	}
+	keys := settingsKeys(t, `{"layout":"stacks","rules":[]}`)
+	follow := "follow"
+	if err := (notify.SettingsPatch{Layout: &follow}).Apply(keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, there := keys["layout"]; there || len(keys) != 1 {
+		t.Errorf("after choosing follow the file holds %v, want the rules alone", keys)
 	}
 }

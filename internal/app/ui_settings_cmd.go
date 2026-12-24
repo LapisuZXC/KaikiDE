@@ -44,11 +44,11 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--cursor=<name>] [--cursor-size=<n>]",
 			"kaiki theme ui reset [field...]",
 			"kaiki desktop status",
-			"kaiki desktop set [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>]",
+			"kaiki desktop set [--style=kaiki|plain] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>]",
 			"kaiki desktop reset [field...]",
 		}},
 		{"notifications", []string{
-			"kaiki notify settings [--layout=talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
+			"kaiki notify settings [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
 			"kaiki theme ui set [--layout=glass|ledger|shrine]  (the card shape of the stacks layout, per theme)",
 			"kaiki theme ui reset layout",
 			"kaiki notify dnd [on|off|toggle]",

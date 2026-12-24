@@ -17,7 +17,8 @@ import (
 )
 
 const desktopUsage = `Usage: kaiki desktop [--json] status
-       kaiki desktop [--json] set [--dry-run] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
+       kaiki desktop [--json] set [--dry-run] [--style=kaiki|plain]
+                                  [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
                                   [--osd-volume-step=<1-50>] [--osd-brightness-step=<1-50>] [--osd-timeout=<ms>]
        kaiki desktop [--json] reset [--dry-run] [field...]
 
@@ -25,8 +26,10 @@ Settings of the desktop that belong to no theme, saved in
 ~/.config/kaiki/desktop.json: when the idle session locks, the screens switch
 off and the machine suspends (30-86400 seconds, or off), how far one press of
 a volume or brightness key moves the level, and how long the on-screen display
-stays (300-10000 ms). "reset" with no field restores every default. Fields:
-idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
+stays (300-10000 ms). The style is the look of the shell: kaiki, or plain
+without kanji marks, talismans and the shrine; while it is not set, a
+notification layout you chose decides it. "reset" with no field restores every default. Fields:
+style, idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
 osd.timeout_ms.
 
 The idle times are written to ~/.config/hypr/hypridle.conf. A hypridle.conf
@@ -37,6 +40,8 @@ func buildDesktopService() *desktop.Service {
 		ConfigDir: kaikiConfigRoot(),
 		Runner:    execRunner{},
 		Live:      os.Getenv("WAYLAND_DISPLAY") != "",
+
+		DerivedStyle: derivedStyle,
 	})
 }
 
@@ -168,6 +173,14 @@ func parseDesktopSetArgs(args []string, stderr io.Writer) (desktopSetParams, boo
 	var p desktopSetParams
 	for _, arg := range args {
 		name, val, _ := strings.Cut(arg, "=")
+		if name == "--style" {
+			if !slices.Contains(desktop.Styles(), val) {
+				_, _ = fmt.Fprintf(stderr, "kaiki desktop set: --style wants one of %s, got %q\n", strings.Join(desktop.Styles(), ", "), val)
+				return desktopSetParams{}, false
+			}
+			p.Style = &val
+			continue
+		}
 		field, known := desktopSetFlags()[name]
 		if !known {
 			_, _ = fmt.Fprintf(stderr, "kaiki desktop set: unknown arg %q\n", arg)
@@ -233,6 +246,11 @@ func formatDesktopValues(w io.Writer, st desktop.Status) {
 		{"osd.brightness_step", st.Values.OSD.BrightnessStep, st.Defaults.OSD.BrightnessStep, percent},
 		{"osd.timeout_ms", st.Values.OSD.TimeoutMS, st.Defaults.OSD.TimeoutMS, millis},
 	}
+	style := st.Values.Style
+	if from := st.Sources["style"].File; from != "" && from != st.File {
+		style += "  (from the notification layout in " + from + ")"
+	}
+	_, _ = fmt.Fprintf(w, "  %-20s %s\n", "style", style)
 	for _, r := range rows {
 		note := ""
 		if slices.Contains(st.Overridden, r.field) {
@@ -274,6 +292,9 @@ func (d *daemonRuntime) registerDesktopHandlers() {
 		}
 		// The shell's OSD reads its hold time from this event.
 		d.publishEvent(protocol.TopicDesktop, "updated", st)
+		d.styleSent = styleKey(st)
+		// A notification layout that follows the style changed with it.
+		d.publishNotifySettings()
 		return st, nil
 	})
 }

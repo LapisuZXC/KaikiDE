@@ -147,10 +147,11 @@ The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, bord
 
 ## `desktop.json`
 
-Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Set by the hub's Desktop section and `kaiki desktop set`. The file holds only what differs from the defaults.
+Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Set by the hub's Desktop section and `kaiki desktop set`. The file holds only what differs from the defaults, and the style whenever you chose one.
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
+| `style` | `kaiki`, `plain`: the look of the whole shell ([`desktop.md`](desktop.md#style)) | the style of the notification `layout` you chose, else `kaiki` | hub, `--style` |
 | `idle` | an object with `lock`, `dpms` and `suspend` | | |
 | `idle.lock` | `30` to `86400` seconds, or `0` for never: idle time before the session locks | `300` | hub, `--idle-lock` |
 | `idle.dpms` | as `idle.lock`: before the screens switch off | `330` | hub, `--idle-dpms` |
@@ -199,7 +200,7 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
-| `layout` | `talismans`, `stacks` | `talismans` | hub, `kaiki notify layout`, `kaiki notify settings --layout` |
+| `layout` | `talismans`, `stacks`; without the key it follows the `style` in `desktop.json` | `talismans` with the style `kaiki`, `stacks` with `plain` | hub, `kaiki notify layout`, `kaiki notify settings --layout` |
 | `history` | `true`, `false`: keep the history on disk | `true` | hub, `--history` |
 | `popup` | an object with `low_ms`, `normal_ms` and `max` | | |
 | `popup.low_ms` | `1000` to `60000`: how long a low popup stays, in ms | `4000` | hub, `--popup-low` |

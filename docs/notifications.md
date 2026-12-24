@@ -56,17 +56,19 @@ Drag a talisman or a card to the left: it follows the pointer and fades. Let go 
 
 Two looks share one state, so switching keeps the history, the count and Do Not Disturb:
 
-- **`talismans`** (the default): the paranormal board and talisman popups.
-- **`stacks`**: the plain hub and plain card popups. Its cards take their shape from the active theme: `glass` (rounded, slightly translucent), `ledger` (an accent strip and a flat offset shadow) or `shrine` (chamfered corners). The shape is the theme's `ui.layout`; your own choice is saved per theme as `layout` in `~/.config/kaiki/ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)), set by **Card shape** in Settings → Notifications (shown while `stacks` is chosen; `R` on it goes back to the theme's shape) or `kaiki theme ui set --layout=shrine`. Talismans have one shape and ignore it.
+- **`talismans`:** the paranormal board and talisman popups.
+- **`stacks`:** the plain hub and plain card popups. Its cards take their shape from the active theme: `glass` (rounded, slightly translucent), `ledger` (an accent strip and a flat offset shadow) or `shrine` (chamfered corners). The shape is the theme's `ui.layout`; your own choice is saved per theme as `layout` in `~/.config/kaiki/ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)), set by **Card shape** in Settings → Notifications (shown while `stacks` is chosen; `R` on it goes back to the theme's shape) or `kaiki theme ui set --layout=shrine`. Talismans have one shape and ignore it.
+
+Without a choice of its own the layout follows the style of the shell ([`desktop.md`](desktop.md#style)): talismans with Kaiki, stacks with Plain. Choose one to keep it whatever the style, such as talismans beside plain windows.
 
 The choice is `"layout"` in `~/.config/kaiki/notifications.json`. kaikid watches the file and tells the shell, so a change applies at once; a file kaikid cannot follow changes nothing. Only the hub of the layout in use keeps views of the notifications:
 
 ```bash
-kaiki notify layout          # print the current layout
-kaiki notify layout stacks   # or talismans; other keys in the file are kept
+kaiki notify layout          # print the layout in force
+kaiki notify layout stacks   # or talismans, or follow (the style); other keys in the file are kept
 ```
 
-A broken `notifications.json` is reported and never overwritten; the shell then uses `talismans`.
+A broken `notifications.json` is reported and never overwritten; the layout then follows the style.
 
 ## Settings
 
@@ -89,7 +91,7 @@ kaiki notify settings --reset                  # back to the defaults; the rules
 kaiki notify --dry-run settings --popup-max=2  # print the result, write nothing
 ```
 
-Both go through `v1/notify.settings`: without params it answers the settings in force with their `defaults`, the `layouts` and the `ranges`; with a patch (`layout`, `history`, `popup.low_ms`, `popup.normal_ms`, `popup.max`, `reset`) kaikid changes only the fields named, keeps every other key of the file, and answers the same way (see [`protocol.md`](protocol.md#settings-writes-are-patches)). The command writes the file itself when kaikid is not running. kaikid follows the file, so an edit by hand reaches the popups at once, as the `settings` event of the `notify` topic; the event is sent when the settings changed, not for each write of the file.
+Both go through `v1/notify.settings`: without params it answers the settings in force with the choice behind the layout (`layout_choice`, which may be `follow`), their `defaults`, the `layouts` and the `ranges`; with a patch (`layout`, `history`, `popup.low_ms`, `popup.normal_ms`, `popup.max`, `reset`) kaikid changes only the fields named, keeps every other key of the file, and answers the same way (see [`protocol.md`](protocol.md#settings-writes-are-patches)). The command writes the file itself when kaikid is not running. kaikid follows the file, so an edit by hand reaches the popups at once, as the `settings` event of the `notify` topic; the event is sent when the settings changed, not for each write of the file.
 
 Every writer of the file (kaikid for the two hubs, and `kaiki notify layout`, `rule` and `settings`) changes it under one lock, an advisory `flock` on `~/.config/kaiki/` itself, so no lock file appears. Two changes made at the same moment from the hub and from a script both land. An editor does not take the lock: a save from one replaces what was written since it opened the file.
 

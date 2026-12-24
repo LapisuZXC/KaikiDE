@@ -147,7 +147,7 @@ func settingsFiles() []File {
 		{ID: "fonts.json", Label: "Fonts per theme", Purpose: "Font choices per theme", Section: "fonts"},
 		{ID: "overlay.json", Label: "Desktop clock", Purpose: "The desktop clock: shown or hidden, style, position, size", Section: "clock"},
 		{ID: "ui.json", Label: "Look per theme", Purpose: "The look per theme: corner radius, border, glow, notification card shape, cursor", Section: "desktop"},
-		{ID: "desktop.json", Label: "Idle times and media keys", Purpose: "Idle lock, screen-off and suspend times; volume and brightness key steps", Section: "desktop"},
+		{ID: "desktop.json", Label: "Style, idle times and media keys", Purpose: "The style of the shell; idle lock, screen-off and suspend times; volume and brightness key steps", Section: "desktop"},
 		{ID: "notifications.json", Label: "Notifications", Purpose: "Notification layout, history, popups and per-app rules", Section: "notifications"},
 		{ID: "sounds.json", Label: "Event sounds", Purpose: "Event sounds: master switch, sound theme, volume, per-event switches", Section: "sounds"},
 		{ID: "calendar.json", Label: "Calendar notes", Purpose: "Where calendar notes live: the local folder or an Obsidian vault", Section: "calendar"},

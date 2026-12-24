@@ -18,6 +18,8 @@ SettingsSection {
     sources: {
         var out = {};
         for (var key in (st.sources || {})) out["notify." + key] = st.sources[key];
+        // A layout that follows the style is nothing to reset here.
+        if (follows) out["notify.layout"] = { layer: "default" };
         if (look) {
             out.layout = look.sources.layout;
             out.glow_intensity = look.sources.glow_intensity;
@@ -27,6 +29,12 @@ SettingsSection {
 
     // The settings in force with their defaults and ranges, as kaikid sent them.
     readonly property var st: kaiki.notifySettings
+    readonly property bool follows: st.layout_choice === "follow"
+    readonly property string layoutNote: {
+        if (follows) return "Now " + layoutChoice.words(st.layout) + ", with the " + layoutChoice.words(kaiki.style) + " style";
+        var desk = kaiki.desktopStatus;
+        return desk && desk.overridden.indexOf("style") < 0 ? "The style goes with it until you choose one in Desktop" : "The hub and the popups";
+    }
     readonly property bool dnd: !!(kaiki.notifyState && kaiki.notifyState.dnd)
 
     // The last read of the settings failed: the tab shows older values.
@@ -186,16 +194,16 @@ SettingsSection {
                 kaiki: tab.kaiki
                 title: "Layout"
                 overridden: tab.overridden("notify.layout")
-                note: "The hub, the popups and the apps hub"
+                note: tab.layoutNote
             }
             SettingChoice {
                 id: layoutChoice
                 Layout.fillWidth: true
                 kaiki: tab.kaiki
-                options: tab.st.layouts
-                value: tab.st.layout
+                options: tab.st.layouts.map(function(id) { return id === "follow" ? { id: id, label: "Follow the style" } : id; })
+                value: tab.st.layout_choice
                 sourceKey: "notify.layout"
-                onPicked: function(id) { tab.send({ layout: id }, "layout " + id); }
+                onPicked: function(id) { tab.send({ layout: id }, "layout: " + (id === "follow" ? "follow the style" : id)); }
             }
 
             SettingHeading {

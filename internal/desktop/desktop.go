@@ -1,6 +1,6 @@
 // Package desktop owns the settings of the desktop that belong to no theme:
 // the idle timeouts (lock, screens off, suspend) and the on-screen display of
-// the volume and brightness keys. They live in ~/.config/kaiki/desktop.json;
+// the volume and brightness keys, and the style of the shell. They live in ~/.config/kaiki/desktop.json;
 // hypridle.conf is rendered from the idle half.
 package desktop
 
@@ -35,6 +35,18 @@ const (
 	timeoutMSMax = 10000
 )
 
+// The styles of the shell: Kaiki, with its kanji marks, talismans and shrine
+// (the default), and Plain, without them.
+const (
+	StyleKaiki = "kaiki"
+	StylePlain = "plain"
+)
+
+const styleField = "style"
+
+// Styles lists the styles, the default first.
+func Styles() []string { return []string{StyleKaiki, StylePlain} }
+
 // Idle holds the idle times in seconds; 0 means never.
 type Idle struct {
 	Lock    int `json:"lock"`
@@ -52,16 +64,19 @@ type OSD struct {
 
 // Settings are the values in effect.
 type Settings struct {
-	Idle Idle `json:"idle"`
-	OSD  OSD  `json:"osd"`
+	// Style is the look every surface of the shell follows.
+	Style string `json:"style"`
+	Idle  Idle   `json:"idle"`
+	OSD   OSD    `json:"osd"`
 }
 
 // Defaults are the values KaikiDE ships.
 func Defaults() Settings {
 	idle := hypridle.DefaultTimeouts()
 	return Settings{
-		Idle: Idle{Lock: idle.Lock, DPMS: idle.DPMS, Suspend: idle.Suspend},
-		OSD:  OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		Style: StyleKaiki,
+		Idle:  Idle{Lock: idle.Lock, DPMS: idle.DPMS, Suspend: idle.Suspend},
+		OSD:   OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 }
 
@@ -83,8 +98,9 @@ type OSDPatch struct {
 // is also the shape of desktop.json, which holds only what differs from the
 // defaults.
 type Patch struct {
-	Idle IdlePatch `json:"idle,omitzero"`
-	OSD  OSDPatch  `json:"osd,omitzero"`
+	Style *string   `json:"style,omitempty"`
+	Idle  IdlePatch `json:"idle,omitzero"`
+	OSD   OSDPatch  `json:"osd,omitzero"`
 }
 
 // field ties a setting's name to where it lives in a Patch and in Settings.
@@ -109,7 +125,7 @@ func fields() []field {
 
 // Fields lists the names of the settings, as `reset` takes them.
 func Fields() []string {
-	var names []string
+	names := []string{styleField}
 	for _, f := range fields() {
 		names = append(names, f.name)
 	}
@@ -118,6 +134,9 @@ func Fields() []string {
 
 // validate checks every value a patch names against its range.
 func (p Patch) validate() error {
+	if p.Style != nil && !slices.Contains(Styles(), *p.Style) {
+		return fmt.Errorf("%w: style %q (one of %s)", ErrInvalidValue, *p.Style, strings.Join(Styles(), ", "))
+	}
 	for _, f := range fields() {
 		v := *f.patch(&p)
 		if v == nil || (f.idle && *v == 0) {
@@ -136,6 +155,9 @@ func (p Patch) validate() error {
 
 // over returns base with the patch's values on top.
 func (p Patch) over(base Settings) Settings {
+	if p.Style != nil {
+		base.Style = *p.Style
+	}
 	for _, f := range fields() {
 		if v := *f.patch(&p); v != nil {
 			*f.value(&base) = *v
@@ -147,6 +169,9 @@ func (p Patch) over(base Settings) Settings {
 // names lists the settings the patch holds, in the order of Fields.
 func (p Patch) names() []string {
 	out := []string{}
+	if p.Style != nil {
+		out = append(out, styleField)
+	}
 	for _, f := range fields() {
 		if *f.patch(&p) != nil {
 			out = append(out, f.name)
@@ -165,8 +190,16 @@ func touchesIdle(p Patch, reset []string) bool {
 
 // merge puts patch over cur, drops the reset fields, and drops every value
 // that is the default: the file holds only what the user changed, so a
-// default that changes in a later release still reaches them.
+// default that changes in a later release still reaches them. The style is
+// kept even when it is the default: without one the notification layout
+// decides, so Kaiki picked by hand is not the same as no pick.
 func merge(cur, patch Patch, reset []string) Patch {
+	if patch.Style != nil {
+		cur.Style = patch.Style
+	}
+	if slices.Contains(reset, styleField) {
+		cur.Style = nil
+	}
 	def := Defaults()
 	for _, f := range fields() {
 		dst := f.patch(&cur)
@@ -197,6 +230,10 @@ type Deps struct {
 	Runner CommandRunner
 	// Live says a graphical session is running, so there is a hypridle to restart.
 	Live bool
+	// DerivedStyle gives the style in force while desktop.json names none, and
+	// the file it follows from: before there was a style, the layout of the
+	// notifications decided the look. "" is the default style; nil derives none.
+	DerivedStyle func() (style, file string)
 }
 
 // Service reads and writes desktop.json. It keeps no copy of the file: a hand

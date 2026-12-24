@@ -96,6 +96,19 @@ func TestFindSaysNothingForAGroupInTwoFiles(t *testing.T) {
 	}
 }
 
+// The mark of a group is no part of its name: one file may name the mark once
+// and leave it out elsewhere.
+func TestFindReadsAGroupWithAMark(t *testing.T) {
+	t.Parallel()
+	ix := indexOf(t, map[string]string{
+		"games.lua": `hl.bind("SUPER + T", f, { description = "[Games:遊|Steam] Library" })`,
+		"apps.lua":  `hl.bind("SUPER + B", f, { description = "[Apps] Browser" })`,
+	})
+	if place, ok := ix.Find("SUPER+Z", "[Games] Lutris"); !ok || place.Name != "games.lua" {
+		t.Errorf("Find = %+v, %v, want games.lua", place, ok)
+	}
+}
+
 // Two calls in one file leave the file certain and the line open.
 func TestFindGivesNoLineForARepeatedBind(t *testing.T) {
 	t.Parallel()
