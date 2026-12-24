@@ -24,6 +24,10 @@ func formatExecCmdLua(cmd string) string {
 	return fmt.Sprintf("hl.dsp.exec_cmd(%s)", quoteLuaString(cmd))
 }
 
+func formatExecOnLua(cmd, workspace string) string {
+	return fmt.Sprintf("hl.dsp.exec_cmd(%s, { workspace = %s })", quoteLuaString(cmd), quoteLuaString(workspace+" silent"))
+}
+
 // quoteLuaString escapes a string as a double-quoted Lua literal.
 func quoteLuaString(s string) string {
 	var b strings.Builder

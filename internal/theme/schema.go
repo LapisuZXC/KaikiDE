@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"syscall"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 )
 
 // Domain sentinel errors for theme operations.
@@ -184,6 +186,9 @@ type HyprReloader interface {
 	SetCursor(ctx context.Context, theme string, size int) error
 	// Exec starts a program as Hyprland's own child, so it outlives kaikid.
 	Exec(ctx context.Context, cmd string) error
+	// ExecOn is Exec for a window that opens on workspace without the focus.
+	ExecOn(ctx context.Context, cmd, workspace string) error
+	Clients(ctx context.Context) ([]hypripc.ClientInfo, error)
 }
 
 // CommandRunner is the seam for invoking external live-reload helpers (gsettings, tmux, swaync-client, pywalfox, awww, notify-send, qdbus6).

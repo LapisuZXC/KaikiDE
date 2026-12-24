@@ -205,6 +205,12 @@ func (c *Client) Exec(ctx context.Context, cmd string) error {
 	return c.expectOK(ctx, "/dispatch "+formatExecCmdLua(cmd))
 }
 
+// ExecOn is Exec for a program whose window opens on workspace, a selector such
+// as "3" or "name:web", without taking the focus there.
+func (c *Client) ExecOn(ctx context.Context, cmd, workspace string) error {
+	return c.expectOK(ctx, "/dispatch "+formatExecOnLua(cmd, workspace))
+}
+
 // Exit terminates the active Hyprland session via `hl.dsp.exit()`.
 func (c *Client) Exit(ctx context.Context) error {
 	return c.expectOK(ctx, "/dispatch hl.dsp.exit()")
