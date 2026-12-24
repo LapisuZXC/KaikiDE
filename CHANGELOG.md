@@ -4,6 +4,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Keybind board:** a group named `Tools` has its mark in the Kaiki style, 工.
+
 ### Performance
 - **Panels and the volume and brightness display** open some 30 ms sooner after a key press: the call goes through `kaikid` to the running shell instead of starting `qs` each time.
 
