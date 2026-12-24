@@ -75,7 +75,8 @@ type Power struct {
 // SystemConn is the system bus seam: calls, and signals by match rule.
 type SystemConn interface {
 	Conn
-	// AddMatchSignal asks the bus for one signal of one sender's object.
+	// AddMatchSignal asks the bus for one signal of one sender's object, or
+	// of that object of any sender when sender is empty.
 	AddMatchSignal(sender, path, iface, member string) error
 	// Signal registers the channel that receives the matched signals. It
 	// is closed when the connection goes.
@@ -107,7 +108,7 @@ func ConnectSystem() (*System, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSystemUnavailable, err)
 	}
-	return NewSystem(godbusSystemConn{godbusConn{conn: c}}), nil
+	return NewSystem(godbusConn{conn: c}), nil
 }
 
 // NewSystem wraps a SystemConn (used in production and unit tests).
@@ -289,19 +290,18 @@ func set[T any](props map[string]godbus.Variant, name string, dst *T) bool {
 	return ok
 }
 
-type godbusSystemConn struct {
-	godbusConn
-}
-
-func (g godbusSystemConn) AddMatchSignal(sender, path, iface, member string) error {
-	return g.conn.AddMatchSignal(
-		godbus.WithMatchSender(sender),
+func (g godbusConn) AddMatchSignal(sender, path, iface, member string) error {
+	rule := []godbus.MatchOption{
 		godbus.WithMatchObjectPath(godbus.ObjectPath(path)),
 		godbus.WithMatchInterface(iface),
 		godbus.WithMatchMember(member),
-	)
+	}
+	if sender != "" {
+		rule = append(rule, godbus.WithMatchSender(sender))
+	}
+	return g.conn.AddMatchSignal(rule...)
 }
 
-func (g godbusSystemConn) Signal(ch chan<- *godbus.Signal) {
+func (g godbusConn) Signal(ch chan<- *godbus.Signal) {
 	g.conn.Signal(ch)
 }

@@ -76,14 +76,14 @@ func digitRunOf(b hypripc.Bind, runs map[digitFamily][]digitRun) (digitFamily, d
 	return digitFamily{}, digitRun{}, false
 }
 
-func collapsedDigitEntry(family digitFamily, run digitRun, b hypripc.Bind) KeybindEntry {
+func collapsedDigitEntry(family digitFamily, run digitRun, b hypripc.Bind, names keyTable) KeybindEntry {
 	numbers := fmt.Sprintf("%d-%d", run.first+family.offset, run.last+family.offset)
 	action := family.before + numbers + family.after
 	if !family.numbered {
 		action = family.before + " (" + numbers + ")"
 	}
 	b.Key = digitKey(run.first) + "-" + digitKey(run.last)
-	return newLiveEntry(b, run.label, action, CategoryWindows)
+	return newLiveEntry(b, run.label, action, CategoryWindows, names)
 }
 
 func parseDigitBind(b hypripc.Bind, label bindLabel) (digitFamily, int, bool) {

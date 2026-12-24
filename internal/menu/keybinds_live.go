@@ -67,6 +67,7 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlac
 		catalog[strings.ToUpper(entry.Keys)] = entry
 	}
 	runs := collectDigitRuns(live)
+	names := namedKeys()
 	presses := make(map[pressID]int)
 	for _, b := range live {
 		presses[pressOf(b)]++
@@ -87,12 +88,12 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlac
 				continue
 			}
 			shown[id] = len(out)
-			entry := collapsedDigitEntry(family, run, b)
+			entry := collapsedDigitEntry(family, run, b, names)
 			entry.BindPlace = place
 			out = append(out, entry)
 			continue
 		}
-		entry, ok := liveEntry(b, catalog)
+		entry, ok := liveEntry(b, catalog, names)
 		if !ok {
 			continue
 		}
@@ -101,7 +102,7 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlac
 		entry.AlsoBound = bindKey(b) != "" && presses[pressOf(b)] > 1
 		out = append(out, entry)
 	}
-	return foldArrows(gatherGroups(out))
+	return foldArrows(gatherGroups(out), names)
 }
 
 // distinctBinds drops hidden binds and exact repeats.
@@ -149,7 +150,7 @@ func gatherGroups(entries []KeybindEntry) []KeybindEntry {
 	return entries
 }
 
-func liveEntry(b hypripc.Bind, catalog map[string]KeybindEntry) (KeybindEntry, bool) {
+func liveEntry(b hypripc.Bind, catalog map[string]KeybindEntry, names keyTable) (KeybindEntry, bool) {
 	combo := NormalizeCombo(b.Modmask, bindKey(b))
 	if combo == "" {
 		return KeybindEntry{}, false
@@ -163,7 +164,7 @@ func liveEntry(b hypripc.Bind, catalog map[string]KeybindEntry) (KeybindEntry, b
 		action = undescribedCommand
 	}
 	category := classifyLiveBind(b.Dispatcher, b.Arg+" "+label.text)
-	entry := newLiveEntry(b, label, action, category)
+	entry := newLiveEntry(b, label, action, category, names)
 	entry.Command = extractExecCommand(b.Dispatcher, b.Arg)
 	entry.SearchOnly = isHardwareKey(b.Key) && b.Modmask&^lockModifiers == 0
 	if curated, exists := catalog[combo]; exists && b.Submap == "" && catalogMatchesLive(curated, b, category, entry.Command) {
@@ -175,11 +176,11 @@ func liveEntry(b hypripc.Bind, catalog map[string]KeybindEntry) (KeybindEntry, b
 	return entry, true
 }
 
-func newLiveEntry(b hypripc.Bind, label bindLabel, action, category string) KeybindEntry {
+func newLiveEntry(b hypripc.Bind, label bindLabel, action, category string, names keyTable) KeybindEntry {
 	key := bindKey(b)
 	entry := withGroup(KeybindEntry{
 		Keys:       NormalizeCombo(b.Modmask, key),
-		Caps:       keyCaps(b.Modmask, key),
+		Caps:       names.caps(b.Modmask, key),
 		Action:     action,
 		Category:   category,
 		Dispatcher: b.Dispatcher,

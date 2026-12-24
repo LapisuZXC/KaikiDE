@@ -4,42 +4,41 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 )
-
-// waybarLangPoll is how often the language button re-reads both sources. Neither
-// fcitx5 nor Hyprland's request socket announces an input-method switch made by a
-// hotkey, so the module polls; each read is a handful of local socket calls.
-const waybarLangPoll = 400 * time.Millisecond
 
 // runWaybarLang streams the language button, printing a line only on change.
 func runWaybarLang(ctx context.Context, stdout, stderr io.Writer) int {
-	svc, closeSvc := buildLangService()
-	defer closeSvc()
+	hypr, _, _ := connectHyprFromEnv()
+	bus, err := dbus.ConnectSession()
+	if err != nil {
+		bus = nil
+	}
+	defer func() { _ = bus.Close() }()
 
-	ticker := time.NewTicker(waybarLangPoll)
-	defer ticker.Stop()
+	from := lang.Announcers{Methods: bus.WatchFcitx, MethodsHeard: bus.HasTray}
+	if hypr != nil {
+		from.Layouts = hypr.WatchLayouts
+	}
 	var last lang.Module
 	first := true
-	for {
-		st, err := svc.State(ctx)
+	err = newLangService(hypr, bus).Watch(ctx, from, func(st lang.State, err error) error {
 		if err != nil && first {
 			_, _ = fmt.Fprintf(stderr, "kaiki waybar lang: %v\n", err)
 		}
-		if m := lang.WaybarModule(st); first || m != last {
-			if err := writeJSONLine(stdout, m); err != nil {
-				return exitOnStop(ctx, err)
-			}
-			first, last = false, m
+		m := lang.WaybarModule(st)
+		if !first && m == last {
+			return nil
 		}
-		select {
-		case <-ctx.Done():
-			return 0
-		case <-ticker.C:
-		}
+		first, last = false, m
+		return writeJSONLine(stdout, m)
+	})
+	if err != nil {
+		return exitOnStop(ctx, err)
 	}
+	return 0
 }
 
 func exitOnStop(ctx context.Context, err error) int {

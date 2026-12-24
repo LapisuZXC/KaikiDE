@@ -3,6 +3,9 @@ package dbus
 import (
 	"context"
 	"fmt"
+	"strings"
+
+	godbus "github.com/godbus/dbus/v5"
 )
 
 const (
@@ -17,7 +20,13 @@ const (
 	fcitxCurIM      = fcitxIface + "CurrentInputMethod"
 	fcitxGroupInfo  = fcitxIface + "FullInputMethodGroupInfo"
 	fcitxSetCurIM   = fcitxIface + "SetCurrentIM"
+	fcitxGroups     = "InputMethodGroupsChanged"
 	fcitxEntryArity = 9
+
+	trayWatcher  = "org.kde.StatusNotifierWatcher"
+	trayItemPath = "/StatusNotifierItem"
+	trayItem     = "org.kde.StatusNotifierItem"
+	trayNewIcon  = "NewIcon"
 )
 
 // FcitxInputMethod is one input method of an fcitx5 group, as the controller reports it.
@@ -85,17 +94,11 @@ func (c *Client) FcitxSetInputMethod(ctx context.Context, name string) error {
 // requireFcitx asks the bus whether fcitx5 runs. fcitx5 ships a D-Bus activation
 // file, so a direct call would launch it for users who installed but do not use it.
 func (c *Client) requireFcitx(ctx context.Context) error {
-	if c == nil || c.conn == nil {
-		return ErrUnavailable
-	}
-	body, err := c.conn.CallWithContext(ctx, busDest, busPath, busNameHasOwner, fcitxDest)
+	owned, err := c.hasOwner(ctx, fcitxDest)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return err
 	}
-	if len(body) == 0 {
-		return fmt.Errorf("%w: empty NameHasOwner reply", ErrProtocol)
-	}
-	if owned, ok := body[0].(bool); !ok || !owned {
+	if !owned {
 		return fmt.Errorf("%w: fcitx5 is not running", ErrUnavailable)
 	}
 	return nil
@@ -153,4 +156,72 @@ func decodeFcitxEntry(row []any) (FcitxInputMethod, error) {
 		s[i] = v
 	}
 	return FcitxInputMethod{Name: s[0], Title: s[1], Label: s[2], Language: s[3], Addon: s[4], Layout: s[5]}, nil
+}
+
+func (c *Client) hasOwner(ctx context.Context, name string) (bool, error) {
+	if c == nil || c.conn == nil {
+		return false, ErrUnavailable
+	}
+	body, err := c.conn.CallWithContext(ctx, busDest, busPath, busNameHasOwner, name)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if len(body) == 0 {
+		return false, fmt.Errorf("%w: empty NameHasOwner reply", ErrProtocol)
+	}
+	owned, ok := body[0].(bool)
+	return ok && owned, nil
+}
+
+// WatchFcitx calls changed when fcitx5 may have switched its input method or
+// changed its groups. The controller has no signal for a switch, but the tray
+// icon does. It sits on a connection without a well-known name, so the icon of
+// any other app wakes the caller too. It returns nil when ctx ends and
+// ErrUnavailable when the bus cannot deliver signals (any more).
+func (c *Client) WatchFcitx(ctx context.Context, changed func()) error {
+	signals, err := c.fcitxSignals()
+	if err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case sig, ok := <-signals:
+			if !ok {
+				return fmt.Errorf("%w: the connection closed", ErrUnavailable)
+			}
+			if sig.Name == trayItem+"."+trayNewIcon || sig.Name == fcitxIface+fcitxGroups {
+				changed()
+			}
+		}
+	}
+}
+
+// HasTray reports whether a tray runs. fcitx5 shows its icon, and so announces
+// its switches, only when one does.
+func (c *Client) HasTray(ctx context.Context) bool {
+	owned, err := c.hasOwner(ctx, trayWatcher)
+	return err == nil && owned
+}
+
+func (c *Client) fcitxSignals() (<-chan *godbus.Signal, error) {
+	if c == nil {
+		return nil, ErrUnavailable
+	}
+	conn, ok := c.conn.(SystemConn)
+	if !ok {
+		return nil, fmt.Errorf("%w: no signals on this connection", ErrUnavailable)
+	}
+	signals := make(chan *godbus.Signal, signalBacklog)
+	conn.Signal(signals)
+	for _, m := range [][4]string{
+		{"", trayItemPath, trayItem, trayNewIcon},
+		{fcitxDest, fcitxPath, strings.TrimSuffix(fcitxIface, "."), fcitxGroups},
+	} {
+		if err := conn.AddMatchSignal(m[0], m[1], m[2], m[3]); err != nil {
+			return nil, fmt.Errorf("%w: watch %s: %w", ErrUnavailable, m[2], err)
+		}
+	}
+	return signals, nil
 }

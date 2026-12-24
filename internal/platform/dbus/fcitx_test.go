@@ -118,3 +118,35 @@ func TestFcitxSetInputMethod(t *testing.T) {
 		t.Errorf("nil client err = %v, want ErrUnavailable", err)
 	}
 }
+
+func TestWatchFcitxReportsSwitchesAndGroupChanges(t *testing.T) {
+	t.Parallel()
+
+	conn := newSystemConn(nil)
+	calls := make(chan struct{}, 8)
+	done := make(chan error, 1)
+	go func() { done <- dbus.NewClient(conn).WatchFcitx(t.Context(), func() { calls <- struct{}{} }) }()
+	<-conn.subscribed
+	for _, name := range []string{
+		"org.kde.StatusNotifierItem.NewIcon",
+		"org.freedesktop.DBus.NameAcquired", // the bus sends it to every connection
+		"org.fcitx.Fcitx.Controller1.InputMethodGroupsChanged",
+	} {
+		conn.ch <- &godbus.Signal{Name: name}
+	}
+	close(conn.ch)
+	if err := <-done; !errors.Is(err, dbus.ErrUnavailable) {
+		t.Errorf("WatchFcitx after the bus went = %v, want ErrUnavailable", err)
+	}
+	if got := len(calls); got != 2 {
+		t.Errorf("changed was called %d times, want 2", got)
+	}
+}
+
+func TestWatchFcitxNeedsAConnectionWithSignals(t *testing.T) {
+	t.Parallel()
+
+	if err := dbus.NewClient(runningFcitx()).WatchFcitx(t.Context(), func() {}); !errors.Is(err, dbus.ErrUnavailable) {
+		t.Errorf("WatchFcitx = %v, want ErrUnavailable", err)
+	}
+}

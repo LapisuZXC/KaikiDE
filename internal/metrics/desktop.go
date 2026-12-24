@@ -94,8 +94,13 @@ func program(comm, cmdline string) string {
 	switch comm = strings.TrimSpace(comm); comm {
 	case "Hyprland":
 		return "hyprland"
-	case "waybar", "awww-daemon":
+	case "waybar", "awww-daemon", "fcitx5": // fcitx5 works whenever the language button asks it
 		return comm
+	case "kaiki":
+		// The bar's buttons run all the time; other commands come and go.
+		if strings.Contains(cmdline, "\x00waybar\x00") {
+			return "waybar-buttons"
+		}
 	case "qs", "quickshell":
 		// Other Quickshell configurations are not ours.
 		if strings.Contains(cmdline, "\x00kaiki\x00") {
