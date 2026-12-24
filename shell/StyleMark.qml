@@ -1,6 +1,6 @@
 import QtQuick
 
-// The small kanji beside a title in the Kaiki style; the plain style has none.
+// The small word in kanji beside a title in the Kaiki style; the plain style has none.
 // It only repeats what the title beside it says, so a reader who does not
 // know it, and a screen reader, miss nothing.
 Text {

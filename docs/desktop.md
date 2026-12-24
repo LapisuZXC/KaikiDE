@@ -38,7 +38,7 @@ kaiki desktop --json status
 
 ## Style
 
-- **`kaiki`** (the default): a small kanji beside the title of Settings and of the keybind board and beside the board's groups, the kamidana in the apps hub, talisman notifications.
+- **`kaiki`** (the default): a small word in kanji beside the title of Settings and of the keybind board and beside the board's groups, the kamidana in the apps hub, talisman notifications.
 - **`plain`:** no kanji marks, the plain list in the apps hub, stacked notification cards.
 
 ```bash

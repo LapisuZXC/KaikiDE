@@ -4,7 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
-- **Keybind board:** a group named `Tools` has its mark in the Kaiki style, 工.
+- **Kanji of the Kaiki style** are whole words now: 設定 beside Settings, 鍵盤 beside the keybind board, 怪奇 beside the group Kaiki, and so on. A group named `Tools` has one too, 道具. A mark of your own group can have one or two characters: `[Japanese:日本] ...`.
 
 ## 0.4.0
 

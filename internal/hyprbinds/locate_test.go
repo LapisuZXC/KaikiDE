@@ -131,7 +131,7 @@ func TestFindIgnoresTheDescriptionOfAnotherKey(t *testing.T) {
 func TestFindReadsAGroupWithAMark(t *testing.T) {
 	t.Parallel()
 	ix := indexOf(t, map[string]string{
-		"games.lua": `hl.bind("SUPER + T", f, { description = "[Games:遊|Steam] Library" })`,
+		"games.lua": `hl.bind("SUPER + T", f, { description = "[Games:遊戯|Steam] Library" })`,
 		"apps.lua":  `hl.bind("SUPER + B", f, { description = "[Apps] Browser" })`,
 	})
 	if place, ok := ix.Find("SUPER+Z", "[Games] Lutris"); !ok || place.Name != "games.lua" || !place.GroupOnly {

@@ -70,8 +70,8 @@ var (
 	luaDescriptionField = regexp.MustCompile(`^description\s*=\s*`)
 	groupPrefix         = regexp.MustCompile(`^\s*\[[^\]]*\]\s*`)
 	groupName           = regexp.MustCompile(`^\s*\[([^\]|]+)`)
-	// groupMark is the mark a prefix may name for its group: "[Games:遊]".
-	groupMark = regexp.MustCompile(`\s*:\s*[^\x00-\x7F]\pM*\s*$`)
+	// groupMark is the mark a prefix may name for its group: "[Games:遊戯]".
+	groupMark = regexp.MustCompile(`\s*:\s*(?:[^\x00-\x7F]\pM*){1,2}\s*$`)
 )
 
 // ReadIndex reads the sources; one that cannot be read is left out.

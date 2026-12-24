@@ -7,7 +7,7 @@ import (
 
 // bindLabel is a bind description split by the HyDE-compatible
 // `[Group|Subgroup] text` convention, which lets the config author group binds.
-// `[Group:遊|Subgroup]` also names the mark of the group.
+// `[Group:遊戯|Subgroup]` also names the mark of the group.
 type bindLabel struct {
 	group    string
 	mark     string
@@ -42,19 +42,20 @@ func parseBindLabel(desc string) bindLabel {
 // what the name says; it never stands alone.
 func groupMark(group string) string {
 	return map[string]string{
-		"apps":        "具", // tool
-		"kaiki":       "怪", // the first character of kaiki
-		"media":       "音", // sound
-		"screenshots": "写", // copy, photograph
-		"system":      "守", // guard
-		"tools":       "工", // craft, the first character of 工具 (tool)
-		"windows":     "窓", // window
-		"workspaces":  "界", // world, boundary
+		"apps":        "応用", // application
+		"kaiki":       "怪奇", // kaiki itself
+		"media":       "音響", // sound
+		"screenshots": "撮影", // taking a picture
+		"system":      "管理", // management
+		"tools":       "道具", // tool
+		"windows":     "画面", // screen, view
+		"workspaces":  "空間", // space
 	}[strings.ToLower(group)]
 }
 
 // splitGroupMark splits "Games:遊" into the name and its mark. Anything but one
-// character after the colon, or an ASCII one ("Layer:1"), is part of the name.
+// or two characters after the colon, or an ASCII one ("Layer:1"), is part of the
+// name.
 func splitGroupMark(group string) (name, mark string) {
 	at := strings.LastIndex(group, ":")
 	if at < 0 {
@@ -67,18 +68,24 @@ func splitGroupMark(group string) (name, mark string) {
 	return name, mark
 }
 
-// isGroupMark reports one letter or symbol outside ASCII, with whatever
-// combining marks belong to it.
+// markChars is the longest mark: a word of two kanji, as in 日本. A longer one
+// would compete with the name it stands beside.
+const markChars = 2
+
+// isGroupMark reports one or two letters or symbols outside ASCII, each with
+// whatever combining marks belong to it.
 func isGroupMark(s string) bool {
-	for i, r := range s {
-		if i == 0 && (r <= unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsSymbol(r))) {
+	chars := 0
+	for _, r := range s {
+		if chars > 0 && unicode.IsMark(r) {
+			continue
+		}
+		if r <= unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsSymbol(r)) {
 			return false
 		}
-		if i > 0 && !unicode.IsMark(r) {
-			return false
-		}
+		chars++
 	}
-	return s != ""
+	return chars > 0 && chars <= markChars
 }
 
 // defaultGroup names the group of a bind whose author did not choose one.
