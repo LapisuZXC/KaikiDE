@@ -34,7 +34,7 @@ Rectangle {
 
     width: ListView.view.width
     height: 28
-    radius: 5
+    radius: kaiki.corner(5)
     color: mouse.containsMouse ? kaiki.bg2 : "transparent"
 
     SettingFocusRing {
@@ -63,7 +63,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 34
             Layout.preferredHeight: 18
-            radius: 5
+            radius: row.kaiki.corner(5)
             opacity: row.muted ? 0.45 : 1
             color: row.on ? row.kaiki.accent1 : row.kaiki.bg1
             border.width: 1
@@ -72,7 +72,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: row.on ? "ON" : "OFF"
-                color: row.on ? row.kaiki.accent1Fg : row.kaiki.muted
+                color: row.on ? row.kaiki.accent1Fg : row.kaiki.noteColor
                 font.family: row.kaiki.fontUI
                 font.pixelSize: 9
                 font.bold: true
@@ -99,7 +99,7 @@ Rectangle {
         Text {
             visible: row.on !== !!row.event.default
             text: "default " + (row.event.default ? "on" : "off")
-            color: row.kaiki.muted
+            color: row.kaiki.noteColor
             font.family: row.kaiki.fontUI
             font.pixelSize: 9
         }
@@ -109,7 +109,7 @@ Rectangle {
             horizontalAlignment: Text.AlignRight
             textFormat: Text.PlainText
             text: row.origin
-            color: row.originWarns ? row.kaiki.warn : row.kaiki.muted
+            color: row.originWarns ? row.kaiki.warn : row.kaiki.noteColor
             font.family: row.kaiki.fontUI
             font.pixelSize: 9
             elide: Text.ElideMiddle
@@ -118,7 +118,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 22
             Layout.preferredHeight: 20
-            radius: 5
+            radius: row.kaiki.corner(5)
             opacity: row.event.file ? 1 : 0.35
             color: play.containsMouse && row.event.file ? row.kaiki.accent1 : row.kaiki.bg1
             border.width: 1

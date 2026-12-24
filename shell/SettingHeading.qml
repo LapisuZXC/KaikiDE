@@ -36,7 +36,7 @@ Row {
         anchors.baseline: titleText.baseline
         textFormat: Text.PlainText
         text: heading.note
-        color: heading.warn ? heading.kaiki.warn : heading.kaiki.muted
+        color: heading.warn ? heading.kaiki.warn : heading.kaiki.noteColor
         font.family: heading.kaiki.fontUI
         font.pixelSize: 10
     }

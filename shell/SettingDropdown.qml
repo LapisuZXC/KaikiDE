@@ -30,7 +30,11 @@ Rectangle {
     // Every row keeps room for as many pictures as the richest option has,
     // so the names line up.
     readonly property int imageSlots: options.reduce(function(n, o) { return Math.max(n, (o.images || []).length); }, 0)
+    // As wide as the longest option needs, from this up to the section.
     property int popupWidth: 380
+    // The row's limit; a longer name is cut in the middle, since cursor
+    // themes often differ only at the end.
+    property real maxWidth: Infinity
     property int rowHeight: 36
 
     signal picked(string id)
@@ -47,6 +51,20 @@ Rectangle {
         return i >= 0 ? options[i] : null;
     }
 
+    function noteOf(option) {
+        return [option.note || "", option.id === defaultValue ? "default" : ""].filter(function(s) { return s !== ""; }).join(" · ");
+    }
+
+    // Moves the list's row and remembers which option it is on: the options
+    // may be replaced while the list is open (the pictures arrive), and the
+    // place of the option, not the first row, is then the one to keep.
+    property string heldId: ""
+    function moveTo(index) {
+        if (index < 0 || index >= options.length) return;
+        list.currentIndex = index;
+        heldId = options[index].id;
+    }
+
     function show() {
         if (!enabled || options.length === 0) return;
         var host = popupHost, margin = 6, gap = 4;
@@ -59,12 +77,16 @@ Rectangle {
         // cut at its edge says so.
         var down = full <= roomBelow || (full > roomAbove && roomBelow >= roomAbove);
         var h = Math.min(full, down ? roomBelow : roomAbove);
-        var w = Math.min(popupWidth, host.width - 2 * margin);
+        var widest = options.reduce(function(n, o) {
+            return Math.max(n, labelMetrics.advanceWidth(o.label) + noteMetrics.advanceWidth(noteOf(o)));
+        }, 0);
+        // The mark, the pictures, the gaps and the edges around the texts.
+        var w = Math.min(Math.max(popupWidth, widest + imageSlots * 30 + 70), host.width - 2 * margin);
         card.width = w;
         card.height = h;
         card.x = Math.max(margin, Math.min(at.x, host.width - margin - w));
         card.y = down ? below : at.y - gap - h;
-        list.currentIndex = Math.max(0, indexOf(value));
+        moveTo(Math.max(0, indexOf(value)));
         list.positionViewAtIndex(list.currentIndex, ListView.Center);
         popup.visible = true;
         popup.forceActiveFocus();
@@ -84,9 +106,12 @@ Rectangle {
         if (option && option.id !== value) dropdown.picked(option.id);
     }
 
-    implicitWidth: row.implicitWidth + 20
+    FontMetrics { id: labelMetrics; font.family: dropdown.kaiki.fontUI; font.pixelSize: 12; font.bold: true }
+    FontMetrics { id: noteMetrics; font.family: dropdown.kaiki.fontUI; font.pixelSize: 10 }
+
+    implicitWidth: Math.min(maxWidth, row.implicitWidth + 20)
     implicitHeight: 32
-    radius: 8
+    radius: kaiki.corner(8)
     color: kaiki.bg0
     border.width: 1
     border.color: kaiki.borderIn
@@ -118,8 +143,12 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         x: 10
         spacing: 8
+        // What the title, the dot, the picture and the edges leave for the
+        // value and the default's name.
+        readonly property real textRoom: dropdown.maxWidth - titleText.implicitWidth - 120
 
         Text {
+            id: titleText
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: dropdown.title
@@ -142,7 +171,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: boxRow.implicitWidth + 16
             height: 24
-            radius: 6
+            radius: dropdown.kaiki.corner(6)
             color: hovered || dropdown.open ? dropdown.kaiki.bg2 : dropdown.kaiki.bg1
             Behavior on color { ColorAnimation { duration: dropdown.kaiki.hoverMs } }
             border.width: 1
@@ -168,7 +197,10 @@ Rectangle {
                     }
                 }
                 Text {
+                    id: valueText
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, row.textRoom - defaultText.shownWidth)
+                    elide: Text.ElideMiddle
                     // A value the list does not have is still what is set.
                     textFormat: Text.PlainText
                     text: dropdown.current ? dropdown.current.label : dropdown.value
@@ -188,11 +220,15 @@ Rectangle {
         }
 
         Text {
+            id: defaultText
+            readonly property real shownWidth: visible ? Math.min(implicitWidth, row.textRoom * 0.4) : 0
             anchors.verticalCenter: parent.verticalCenter
+            width: shownWidth
+            elide: Text.ElideMiddle
             visible: dropdown.defaultValue !== "" && dropdown.value !== dropdown.defaultValue
             textFormat: Text.PlainText
             text: "default " + dropdown.defaultValue
-            color: dropdown.kaiki.muted
+            color: dropdown.kaiki.noteColor
             font.family: dropdown.kaiki.fontUI
             font.pixelSize: 10
         }
@@ -224,13 +260,13 @@ Rectangle {
             event.accepted = true;
             if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
             var last = list.count - 1;
-            switch (event.key) {
-            case Qt.Key_Up: case Qt.Key_K: list.currentIndex = Math.max(0, list.currentIndex - 1); break;
-            case Qt.Key_Down: case Qt.Key_J: list.currentIndex = Math.min(last, list.currentIndex + 1); break;
-            case Qt.Key_PageUp: list.currentIndex = Math.max(0, list.currentIndex - 5); break;
-            case Qt.Key_PageDown: list.currentIndex = Math.min(last, list.currentIndex + 5); break;
-            case Qt.Key_Home: list.currentIndex = 0; break;
-            case Qt.Key_End: list.currentIndex = last; break;
+            switch (dropdown.kaiki.shortcutKey(event)) {
+            case Qt.Key_Up: case Qt.Key_K: dropdown.moveTo(Math.max(0, list.currentIndex - 1)); break;
+            case Qt.Key_Down: case Qt.Key_J: dropdown.moveTo(Math.min(last, list.currentIndex + 1)); break;
+            case Qt.Key_PageUp: dropdown.moveTo(Math.max(0, list.currentIndex - 5)); break;
+            case Qt.Key_PageDown: dropdown.moveTo(Math.min(last, list.currentIndex + 5)); break;
+            case Qt.Key_Home: dropdown.moveTo(0); break;
+            case Qt.Key_End: dropdown.moveTo(last); break;
             case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Space: dropdown.pick(list.currentIndex); break;
             case Qt.Key_Escape: dropdown.close(true); break;
             }
@@ -249,7 +285,7 @@ Rectangle {
         Rectangle {
             id: card
 
-            radius: Math.max(6, Math.min(dropdown.kaiki.uiRadius, 10))
+            radius: dropdown.kaiki.corner(10)
             color: dropdown.kaiki.bg1
             border.width: 1
             border.color: dropdown.kaiki.accent1
@@ -266,6 +302,12 @@ Rectangle {
                 boundsBehavior: Flickable.StopAtBounds
                 highlightMoveDuration: 0
                 model: dropdown.options
+                // The view starts a new model on its first row.
+                onModelChanged: {
+                    if (!dropdown.open) return;
+                    dropdown.moveTo(Math.max(0, dropdown.indexOf(dropdown.heldId)));
+                    positionViewAtIndex(currentIndex, ListView.Contain);
+                }
 
                 delegate: Rectangle {
                     id: option
@@ -274,11 +316,11 @@ Rectangle {
                     required property int index
                     readonly property bool isCurrent: ListView.isCurrentItem
                     readonly property bool isValue: modelData.id === dropdown.value
-                    readonly property string note: [modelData.note || "", modelData.id === dropdown.defaultValue ? "default" : ""].filter(function(s) { return s !== ""; }).join(" · ")
+                    readonly property string note: dropdown.noteOf(modelData)
 
                     width: list.width
                     height: dropdown.rowHeight
-                    radius: 6
+                    radius: dropdown.kaiki.corner(6)
                     color: isCurrent ? dropdown.kaiki.bg2 : "transparent"
 
                     Text {
@@ -326,7 +368,7 @@ Rectangle {
                         font.family: dropdown.kaiki.fontUI
                         font.pixelSize: 12
                         font.bold: option.isValue
-                        elide: Text.ElideRight
+                        elide: Text.ElideMiddle
                     }
 
                     Text {
@@ -336,7 +378,7 @@ Rectangle {
                         anchors.rightMargin: 10
                         textFormat: Text.PlainText
                         text: option.note
-                        color: dropdown.kaiki.muted
+                        color: dropdown.kaiki.noteColor
                         font.family: dropdown.kaiki.fontUI
                         font.pixelSize: 10
                     }
@@ -352,7 +394,7 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         // The pointer selects a row when it moves, not when
                         // the list scrolls a row under it.
-                        onPositionChanged: list.currentIndex = option.index
+                        onPositionChanged: dropdown.moveTo(option.index)
                         onClicked: dropdown.pick(option.index)
                     }
                 }

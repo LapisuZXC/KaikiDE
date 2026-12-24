@@ -21,12 +21,62 @@ FocusScope {
         return sections.length > 0 ? sections[0] : null;
     }
     readonly property string currentSection: current ? current.sectionId : ""
-    property string statusMsg: ""
-    property bool statusIsError: false
+    // What each section last said, by section id: { text, error, until }. The
+    // line shows the current section's own, so a reply that arrives after the
+    // user moved on waits in its section.
+    property var statuses: ({})
+    readonly property var status: statuses[currentSection] || ({ text: "", error: false, until: 0 })
 
-    function setStatus(msg, isError) {
-        panel.statusMsg = msg;
-        panel.statusIsError = !!isError;
+    function setStatus(section, text, isError) {
+        // The banner already says that nothing can be read or changed.
+        if (!kaiki.connected) return;
+        var working = !isError && text.slice(-3) === "...";
+        var next = Object.assign({}, statuses);
+        next[section] = {
+            text: text,
+            error: !!isError,
+            working: working,
+            // Long enough to read it.
+            until: isError || working ? 0 : Date.now() + 4000 + 40 * text.length
+        };
+        statuses = next;
+    }
+
+    function dropOldStatuses() {
+        var next = {}, now = Date.now();
+        for (var id in statuses) {
+            if (statuses[id].until === 0 || statuses[id].until > now) next[id] = statuses[id];
+        }
+        statuses = next;
+    }
+
+    onStatusesChanged: {
+        var soonest = 0;
+        for (var id in statuses) {
+            if (statuses[id].until > 0 && (soonest === 0 || statuses[id].until < soonest)) soonest = statuses[id].until;
+        }
+        if (soonest === 0) { expiry.stop(); return; }
+        expiry.interval = Math.max(1, soonest - Date.now() + 1);
+        expiry.restart();
+    }
+
+    Timer {
+        id: expiry
+        onTriggered: panel.dropOldStatuses()
+    }
+
+    Connections {
+        target: panel.kaiki
+        // An error about a kaikid that is gone, or was, says nothing now.
+        function onConnectedChanged() { panel.statuses = ({}); }
+    }
+
+    // The keys that work where the keyboard is now.
+    readonly property string keyHint: {
+        if (!current) return "";
+        var own = current.capturesKeys || current.listOpen;
+        var switching = own ? "" : (current.onNumber ? "Tab section" : "1-" + sections.length + "/Tab section");
+        return [switching, current.hint, own ? "Esc back" : "Esc close"].filter(function(s) { return s !== ""; }).join(" · ");
     }
 
     function show(section) {
@@ -50,7 +100,9 @@ FocusScope {
     Keys.onPressed: function(event) {
         if (current && current.capturesKeys) return;
         var digit = event.key - Qt.Key_1;
-        if (digit >= 0 && digit < sections.length) {
+        if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9 && current && current.onNumber) {
+            // Someone types a value: the row steps, and takes no digits.
+        } else if (digit >= 0 && digit < sections.length) {
             show(sections[digit]);
         } else if (event.key === Qt.Key_Tab) {
             stepSection(1);
@@ -94,7 +146,7 @@ FocusScope {
                         implicitHeight: 32
                         padding: 12
                         textSize: 12
-                        radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+                        radius: kaiki.corner(10)
                         onClicked: panel.show(modelData)
                     }
                 }
@@ -102,102 +154,146 @@ FocusScope {
                 Item { Layout.fillHeight: true }
             }
 
-            Item {
-                id: sectionHost
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                spacing: 10
 
-                WallpapersTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
+                // Said once here, for every section.
+                Rectangle {
+                    visible: !panel.kaiki.connected
+                    Layout.fillWidth: true
+                    implicitHeight: offlineText.implicitHeight + 14
+                    radius: panel.kaiki.corner(8)
+                    color: panel.kaiki.bg0
+                    border.width: 1
+                    border.color: panel.kaiki.err
+
+                    Text {
+                        id: offlineText
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 10
+                        width: parent.width - 20
+                        wrapMode: Text.Wrap
+                        text: "kaikid is not running: nothing can be read or changed. Start it with systemctl --user start kaikid."
+                        color: panel.kaiki.err
+                        font.family: panel.kaiki.fontUI
+                        font.pixelSize: 11
+                    }
                 }
-                AnimationsTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                }
-                ClockTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                }
-                FontsTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                }
-                DesktopTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                }
-                NotificationsTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                    onRulesRequested: panel.shellRoot.openNotificationRules()
-                }
-                SoundsTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                }
-                CalendarTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                }
-                FilesTab {
-                    anchors.fill: parent
-                    visible: panel.currentSection === sectionId
-                    kaiki: panel.kaiki
-                    onStatusMessage: function(msg, isError) { panel.setStatus(msg, isError); }
-                    onSectionRequested: function(id) { panel.shellRoot.settingsSection = id; }
+
+                Item {
+                    id: sectionHost
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    // The values may be old or made up: they are not the state.
+                    opacity: panel.kaiki.connected ? 1 : 0.45
+
+                    WallpapersTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    AnimationsTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    ClockTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    FontsTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    DesktopTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    NotificationsTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                        onRulesRequested: panel.shellRoot.openNotificationRules()
+                    }
+                    SoundsTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    CalendarTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    }
+                    FilesTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                        onSectionRequested: function(id) { panel.shellRoot.settingsSection = id; }
+                    }
                 }
             }
         }
 
-        // The last action's result, and the keys of the section that is showing.
+        // The last action's result, or where the focused control's value comes
+        // from, and the keys that work now. Two texts that do not fit side by
+        // side take a line each. An error is read whole and has the bar alone.
         Rectangle {
             Layout.fillWidth: true
-            height: 28
-            radius: Math.max(4, Math.min(kaiki.uiRadius, 8))
+            implicitHeight: statusGrid.implicitHeight + 14
+            radius: kaiki.corner(8)
             color: kaiki.bg0
             border.width: 1
-            border.color: panel.statusIsError ? kaiki.err : kaiki.borderIn
+            border.color: panel.status.error ? kaiki.err : kaiki.borderIn
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 12
+            GridLayout {
+                id: statusGrid
+                readonly property bool sideBySide: statusText.text === "" || statusText.implicitWidth + hintText.implicitWidth + 24 <= width
+                anchors.verticalCenter: parent.verticalCenter
+                x: 10
+                width: parent.width - 20
+                columns: sideBySide ? 2 : 1
+                columnSpacing: 12
+                rowSpacing: 3
 
-                // A long message, an error above all, is read whole: the key
-                // hint gets what is left of the line.
                 Text {
-                    Layout.maximumWidth: parent.width
+                    id: statusText
+                    // The source, unless the section's hint is the source.
+                    readonly property string source: panel.current && panel.current.sourceHint !== panel.current.hint ? panel.current.sourceHint : ""
+                    visible: text !== ""
+                    Layout.fillWidth: !statusGrid.sideBySide || panel.status.error
                     textFormat: Text.PlainText
-                    text: panel.statusMsg !== "" ? panel.statusMsg : "Ready"
-                    color: panel.statusIsError ? kaiki.err : (panel.statusMsg !== "" ? kaiki.ok : kaiki.muted)
+                    text: panel.status.text !== "" ? panel.status.text : source
+                    color: panel.status.error ? kaiki.err : (panel.status.text !== "" && !panel.status.working ? kaiki.ok : kaiki.noteColor)
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 6
                     elide: Text.ElideRight
                 }
 
                 Text {
+                    id: hintText
+                    visible: !panel.status.error
                     Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignRight
-                    text: "1-" + panel.sections.length + "/Tab · " + (panel.current ? panel.current.hint : "") + " · Esc"
-                    color: kaiki.muted
+                    horizontalAlignment: statusGrid.sideBySide ? Text.AlignRight : Text.AlignLeft
+                    textFormat: Text.PlainText
+                    text: panel.keyHint
+                    color: kaiki.noteColor
                     font.family: kaiki.fontUI
                     font.pixelSize: 11
                     elide: Text.ElideRight

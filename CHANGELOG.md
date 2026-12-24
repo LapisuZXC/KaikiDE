@@ -4,6 +4,19 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Wallpapers in Settings:** the selected picture has a visible frame, the wallpaper in use carries an "In use" badge and is selected when the section opens, and moving the pointer no longer changes what `Enter` applies.
+- **Settings status line:** each section shows only its own messages, results disappear after a few seconds, a long error is shown whole, and the Desktop section keeps its key hints while a control has the focus.
+- **Settings without kaikid:** one banner says that nothing can be read or changed and the section is dimmed, instead of some sections showing placeholder values as real ones.
+- **Readable notes:** hints, notes and descriptions in Settings, and the placeholders in the clipboard and calendar panels, reach a contrast of 4.5:1 in the built-in themes and in user themes whose palette allows it.
+- **Corner radius:** the buttons, numbers and lists in Settings follow the theme's radius, down to square, and a large radius or border no longer cuts into a panel's title and edges.
+- **Scrolling:** a pane or list in Settings that goes on below the edge shows a thin scroll mark.
+- **Importing or removing a font, or importing a wallpaper, no longer blocks** the rest of the shell until it is done, and changing a number no longer rereads every font and wallpaper.
+- **Numbers in Settings:** stepping a value back while the last change is being saved is no longer lost, and a digit typed on a number no longer jumps to another section.
+- **Cursor list:** it keeps its row when the pictures arrive, is as wide as long names need, and a long name no longer runs out of the pane.
+- **Letter keys in Settings** work while a non-Latin keyboard layout is active.
+- **Small screens and large fonts:** a panel is never larger than the screen, and the rows of Files grow with the UI font.
+- `v1/assets.list` also returns `current`, the wallpaper the theme uses.
+
 ## 0.3.0
 
 ### Upgrading from 0.2

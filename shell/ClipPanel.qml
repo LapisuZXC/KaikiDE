@@ -78,6 +78,7 @@ ColumnLayout {
             id: searchField
             Layout.fillWidth: true
             placeholderText: "Filter clipboard history... (↑↓ select · Enter copy)"
+            placeholderTextColor: kaiki ? kaiki.noteColor : "#a4a4ae"
             color: kaiki ? kaiki.fg0 : "#ededf0"
             font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
             font.pixelSize: 13

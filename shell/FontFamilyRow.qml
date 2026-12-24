@@ -15,7 +15,7 @@ Rectangle {
 
     width: ListView.view.width
     height: 28
-    radius: 5
+    radius: kaiki.corner(5)
     color: current ? kaiki.accent1 : (mouse.containsMouse ? kaiki.bg2 : "transparent")
 
     SettingFocusRing {
@@ -44,7 +44,7 @@ Rectangle {
         Text {
             visible: !!row.modelData.mono
             text: "MONO"
-            color: row.current ? row.kaiki.accent1Fg : row.kaiki.muted
+            color: row.current ? row.kaiki.accent1Fg : row.kaiki.noteColor
             font.family: row.kaiki.fontUI
             font.pixelSize: 9
             font.bold: true

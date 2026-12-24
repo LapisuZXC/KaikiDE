@@ -479,6 +479,7 @@ ColumnLayout {
                     id: timeInput
                     Layout.preferredWidth: 105
                     placeholderText: "HH:MM"
+                    placeholderTextColor: kaiki ? kaiki.noteColor : "#a4a4ae"
                     color: kaiki ? kaiki.fg0 : "#ededf0"
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                     font.pixelSize: 12
@@ -489,6 +490,7 @@ ColumnLayout {
                     id: titleInput
                     Layout.fillWidth: true
                     placeholderText: "New task or time block..."
+                    placeholderTextColor: kaiki ? kaiki.noteColor : "#a4a4ae"
                     color: kaiki ? kaiki.fg0 : "#ededf0"
                     font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
                     font.pixelSize: 12

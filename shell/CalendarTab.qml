@@ -8,7 +8,7 @@ SettingsSection {
 
     sectionId: "calendar"
     title: "Calendar"
-    hint: "↑↓/jk · ←→/hl change · Shift ×5 · Enter pick · R default"
+    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift bigger steps · R default" : "↑↓←→/hjkl move · Enter pick"
 
     // v1/calendar.settings; null until kaikid answered, and again after a
     // failed read: the rows then say why instead of showing made-up values.
@@ -109,14 +109,12 @@ SettingsSection {
 
             Text {
                 Layout.fillWidth: true
-                visible: !tab.kaiki.connected || tab.loadError !== "" || tab.leadProblem !== ""
+                visible: tab.kaiki.connected && (tab.loadError !== "" || tab.leadProblem !== "")
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: !tab.kaiki.connected
-                    ? "kaikid is not running: nothing can be read or changed here."
-                    : tab.loadError !== ""
-                        ? tab.loadError + ". Nothing is written until calendar.json is repaired."
-                        : tab.leadProblem + ". The reminder lead is not written until the file is repaired."
+                text: tab.loadError !== ""
+                    ? tab.loadError + ". Nothing is written until calendar.json is repaired."
+                    : tab.leadProblem + ". The reminder lead is not written until the file is repaired."
                 color: tab.kaiki.err
                 font.family: tab.kaiki.fontUI
                 font.pixelSize: 11
@@ -152,7 +150,7 @@ SettingsSection {
                 text: tab.kaiki.vaults.length > 1
                     ? "Picking an Obsidian vault is the permission to read and write its Daily Notes folder. Only checkbox lines are changed. Until then no vault is touched."
                     : "Notes are plain Markdown files in KaikiDE's own Local vault. Obsidian vaults are offered here once Obsidian has some."
-                color: tab.kaiki.muted
+                color: tab.kaiki.noteColor
                 font.family: tab.kaiki.fontUI
                 font.pixelSize: 10
             }

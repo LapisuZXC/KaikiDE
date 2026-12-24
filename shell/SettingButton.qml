@@ -31,7 +31,7 @@ Rectangle {
 
     implicitWidth: text.implicitWidth + 2 * padding
     implicitHeight: 30
-    radius: 8
+    radius: kaiki.corner(8)
     opacity: dim ? 0.55 : 1
     color: on ? kaiki.accent1 : (hovered ? kaiki.bg2 : fill)
     Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }

@@ -15,6 +15,13 @@ FocusScope {
     property string hint: ""
     // A text field has the keyboard: the hub keeps Tab and the digits off.
     property bool capturesKeys: false
+    // A list is open over the section and uses every key.
+    property bool listOpen: false
+    // A number has the keyboard: the hub keeps the digits off.
+    readonly property bool onNumber: {
+        var it = section.Window.activeFocusItem;
+        return !!it && it.settingIsNumber === true;
+    }
     // Where the first arrow press lands; the first stop when unset.
     property Item entryItem: null
     readonly property string themeTag: kaiki.themeShort || kaiki.themeId || "theme"
@@ -30,7 +37,26 @@ FocusScope {
         return "";
     }
 
+    // What the hub's status line says of this section. A message that ends in
+    // "..." is work under way, an error stays until the next message, and
+    // anything else goes after a while.
     signal statusMessage(string msg, bool isError)
+
+    Component {
+        id: scrollMark
+        SettingScrollMark { kaiki: section.kaiki }
+    }
+
+    // Every pane and list that scrolls shows that it does. The mark is a child
+    // of the view itself, not of its content, so it stays in place.
+    function markPanes(root) {
+        for (var i = 0; i < root.children.length; i++) {
+            var it = root.children[i];
+            if (it instanceof Flickable) scrollMark.createObject(it, { pane: it });
+            else markPanes(it);
+        }
+    }
+    Component.onCompleted: markPanes(section)
 
     // The tab's own keys; return true when the key was used.
     function handleKey(event) {
@@ -147,16 +173,19 @@ FocusScope {
         // take: Up and Down leave it, the cursor keys at either end of the
         // text do not.
         var typing = section.capturesKeys;
-        if (!typing && handleKey(event)) {
+        var key = section.kaiki.shortcutKey(event);
+        // A tab reads `key` alone, so it needs to know nothing of layouts.
+        var plain = { key: key, modifiers: event.modifiers, isAutoRepeat: event.isAutoRepeat };
+        if (!typing && handleKey(plain)) {
             event.accepted = true;
             return;
         }
         var dx = 0, dy = 0;
-        if (event.key === Qt.Key_Up || event.key === Qt.Key_K) dy = -1;
-        else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) dy = 1;
+        if (event.key === Qt.Key_Up || (!typing && key === Qt.Key_K)) dy = -1;
+        else if (event.key === Qt.Key_Down || (!typing && key === Qt.Key_J)) dy = 1;
         else if (typing) return;
-        else if (event.key === Qt.Key_Left || event.key === Qt.Key_H) dx = -1;
-        else if (event.key === Qt.Key_Right || event.key === Qt.Key_L) dx = 1;
+        else if (key === Qt.Key_Left || key === Qt.Key_H) dx = -1;
+        else if (key === Qt.Key_Right || key === Qt.Key_L) dx = 1;
         else return;
         moveFocus(dx, dy);
         event.accepted = true;

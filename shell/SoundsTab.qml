@@ -9,7 +9,8 @@ SettingsSection {
 
     sectionId: "sounds"
     title: "Sounds"
-    hint: "↑↓/jk · ←→/hl · Enter on/off · P preview · R default"
+    hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift bigger steps · R default"
+        : "↑↓←→/hjkl move · Enter pick, on/off · P preview · R default"
 
     // v1/sound.status; null until kaikid answered.
     property var status: null
@@ -111,14 +112,12 @@ SettingsSection {
 
         Text {
             Layout.fillWidth: true
-            visible: !tab.kaiki.connected || (!!tab.status && !!tab.status.problem)
+            visible: !!tab.status && !!tab.status.problem
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
             textFormat: Text.PlainText
-            text: !tab.kaiki.connected
-                ? "kaikid is not running: nothing can be read or changed here."
-                : ((tab.status && tab.status.problem) || "") + ". A file that does not parse is not written until it is repaired."
+            text: ((tab.status && tab.status.problem) || "") + ". A file that does not parse is not written until it is repaired."
             color: tab.kaiki.err
             font.family: tab.kaiki.fontUI
             font.pixelSize: 11
@@ -207,7 +206,7 @@ SettingsSection {
             // in place, and the list keeps its row and scroll position.
             model: tab.events.length
             spacing: 1
-            emptyText: tab.kaiki.connected ? "Loading..." : "kaikid is not running"
+            emptyText: tab.kaiki.connected ? "Loading..." : ""
             readonly property var currentRow: currentIndex >= 0 && currentIndex < tab.events.length ? tab.events[currentIndex] : null
             onActivated: function(index) { tab.toggleEvent(tab.events[index]); }
             delegate: SoundEventRow {

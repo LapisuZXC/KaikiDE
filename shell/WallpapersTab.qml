@@ -8,18 +8,28 @@ SettingsSection {
 
     sectionId: "wallpapers"
     title: "Wallpapers"
-    hint: "←↑↓→/hjkl · Enter · I import · [ ] cycle"
+    hint: "←↑↓→/hjkl move · Enter apply · I import · [ ] previous, next"
 
     property var wallpapers: []
     property int selectedIdx: 0
+    // The path of the wallpaper in use, "" when the theme has none yet.
+    property string current: ""
+    // The selection starts on the wallpaper in use, each time the section shows.
+    property bool selectCurrent: true
     readonly property int columns: 3
 
     function loadWallpapers() {
         kaiki.call("v1/assets.list", {}, function(res) {
-            if (res && res.items) {
-                wallpapers = res.items;
-                if (selectedIdx >= wallpapers.length) selectedIdx = 0;
-            }
+            if (!tab || !res || !res.items) return;
+            // The selection stays on its picture, wherever the new list has it.
+            var picked = wallpapers[selectedIdx];
+            var keep = !selectCurrent && picked ? picked.path : (res.current || "");
+            var at = res.items.findIndex(function(w) { return w.path === keep; });
+            tab.current = res.current || "";
+            wallpapers = res.items;
+            selectedIdx = Math.max(0, at);
+            selectCurrent = false;
+            wpGrid.positionViewAtIndex(selectedIdx, GridView.Contain);
         });
     }
 
@@ -46,14 +56,20 @@ SettingsSection {
         var item = wallpapers[selectedIdx];
         kaiki.call("v1/theme.set_wallpaper", { path: item.path }, function(res, err) {
             if (err) tab.statusMessage("Wallpaper error: " + err.message, true);
-            else tab.statusMessage("Wallpaper set: " + item.name, false);
+            else {
+                tab.current = item.path;
+                tab.statusMessage("Wallpaper set: " + item.name, false);
+            }
         });
     }
 
     function cycleWallpaper(dir) {
         kaiki.call("v1/theme.wallpaper", { direction: dir }, function(res, err) {
             if (err) tab.statusMessage("Wallpaper error: " + err.message, true);
-            else tab.statusMessage("Wallpaper: " + (res ? res.name : ""), false);
+            else {
+                if (res) tab.current = res.path;
+                tab.statusMessage("Wallpaper: " + (res ? res.name : ""), false);
+            }
         });
     }
 
@@ -81,15 +97,27 @@ SettingsSection {
         return true;
     }
 
-    Component.onCompleted: loadWallpapers()
+    // kaikid hashes every picture for the list, so it is read only while the
+    // section shows.
+    onVisibleChanged: {
+        if (!visible) return;
+        selectCurrent = true;
+        loadWallpapers();
+    }
+    Component.onCompleted: if (visible) loadWallpapers()
 
     Connections {
         target: tab.kaiki
-        function onEventReceived(topic) {
+        function onEventReceived(topic, eventType) {
+            if (!tab.visible) return;
+            // A radius, a cursor or a font changes no wallpaper.
+            if (topic === "theme" && (eventType === "ui_updated" || eventType === "fonts_updated")) return;
+            // Another theme has its own wallpaper in use.
+            if (topic === "theme" && eventType === "switched") tab.selectCurrent = true;
             if (topic === "theme" || topic === "assets") tab.loadWallpapers();
         }
         function onConnectedChanged() {
-            if (tab.kaiki.connected) tab.loadWallpapers();
+            if (tab.visible && tab.kaiki.connected) tab.loadWallpapers();
         }
     }
 
@@ -118,7 +146,7 @@ SettingsSection {
         Rectangle {
             Layout.fillWidth: true
             height: 38
-            radius: Math.max(4, Math.min(kaiki.uiRadius, 10))
+            radius: kaiki.corner(10)
             color: dropArea.containsDrag ? kaiki.bg2 : kaiki.bg0
             border.width: dropArea.containsDrag ? 2 : 1
             border.color: dropArea.containsDrag ? kaiki.accent1 : kaiki.borderIn
@@ -145,7 +173,7 @@ SettingsSection {
                     label: "+ Import"
                     implicitHeight: 24
                     padding: 9
-                    radius: 6
+                    radius: kaiki.corner(6)
                     fill: kaiki.bg2
                     on: hovered
                     textColor: kaiki.accent1
@@ -164,7 +192,7 @@ SettingsSection {
                         label: modelData.label
                         implicitWidth: 74
                         implicitHeight: 24
-                        radius: 6
+                        radius: kaiki.corner(6)
                         fill: kaiki.bg2
                         on: hovered
                         border.width: 0
@@ -187,38 +215,63 @@ SettingsSection {
                 required property var modelData
                 required property int index
                 property bool isFocused: tab.selectedIdx === index
+                readonly property bool inUse: modelData.path === tab.current
                 width: wpGrid.cellWidth - 6
                 height: wpGrid.cellHeight - 6
 
                 Rectangle {
+                    id: tile
                     anchors.fill: parent
-                    radius: Math.max(4, Math.min(kaiki.uiRadius, 12))
-                    color: kaiki.bg0
-                    border.width: (wpMouse.containsMouse || isFocused) ? 2 : 1
-                    border.color: (wpMouse.containsMouse || isFocused) ? kaiki.accent1 : kaiki.borderIn
-                    Behavior on border.color { enabled: !isFocused; ColorAnimation { duration: kaiki.hoverMs } }
-                    clip: true
+                    radius: kaiki.corner(12)
+                    color: kaiki.bg2
 
+                    // Inset by what the rounded corner needs, so the picture
+                    // stays inside the frame at any radius.
                     Image {
+                        id: picture
                         anchors.fill: parent
+                        anchors.margins: Math.max(3, Math.ceil(tile.radius * 0.3) + 1)
                         anchors.bottomMargin: 24
                         source: kaiki.fileUrl(modelData.path)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         sourceSize.width: 320
+                        clip: true
                     }
 
+                    // Selected and in use are two things: the frame follows
+                    // the keyboard, this stays on the desktop's wallpaper.
                     Rectangle {
+                        visible: inUse
+                        anchors.left: picture.left
+                        anchors.top: picture.top
+                        anchors.margins: 6
+                        width: inUseText.implicitWidth + 12
+                        height: inUseText.implicitHeight + 6
+                        radius: kaiki.corner(5)
+                        color: kaiki.accent1
+
+                        Text {
+                            id: inUseText
+                            anchors.centerIn: parent
+                            text: "In use"
+                            color: kaiki.accent1Fg
+                            font.family: kaiki.fontUI
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                    }
+
+                    Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         height: 24
-                        color: kaiki.bg2
 
                         Text {
                             anchors.fill: parent
-                            anchors.leftMargin: 6
-                            anchors.rightMargin: 6
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
                             verticalAlignment: Text.AlignVCenter
                             textFormat: Text.PlainText
                             text: modelData.name + " (" + modelData.width + "×" + modelData.height + ")"
@@ -231,12 +284,31 @@ SettingsSection {
                         }
                     }
 
+                    // The frame is drawn last, over the picture, with a dark
+                    // or light line inside it that parts it from any image.
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: tile.radius
+                        color: "transparent"
+                        border.width: isFocused ? 3 : 1
+                        border.color: isFocused ? kaiki.accent1 : (wpMouse.containsMouse ? kaiki.fg1 : kaiki.borderIn)
+
+                        Rectangle {
+                            visible: isFocused
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            radius: Math.max(0, tile.radius - 3)
+                            color: "transparent"
+                            border.width: 1
+                            border.color: kaiki.bg0
+                        }
+                    }
+
                     MouseArea {
                         id: wpMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: tab.selectedIdx = index
                         onClicked: {
                             tab.selectedIdx = index;
                             tab.applySelectedWallpaper();
@@ -251,7 +323,7 @@ SettingsSection {
         visible: dropArea.containsDrag
         anchors.fill: parent
         z: 6
-        radius: Math.max(4, Math.min(kaiki.uiRadius, 12))
+        radius: kaiki.corner(12)
         color: Qt.rgba(0, 0, 0, 0.25)
         border.width: 2
         border.color: kaiki.accent1

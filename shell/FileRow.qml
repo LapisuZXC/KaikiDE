@@ -44,7 +44,7 @@ Item {
         case "generated": return kaiki.warn;
         case "yours":
         case "overridden": return kaiki.ok;
-        default: return kaiki.muted;
+        default: return kaiki.noteColor;
         }
     }
 
@@ -70,8 +70,9 @@ Item {
         id: body
         anchors.top: groupTitle.bottom
         width: parent.width
-        height: row.fold ? 28 : 42
-        radius: 6
+        // A taller UI font makes the row taller instead of losing its text.
+        height: row.fold ? Math.max(28, foldText.implicitHeight + 10) : Math.max(42, lines.implicitHeight + 10)
+        radius: row.kaiki.corner(6)
         color: rowMouse.containsMouse ? row.kaiki.bg2 : row.kaiki.bg1
         Behavior on color { ColorAnimation { duration: row.kaiki.hoverMs } }
         border.width: 1
@@ -92,6 +93,7 @@ Item {
 
         // The header of a folded group.
         Text {
+            id: foldText
             visible: row.fold
             anchors.fill: parent
             anchors.leftMargin: 10
@@ -107,6 +109,7 @@ Item {
         }
 
         ColumnLayout {
+            id: lines
             visible: !row.fold
             anchors.fill: parent
             anchors.leftMargin: 10
@@ -146,7 +149,7 @@ Item {
                 Text {
                     textFormat: Text.PlainText
                     text: row.modelData.id || ""
-                    color: row.kaiki.muted
+                    color: row.kaiki.noteColor
                     font.family: row.kaiki.fontMono
                     font.pixelSize: 10
                 }
@@ -154,7 +157,7 @@ Item {
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
                     text: row.modelData.purpose || ""
-                    color: row.kaiki.muted
+                    color: row.kaiki.noteColor
                     font.family: row.kaiki.fontUI
                     font.pixelSize: 10
                     elide: Text.ElideRight
