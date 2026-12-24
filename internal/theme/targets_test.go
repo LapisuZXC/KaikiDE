@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/wcag"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 	"github.com/LapisuZXC/KaikiDE/internal/trace"
@@ -36,6 +37,10 @@ func (f *fakeHypr) Reload(context.Context) error {
 }
 
 func (f *fakeHypr) Exec(context.Context, string) error { return nil }
+
+func (*fakeHypr) ExecOn(context.Context, string, string) error { return nil }
+
+func (*fakeHypr) Clients(context.Context) ([]hypripc.ClientInfo, error) { return nil, nil }
 
 func (f *fakeHypr) SetCursor(_ context.Context, cur string, size int) error {
 	f.mu.Lock()

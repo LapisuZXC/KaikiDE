@@ -225,6 +225,9 @@ func TestClientDispatchAndReload(t *testing.T) {
 	if err := client.Exec(ctx, "echo \"hi\\there\"\n\t\x001"); err != nil {
 		t.Fatalf("Exec failed: %v", err)
 	}
+	if err := client.ExecOn(ctx, "app", "name:a\"b"); err != nil {
+		t.Fatalf("ExecOn failed: %v", err)
+	}
 	if err := client.SetCursor(ctx, "example-cursor", 32); err != nil {
 		t.Fatalf("SetCursor failed: %v", err)
 	}
@@ -237,6 +240,7 @@ func TestClientDispatchAndReload(t *testing.T) {
 		"/reload",
 		"/dispatch hl.dsp.focus({ workspace = 7 })",
 		`/dispatch hl.dsp.exec_cmd("echo \"hi\\there\"\n\t\0001")`,
+		`/dispatch hl.dsp.exec_cmd("app", { workspace = "name:a\"b silent" })`,
 		"/setcursor example-cursor 32",
 	}
 	if len(got) != len(want) {
