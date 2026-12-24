@@ -1,0 +1,269 @@
+package deploy
+
+import (
+	"cmp"
+	"fmt"
+	"net/url"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/receipt"
+)
+
+// maxOwnedExamples is how many files a refusal names.
+const maxOwnedExamples = 5
+
+// packClaim is what one apply does to the receipts: the record of the pack
+// itself, and those of the packs that give up a file to --take-over.
+type packClaim struct {
+	rec    receipt.Receipt
+	losers []receipt.Receipt
+	// written is the hash of what the apply writes to each file it owns.
+	written map[string]string
+	// fresh are the owned files the pack's receipt did not name before, whose
+	// present content is still to be looked at.
+	fresh []packOp
+	taken map[string]bool
+}
+
+func (s *Service) stateDir() string {
+	if s.deps.StateDir != "" {
+		return s.deps.StateDir
+	}
+	return filepath.Join(s.deps.HomeDir, ".local", "state", "kaiki")
+}
+
+func (s *Service) receipts() receipt.Store {
+	return receipt.Store{Dir: filepath.Join(s.stateDir(), "packs")}
+}
+
+// owned reports whether the pack owns the file op writes. It owns what it
+// writes whole. The package lists hold the user's names and those of other
+// packs, whatever the strategy of this one, so no pack owns them; nor the bar
+// file of the plugins, which no op writes.
+func (op packOp) owned() bool {
+	return op.module != PackModulePackages
+}
+
+// identifyPack picks the name a pack is recorded under. The name in pack.json
+// can be any text, and a receipt needs a plain file name; the folder a git
+// clone sits in is a temporary one, so there the URL stands in for it.
+func identifyPack(rep *PackReport, name, folder string, opts PackOptions) {
+	if name = strings.TrimSpace(name); receipt.ValidName(name) {
+		rep.PackID = name
+		return
+	}
+	if opts.Source != "" && opts.Pack == "" {
+		folder = repoBaseName(opts.Source)
+	}
+	rep.PackID = receipt.NameFrom(folder)
+	rep.Notes = append(rep.Notes, fmt.Sprintf(`pack.json gives no name of lowercase letters, digits and '-', so this pack is recorded as %q, after its folder`, rep.PackID))
+}
+
+func repoBaseName(source string) string {
+	base := path.Base(strings.TrimRight(strings.ReplaceAll(source, ":", "/"), "/"))
+	return strings.TrimSuffix(base, ".git")
+}
+
+// withoutCredentials drops the user part of an http(s) URL, where people put
+// access tokens: the source is kept on disk and printed by kaiki pack list.
+func withoutCredentials(source string) string {
+	u, err := url.Parse(source)
+	if err != nil || u.User == nil {
+		return source
+	}
+	if _, hasPassword := u.User.Password(); !hasPassword && u.Scheme != "https" && u.Scheme != "http" {
+		return source // ssh://git@host needs its user
+	}
+	u.User = nil
+	return u.String()
+}
+
+// planClaim works out who owns what after the apply. It only reads, so a dry
+// run refuses what the apply would.
+func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*packClaim, error) {
+	old, known, err := s.receipts().Load(rep.PackID)
+	if err != nil {
+		return nil, fmt.Errorf("%w; move that file away and apply the pack again to record it anew", err)
+	}
+	claim := &packClaim{
+		written: make(map[string]string, len(ops)),
+		taken:   make(map[string]bool),
+		rec: receipt.Receipt{
+			Name:        rep.PackID,
+			PackVersion: rep.PackVersion,
+			Source:      withoutCredentials(rep.PackPath),
+			Pack:        opts.Pack,
+			Enabled:     !known || old.Enabled,
+		},
+	}
+	if err := claim.addFiles(ops, old); err != nil {
+		return nil, err
+	}
+	claim.rec.CreatedDirs = claim.createdDirs(old)
+	claim.rec.ConfigSkipped = skippedConfigDirs(old, rep)
+	return claim, s.settleOwners(claim, opts.TakeOver, rep)
+}
+
+// addFiles lists the files of this apply and those of earlier ones it does not
+// write: a run with --only, or a version that dropped a file, leaves the file
+// on disk, and it is still the pack's.
+func (c *packClaim) addFiles(ops []packOp, old receipt.Receipt) error {
+	before := make(map[string]receipt.File, len(old.Files))
+	for _, f := range old.Files {
+		before[f.Path] = f
+	}
+	c.rec.Files = []receipt.File{}
+	for _, op := range ops {
+		if !op.owned() {
+			continue
+		}
+		payload, err := buildPackPayload(op)
+		if err != nil {
+			return err
+		}
+		f, known := before[op.dst]
+		if !known {
+			c.fresh = append(c.fresh, op)
+		}
+		// Prior stays the first one: by now the pack replaces its own file.
+		f.Path, f.Module, f.SHA256 = op.dst, op.module, sha256Hex(payload)
+		c.written[f.Path] = f.SHA256
+		c.rec.Files = append(c.rec.Files, f)
+	}
+	for _, f := range old.Files {
+		if _, now := c.written[f.Path]; !now {
+			c.rec.Files = append(c.rec.Files, f)
+		}
+	}
+	slices.SortFunc(c.rec.Files, func(a, b receipt.File) int { return strings.Compare(a.Path, b.Path) })
+	return nil
+}
+
+func (c *packClaim) createdDirs(old receipt.Receipt) []string {
+	paths := make([]string, 0, len(c.written))
+	for p := range c.written {
+		paths = append(paths, p)
+	}
+	dirs := append(missingParentDirs(paths), old.CreatedDirs...)
+	slices.SortFunc(dirs, func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
+	})
+	return slices.Compact(dirs)
+}
+
+// skippedConfigDirs keeps the earlier list when this run did not look at the
+// config module at all.
+func skippedConfigDirs(old receipt.Receipt, rep *PackReport) []string {
+	if !slices.Contains(rep.Modules, PackModuleConfig) {
+		return old.ConfigSkipped
+	}
+	var dirs []string
+	for _, skip := range rep.ConfigSkipped {
+		dirs = append(dirs, skip.Dir)
+	}
+	return dirs
+}
+
+// settleOwners finds the files other packs own. Without takeOver one is enough
+// to refuse the whole apply.
+func (s *Service) settleOwners(claim *packClaim, takeOver bool, rep *PackReport) error {
+	others, broken, err := s.receipts().List()
+	if err != nil {
+		return err
+	}
+	for _, b := range broken {
+		rep.Notes = append(rep.Notes, fmt.Sprintf("cannot check whether pack %q owns a file of this pack: %v", b.Name, b.Err))
+	}
+	for _, other := range others {
+		if other.Name == claim.rec.Name {
+			continue
+		}
+		lost := func(f receipt.File) bool { return claim.written[f.Path] != "" }
+		if !slices.ContainsFunc(other.Files, lost) {
+			continue
+		}
+		for _, f := range other.Files {
+			if lost(f) {
+				claim.taken[f.Path] = true
+				rep.TakenOver = append(rep.TakenOver, TakenPath{Path: f.Path, Pack: other.Name})
+			}
+		}
+		other.Files = slices.DeleteFunc(other.Files, lost)
+		claim.losers = append(claim.losers, other)
+	}
+	if len(rep.TakenOver) > 0 && !takeOver {
+		return ownedError(rep.TakenOver)
+	}
+	return nil
+}
+
+func ownedError(taken []TakenPath) error {
+	shown := make([]string, 0, maxOwnedExamples+1)
+	for _, t := range taken[:min(len(taken), maxOwnedExamples)] {
+		shown = append(shown, fmt.Sprintf("%s (%s)", t.Path, t.Pack))
+	}
+	if more := len(taken) - maxOwnedExamples; more > 0 {
+		shown = append(shown, fmt.Sprintf("and %d more", more))
+	}
+	return fmt.Errorf("%w: %s; nothing was written; --take-over moves them to this pack and keeps the present version", ErrPathOwned, strings.Join(shown, ", "))
+}
+
+// openClaim saves what the apply will replace and records the pack as pending,
+// all before its first file. The packs that lose a file are saved first: cut
+// short in between, a file has no owner for a moment, never two.
+func (s *Service) openClaim(claim *packClaim, label string) error {
+	if err := s.keepPriors(claim, label); err != nil {
+		return err
+	}
+	for _, r := range claim.losers {
+		if err := s.receipts().Save(r); err != nil {
+			return err
+		}
+	}
+	claim.rec.Status = receipt.StatusPending
+	return s.receipts().Save(claim.rec)
+}
+
+func (s *Service) closeClaim(claim *packClaim) error {
+	claim.rec.Status = receipt.StatusInstalled
+	return s.receipts().Save(claim.rec)
+}
+
+// InstalledPack is one line of kaiki pack list without a source.
+type InstalledPack struct {
+	Name        string `json:"name"`
+	PackVersion string `json:"pack_version,omitempty"`
+	Source      string `json:"source,omitempty"`
+	// Pack is the folder of packs/ in Source, for a shared repository.
+	Pack string `json:"pack,omitempty"`
+	// Status is installed, pending (an apply that did not finish) or
+	// unreadable, and Error then says why.
+	Status  string `json:"status"`
+	Enabled bool   `json:"enabled"`
+	// Files is how many files the pack owns.
+	Files int    `json:"files"`
+	Error string `json:"error,omitempty"`
+}
+
+// InstalledPacks lists the packs that have a receipt, sorted by name.
+func (s *Service) InstalledPacks() ([]InstalledPack, error) {
+	receipts, broken, err := s.receipts().List()
+	if err != nil {
+		return nil, err
+	}
+	packs := make([]InstalledPack, 0, len(receipts)+len(broken))
+	for _, r := range receipts {
+		packs = append(packs, InstalledPack{
+			Name: r.Name, PackVersion: r.PackVersion, Source: r.Source, Pack: r.Pack,
+			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files),
+		})
+	}
+	for _, b := range broken {
+		packs = append(packs, InstalledPack{Name: b.Name, Status: "unreadable", Error: b.Err.Error()})
+	}
+	slices.SortFunc(packs, func(a, b InstalledPack) int { return strings.Compare(a.Name, b.Name) })
+	return packs, nil
+}

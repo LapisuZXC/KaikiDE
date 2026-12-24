@@ -49,11 +49,13 @@ type runHistory struct {
 	// written holds the hashes of what the runs left in each file.
 	written     map[string][]string
 	createdDirs []string
-	clonedOMB   string // the oh-my-bash directory a run cloned, or ""
+	// receipts holds each pack receipt as it was before the first recorded run.
+	receipts  map[string]receiptStep
+	clonedOMB string // the oh-my-bash directory a run cloned, or ""
 }
 
 func loadHistory(backupsDir string) (runHistory, error) {
-	h := runHistory{earlier: make(map[string][]fileVersion), written: make(map[string][]string)}
+	h := runHistory{earlier: make(map[string][]fileVersion), written: make(map[string][]string), receipts: make(map[string]receiptStep)}
 	ids, err := listSnapshots(backupsDir)
 	if err != nil {
 		return h, err
@@ -76,11 +78,13 @@ func (h *runHistory) add(snapDir string) error {
 		return err
 	}
 	for _, entry := range m.Files {
-		before := fileVersion{exists: entry.Existed, mode: os.FileMode(entry.Mode)}
-		if entry.Existed {
-			if before.data, err = os.ReadFile(filepath.Clean(filepath.Join(snapDir, entry.BackupRelPath))); err != nil {
-				return err
-			}
+		before, err := entry.before(snapDir)
+		if err != nil {
+			return err
+		}
+		if entry.Receipt {
+			h.receipts[entry.TargetPath] = receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before}
+			continue
 		}
 		h.earlier[entry.TargetPath] = append(h.earlier[entry.TargetPath], before)
 		if entry.WrittenSHA256 != "" {
@@ -107,6 +111,9 @@ func (s *Service) RecordWritten(snapshotID string) error {
 		return err
 	}
 	for i, entry := range m.Files {
+		if entry.Pack != "" {
+			continue // recorded before the run, which knew what it would write
+		}
 		now, err := readVersion(entry.TargetPath)
 		if err != nil || !now.exists {
 			continue

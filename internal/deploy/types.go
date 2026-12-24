@@ -55,6 +55,12 @@ var (
 	// ErrPluginSymlink is returned when the place a pack's plugin goes is a
 	// symlink on this machine: a pack does not write through one.
 	ErrPluginSymlink = errors.New("a pack does not install a plugin through a symlink")
+	// ErrPathOwned is returned when a pack would write a file another
+	// installed pack owns.
+	ErrPathOwned = errors.New("another pack owns a file of this pack")
+	// ErrLaterRun is returned when a rollback would undo a run from under a
+	// later one that changed the same pack files.
+	ErrLaterRun = errors.New("a later run changed the same files")
 )
 
 // Runner executes external commands needed during deploy or status checks.
@@ -68,7 +74,9 @@ type Deps struct {
 	ConfigDir string
 	DataDir   string
 	// StateDir holds the ledger of files KaikiDE wrote (written.json), shared
-	// with theme switches; "" keeps it in memory for one run.
+	// with theme switches, and the receipts of installed packs (packs/). ""
+	// keeps the ledger in memory for one run and the receipts in
+	// ~/.local/state/kaiki.
 	StateDir   string
 	RuntimeDir string
 	// WaylandDisplay is the compositor of the session deploy runs in, "" on a TTY or over ssh.
@@ -120,6 +128,9 @@ type PackOptions struct {
 	// ReplaceConfig names the config/<dir> directories the pack may write
 	// although the user has files of their own there.
 	ReplaceConfig []string
+	// TakeOver lets the pack write files another installed pack owns and moves
+	// their ownership to it.
+	TakeOver bool
 }
 
 // PackReport summarizes a config pack apply run.
@@ -129,6 +140,11 @@ type PackReport struct {
 	// Pack is the folder of packs/ that was selected with --pack; PackPath is
 	// then the shared repository it came from.
 	Pack string `json:"pack,omitempty"`
+	// PackID is the name the pack is recorded under, the one kaiki pack list
+	// shows: its name in pack.json, or its folder's when that is no plain name.
+	PackID string `json:"pack_id,omitempty"`
+	// TakenOver are the files --take-over moves from other packs to this one.
+	TakenOver []TakenPath `json:"taken_over,omitempty"`
 	// Description, PackVersion and Homepage come from pack.json.
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`
@@ -167,6 +183,12 @@ type PackReport struct {
 	Replaced   int            `json:"replaced"`
 	Added      int            `json:"added"`
 	Actions    []ActionResult `json:"actions"`
+}
+
+// TakenPath is a file a pack takes over, and the pack that owned it.
+type TakenPath struct {
+	Path string `json:"path"`
+	Pack string `json:"pack"`
 }
 
 // BuiltinTargetPlan is one built-in theme target a pack switches on or off.
@@ -303,6 +325,10 @@ type BackupEntry struct {
 	// WrittenSHA256 is the content the run left in the file, when it changed
 	// it; a file with another hash was changed since. Older snapshots have none.
 	WrittenSHA256 string `json:"written_sha256,omitempty"`
+	// Pack names the pack whose run owns the file, or whose receipt it is when
+	// Receipt is set. Empty for files that are shared or not a pack's.
+	Pack    string `json:"pack,omitempty"`
+	Receipt bool   `json:"receipt,omitempty"`
 }
 
 // SnapshotManifest stores the reversible state captured before a deploy apply run.

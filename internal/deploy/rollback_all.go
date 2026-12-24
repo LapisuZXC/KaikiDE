@@ -43,16 +43,27 @@ func (s *Service) rollbackAll(ctx context.Context, dryRun bool) (RollbackReport,
 		return rep, ErrNoSnapshots
 	}
 	rep.Snapshots = len(h.ids)
-	for _, step := range steps {
-		if err := step.run(dryRun, &rep); err != nil {
-			return rep, err
-		}
+	if err := s.runUndo(steps, slices.Collect(maps.Values(h.receipts)), &rep); err != nil {
+		return rep, err
 	}
 	if err := s.undoOMB(ctx, h.clonedOMB, dryRun, &rep); err != nil || dryRun {
 		return rep, err
 	}
 	removeCreatedDirs(h.createdDirs)
 	return rep, s.deleteSnapshots(h.ids)
+}
+
+func (s *Service) runUndo(steps []undoStep, receipts []receiptStep, rep *RollbackReport) error {
+	saved := s.savedPriors()
+	for _, step := range steps {
+		if step.kept != "" {
+			step.kept += saved.hint(step.path)
+		}
+		if err := step.run(rep.DryRun, rep); err != nil {
+			return err
+		}
+	}
+	return s.restoreReceipts(receipts, rep)
 }
 
 func (s *Service) deleteSnapshots(ids []string) error {
