@@ -229,7 +229,7 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		assetsSvc:    buildAssetsService(),
 		animSvc:      buildAnimService(),
 		calSvc:       buildCalendarService(calNotifier),
-		menuSvc:      menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu}),
+		menuSvc:      menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu, BindPlaces: readBindPlaces}),
 		appsSvc:      appsSvc,
 		langSvc:      newLangService(hyprClient, dbusClient),
 		overlayMgr:   overlayMgr,

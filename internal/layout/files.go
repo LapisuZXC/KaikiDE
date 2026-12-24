@@ -3,6 +3,7 @@ package layout
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -175,6 +176,16 @@ func (d Dirs) appFiles() []File {
 			Purpose: "Keybinds: the " + strings.TrimSuffix(name, ".lua") + " group",
 		})
 	}
+	// Only the names the loader in hyprland.lua runs.
+	for _, name := range listDir(filepath.Join(hypr, "user.d"), packHyprFile.MatchString) {
+		pack := strings.TrimSuffix(name, ".lua")
+		out = append(out, File{
+			ID: "hypr/user.d/" + name, Group: GroupHyprland, Kind: KindUser,
+			Path:    filepath.Join(hypr, "user.d", name),
+			Label:   "Pack: " + pack,
+			Purpose: "The Hyprland settings and keybinds of the pack " + pack + "; applying the pack again replaces them",
+		})
+	}
 	waybar := filepath.Join(d.ConfigRoot, "waybar")
 	return append(out,
 		File{ID: "waybar/config.jsonc", Group: GroupWaybar, Kind: KindUser, Format: FormatJSON, Path: filepath.Join(waybar, "config.jsonc"),
@@ -244,6 +255,9 @@ func generatedEditInstead(name string) string {
 	}
 	return ""
 }
+
+// packHyprFile is a name `kaiki pack apply` gives a pack's Hyprland file.
+var packHyprFile = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*\.lua$`)
 
 // isThemeFile mirrors what the theme loader reads from themes/.
 func isThemeFile(name string) bool {

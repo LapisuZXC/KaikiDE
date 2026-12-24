@@ -90,9 +90,10 @@ func buildMenuService(ctx context.Context, pickerMode string, needPicker bool) (
 		hyprPort = hypr
 	}
 	return menu.NewService(menu.Deps{
-		Runner: runner,
-		Hypr:   hyprPort,
-		Picker: picker,
+		Runner:     runner,
+		Hypr:       hyprPort,
+		Picker:     picker,
+		BindPlaces: readBindPlaces,
 	}), nil
 }
 

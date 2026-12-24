@@ -481,12 +481,13 @@ func TestDaemonConfigFilesAndOpen(t *testing.T) {
 		ID   string `json:"id"`
 		Path string `json:"path"`
 	}
-	if err := client.Call(ctx, protocol.MethodConfigOpen, map[string]any{"id": "hypr/user.lua", "path": "/etc/passwd"}, &opened); err != nil {
+	if err := client.Call(ctx, protocol.MethodConfigOpen, map[string]any{"id": "hypr/user.lua", "path": "/etc/passwd", "line": 3}, &opened); err != nil {
 		t.Fatalf("config.open: %v", err)
 	}
 	if opened.Path != userLua {
 		t.Errorf("opened %+v, want the listed path", opened)
 	}
+	// How myedit takes a line is unknown, so it gets none.
 	want := []string{"kitty", "--class", "kaiki-terminal", "myedit", userLua}
 	if got := waitForLaunch(t, log); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("launched %v, want %v", got, want)

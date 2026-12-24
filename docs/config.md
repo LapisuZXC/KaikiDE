@@ -275,6 +275,7 @@ A file in `~/.config/kaiki/templates/` with the name of a built-in template repl
 | `hypr/hyprland.lua` | the Hyprland config; installed once, then yours |
 | `hypr/user.lua` | your Hyprland overrides, loaded after everything KaikiDE sets |
 | `hypr/keybinds/*.lua` | the keybinds, one file per group ([`menu.md`](menu.md)) |
+| `hypr/user.d/*.lua` | the Hyprland file of each installed pack ([`deploy.md`](deploy.md)); applying the pack again replaces it |
 | `waybar/config.jsonc`, `waybar/style.css` | the bar; colors come from the generated `waybar/theme.css` |
 | `hypr/hypridle.conf` | idle lock, screen off and suspend; rendered from `desktop.json` by `kaiki deploy apply` and by every change of the idle times while it keeps its first line ([`desktop.md`](desktop.md)) |
 

@@ -209,7 +209,7 @@ func editConfigFile(ctx context.Context, id string, in Input, dryRun bool, stdou
 	if used, err := tryDaemonCall(ctx, protocol.MethodConfigOpen, configOpenParams{ID: f.ID}, nil); used {
 		return err
 	}
-	_, err = openConfigFile(f.ID, stderr)
+	_, err = openConfigFile(f.ID, 0, stderr)
 	return err
 }
 
@@ -218,7 +218,7 @@ func printEditCommand(stdout io.Writer, path string, editor []string, inPlace bo
 	argv := slices.Concat(editor, []string{path})
 	if !inPlace {
 		var err error
-		if argv, err = openerArgv(os.Getenv, path); err != nil {
+		if argv, err = openerArgv(os.Getenv, path, 0); err != nil {
 			return err
 		}
 	}

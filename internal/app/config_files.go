@@ -59,7 +59,7 @@ func listConfigFiles() []configFile {
 
 func configFilesReply() configFilesResult {
 	opener := ""
-	if argv, err := openerArgv(os.Getenv, "/"); err == nil {
+	if argv, err := openerArgv(os.Getenv, "/", 0); err == nil {
 		opener = openerName(argv)
 	}
 	return configFilesResult{Groups: layout.FileGroups(), Files: listConfigFiles(), OpensWith: opener}
