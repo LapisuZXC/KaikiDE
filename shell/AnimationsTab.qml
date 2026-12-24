@@ -204,8 +204,8 @@ SettingsSection {
                 checked: !!tab.cfg.border_shimmer
                 sourceKey: "border_shimmer"
                 overridden: tab.overridden("border_shimmer")
-                dim: note !== ""
-                note: tab.intensity !== "" && tab.intensity !== "full" ? "needs full intensity" : ""
+                dim: tab.intensity !== "" && tab.intensity !== "full"
+                note: dim ? "needs full intensity" : checked ? "redraws the screen all the time" : ""
                 onToggled: function(checked) { tab.send({ border_shimmer: checked }); }
             }
         }

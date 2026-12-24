@@ -107,7 +107,7 @@ func DefaultConfig() Config {
 		Speed:         SpeedNormal,
 		DragEnabled:   true,
 		NativeWobble:  true,
-		BorderShimmer: true,
+		BorderShimmer: false, // It loops, and so redraws every frame of an idle desktop.
 		BlurEnabled:   true,
 	}
 }

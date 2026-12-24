@@ -11,6 +11,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ### Performance
 
 - **The language button** in the bar waits for Hyprland and fcitx5 to announce a switch instead of asking them 2.5 times a second: some 6 wakeups a second instead of 130.
+- **The border shimmer is off by default.** It redrew the screen 60 times a second even on an idle desktop, which kept Hyprland at 12–16% of a CPU core instead of about 2%. Whoever has changed an animation setting before has it saved as on, for each theme: turn it off in Settings → Animations → Border shimmer.
 
 ## 0.4.0
 

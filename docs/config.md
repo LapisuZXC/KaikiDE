@@ -94,7 +94,7 @@ Window animations ([`anim.md`](anim.md)). Set by the hub's Animations section an
 | `speed` | `fast`, `normal`, `smooth` | `normal` | hub, `--speed` |
 | `drag_enabled` | `true`, `false` | `true` | hub, `--drag` |
 | `native_wobble` | `true`, `false` | `true` | the file only; used by the native engine |
-| `border_shimmer` | `true`, `false` | `true` | hub |
+| `border_shimmer` | `true`, `false` | `false`; it redraws the screen all the time | hub |
 | `blur_enabled` | `true`, `false` | `true` | hub, `--blur` |
 | `themes` | by theme id, an object with the keys above | none | saved by every change, removed by **Theme default** |
 
