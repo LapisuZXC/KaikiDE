@@ -280,11 +280,12 @@ func normalizeCategory(category string) (string, error) {
 
 // defaultKeybinds is the catalog as rows of its own, for when there are no live binds.
 func defaultKeybinds() []KeybindEntry {
+	names := namedKeys()
 	entries := curatedKeybinds()
 	for i, entry := range entries {
 		entry = withGroup(entry, bindLabel{})
 		for _, key := range strings.Split(entry.Keys, "+") {
-			entry.Caps = append(entry.Caps, keyLabel(key))
+			entry.Caps = append(entry.Caps, names.label(key))
 		}
 		entries[i] = entry
 	}
