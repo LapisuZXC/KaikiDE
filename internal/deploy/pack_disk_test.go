@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
 
 // The tests of this file have the records and the disk disagree, or give one path
@@ -275,6 +276,32 @@ func TestRollbackFindsARenamedFile(t *testing.T) {
 	assertMissing(t, lua+".off")
 }
 
+// The run that is undone found the file as it is and wrote nothing, so the file
+// must not come back beside the one the user has renamed.
+func TestRollbackMakesNoSecondCopyOfARenamedFile(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	lua, files := filepath.Join(cfg, "hypr", "user.d", "a.lua"), map[string]string{"wm/hypr/user.d/a.lua": "a"}
+	stages := applyStages()
+	svc.BeforeStage(failAt(stages[len(stages)-1]))
+	_, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "p", files)})
+	svc.BeforeStage(nil)
+	if !errors.Is(err, errKilled) {
+		t.Fatalf("the run was not cut short: %v", err)
+	}
+	packVersion(t, svc, files, deploy.PackOptions{})
+	if err := os.Rename(lua, lua+".off"); err != nil {
+		t.Fatal(err)
+	}
+	rollback(t, svc, "")
+	if _, err := os.Stat(lua); err == nil {
+		assertMissing(t, lua+".off")
+	}
+	rollbackAll(t, svc, false)
+	assertMissing(t, lua)
+	assertMissing(t, lua+".off")
+}
+
 func TestRenamedFileIsNoBindConflictWithItself(t *testing.T) {
 	t.Parallel()
 	svc, _ := packV2Home(t)
@@ -355,5 +382,102 @@ func TestRollbackReplacesAGeneratedHypridle(t *testing.T) {
 	rollback(t, svc, "")
 	if got := readStr(t, path); got != "# USER\n" {
 		t.Errorf("hypridle.conf = %q", got)
+	}
+}
+
+// A plugin that is off because of a pack is on record there, however often the
+// run that hands it back is cut short. Otherwise it looks like the user's doing
+// and stays off for good.
+func TestAPluginHandedBackIsOffOnRecord(t *testing.T) {
+	t.Parallel()
+	ps := map[string]string{"plugins/ps/plugin.json": psPlugin, "wm/hypr/user.d/x.lua": "x"}
+	check := func(t *testing.T, svc *deploy.Service, cfg string) {
+		t.Helper()
+		if f := mustReceipt(t, cfg, "pa").Files[0]; !f.Off || barHas(t, cfg, "ps") {
+			t.Errorf("off on record: %v, runs: %v", f.Off, barHas(t, cfg, "ps"))
+		}
+		switchPack(t, svc, "pa", true)
+		if !barHas(t, cfg, "ps") {
+			t.Error("the plugin stayed off when the pack was enabled")
+		}
+	}
+	first := func(t *testing.T) (*deploy.Service, string) {
+		t.Helper()
+		svc, cfg := packV2Home(t)
+		applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pa", map[string]string{"plugins/ps/plugin.json": psPlugin})})
+		return svc, cfg
+	}
+	for _, stage := range applyStages() {
+		t.Run("upgrade after "+stage, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := first(t)
+			switchPack(t, svc, "pa", false)
+			svc.BeforeStage(failAt(stage))
+			_, _ = svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "pb", ps), TakeOver: true})
+			svc.BeforeStage(nil)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pb", map[string]string{"wm/hypr/user.d/x.lua": "x"}), TakeOver: true})
+			check(t, svc, cfg)
+		})
+		t.Run("drop after "+stage, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := first(t)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pb", ps), TakeOver: true})
+			switchPack(t, svc, "pa", false)
+			without := deploy.PackOptions{Path: v2Pack(t, "pb", map[string]string{"wm/hypr/user.d/x.lua": "x"})}
+			svc.BeforeStage(failAt(stage))
+			_, _ = svc.ApplyPack(t.Context(), without)
+			svc.BeforeStage(nil)
+			applyPack(t, svc, without)
+			check(t, svc, cfg)
+		})
+	}
+	for _, stage := range removeStages() {
+		t.Run("removal after "+stage, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := first(t)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pb", ps), TakeOver: true})
+			switchPack(t, svc, "pa", false)
+			svc.BeforeStage(failAt(stage))
+			_, _ = svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "pb"})
+			svc.BeforeStage(nil)
+			_, _ = svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "pb"})
+			check(t, svc, cfg)
+		})
+	}
+}
+
+// An unfinished receipt expects the user's file where the pack was about to
+// write. That does not make it KaikiDE's, whoever puts it back or renames it.
+func TestLedgerNeverLearnsTheUsersOriginal(t *testing.T) {
+	t.Parallel()
+	const rel = "wm/hypr/user.d/a.lua"
+	for _, how := range []string{"switch", "hand back"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			lua := filepath.Join(cfg, "hypr", "user.d", "a.lua")
+			mustWriteFile(t, lua, "MINE")
+			svc.BeforeStage(failAt("files"))
+			_, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: v2Pack(t, "pa", map[string]string{rel: "a"})})
+			svc.BeforeStage(nil)
+			if !errors.Is(err, errKilled) {
+				t.Fatalf("the run was not cut short: %v", err)
+			}
+			at := lua
+			if how == "switch" {
+				switchPack(t, svc, "pa", false)
+				at += ".off"
+			} else {
+				applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pb", map[string]string{rel: "b"}), TakeOver: true})
+				removePack(t, svc, "pb")
+			}
+			if got := readStr(t, at); got != "MINE" {
+				t.Fatalf("%s = %q", at, got)
+			}
+			ledger := filepath.Join(filepath.Dir(cfg), ".local", "state", "kaiki", "written.json")
+			if writeguard.New(ledger, nil).Recorded(at) {
+				t.Error("the user's file is on record as KaikiDE's")
+			}
+		})
 	}
 }

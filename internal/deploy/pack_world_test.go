@@ -73,6 +73,12 @@ func (r *orderRun) assertNoEditLost() {
 		edits[body] = body
 	}
 	r.assertEditsSomewhere(edits)
+	guard := r.guard()
+	for rel, body := range r.contents() {
+		if (strings.HasPrefix(body, "edit ") || body == "mine") && !strings.Contains(body, "+") && guard.Recorded(filepath.Join(r.home, rel)) {
+			r.t.Errorf("%s: the ledger takes %q in %s for KaikiDE's", r.log, body, rel)
+		}
+	}
 }
 
 func (r *orderRun) userFile() string {

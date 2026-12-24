@@ -48,9 +48,6 @@ func (s *Service) userTookOver(entry BackupEntry) bool {
 		return !editorEnvGenerated(entry.TargetPath)
 	case s.hypridlePath():
 		now, err := readVersion(entry.TargetPath)
-		if err == nil && !now.exists {
-			return false // the run, or somebody since, took it away
-		}
 		if hypridle.Generated(entry.TargetPath) || s.packWriteGuard().Owns(entry.TargetPath) {
 			return false
 		}
