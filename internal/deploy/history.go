@@ -24,6 +24,8 @@ type fileVersion struct {
 	kaikiWrote bool
 	unchanged  bool
 	packRun    bool
+	// oldest says no recorded run is older than this version.
+	oldest bool
 }
 
 func (v fileVersion) same(other fileVersion) bool {
@@ -52,7 +54,9 @@ type runHistory struct {
 	// newest run first; the last one is the file as KaikiDE first met it.
 	earlier map[string][]fileVersion
 	// written holds the hashes of what the runs left in each file.
-	written     map[string][]string
+	written map[string][]string
+	// lists holds the hashes of the package lists a pack removal left.
+	lists       map[string][]string
 	createdDirs []string
 	// receipts holds each pack receipt as it was before the first recorded run.
 	receipts  map[string]receiptStep
@@ -60,7 +64,7 @@ type runHistory struct {
 }
 
 func loadHistory(backupsDir string) (runHistory, error) {
-	h := runHistory{earlier: make(map[string][]fileVersion), written: make(map[string][]string), receipts: make(map[string]receiptStep)}
+	h := runHistory{earlier: make(map[string][]fileVersion), written: make(map[string][]string), lists: make(map[string][]string), receipts: make(map[string]receiptStep)}
 	ids, err := listSnapshots(backupsDir)
 	if err != nil {
 		return h, err
@@ -70,6 +74,9 @@ func loadHistory(backupsDir string) (runHistory, error) {
 		if err := h.add(filepath.Join(backupsDir, id)); err != nil {
 			return h, fmt.Errorf("snapshot %s: %w", id, err)
 		}
+	}
+	for _, versions := range h.earlier {
+		versions[len(versions)-1].oldest = true
 	}
 	slices.SortFunc(h.createdDirs, func(a, b string) int {
 		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
@@ -83,6 +90,9 @@ func (h *runHistory) add(snapDir string) error {
 		return err
 	}
 	for _, entry := range m.Files {
+		if entry.Unread {
+			continue // the run left it alone
+		}
 		before, err := entry.before(snapDir)
 		if err != nil {
 			return err
@@ -96,6 +106,9 @@ func (h *runHistory) add(snapDir string) error {
 		if entry.WrittenSHA256 != "" {
 			h.written[entry.TargetPath] = append(h.written[entry.TargetPath], entry.WrittenSHA256)
 		}
+		if entry.Pack == "" && entry.RestoredSHA256 != "" {
+			h.lists[entry.TargetPath] = append(h.lists[entry.TargetPath], entry.RestoredSHA256)
+		}
 	}
 	h.createdDirs = append(h.createdDirs, m.CreatedDirs...)
 	if m.OMBCloned {
@@ -105,8 +118,8 @@ func (h *runHistory) add(snapDir string) error {
 }
 
 // RecordWritten notes in the snapshot what its run left in each file, so a later
-// rollback can tell KaikiDE's output from a file the user changed since. Apply
-// does it itself; call it after ApplyPack, also after one that failed halfway.
+// rollback can tell KaikiDE's output from a file the user changed since. Every run
+// ends with it, also one that failed halfway.
 func (s *Service) RecordWritten(snapshotID string) error {
 	if snapshotID == "" {
 		return nil
@@ -118,7 +131,7 @@ func (s *Service) RecordWritten(snapshotID string) error {
 	}
 	m.Recorded = true
 	for i, entry := range m.Files {
-		if entry.Pack != "" {
+		if entry.Pack != "" || entry.RestoredSHA256 != "" {
 			continue // recorded before the run, which knew what it would write
 		}
 		sum, err := entry.outputNow(snapDir)
@@ -150,7 +163,7 @@ func (e BackupEntry) outputNow(snapDir string) (string, error) {
 // that noted any has gone through all of them, as KaikiDE 0.4 did without
 // setting Recorded.
 func (m SnapshotManifest) leftAsItWas(entry BackupEntry) bool {
-	if entry.WrittenSHA256 != "" {
+	if entry.WrittenSHA256 != "" || (entry.Pack == "" && entry.RestoredSHA256 != "") {
 		return false
 	}
 	return entry.Pack != "" || m.Recorded || slices.ContainsFunc(m.Files, func(e BackupEntry) bool {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 )
 
 func writeAtomic(path string, data []byte, perm os.FileMode) error {
@@ -69,6 +70,12 @@ type snapshotTarget struct {
 	receipt bool
 	// kaikiWrote is BackupEntry.KaikiWrote.
 	kaikiWrote bool
+	// restored is BackupEntry.RestoredSHA256.
+	restored string
+	// untouched says the run leaves the file as it is and only names it.
+	untouched bool
+	// savedFrom is BackupEntry.SavedFrom.
+	savedFrom string
 }
 
 func plainTargets(paths []string) []snapshotTarget {
@@ -85,12 +92,20 @@ func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles 
 		return "", err
 	}
 	snapDir := filepath.Join(backupsDir, snapshotID)
+	if err := fillSnapshot(snapDir, homeDir, profiles, targets); err != nil {
+		_ = os.RemoveAll(snapDir) // half a snapshot is of no use, and the run stops here
+		return "", err
+	}
+	return snapshotID, nil
+}
+
+func fillSnapshot(snapDir, homeDir string, profiles []string, targets []snapshotTarget) error {
 	filesDir := filepath.Join(snapDir, "files")
 	if err := os.MkdirAll(filesDir, 0o700); err != nil {
-		return "", fmt.Errorf("create snapshot dir: %w", err)
+		return fmt.Errorf("create snapshot dir: %w", err)
 	}
 	manifest := SnapshotManifest{
-		ID:        snapshotID,
+		ID:        filepath.Base(snapDir),
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Profiles:  profiles,
 		HomeDir:   homeDir,
@@ -101,12 +116,12 @@ func captureSnapshot(backupsDir string, now time.Time, homeDir string, profiles 
 		targetPaths[idx] = target.path
 		entry, err := backupTargetFile(filesDir, idx, target)
 		if err != nil {
-			return "", err
+			return err
 		}
 		manifest.Files = append(manifest.Files, entry)
 	}
 	manifest.CreatedDirs = missingParentDirs(targetPaths)
-	return snapshotID, writeManifest(snapDir, manifest)
+	return writeManifest(snapDir, manifest)
 }
 
 // missingParentDirs lists the directories the run is about to create for its
@@ -125,10 +140,14 @@ func missingParentDirs(targetPaths []string) []string {
 			dirs = append(dirs, dir)
 		}
 	}
+	sortDeepestFirst(dirs)
+	return dirs
+}
+
+func sortDeepestFirst(dirs []string) {
 	slices.SortFunc(dirs, func(a, b string) int {
 		return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b))
 	})
-	return dirs
 }
 
 // removeCreatedDirs deletes the directories the run created that are empty
@@ -142,8 +161,17 @@ func removeCreatedDirs(dirs []string) {
 }
 
 func backupTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntry, error) {
+	entry, err := readTargetFile(filesDir, idx, target)
+	if err != nil && target.untouched {
+		// Existed makes a KaikiDE that does not know Unread stop, not delete.
+		return BackupEntry{TargetPath: filepath.Clean(target.path), Pack: target.pack, Existed: true, Unread: true}, nil
+	}
+	return entry, err
+}
+
+func readTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntry, error) {
 	cleanTarget := filepath.Clean(target.path)
-	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt, KaikiWrote: target.kaikiWrote}
+	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt, KaikiWrote: target.kaikiWrote, RestoredSHA256: target.restored, SavedFrom: target.savedFrom}
 	info, err := os.Stat(cleanTarget)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -266,46 +294,110 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 // restoreFiles restores every file but the pack receipts, which it returns as
 // the steps still to do.
 func (s *Service) restoreFiles(snapDir string, m SnapshotManifest, rep *RollbackReport) ([]receiptStep, error) {
-	saved := s.savedPriors()
-	guard := s.packWriteGuard()
+	r := fileRestorer{s: s, snapDir: snapDir, m: m, rep: rep, guard: s.packWriteGuard(), saved: s.savedPriors(), back: make(map[string]fileVersion)}
 	var receipts []receiptStep
+	var copies []BackupEntry
 	for _, entry := range m.Files {
-		before, err := entry.before(snapDir)
-		if err != nil {
-			return nil, err
-		}
-		if entry.Receipt {
+		switch {
+		case entry.Receipt:
+			before, err := entry.before(snapDir)
+			if err != nil {
+				return nil, err
+			}
 			receipts = append(receipts, receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before})
-			continue
+		case entry.SavedFrom != "":
+			copies = append(copies, entry)
+		default:
+			if err := r.restore(entry); err != nil {
+				return nil, err
+			}
 		}
-		why := s.keepReason(guard, m, entry, before)
-		if why != "" {
-			rep.Actions = append(rep.Actions, ActionResult{
-				Name: "file", Status: "skipped", Path: entry.TargetPath, Detail: why + saved.hint(entry.TargetPath),
-			})
-			rep.Kept++
-			continue
-		}
-		act, err := restoreEntry(snapDir, entry, rep.DryRun)
-		rep.Actions = append(rep.Actions, act)
-		if err == nil && entry.KaikiWrote && !rep.DryRun {
-			// The next theme switch has to know the file for KaikiDE's again.
-			err = guard.Record(entry.TargetPath, before.data)
-		}
-		if err != nil {
+	}
+	// Last, when it is certain which edits are back in their place.
+	for _, entry := range copies {
+		if err := r.dropCopy(entry); err != nil {
 			return nil, err
-		}
-		if entry.Existed {
-			rep.Restored++
-		} else {
-			rep.Removed++
 		}
 	}
 	return receipts, nil
 }
 
+// fileRestorer undoes one run file by file.
+type fileRestorer struct {
+	s       *Service
+	snapDir string
+	m       SnapshotManifest
+	rep     *RollbackReport
+	guard   *writeguard.Guard
+	saved   savedPriors
+	// back is what the files hold that were put back, or would be.
+	back map[string]fileVersion
+}
+
+func (r *fileRestorer) restore(entry BackupEntry) error {
+	if entry.Unread {
+		r.skip(entry, "it could not be read when this run left it alone")
+		return nil
+	}
+	before, err := entry.before(r.snapDir)
+	if err != nil {
+		return err
+	}
+	if why := r.s.keepReason(r.guard, r.m, entry, before); why != "" {
+		r.skip(entry, why+r.saved.hint(entry.TargetPath))
+		return nil
+	}
+	act, err := restoreEntry(r.snapDir, entry, r.rep.DryRun)
+	r.rep.Actions = append(r.rep.Actions, act)
+	if err == nil && entry.KaikiWrote && !r.rep.DryRun {
+		// The next theme switch has to know the file for KaikiDE's again.
+		err = r.guard.Record(entry.TargetPath, before.data)
+	}
+	if err != nil {
+		return err
+	}
+	r.back[entry.TargetPath] = before
+	if entry.Existed {
+		r.rep.Restored++
+	} else {
+		r.rep.Removed++
+	}
+	return nil
+}
+
+func (r *fileRestorer) skip(entry BackupEntry, why string) {
+	r.rep.Actions = append(r.rep.Actions, ActionResult{Name: "file", Status: "skipped", Path: entry.TargetPath, Detail: why})
+	r.rep.Kept++
+}
+
+// dropCopy deletes the copy a removal made of an edited file, if the edit is
+// back where it was. Otherwise the copy is the only one, and the snapshot with
+// the other is about to go.
+func (r *fileRestorer) dropCopy(entry BackupEntry) error {
+	copied, err := readVersion(entry.TargetPath)
+	if err == nil && !copied.exists {
+		return nil // deleted by the user, or never made
+	}
+	at, back := r.back[entry.SavedFrom]
+	if !r.rep.DryRun || !back {
+		var readErr error
+		at, readErr = readVersion(entry.SavedFrom)
+		back = readErr == nil
+	}
+	if err != nil || !back || !at.same(copied) {
+		r.skip(entry, "your edited version, which is not back at "+entry.SavedFrom)
+		return nil
+	}
+	return r.restore(entry)
+}
+
+var errUnread = errors.New("the file could not be read when the snapshot was taken")
+
 // before is the file as it was when the snapshot was taken.
 func (e BackupEntry) before(snapDir string) (fileVersion, error) {
+	if e.Unread {
+		return fileVersion{}, fmt.Errorf("%w: %s", errUnread, e.TargetPath)
+	}
 	if !e.Existed {
 		return fileVersion{}, nil
 	}

@@ -59,6 +59,10 @@ const (
 	MethodOverlaySet    = "v1/overlay.set"
 	MethodOverlayToggle = "v1/overlay.toggle"
 
+	// MethodPacksChanged tells kaikid that a kaiki command changed installed
+	// packs; it passes that on as an event on TopicPacks.
+	MethodPacksChanged = "v1/packs.changed"
+
 	// Desktop settings that belong to no theme: idle timeouts and the OSD.
 	MethodDesktopStatus = "v1/desktop.status"
 	MethodDesktopSet    = "v1/desktop.set"
@@ -119,6 +123,8 @@ const (
 	TopicNotify   Topic = "notify"
 	TopicSound    Topic = "sound"
 	TopicDesktop  Topic = "desktop"
+	// TopicPacks says the files of installed packs changed, binds among them.
+	TopicPacks Topic = "packs"
 	// TopicShell carries calls to the shell; only the shell itself listens to it.
 	TopicShell Topic = "shell"
 )
@@ -126,7 +132,7 @@ const (
 // ValidTopic reports whether a topic is part of the v1 protocol.
 func ValidTopic(t Topic) bool {
 	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound, TopicDesktop, TopicShell:
+	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound, TopicDesktop, TopicPacks, TopicShell:
 		return true
 	default:
 		return false

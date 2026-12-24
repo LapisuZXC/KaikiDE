@@ -17,6 +17,9 @@ import (
 // Service orchestrates declarative KaikiDE deployment, status reporting, and rollback.
 type Service struct {
 	deps Deps
+	// beforeStage lets a test stop a pack removal, or an apply, between two stages.
+	beforeStage func(stage string) error
+	lockWait    time.Duration
 }
 
 // New constructs a Service with safe defaults applied to Deps.
@@ -27,7 +30,7 @@ func New(deps Deps) *Service {
 	if deps.LookPath == nil {
 		deps.LookPath = exec.LookPath
 	}
-	return &Service{deps: deps}
+	return &Service{deps: deps, lockWait: defaultLockWait}
 }
 
 func (s *Service) backupsDir() string {
@@ -72,6 +75,14 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return ApplyReport{}, ErrInvalidHome
 	}
+	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (ApplyReport, error) {
+		opts := opts
+		opts.DryRun = dryRun
+		return s.applyProfiles(ctx, opts)
+	})
+}
+
+func (s *Service) applyProfiles(ctx context.Context, opts ApplyOptions) (ApplyReport, error) {
 	profiles, err := ParseProfiles(opts.Profiles)
 	if err != nil {
 		return ApplyReport{}, err
@@ -344,6 +355,14 @@ func (s *Service) Rollback(ctx context.Context, opts RollbackOptions) (RollbackR
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return RollbackReport{}, ErrInvalidHome
 	}
+	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (RollbackReport, error) {
+		opts := opts
+		opts.DryRun = dryRun
+		return s.rollBack(ctx, opts)
+	})
+}
+
+func (s *Service) rollBack(ctx context.Context, opts RollbackOptions) (RollbackReport, error) {
 	if opts.All {
 		return s.rollbackAll(ctx, opts.DryRun)
 	}

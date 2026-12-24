@@ -1,6 +1,7 @@
 package receipt
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -78,6 +79,8 @@ func (r Receipt) check(name string) error {
 		problem = "an entry of files is damaged"
 	case slices.ContainsFunc(r.CreatedDirs, isNotCleanAbs):
 		problem = "an entry of created_dirs is damaged"
+	case slices.ContainsFunc(r.Lists, func(l List) bool { return isNotCleanAbs(l.Path) }):
+		problem = "an entry of lists is damaged"
 	}
 	if problem != "" {
 		return errors.New(problem) //nolint:err113 // wrapped in ErrUnreadable by Load
@@ -86,7 +89,8 @@ func (r Receipt) check(name string) error {
 }
 
 func (f File) invalid() bool {
-	return isNotCleanAbs(f.Path) || !isSHA256(f.SHA256) || (f.Prior != nil && !isSHA256(f.Prior.SHA256))
+	return isNotCleanAbs(f.Path) || !isSHA256(f.SHA256) || (f.Prior != nil && !isSHA256(f.Prior.SHA256)) ||
+		(f.TakenFrom != nil && (!ValidName(f.TakenFrom.Pack) || f.TakenFrom.File.Path != f.Path || f.TakenFrom.File.invalid()))
 }
 
 func isNotCleanAbs(path string) bool {
@@ -164,6 +168,45 @@ func (s Store) KeepPrior(name string, data []byte, mode os.FileMode) (Prior, err
 		return Prior{}, fmt.Errorf("keep the file pack %s replaces: %w", name, err)
 	}
 	return p, nil
+}
+
+// ReadPrior returns the saved copy p of the named pack.
+func (s Store) ReadPrior(name string, p Prior) ([]byte, error) {
+	return os.ReadFile(filepath.Clean(s.PriorPath(name, p)))
+}
+
+// Delete removes the receipt itself, and with it the pack from List.
+func (s Store) Delete(name string) error {
+	if !ValidName(name) {
+		return fmt.Errorf("%w: %q", ErrInvalidName, name)
+	}
+	if err := os.Remove(s.Path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove pack receipt: %w", err)
+	}
+	return nil
+}
+
+// Free picks where to keep data as rel among the files saved for the named
+// pack. A copy saved before is never overwritten; there tells that the very
+// same content is there already.
+func (s Store) Free(name, rel string, data []byte) (path string, there bool, err error) {
+	if !ValidName(name) || !filepath.IsLocal(rel) {
+		return "", false, fmt.Errorf("%w: %q", ErrInvalidName, name)
+	}
+	base := filepath.Join(s.Dir, name, "saved", rel)
+	path = base
+	for n := 1; ; n++ {
+		have, err := os.ReadFile(filepath.Clean(path))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return path, false, nil
+		case err != nil:
+			return "", false, err
+		case bytes.Equal(have, data):
+			return path, true, nil
+		}
+		path = fmt.Sprintf("%s.%d", base, n)
+	}
 }
 
 // DropPriors deletes the copies r names, for a receipt that is gone, except

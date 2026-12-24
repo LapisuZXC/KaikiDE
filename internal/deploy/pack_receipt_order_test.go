@@ -3,6 +3,7 @@ package deploy_test
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"os"
@@ -28,7 +29,11 @@ type orderRun struct {
 	ids  []string
 	// deploys are the ids of the runs of deploy apply.
 	deploys map[string]bool
-	log     string
+	// removals are the ids of the runs that removed a pack.
+	removals []string
+	// editBeforeRemove has half of the removals meet an edited file.
+	editBeforeRemove bool
+	log              string
 	// legacy plays KaikiDE 0.4: no receipts, and snapshots that name no pack.
 	legacy bool
 }
@@ -36,8 +41,8 @@ type orderRun struct {
 func (r *orderRun) packFiles(name string) map[string]string {
 	files := map[string][]string{
 		"one":   {"wm/hypr/user.lua", "wm/hypr/user.d/a.lua", "wm/anim.json", "config/nvim/init.lua"},
-		"two":   {"wm/waybar/style.css", "wm/hypr/user.d/b.lua", "wm/anim.json", "wm/overlay.json", "config/kitty/theme.conf"},
-		"three": {"wm/hypr/user.lua", "wm/waybar/style.css", "wm/hypr/user.d/c.lua", "wm/desktop.json", "wm/ui.json"},
+		"two":   {"wm/waybar/style.css", "wm/hypr/user.d/b.lua", "wm/anim.json", "wm/overlay.json", "config/kitty/theme.conf", "wm/hypr/user.d/shared.lua"},
+		"three": {"wm/hypr/user.lua", "wm/waybar/style.css", "wm/hypr/user.d/c.lua", "wm/desktop.json", "wm/ui.json", "wm/hypr/user.d/shared.lua"},
 	}[name]
 	dropped := r.rng.IntN(2 * len(files))
 	out := map[string]string{"packages/pkg_user.lst": name + "\n"}
@@ -54,9 +59,17 @@ func (r *orderRun) apply() {
 	folder := name + []string{"", "-main", "-0.2"}[r.rng.IntN(3)]
 	pack := v2Pack(r.t, folder, r.packFiles(name))
 	mustWriteFile(r.t, filepath.Join(pack, "pack.json"), `{"version": 2, "name": "`+name+`"}`)
-	rep, err := r.svc.ApplyPack(r.t.Context(), deploy.PackOptions{Path: pack, TakeOver: r.legacy || r.rng.IntN(2) == 0})
+	takeOver := r.legacy || r.rng.IntN(2) == 0
+	if !r.legacy && r.rng.IntN(2) == 0 {
+		r.svc.BeforeStage(failAt("record")) // killed when all but this was done
+	}
+	rep, err := r.svc.ApplyPack(r.t.Context(), deploy.PackOptions{Path: pack, TakeOver: takeOver})
+	r.svc.BeforeStage(nil)
+	if errors.Is(err, errKilled) {
+		err = nil
+	}
 	r.log += fmt.Sprintf(", apply %s (%v)", folder, err != nil)
-	if errors.Is(err, deploy.ErrPathOwned) {
+	if errors.Is(err, deploy.ErrPathOwned) || errors.Is(err, deploy.ErrRemovalPending) {
 		return
 	}
 	if err != nil {
@@ -65,10 +78,6 @@ func (r *orderRun) apply() {
 	r.ids = append(r.ids, rep.SnapshotID)
 	if r.legacy {
 		makeLegacy(r.t, r.svc, r.home, rep.SnapshotID)
-	} else if r.rng.IntN(2) == 0 { // the other half was killed before this
-		if err := r.svc.RecordWritten(rep.SnapshotID); err != nil {
-			r.t.Fatal(err)
-		}
 	}
 }
 
@@ -86,8 +95,11 @@ func (r *orderRun) rollback() {
 	if len(r.ids) == 0 {
 		return
 	}
-	edits := r.edits()
-	i := len(r.ids) - 1 - r.rng.IntN(min(3, len(r.ids)))
+	r.rollbackRun(len(r.ids) - 1 - r.rng.IntN(min(3, len(r.ids))))
+}
+
+func (r *orderRun) rollbackRun(i int) {
+	edits, all := r.edits(), r.allEdits()
 	id := r.ids[i]
 	_, err := r.svc.Rollback(r.t.Context(), deploy.RollbackOptions{SnapshotID: id})
 	r.log += fmt.Sprintf(", rollback %d of %d (%v)", i+1, len(r.ids), err != nil)
@@ -96,9 +108,146 @@ func (r *orderRun) rollback() {
 	} else if !errors.Is(err, deploy.ErrLaterRun) {
 		r.t.Fatalf("%s: %v", r.log, err)
 	}
-	// Undoing one deploy apply restores its files whatever they hold by now.
-	if !r.deploys[id] {
+	switch {
+	case slices.Contains(r.removals, id):
+		// What the removal had put back is again what the pack replaced.
+		r.assertEditsSomewhere(all)
+	case !r.deploys[id]:
+		// Undoing one deploy apply restores its files whatever they hold by now.
 		r.assertEditsStay(edits)
+	}
+}
+
+// remove takes a pack away, at times in two goes.
+func (r *orderRun) remove() {
+	if r.legacy {
+		return
+	}
+	name := []string{"one", "two", "three"}[r.rng.IntN(3)]
+	if installed := packs(r.t, r.svc); len(installed) > 0 {
+		name = installed[r.rng.IntN(len(installed))].Name
+		if r.editBeforeRemove && r.rng.IntN(2) == 0 {
+			r.editOneOf(name)
+		}
+		if r.editBeforeRemove && r.rng.IntN(4) == 0 {
+			defer r.spoil(name)()
+		}
+	}
+	stage, edits := removeStages()[r.rng.IntN(len(removeStages()))], r.allEdits()
+	r.svc.BeforeStage(failAt(stage))
+	rep, err := r.svc.RemovePack(r.t.Context(), deploy.RemoveOptions{Name: name})
+	r.svc.BeforeStage(nil)
+	r.log += fmt.Sprintf(", remove %s, cut at %q", name, stage)
+	if errors.Is(err, deploy.ErrPackNotInstalled) {
+		return
+	}
+	if rep.SnapshotID != "" && !slices.Contains(r.ids, rep.SnapshotID) { // a resumed run has none of its own
+		r.ids, r.removals = append(r.ids, rep.SnapshotID), append(r.removals, rep.SnapshotID)
+	}
+	if err != nil && r.rng.IntN(3) > 0 { // else it stays cut short
+		again, err := r.svc.RemovePack(r.t.Context(), deploy.RemoveOptions{Name: name})
+		if err != nil && !errors.Is(err, deploy.ErrPackNotInstalled) {
+			r.t.Fatalf("%s: %v", r.log, err)
+		}
+		if again.SnapshotID != "" && again.SnapshotID != rep.SnapshotID {
+			r.ids, r.removals = append(r.ids, again.SnapshotID), append(r.removals, again.SnapshotID)
+		}
+		r.log += ", again"
+	}
+	r.assertEditsSomewhere(edits)
+	if r.editBeforeRemove && len(rep.Saved) > 0 && r.rng.IntN(2) == 0 {
+		// The user writes the file anew and only then undoes the removal.
+		mustWriteFile(r.t, rep.Saved[0].Path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
+		r.log += ", new " + filepath.Base(rep.Saved[0].Path)
+		r.rollbackRun(len(r.ids) - 1)
+	}
+}
+
+// assertEditsSomewhere allows for an edited file that a removal moved to the
+// saved ones, or that is what a pack replaced or an apply made a backup of.
+func (r *orderRun) assertEditsSomewhere(edits map[string]string) {
+	r.t.Helper()
+	var paths []string
+	err := filepath.WalkDir(r.home, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.Contains(path, "/deploy/backups/") {
+			return err // a snapshot goes with its rollback
+		}
+		paths = append(paths, path)
+		return nil
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	now := make(map[string]bool)
+	for _, path := range paths {
+		if raw, err := os.ReadFile(filepath.Clean(path)); err == nil {
+			now[string(raw)] = true
+		}
+	}
+	for rel, body := range edits {
+		if !now[body] {
+			r.t.Errorf("%s: the user's %q in %s is gone", r.log, body, rel)
+		}
+	}
+}
+
+// savedEdits are the copies removals made, which may be the only ones.
+func (r *orderRun) savedEdits() map[string]string {
+	out := make(map[string]string)
+	paths, err := filepath.Glob(filepath.Join(r.home, ".local", "state", "kaiki", "packs", "*", "saved", "*", "*"))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, path := range paths {
+		out[path] = readStr(r.t, path)
+	}
+	return out
+}
+
+// putNew has the user write a file of their own where a removal took one away.
+func (r *orderRun) putNew() {
+	for _, name := range []string{"a.lua", "b.lua", "c.lua", "shared.lua"} {
+		path := filepath.Join(r.cfg, "hypr", "user.d", name)
+		if _, err := os.Lstat(path); err != nil && len(r.removals) > 0 {
+			mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
+			r.log += ", new " + name
+			return
+		}
+	}
+}
+
+// spoil makes a file of the pack unreadable. The returned function checks that
+// it was left alone and gives the user a readable file there again.
+func (r *orderRun) spoil(name string) func() {
+	files := mustReceipt(r.t, r.cfg, name).Files
+	if len(files) == 0 {
+		return func() {}
+	}
+	path := files[r.rng.IntN(len(files))].Path
+	if _, err := os.Stat(path); err != nil {
+		return func() {}
+	}
+	r.log += ", spoil " + filepath.Base(path)
+	check := func(err error) {
+		if err != nil {
+			r.t.Fatalf("%s: %v", r.log, err)
+		}
+	}
+	if r.rng.IntN(2) == 0 {
+		check(os.Remove(path))
+		check(os.Mkdir(path, 0o700))
+	} else {
+		check(os.Chmod(path, 0))
+	}
+	was, err := os.Lstat(path)
+	check(err)
+	return func() {
+		now, err := os.Lstat(path)
+		if err != nil || now.Mode() != was.Mode() {
+			r.t.Errorf("%s: the unreadable %s was touched: %v", r.log, path, err)
+		}
+		check(os.RemoveAll(path))
+		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
 	}
 }
 
@@ -135,19 +284,35 @@ func (r *orderRun) themeSwitch() {
 }
 
 func (r *orderRun) edit() {
-	rel := []string{"hypr/user.lua", "hypr/user.d/a.lua", "kaiki/anim.json", "waybar/style.css", "nvim/init.lua"}[r.rng.IntN(5)]
+	rel := []string{"hypr/user.lua", "hypr/user.d/a.lua", "kaiki/anim.json", "waybar/style.css", "nvim/init.lua", "hypr/user.d/a.lua", "hypr/user.d/b.lua", "hypr/user.d/c.lua", "hypr/user.d/shared.lua"}[r.rng.IntN(9)]
 	path := filepath.Join(r.cfg, filepath.FromSlash(rel))
 	if _, err := os.Stat(path); err == nil {
-		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(100)))
+		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
 		r.log += ", edit " + rel
+	}
+}
+
+// editOneOf edits a file the pack owns, which is what a removal must respect.
+func (r *orderRun) editOneOf(name string) {
+	files := mustReceipt(r.t, r.cfg, name).Files
+	if len(files) == 0 {
+		return
+	}
+	path := files[r.rng.IntN(len(files))].Path
+	if _, err := os.Stat(path); err == nil {
+		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
+		r.log += ", edit " + filepath.Base(path)
 	}
 }
 
 func (r *orderRun) contents() map[string]string {
 	out := make(map[string]string)
 	for _, rel := range homeFiles(r.t, r.home) {
-		if !strings.Contains(rel, writeguard.BackupSuffix) {
-			out[rel] = readStr(r.t, filepath.Join(r.home, rel))
+		if strings.Contains(rel, writeguard.BackupSuffix) {
+			continue
+		}
+		if raw, err := os.ReadFile(filepath.Clean(filepath.Join(r.home, rel))); err == nil {
+			out[rel] = string(raw)
 		}
 	}
 	return out
@@ -156,6 +321,12 @@ func (r *orderRun) contents() map[string]string {
 func (r *orderRun) edits() map[string]string {
 	all := r.contents()
 	maps.DeleteFunc(all, func(_, body string) bool { return !strings.HasPrefix(body, "edit ") })
+	return all
+}
+
+func (r *orderRun) allEdits() map[string]string {
+	all := r.edits()
+	maps.Copy(all, r.savedEdits())
 	return all
 }
 
@@ -170,7 +341,8 @@ func (r *orderRun) assertEditsStay(edits map[string]string) {
 }
 
 // assertReceiptsTrue checks what every receipt claims against the disk: its
-// files are there as the pack wrote them, or changed by a known hand, each has
+// files are there as the pack wrote them, or changed by a known hand (a theme
+// switch over the user's own file makes "mine+<n>", over none "+<n>"), each has
 // one owner, and what a pack replaced is there and never its own.
 func (r *orderRun) assertReceiptsTrue() {
 	t, store := r.t, packReceipts(r.cfg)
@@ -182,16 +354,23 @@ func (r *orderRun) assertReceiptsTrue() {
 	guard := r.guard()
 	owner := make(map[string]string)
 	for _, rec := range receipts {
-		if rec.Status != "installed" {
+		if rec.Status != "installed" && rec.Removing == "" {
 			t.Errorf("%s: %s is %s", r.log, rec.Name, rec.Status)
 		}
 		for _, f := range rec.Files {
+			if rec.Removing != "" {
+				continue // half of it may be another pack's again
+			}
 			if first := owner[f.Path]; first != "" {
 				t.Errorf("%s: %s belongs to %s and %s", r.log, f.Path, first, rec.Name)
 			}
 			owner[f.Path] = rec.Name
+			if _, err := os.Stat(f.Path); err != nil {
+				t.Errorf("%s: %s, which %s owns, is gone", r.log, f.Path, rec.Name)
+				continue
+			}
 			body := readStr(t, f.Path)
-			if !strings.HasPrefix(body, rec.Name+" ") && !strings.HasPrefix(body, "edit ") && !guard.Recorded(f.Path) {
+			if !strings.HasPrefix(body, rec.Name+" ") && !strings.HasPrefix(body, "edit ") && !strings.HasPrefix(strings.TrimPrefix(body, "mine"), "+") && !guard.Recorded(f.Path) {
 				t.Errorf("%s: %s, which %s owns, holds %q", r.log, f.Path, rec.Name, body)
 			}
 			if f.Prior == nil {
@@ -213,23 +392,24 @@ func TestReceiptsStayTrueInAnyOrder(t *testing.T) {
 	for seed := range uint64(40) {
 		svc, home := uninstallHome(t, "")
 		r := &orderRun{
-			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{},
+			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, editBeforeRemove: true,
 			rng: rand.New(rand.NewPCG(seed, 1)), //nolint:gosec // G404: a repeatable test sequence, not a secret
 		}
 		mustWriteFile(t, filepath.Join(r.cfg, "hypr", "user.lua"), "mine")
 		mustWriteFile(t, filepath.Join(r.cfg, "kaiki", "anim.json"), "mine")
-		steps := []func(){r.apply, r.apply, r.apply, r.deploy, r.rollback, r.rollback, r.themeSwitch, r.edit}
+		steps := []func(){r.apply, r.apply, r.apply, r.deploy, r.rollback, r.rollback, r.themeSwitch, r.edit, r.edit, r.remove, r.remove, r.putNew}
 		for step := range 14 {
 			r.legacy = seed%2 == 0 && step < 5
 			steps[r.rng.IntN(len(steps))]()
 			r.assertReceiptsTrue()
 		}
-		edits := r.edits()
+		edits, all := r.edits(), r.allEdits()
 		if len(r.ids) > 0 {
 			rollbackAll(t, svc, false)
 		}
 		r.log += ", rollback all"
 		r.assertEditsStay(edits)
+		r.assertEditsSomewhere(all)
 		for rel, body := range r.contents() {
 			if strings.HasPrefix(body, "one ") || strings.HasPrefix(body, "two ") || strings.HasPrefix(body, "three ") {
 				t.Errorf("%s: %s still holds %q", r.log, rel, body)

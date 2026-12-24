@@ -116,7 +116,7 @@ func packFileEdited(guard *writeguard.Guard, entry BackupEntry, before fileVersi
 	}
 	// The run that is undone may have stopped before this file, which then
 	// still holds what it held before. A theme switch may have rewritten it.
-	if !now.exists || now.same(before) || sha256Hex(now.data) == entry.WrittenSHA256 || guard.Recorded(entry.TargetPath) {
+	if !now.exists || now.same(before) || sha256Hex(now.data) == entry.WrittenSHA256 || guard.Recorded(entry.TargetPath) || sha256Hex(now.data) == entry.RestoredSHA256 {
 		return ""
 	}
 	return "changed since the pack wrote it"

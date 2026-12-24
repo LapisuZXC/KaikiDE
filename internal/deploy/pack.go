@@ -55,6 +55,21 @@ func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, 
 		return PackReport{}, err
 	}
 	defer cleanup()
+	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (PackReport, error) {
+		opts := opts
+		opts.DryRun = dryRun
+		rep, err := s.applyPackRoot(ctx, rootReal, displayPath, label, opts)
+		if rep.SnapshotID != "" {
+			if stopped := s.stopBefore("record"); stopped != nil {
+				return rep, stopped
+			}
+		}
+		// Also after a failure: what was written before it is the pack's.
+		return rep, errors.Join(err, s.RecordWritten(rep.SnapshotID))
+	})
+}
+
+func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, label string, opts PackOptions) (_ PackReport, err error) {
 	if opts.Pack != "" {
 		if rootReal, err = repoPackRoot(rootReal, opts.Pack); err != nil {
 			return PackReport{}, err
@@ -84,7 +99,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 		return err
 	}
 	if err := s.writePackFiles(ops, false, rep); err != nil {
-		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback)", err, claim.rec.Name)
+		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback --snapshot=%s)", err, claim.rec.Name, rep.SnapshotID)
 	}
 	if err := s.closeClaim(claim); err != nil {
 		return err
@@ -692,23 +707,37 @@ func buildPackPayload(op packOp) ([]byte, error) {
 func mergePackageList(existing, incoming []byte) []byte {
 	seen := make(map[string]struct{})
 	var lines []string
-	appendUnique := func(raw []byte) {
-		for line := range strings.SplitSeq(string(raw), "\n") {
-			trimmed := strings.TrimSpace(line)
-			if trimmed == "" {
-				continue
-			}
-			if _, ok := seen[trimmed]; ok {
-				continue
-			}
-			seen[trimmed] = struct{}{}
-			lines = append(lines, trimmed)
+	for _, line := range listLines(existing) {
+		seen[line] = struct{}{}
+	}
+	for _, line := range listLines(incoming) {
+		if _, ok := seen[line]; !ok {
+			lines = append(lines, line)
 		}
 	}
-	appendUnique(existing)
-	appendUnique(incoming)
-	if len(lines) == 0 {
-		return nil
+	return appendListLines(existing, lines)
+}
+
+// listLines are the lines of a package list, each once, blank ones left out.
+func listLines(raw []byte) []string {
+	var lines []string
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !slices.Contains(lines, line) {
+			lines = append(lines, line)
+		}
 	}
-	return []byte(strings.Join(lines, "\n") + "\n")
+	return lines
+}
+
+// appendListLines leaves what is in the list byte for byte, so that taking the
+// lines out again gives the user's file back.
+func appendListLines(existing []byte, lines []string) []byte {
+	if len(lines) == 0 {
+		return existing
+	}
+	out := slices.Clone(existing)
+	if len(out) > 0 && out[len(out)-1] != '\n' {
+		out = append(out, '\n')
+	}
+	return append(out, strings.Join(lines, "\n")+"\n"...)
 }

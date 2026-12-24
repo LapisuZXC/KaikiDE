@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -24,6 +23,8 @@ func runPack(ctx context.Context, args []string, in Input, stdout, stderr io.Wri
 		return runPackExport(ctx, svc, args[1:], asJSON, stdout, stderr)
 	case "apply":
 		return runPackApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
+	case "remove":
+		return runPackRemove(ctx, svc, args[1:], in, asJSON, stdout, stderr)
 	case "list":
 		return runPackList(ctx, svc, args[1:], asJSON, stdout, stderr)
 	default:
@@ -94,17 +95,17 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 	opts.ReplaceConfig = splitCommaList(*replaceConfig)
 	opts.TakeOver = *takeOver
 	if !opts.DryRun && !*yes {
-		if code, ok := confirmPackPlan(ctx, svc, opts, in, stderr); !ok {
+		if code, ok := confirmPackPlan(ctx, svc, &opts, in, stderr); !ok {
 			return code
 		}
 	}
 	// A pack can install plugins, and with them bar buttons.
 	return reloadBarIfChanged(func() int {
 		rep, err := svc.ApplyPack(ctx, opts)
-		if err = errors.Join(err, svc.RecordWritten(rep.SnapshotID)); err != nil {
+		if err != nil {
 			return deployError(stderr, err)
 		}
-		reloadHyprAfter(ctx, rep.Actions, stderr)
+		refreshAfterPack(ctx, rep.Actions, stderr)
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployPack(w, rep) })
 	})
 }
@@ -131,8 +132,8 @@ func resolvePackSource(ctx context.Context, src string) (deploy.PackOptions, fun
 // whose bar buttons run programs; the plan names each of those programs. So
 // without a terminal there is nobody to agree and it refuses, as kaiki deploy
 // apply does.
-func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackOptions, in Input, stderr io.Writer) (int, bool) {
-	planOpts := opts
+func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts *deploy.PackOptions, in Input, stderr io.Writer) (int, bool) {
+	planOpts := *opts
 	planOpts.DryRun = true
 	plan, err := svc.ApplyPack(ctx, planOpts)
 	if err != nil {
@@ -147,6 +148,7 @@ func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackO
 		_, _ = fmt.Fprintln(stderr, "kaiki pack apply: aborted, nothing changed")
 		return 1, false
 	}
+	opts.Shown = &plan
 	return 0, true
 }
 
@@ -184,5 +186,5 @@ func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 }
 
 func printPackUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one. Without a source, list shows the installed packs.\nA pack leaves a ~/.config/DIR that holds your own files alone; apply --replace-config=DIR lets it in.")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki pack [--json] <export|apply|list|remove>\n\napply takes a pack directory, a .tar.gz archive or a git URL (https://, ssh://, git@, file://).\nA shared repository keeps one pack per folder of packs/: list shows them, apply --pack=NAME applies one. Without a source, list shows the installed packs.\nA pack leaves a ~/.config/DIR that holds your own files alone; apply --replace-config=DIR lets it in.\nremove takes an installed pack away again, by the name list shows, and says what stays; --dry-run only says it.")
 }

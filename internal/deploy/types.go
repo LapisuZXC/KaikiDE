@@ -61,6 +61,15 @@ var (
 	// ErrLaterRun is returned when a rollback would undo a run from under a
 	// later one that changed the same pack files.
 	ErrLaterRun = errors.New("a later run changed the same files")
+	// ErrRemovalPending is returned when an apply would write files of a pack
+	// whose removal was cut short.
+	ErrRemovalPending = errors.New("the removal of a pack did not finish")
+	// ErrBusy is returned when another run did not finish in time.
+	ErrBusy = errors.New("another kaiki command is changing packs or the deployed files")
+	// ErrPlanChanged is returned when the plan is not the one the user agreed to.
+	ErrPlanChanged = errors.New("the plan changed while you were asked, and nothing was done; run the command again to see the new one")
+	// ErrPackNotInstalled is returned when there is no receipt of the pack to remove.
+	ErrPackNotInstalled = errors.New("no installed pack is recorded under that name")
 )
 
 // Runner executes external commands needed during deploy or status checks.
@@ -103,6 +112,8 @@ type ApplyOptions struct {
 	Autostart   bool // TTY1 Hyprland autostart in ~/.bash_profile
 	SkipOMB     bool
 	SkipSystemd bool
+	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
+	Shown *ApplyReport
 }
 
 // RollbackOptions controls deploy rollback behavior.
@@ -112,6 +123,8 @@ type RollbackOptions struct {
 	// All undoes every recorded run, back to before the first one, and keeps
 	// the files the user changed since. SnapshotID is ignored then.
 	All bool
+	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
+	Shown *RollbackReport
 }
 
 // PackOptions controls idempotent config pack application.
@@ -131,6 +144,8 @@ type PackOptions struct {
 	// TakeOver lets the pack write files another installed pack owns and moves
 	// their ownership to it.
 	TakeOver bool
+	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
+	Shown *PackReport
 }
 
 // PackReport summarizes a config pack apply run.
@@ -332,6 +347,16 @@ type BackupEntry struct {
 	// KaikiWrote says the write ledger knew the file, as it was before the run,
 	// for KaikiDE's own output.
 	KaikiWrote bool `json:"kaiki_wrote,omitempty"`
+	// RestoredSHA256 is what the removal of a pack left in the file: the version
+	// from before the pack, a saved edit, or a package list without the pack's
+	// names. Unlike WrittenSHA256 it is not KaikiDE's own output.
+	RestoredSHA256 string `json:"restored_sha256,omitempty"`
+	// SavedFrom is set for the copy a removal made of an edited file: the path
+	// the edit was at. The copy goes only when the edit is back there.
+	SavedFrom string `json:"saved_from,omitempty"`
+	// Unread says something was at the path that could not be read, and that the
+	// run left it alone, as every rollback has to.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // SnapshotManifest stores the reversible state captured before a deploy apply run.

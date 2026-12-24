@@ -321,3 +321,27 @@ func TestRollbackOfTwoRunsWithThemeSwitchesBetween(t *testing.T) {
 		t.Errorf("after the second rollback: %q, want the user's", got)
 	}
 }
+
+// A run without hashes that only replaced files gives itself away no more than
+// by the lack of any hash, and what it wrote is still not the user's.
+func TestPackAdoptionLooksPastARunWithoutHashesOverExistingFiles(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	home := filepath.Dir(cfg)
+	mine := filepath.Join(cfg, "hypr", "user.lua")
+	mustWriteFile(t, mine, "-- mine\n")
+	version := func(body string) string {
+		pack := v2Pack(t, "p", map[string]string{"wm/hypr/user.lua": body})
+		mustWriteFile(t, filepath.Join(pack, "pack.json"), `{"version": 2, "name": "p"}`)
+		return pack
+	}
+	for _, body := range []string{"-- v1\n", "-- v2\n"} {
+		id := applyPack(t, svc, deploy.PackOptions{Path: version(body)}).SnapshotID
+		makeLegacy(t, svc, home, id)
+		dropHashes(t, snapshotFile(home, id))
+	}
+	applyPack(t, svc, deploy.PackOptions{Path: version("-- v3\n")})
+	if got := priorOf(t, cfg, mustReceipt(t, cfg, "p"), mine); got != "-- mine\n" {
+		t.Errorf("prior = %q, want the user's", got)
+	}
+}

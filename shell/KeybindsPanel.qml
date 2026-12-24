@@ -353,6 +353,11 @@ ColumnLayout {
         function onConnectedChanged() {
             if (panel.kaiki.connected) panel.loadBoard();
         }
+        // A pack brought or took binds. If the group of the open tab went with
+        // it, tabGroup is null and the board shows all groups.
+        function onEventReceived(topic, type, data) {
+            if (topic === "packs") panel.loadBoard();
+        }
     }
 
     Component.onCompleted: {

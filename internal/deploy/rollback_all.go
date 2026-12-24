@@ -146,7 +146,7 @@ func (s *Service) planFileUndo(guard *writeguard.Guard, h runHistory, path strin
 		return step
 	}
 	wrote := func(v fileVersion) bool { return s.wrote(h, path, v) }
-	to, users := undoTarget(now, h.earlier[path], wrote(now) || s.ledgerOwns(guard, path) || guard.Recorded(path), wrote)
+	to, users := undoTarget(now, h.earlier[path], wrote(now) || h.shortened(path, now) || s.ledgerOwns(guard, path) || guard.Recorded(path), wrote)
 	step.to, step.write = to, !to.same(now)
 	if users {
 		step.kept = "changed since KaikiDE wrote it"
@@ -209,7 +209,7 @@ func endOfHistory(to fileVersion, ours bool) (fileVersion, bool) {
 // "No file" counts: there is nothing of the user's to keep in it.
 func (s *Service) wrote(h runHistory, path string, v fileVersion) bool {
 	switch {
-	case !v.exists, strings.HasPrefix(path, filepath.Dir(s.profileStatePath())+string(filepath.Separator)):
+	case !v.exists, !v.oldest && h.shortened(path, v), strings.HasPrefix(path, filepath.Dir(s.profileStatePath())+string(filepath.Separator)):
 		return true
 	case slices.Contains(h.written[path], sha256Hex(v.data)):
 		return true
@@ -219,6 +219,12 @@ func (s *Service) wrote(h runHistory, path string, v fileVersion) bool {
 	default:
 		return s.isShippedDefault(path, v.data)
 	}
+}
+
+// shortened reports whether v is a package list as the removal of a pack left
+// it. The oldest version may be the very same, and it is the user's.
+func (h runHistory) shortened(path string, v fileVersion) bool {
+	return slices.Contains(h.lists[path], sha256Hex(v.data))
 }
 
 // isShippedDefault recognizes an unchanged starter config whose snapshot, taken
@@ -238,7 +244,7 @@ func (s *Service) isShippedDefault(path string, data []byte) bool {
 // it, and the guard calls everything there KaikiDE's, settings the user changed
 // after a pack included, so those files are left to the snapshots.
 func (s *Service) ledgerOwns(guard *writeguard.Guard, path string) bool {
-	for _, dir := range []string{filepath.Join(s.deps.ConfigDir, "kaiki"), s.dataDir(), filepath.Join(s.userShareDir(), "fonts", "kaiki")} {
+	for _, dir := range []string{filepath.Join(s.deps.ConfigDir, "kaiki"), s.dataDir(), s.stateDir(), filepath.Join(s.userShareDir(), "fonts", "kaiki")} {
 		if strings.HasPrefix(path, filepath.Clean(dir)+string(filepath.Separator)) {
 			return false
 		}

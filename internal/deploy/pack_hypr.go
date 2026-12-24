@@ -9,10 +9,14 @@ import (
 	"strings"
 )
 
-// hyprUserDirRel is where a version 2 pack keeps its own Hyprland file.
-// wm/hypr/user.lua is one file that every pack replaced in turn; here each
-// pack adds a file under its own name and they all load.
-const hyprUserDirRel = "wm/hypr/user.d"
+const (
+	// hyprUserDir is the directory in ~/.config/hypr that hyprland.lua loads whole.
+	hyprUserDir = "user.d"
+	// hyprUserDirRel is where a version 2 pack keeps its own Hyprland file.
+	// wm/hypr/user.lua is one file that every pack replaced in turn; here each
+	// pack adds a file under its own name and they all load.
+	hyprUserDirRel = "wm/hypr/" + hyprUserDir
+)
 
 // hyprUserDirOp names the plan action of one such file.
 const hyprUserDirOp = "hypr-user-d"
@@ -48,7 +52,7 @@ func (s *Service) collectHyprUserDirOps(rootReal string) ([]packOp, error) {
 				module:   PackModuleWM,
 				strategy: packStrategyAdditive,
 				src:      src,
-				dst:      filepath.Join(s.deps.ConfigDir, "hypr", "user.d", name),
+				dst:      filepath.Join(s.deps.ConfigDir, "hypr", hyprUserDir, name),
 			})
 		}
 	}
