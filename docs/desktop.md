@@ -1,9 +1,10 @@
 # Desktop settings (`internal/desktop`, `internal/platform/hypridle`)
 
-Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop.json`: when the idle session locks, blanks and suspends, and how the volume and brightness keys behave. The Desktop section of Settings ([`settings-hub.md`](settings-hub.md)) and `kaiki desktop` change them. The look that does follow the theme (radius, borders, cursor) is `ui.json`, see [`theme.md`](theme.md#per-theme-look-uijson).
+Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop.json`: the style of the shell, when the idle session locks, blanks and suspends, and how the volume and brightness keys behave. The Desktop section of Settings ([`settings-hub.md`](settings-hub.md)) and `kaiki desktop` change them. The look that does follow the theme (radius, borders, cursor) is `ui.json`, see [`theme.md`](theme.md#per-theme-look-uijson).
 
 ```json
 {
+  "style": "plain",
   "idle": { "lock": 600, "suspend": 0 },
   "osd": { "volume_step": 2, "timeout_ms": 3000 }
 }
@@ -11,6 +12,7 @@ Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop
 
 | Field | Default | Accepts | Meaning |
 | --- | --- | --- | --- |
+| `style` | `kaiki` | `kaiki`, `plain` | The look of the whole shell, see [Style](#style). |
 | `idle.lock` | 300 | 30-86400 s, or 0 | Idle time before the session locks. 0 is never. |
 | `idle.dpms` | 330 | 30-86400 s, or 0 | Idle time before the screens switch off. |
 | `idle.suspend` | 900 | 30-86400 s, or 0 | Idle time before the machine suspends. |
@@ -33,6 +35,20 @@ kaiki desktop --json status
 - **The file holds only what you changed.** A value equal to the default is not stored, so a default that changes in a later release still reaches you. A change is a patch: `v1/desktop.set` names the fields it changes and `kaikid` merges them ([`protocol.md`](protocol.md#settings-writes-are-patches)). Every writer, `kaiki desktop set` without kaikid included, takes one lock (on `~/.config/kaiki/`, as for `notifications.json`) for its read-change-write of `desktop.json` and `hypridle.conf`, so two changes made at once both land.
 - **A broken file is an error, never overwritten.** If `desktop.json` does not parse or holds a value out of range, the desktop runs on the defaults, `kaiki desktop status` and the hub show the reason, and every change is refused until the file is fixed. The volume key keeps working at the default step and `kaiki osd` says why on stderr.
 - **The file is read on every use.** A hand edit shows the next time the hub opens; `kaiki osd` reads the steps at each key press.
+
+## Style
+
+- **`kaiki`** (the default): a small kanji beside the title of Settings and of the keybind board and beside the board's groups, the kamidana in the apps hub, talisman notifications.
+- **`plain`:** no kanji marks, the plain list in the apps hub, stacked notification cards.
+
+```bash
+kaiki desktop set --style=plain
+kaiki desktop reset style
+```
+
+The style in force is the one in `desktop.json`; without it, the one that belongs to a notification `layout` you chose (`stacks` is Plain, `talismans` is Kaiki); without either, Kaiki. The middle step keeps the look of a desktop set up before there was a style. A notification layout you chose stays when you choose a style ([`notifications.md`](notifications.md#layout)).
+
+A mark only repeats the title beside it. It is drawn in the theme's CJK font; `noto-fonts-cjk`, which has every shipped mark, is a dependency of the package.
 
 ## Idle times and `hypridle.conf`
 

@@ -58,7 +58,7 @@ func TestDaemonNotifySettingsReadsAndPatches(t *testing.T) {
 	var st notify.SettingsStatus
 	mustCall(t, client, protocol.MethodNotifySettings, nil, &st)
 	want := notify.Settings{Layout: "stacks", History: true, Popup: notify.Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}
-	if st.Settings != want || st.Defaults.Layout != "talismans" || st.Ranges.PopupMax.Max != 6 || len(st.Layouts) != 2 {
+	if st.Settings != want || st.Defaults.Layout != "talismans" || st.Ranges.PopupMax.Max != 6 || len(st.Layouts) != 3 || st.Choice != "stacks" {
 		t.Fatalf("v1/notify.settings = %+v, want %+v with defaults, layouts and ranges", st, want)
 	}
 
@@ -117,7 +117,7 @@ func TestDaemonNotifySettingsRefusesBadValuesAndBrokenFiles(t *testing.T) {
 
 	// The value already in force: nothing to write, so no file appears.
 	var st notify.SettingsStatus
-	mustCall(t, client, protocol.MethodNotifySettings, map[string]any{"layout": "talismans", "popup": map[string]any{"max": 4}}, &st)
+	mustCall(t, client, protocol.MethodNotifySettings, map[string]any{"layout": "follow", "popup": map[string]any{"max": 4}}, &st)
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a patch that changes nothing wrote the file (stat err = %v)", err)
 	}
@@ -208,7 +208,7 @@ func TestRunCLINotifySettingsWithoutKaikid(t *testing.T) {
 	path := notifySettingsFile(sockPath)
 
 	out, errOut, code := runNotifyCLI(t, "settings")
-	want := "layout        talismans\nhistory       on\npopup low     4000 ms\npopup normal  7000 ms\npopup max     4\n"
+	want := "layout        talismans (follows the style)\nhistory       on\npopup low     4000 ms\npopup normal  7000 ms\npopup max     4\n"
 	if code != 0 || out != want {
 		t.Fatalf("settings: code=%d out=%q err=%q", code, out, errOut)
 	}
@@ -284,7 +284,9 @@ func TestNotifySettingsCLICoversEveryPatchField(t *testing.T) {
 		"popup.low_ms":    {"--popup-low=1500", func(s notify.Settings) bool { return s.Popup.LowMS == 1500 }},
 		"popup.normal_ms": {"--popup-normal=20000", func(s notify.Settings) bool { return s.Popup.NormalMS == 20000 }},
 		"popup.max":       {"--popup-max=6", func(s notify.Settings) bool { return s.Popup.Max == 6 }},
-		"reset":           {"--reset", func(s notify.Settings) bool { return s == notify.DefaultSettings() }},
+		"reset": {"--reset", func(s notify.Settings) bool {
+			return s.Layout == "talismans" && s.History && s.Popup == notify.DefaultSettings().Popup
+		}},
 	}
 	var fields []string
 	var walk func(prefix string, typ reflect.Type)

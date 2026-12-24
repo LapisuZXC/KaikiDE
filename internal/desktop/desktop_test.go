@@ -75,8 +75,9 @@ func TestStatusWithoutAFileIsTheDefaults(t *testing.T) {
 
 	st := e.svc.Status()
 	want := desktop.Settings{
-		Idle: desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
-		OSD:  desktop.OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		Style: "kaiki",
+		Idle:  desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
+		OSD:   desktop.OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 	if st.Values != want || st.Defaults != want || len(st.Overridden) != 0 || st.FileError != "" || st.File != e.file {
 		t.Errorf("status = %+v, want the defaults from %s", st, e.file)
@@ -121,8 +122,9 @@ func TestSetMergesPatchesAndWritesHypridle(t *testing.T) {
 	mustSet(desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}})
 	st := mustSet(desktop.Patch{Idle: desktop.IdlePatch{Suspend: intPtr(0)}})
 	want := desktop.Settings{
-		Idle: desktop.Idle{Lock: 600, DPMS: 330, Suspend: 0},
-		OSD:  desktop.OSD{VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
+		Style: "kaiki",
+		Idle:  desktop.Idle{Lock: 600, DPMS: 330, Suspend: 0},
+		OSD:   desktop.OSD{VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
 	}
 	if st.Values != want || !slices.Equal(st.Overridden, []string{"idle.lock", "idle.suspend", "osd.volume_step", "osd.timeout_ms"}) {
 		t.Errorf("after four patches = %+v (overridden %v), want %+v", st.Values, st.Overridden, want)
@@ -359,7 +361,7 @@ func TestStatusNamesTheSourceOfEveryField(t *testing.T) {
 	}
 	mine, def := origin.Source{Layer: origin.User, File: e.file}, origin.Source{Layer: origin.Default}
 	want := origin.Sources{
-		"idle.lock": mine, "idle.dpms": def, "idle.suspend": def,
+		"style": def, "idle.lock": mine, "idle.dpms": def, "idle.suspend": def,
 		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def,
 	}
 	if !reflect.DeepEqual(st.Sources, want) {
@@ -367,7 +369,7 @@ func TestStatusNamesTheSourceOfEveryField(t *testing.T) {
 	}
 
 	write(t, e.hypridle, "listener {\n    timeout = 42\n}\n")
-	want = origin.Sources{"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def}
+	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def}
 	if got := e.svc.Status().Sources; !reflect.DeepEqual(got, want) {
 		t.Errorf("sources with the user's hypridle.conf = %+v, want %+v", got, want)
 	}
@@ -400,8 +402,9 @@ func TestConcurrentWritersKeepEachOthersFields(t *testing.T) {
 	}
 	st := e.svc.Status()
 	want := desktop.Settings{
-		Idle: desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
-		OSD:  desktop.OSD{VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
+		Style: "kaiki",
+		Idle:  desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
+		OSD:   desktop.OSD{VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
 	}
 	if st.Values != want {
 		t.Errorf("after six writers = %+v, want every field", st.Values)
@@ -436,4 +439,53 @@ type deadlineRunner struct{ hadDeadline bool }
 func (r *deadlineRunner) Run(ctx context.Context, _ string, _ ...string) (string, string, error) {
 	_, r.hadDeadline = ctx.Deadline()
 	return "", "", nil
+}
+
+func strPtr(v string) *string { return &v }
+
+// Kaiki picked by hand is kept in the file although it is the default:
+// without a pick the notification layout decides the style.
+func TestStyleChosenOverDerivedOverDefault(t *testing.T) {
+	t.Parallel()
+	cfgDir := t.TempDir()
+	file := filepath.Join(cfgDir, "kaiki", "desktop.json")
+	derived := ""
+	svc := desktop.New(desktop.Deps{ConfigDir: cfgDir, DerivedStyle: func() (string, string) { return derived, "/c/notifications.json" }})
+	check := func(when, style string, src origin.Source, overridden ...string) {
+		t.Helper()
+		st := svc.Status()
+		if st.Values.Style != style || st.Sources["style"] != src || !slices.Equal(st.Overridden, append([]string{}, overridden...)) {
+			t.Errorf("%s: style %q from %+v, overridden %v; want %q from %+v, %v", when, st.Values.Style, st.Sources["style"], st.Overridden, style, src, overridden)
+		}
+	}
+	set := func(style string, reset ...string) {
+		t.Helper()
+		var p desktop.Patch
+		if style != "" {
+			p.Style = strPtr(style)
+		}
+		if _, err := svc.Set(context.Background(), p, reset); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine := origin.Source{Layer: origin.User, File: file}
+
+	check("nothing chosen", "kaiki", origin.Source{Layer: origin.Default})
+	derived = "plain"
+	check("derived", "plain", origin.Source{Layer: origin.User, File: "/c/notifications.json"})
+	set("kaiki")
+	check("kaiki chosen over a derived plain", "kaiki", mine, "style")
+	set("", "style")
+	check("reset", "plain", origin.Source{Layer: origin.User, File: "/c/notifications.json"})
+	derived = ""
+	set("plain")
+	check("plain chosen", "plain", mine, "style")
+
+	if _, err := svc.Set(context.Background(), desktop.Patch{Style: strPtr("grid")}, nil); !errors.Is(err, desktop.ErrInvalidValue) {
+		t.Errorf("an unknown style = %v, want ErrInvalidValue", err)
+	}
+	write(t, file, `{"style": "grid"}`)
+	if st := svc.Status(); st.Values.Style != "kaiki" || st.FileError == "" || svc.ChosenStyle() != "" {
+		t.Errorf("a broken file: %+v, want the default style and the error", st)
+	}
 }

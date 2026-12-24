@@ -21,6 +21,10 @@ const (
 	LayoutStacks    = "stacks"
 )
 
+// LayoutFollow is the choice of no layout: the shell's style decides. It is
+// never written; the file then has no "layout".
+const LayoutFollow = "follow"
+
 // The ranges a popup setting is held to. Six popups is what fits a 720 px
 // screen; a popup shorter than a second cannot be read.
 const (
@@ -40,7 +44,11 @@ type Popup struct {
 
 // Settings is what notifications.json holds beside the per-app rules.
 type Settings struct {
+	// Layout is the layout in force, never LayoutFollow.
 	Layout string `json:"layout"`
+	// LayoutChoice is what the user chose: LayoutFollow without a choice. The
+	// file has no such key; a client gets it from SettingsStatus.
+	LayoutChoice string `json:"-"`
 	// History false keeps the history in memory only.
 	History bool  `json:"history"`
 	Popup   Popup `json:"popup"`
@@ -48,7 +56,26 @@ type Settings struct {
 
 // DefaultSettings is a notifications.json without the keys.
 func DefaultSettings() Settings {
-	return Settings{Layout: LayoutTalismans, History: true, Popup: Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}
+	return Settings{Layout: LayoutTalismans, LayoutChoice: LayoutFollow, History: true, Popup: Popup{LowMS: 4000, NormalMS: 7000, Max: 4}}
+}
+
+// Following returns the settings with the layout the style asks for, unless
+// the user chose one.
+func (s Settings) Following(layout string) Settings {
+	if s.LayoutChoice == LayoutFollow {
+		s.Layout = layout
+	}
+	return s
+}
+
+// ChosenLayout is the layout the file's top-level keys name, or LayoutFollow.
+// A value it does not know is no choice.
+func ChosenLayout(keys map[string]json.RawMessage) string {
+	var layout string
+	if json.Unmarshal(keys["layout"], &layout) == nil && (layout == LayoutTalismans || layout == LayoutStacks) {
+		return layout
+	}
+	return LayoutFollow
 }
 
 // Range is the least and the greatest value a setting takes.
@@ -67,6 +94,9 @@ type SettingsRanges struct {
 // offer a change: the defaults, the layouts and the ranges.
 type SettingsStatus struct {
 	Settings
+	// Choice is the layout setting itself, LayoutFollow included; `layout`
+	// is what it comes to.
+	Choice   string         `json:"layout_choice"`
 	Defaults Settings       `json:"defaults"`
 	Layouts  []string       `json:"layouts"`
 	Ranges   SettingsRanges `json:"ranges"`
@@ -79,7 +109,8 @@ type SettingsStatus struct {
 // "popup.<field>". The settings have no theme layer, and a patch writes only
 // the keys it names, but a value held to its range or spelled out equal to
 // the default is the default in force either way, so the value decides: a
-// setting is the user's when it differs from the default. file is
+// setting is the user's when it differs from the default. The layout is the
+// user's when they chose one, the default's name included. file is
 // notifications.json.
 func (s Settings) Sources(file string) origin.Sources {
 	def := DefaultSettings()
@@ -90,7 +121,7 @@ func (s Settings) Sources(file string) origin.Sources {
 		return origin.Source{Layer: origin.Default}
 	}
 	return origin.Sources{
-		"layout":          src(s.Layout != def.Layout),
+		"layout":          src(s.LayoutChoice != def.LayoutChoice),
 		"history":         src(s.History != def.History),
 		"popup.low_ms":    src(s.Popup.LowMS != def.Popup.LowMS),
 		"popup.normal_ms": src(s.Popup.NormalMS != def.Popup.NormalMS),
@@ -98,12 +129,14 @@ func (s Settings) Sources(file string) origin.Sources {
 	}
 }
 
-// StatusOf wraps the settings in force for a client.
-func StatusOf(s Settings) SettingsStatus {
+// StatusOf wraps the settings in force for a client. followed is the layout
+// the style asks for: what a layout that is reset falls back to.
+func StatusOf(s Settings, followed string) SettingsStatus {
 	return SettingsStatus{
 		Settings: s,
-		Defaults: DefaultSettings(),
-		Layouts:  []string{LayoutTalismans, LayoutStacks},
+		Choice:   s.LayoutChoice,
+		Defaults: DefaultSettings().Following(followed),
+		Layouts:  Layouts(),
 		Ranges: SettingsRanges{
 			PopupMS:  Range{Min: popupMinMS, Max: popupMaxMS},
 			PopupMax: Range{Min: popupMinCount, Max: popupMaxCount},
@@ -178,15 +211,15 @@ func (p SettingsPatch) Empty() bool {
 	return p.Layout == nil && p.History == nil && p.Popup == nil && p.Reset.IsZero()
 }
 
-// ParseSettings reads the settings from the file's top-level keys. A layout
+// ParseSettings reads the settings from the file's top-level keys. Without a
+// layout there the default one is in force; Following applies a style. A layout
 // or history value it does not know is the default, as it was before the
 // popup settings; popup numbers past their range are clamped; a "popup" that
 // is not an object of whole numbers is an error.
 func ParseSettings(keys map[string]json.RawMessage) (Settings, error) {
 	s := DefaultSettings()
-	var layout string
-	if json.Unmarshal(keys["layout"], &layout) == nil && layout == LayoutStacks {
-		s.Layout = LayoutStacks
+	if choice := ChosenLayout(keys); choice != LayoutFollow {
+		s.Layout, s.LayoutChoice = choice, choice
 	}
 	var history bool
 	if json.Unmarshal(keys["history"], &history) == nil {
@@ -206,6 +239,18 @@ func ParseSettings(keys map[string]json.RawMessage) (Settings, error) {
 	return s, nil
 }
 
+// Layouts lists what a layout setting takes.
+func Layouts() []string { return []string{LayoutFollow, LayoutTalismans, LayoutStacks} }
+
+// SetLayout writes a layout choice into the file's top-level keys.
+func SetLayout(keys map[string]json.RawMessage, layout string) {
+	if layout == LayoutFollow {
+		delete(keys, "layout")
+		return
+	}
+	keys["layout"], _ = json.Marshal(layout)
+}
+
 func clampOr(v *int, def, lo, hi int) int {
 	if v == nil {
 		return def
@@ -218,8 +263,8 @@ func clampOr(v *int, def, lo, hi int) int {
 // patch sets it too; Reset.All goes first, so the patch lands on the defaults.
 // On an error the keys are as they were.
 func (p SettingsPatch) Apply(keys map[string]json.RawMessage) error {
-	if p.Layout != nil && *p.Layout != LayoutTalismans && *p.Layout != LayoutStacks {
-		return fmt.Errorf("%w: layout must be %s or %s", ErrBadSettings, LayoutTalismans, LayoutStacks)
+	if p.Layout != nil && !slices.Contains(Layouts(), *p.Layout) {
+		return fmt.Errorf("%w: layout must be one of %s", ErrBadSettings, strings.Join(Layouts(), ", "))
 	}
 	next := maps.Clone(keys)
 	if p.Reset.All {
@@ -228,7 +273,7 @@ func (p SettingsPatch) Apply(keys map[string]json.RawMessage) error {
 		}
 	}
 	if p.Layout != nil {
-		next["layout"], _ = json.Marshal(*p.Layout)
+		SetLayout(next, *p.Layout)
 	}
 	if p.History != nil {
 		next["history"], _ = json.Marshal(*p.History)

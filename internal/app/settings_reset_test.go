@@ -170,6 +170,7 @@ func TestDaemonFontsListNamesABrokenStore(t *testing.T) {
 func TestDaemonNotifySettingsResetsSingleFields(t *testing.T) {
 	client, cfgDir := settingsDaemon(t)
 	def := notify.DefaultSettings()
+	def.LayoutChoice = "" // beside the settings on the wire, not in them
 	mustCall(t, client, protocol.MethodNotifySettings, map[string]any{"layout": "stacks", "popup": map[string]any{"low_ms": 9000, "max": 2}}, nil)
 
 	var got notify.SettingsStatus

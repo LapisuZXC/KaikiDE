@@ -12,7 +12,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
-const notifySettingsUsage = "Usage: kaiki notify [--dry-run] settings [--json] [--layout=talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]"
+const notifySettingsUsage = "Usage: kaiki notify [--dry-run] settings [--json] [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]"
 
 // editNotifySettings merges a patch into notifications.json and returns the
 // settings in force after it. Every key the patch does not name is kept, the
@@ -40,8 +40,10 @@ func editNotifySettings(patch notify.SettingsPatch, dryRun bool) (notify.Setting
 	if err != nil {
 		return notify.Settings{}, false, err
 	}
-	if after == before || dryRun {
-		return after, after != before, nil
+	changed := after != before
+	after = after.Following(followedLayout())
+	if !changed || dryRun {
+		return after, changed, nil
 	}
 	return after, true, writeNotifySettings(path, keys)
 }
@@ -52,7 +54,7 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 	fs := flag.NewFlagSet("settings", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "print the settings as JSON")
-	layout := fs.String("layout", "", "talismans|stacks")
+	layout := fs.String("layout", "", "follow|talismans|stacks: follow takes the one of the style")
 	history := fs.String("history", "", "true|false: keep the history on disk")
 	low := fs.Int("popup-low", -1, "how long a low popup stays, in ms")
 	normal := fs.Int("popup-normal", -1, "how long a normal popup stays, in ms")
@@ -107,7 +109,7 @@ func runNotifySettings(ctx context.Context, args []string, dryRun bool, stdout, 
 		if dryRun && !patch.Empty() {
 			_, _ = fmt.Fprintf(w, "would write to %s:\n", notifySettingsPath())
 		}
-		formatNotifySettings(w, st.Settings)
+		formatNotifySettings(w, st)
 	})
 }
 
@@ -127,17 +129,24 @@ func applyNotifySettings(ctx context.Context, patch notify.SettingsPatch, dryRun
 // notifySettingsStatus is the `v1/notify.settings` reply and the `settings`
 // event: the settings with their defaults, ranges and sources.
 func notifySettingsStatus(s notify.Settings) notify.SettingsStatus {
-	st := notify.StatusOf(s)
+	st := notify.StatusOf(s, followedLayout())
 	st.Sources = s.Sources(notifySettingsPath())
+	if desk := buildDesktopService().Status(); s.LayoutChoice == notify.LayoutFollow {
+		st.Sources["layout"] = desk.Sources["style"]
+	}
 	return st
 }
 
-func formatNotifySettings(w io.Writer, s notify.Settings) {
+func formatNotifySettings(w io.Writer, s notify.SettingsStatus) {
 	history := "off (in memory only)"
 	if s.History {
 		history = "on"
 	}
-	_, _ = fmt.Fprintf(w, "layout        %s\n", s.Layout)
+	layout := s.Layout
+	if s.Choice == notify.LayoutFollow {
+		layout += " (follows the style)"
+	}
+	_, _ = fmt.Fprintf(w, "layout        %s\n", layout)
 	_, _ = fmt.Fprintf(w, "history       %s\n", history)
 	_, _ = fmt.Fprintf(w, "popup low     %d ms\n", s.Popup.LowMS)
 	_, _ = fmt.Fprintf(w, "popup normal  %d ms\n", s.Popup.NormalMS)

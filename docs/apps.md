@@ -7,16 +7,16 @@ it; `kaiki ui apps` toggles it from a script. Its layer namespace is
 `kaiki-apps-hub` (blurred like the notification hub). Without Hyprland or
 kaikid it says so in place of the windows.
 
-## Two layouts
+## Two looks
 
-The hub follows the notification layout (`kaiki notify layout`), so the two
-hubs keep one style:
+The hub follows the style of the shell ([`desktop.md`](desktop.md#style)), not
+the layout of the notifications:
 
-- **`talismans`: the kamidana.** A household shrine shelf. Each background app
+- **Kaiki: the kamidana.** A household shrine shelf. Each background app
   hangs as an ema, a wooden votive plaque, from a sacred rope with paper
   streamers. The workspaces stand below as torii gates holding their windows'
   icons; the current one is lit, and an empty one shows `空`.
-- **`stacks`: plain.** A filter field and two tabs, Background and Windows,
+- **Plain.** A filter field and two tabs, Background and Windows,
   with one row per app or window. A background app's menu opens inside its
   row.
 

@@ -65,8 +65,11 @@ type daemonRuntime struct {
 	assetsMu           sync.Mutex
 	animMu             sync.Mutex
 	desktopMu          sync.Mutex
-	pomoWakeCh         chan struct{}
-	watchResetCh       chan struct{}
+	// styleSent is the style the shell was last told, with the file it comes
+	// from. desktopMu guards it.
+	styleSent    string
+	pomoWakeCh   chan struct{}
+	watchResetCh chan struct{}
 
 	// notifySettingsSent is what a client that read notifications.json's
 	// settings at start, or followed the events since, holds.

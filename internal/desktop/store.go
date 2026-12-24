@@ -60,7 +60,9 @@ type Status struct {
 	Sources  origin.Sources `json:"sources,omitempty"`
 	Limits   Limits         `json:"limits"`
 	Hypridle HypridleStatus `json:"hypridle"`
-	File     string         `json:"file"`
+	// Styles lists what `style` takes.
+	Styles []string `json:"styles"`
+	File   string   `json:"file"`
 	// FileError says why desktop.json is not in effect; Values are then the defaults.
 	FileError string `json:"file_error,omitempty"`
 }
@@ -98,7 +100,30 @@ func (s *Service) save(p Patch) error {
 // the defaults, and the error says why: a volume key must still work.
 func (s *Service) Settings() (Settings, error) {
 	p, err := s.load()
-	return p.over(Defaults()), err
+	values, _ := s.inForce(p)
+	return values, err
+}
+
+// inForce is the patch over the defaults, with the derived style when the
+// patch names none, and the file that style follows from.
+func (s *Service) inForce(p Patch) (values Settings, styleFile string) {
+	base := Defaults()
+	if p.Style == nil && s.deps.DerivedStyle != nil {
+		if style, file := s.deps.DerivedStyle(); style != "" {
+			base.Style, styleFile = style, file
+		}
+	}
+	return p.over(base), styleFile
+}
+
+// ChosenStyle is the style desktop.json names, or "" when it names none or
+// does not read.
+func (s *Service) ChosenStyle() string {
+	p, err := s.load()
+	if err != nil || p.Style == nil {
+		return ""
+	}
+	return *p.Style
 }
 
 // Status reports the settings and whose hypridle.conf is.
@@ -112,8 +137,10 @@ func (s *Service) Status() Status {
 }
 
 func (s *Service) statusOf(p Patch) Status {
+	values, styleFile := s.inForce(p)
 	st := Status{
-		Values:     p.over(Defaults()),
+		Values:     values,
+		Styles:     Styles(),
 		Defaults:   Defaults(),
 		Overridden: p.names(),
 		Limits: Limits{
@@ -125,6 +152,14 @@ func (s *Service) statusOf(p Patch) Status {
 		File:     s.file(),
 	}
 	st.Sources = p.sources(s.file(), st.Hypridle.ManagedBy != "")
+	switch {
+	case p.Style != nil:
+		st.Sources[styleField] = origin.Source{Layer: origin.User, File: s.file()}
+	case styleFile != "":
+		st.Sources[styleField] = origin.Source{Layer: origin.User, File: styleFile}
+	default:
+		st.Sources[styleField] = origin.Source{Layer: origin.Default}
+	}
 	return st
 }
 
