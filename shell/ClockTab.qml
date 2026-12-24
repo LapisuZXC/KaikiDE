@@ -7,7 +7,7 @@ SettingsSection {
 
     sectionId: "clock"
     title: "Clock & Overlay"
-    hint: "←↑↓→/hjkl · Enter · R resets the setting in focus"
+    hint: "←↑↓→/hjkl move · Enter pick · R reset this setting"
     sources: kaiki.overlaySources
 
     // With an overlay.json kaikid cannot read there is nothing true to light.
@@ -64,27 +64,17 @@ SettingsSection {
         ColumnLayout {
             id: ovCol
             width: parent.width
-            spacing: 14
+            spacing: 8
 
-            Row {
-                spacing: 12
-
-                SettingToggle {
-                    visible: tab.readable
-                    kaiki: tab.kaiki
-                    title: "Desktop Clock"
-                    checked: !!tab.clock.enabled
-                    sourceKey: "clock.enabled"
-                    overridden: tab.overridden("clock.enabled")
-                    onToggled: function(checked) { tab.send({ enabled: checked }); }
-                }
-                SettingButton {
-                    kaiki: tab.kaiki
-                    label: "Theme Default"
-                    implicitHeight: 32
-                    textColor: kaiki.accent1
-                    onClicked: tab.resetToThemeDefault()
-                }
+            SettingHeading { kaiki: tab.kaiki; title: "Desktop clock"; note: "For every theme" }
+            SettingToggle {
+                visible: tab.readable
+                kaiki: tab.kaiki
+                title: "Show the clock"
+                checked: !!tab.clock.enabled
+                sourceKey: "clock.enabled"
+                overridden: tab.overridden("clock.enabled")
+                onToggled: function(checked) { tab.send({ enabled: checked }); }
             }
 
             Text {
@@ -98,16 +88,19 @@ SettingsSection {
                 font.pixelSize: 11
             }
 
-            Text {
-                textFormat: Text.PlainText
-                text: "Clock style, position and size are saved per theme (" + kaiki.themeShort + "). On/off is global."
-                color: kaiki.noteColor
-                font.family: kaiki.fontUI
-                font.pixelSize: 10
+            SettingHeading {
+                Layout.topMargin: 6
+                kaiki: tab.kaiki
+                title: "Look of the clock"
+                note: "For this theme"
+                resetLabel: "Theme default"
+                resettable: !tab.readable || tab.anyOverridden(["clock.style", "clock.position", "clock.size"])
+                onResetRequested: tab.resetToThemeDefault()
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Clock Style"; overridden: tab.overridden("clock.style") }
+            SettingHeading { sub: true; kaiki: tab.kaiki; title: "Style"; overridden: tab.overridden("clock.style") }
             SettingChoice {
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: ["stacked", "outline", "editorial", "cyber", "analog", "japanese"]
                 value: tab.clock.style || ""
@@ -115,8 +108,9 @@ SettingsSection {
                 onPicked: function(id) { tab.send({ style: id }); }
             }
 
-            SettingHeading { kaiki: tab.kaiki; title: "Clock Position"; overridden: tab.overridden("clock.position") }
+            SettingHeading { sub: true; kaiki: tab.kaiki; title: "Position"; overridden: tab.overridden("clock.position") }
             SettingChoice {
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
                 options: ["top-left", "top-center", "top-right", "center", "bottom-left", "bottom-right"]
                 value: tab.clock.position || ""
@@ -124,16 +118,13 @@ SettingsSection {
                 onPicked: function(id) { tab.send({ position: id }); }
             }
 
+            SettingHeading { sub: true; kaiki: tab.kaiki; title: "Size"; overridden: tab.overridden("clock.size") }
             SettingChoice {
+                Layout.fillWidth: true
                 kaiki: tab.kaiki
-                caption: "Size:"
-                options: ["S", "M", "L"]
+                options: [{ id: "S", label: "Small" }, { id: "M", label: "Medium" }, { id: "L", label: "Large" }]
                 value: tab.clock.size || ""
                 sourceKey: "clock.size"
-                overridden: tab.overridden("clock.size")
-                chipWidth: 36
-                chipHeight: 28
-                chipRadius: 6
                 onPicked: function(id) { tab.send({ size: id }); }
             }
         }

@@ -24,7 +24,7 @@ FocusScope {
     }
     // Where the first arrow press lands; the first stop when unset.
     property Item entryItem: null
-    readonly property string themeTag: kaiki.themeShort || kaiki.themeId || "theme"
+    readonly property string themeTag: kaiki.themeName || "this theme"
     // Where the tab's values come from: field name to { layer, file, theme },
     // the `sources` of the status reply the tab shows.
     property var sources: ({})
@@ -71,6 +71,11 @@ FocusScope {
         return !!src && (src.layer === "user" || src.layer === "user-theme" || src.layer === "local");
     }
 
+    // The same for any field of a group; `fields` are names of `sources`.
+    function anyOverridden(fields) {
+        return fields.some(function(key) { return overridden(key); });
+    }
+
     function describeSource(src) {
         if (!src || !src.layer) return "";
         var file = src.file ? src.file.slice(src.file.lastIndexOf("/") + 1) : "";
@@ -92,12 +97,12 @@ FocusScope {
     }
 
     // The name to show for the theme a reply was saved for; `shown` is the
-    // short name of the theme that was on screen when the call was made.
+    // name of the theme that was on screen when the call was made.
     function tagOf(themeId, shown) {
         if (!themeId) return shown;
         if (themeId === kaiki.themeId) return section.themeTag;
         var known = (kaiki.themes || []).filter(function(t) { return t.id === themeId; })[0];
-        return (known && known.short) || themeId;
+        return known ? kaiki.nameOf(known) : themeId;
     }
 
     // Local paths of dropped or picked file URLs.

@@ -1,9 +1,10 @@
 import QtQuick
 
 // One setting with a fixed set of values, shown as a row of buttons with the
-// current value lit. Values are string ids: an option is either the id itself
-// or `{ id, label }`.
-Row {
+// current value lit. Values are string ids: an option is `{ id, label }`, or
+// the id itself, which is then written as words ("top-left" as "Top left").
+// Options that do not fit one line go on to the next.
+Flow {
     id: choice
 
     required property var kaiki
@@ -27,6 +28,11 @@ Row {
 
     signal picked(string id)
 
+    function words(id) {
+        var text = id.replace(/[-_]/g, " ");
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
     spacing: 8
 
     Text {
@@ -40,10 +46,14 @@ Row {
         font.pixelSize: 12
     }
 
-    SettingSourceDot {
-        kaiki: choice.kaiki
+    Item {
         visible: choice.overridden && choice.caption !== ""
-        y: (choice.chipHeight - height) / 2
+        width: 6
+        height: choice.chipHeight
+        SettingSourceDot {
+            kaiki: choice.kaiki
+            anchors.verticalCenter: parent.verticalCenter
+        }
     }
 
     Repeater {
@@ -55,7 +65,7 @@ Row {
             readonly property string optionId: labelled ? modelData.id : String(modelData)
 
             kaiki: choice.kaiki
-            label: labelled ? modelData.label : optionId
+            label: labelled ? modelData.label : choice.words(optionId)
             on: choice.value === optionId
             dim: choice.dim
             bold: on

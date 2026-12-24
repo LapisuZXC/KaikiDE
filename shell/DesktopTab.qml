@@ -1,7 +1,7 @@
 import QtQuick
 
 // Settings hub tab: the desktop itself. The look of the active theme (radius,
-// border, glow, cursor) is saved per theme in ui.json; the idle
+// border, cursor) is saved per theme in ui.json; the idle
 // times and the volume and brightness keys belong to no theme (desktop.json).
 SettingsSection {
     id: tab
@@ -9,8 +9,8 @@ SettingsSection {
     sectionId: "desktop"
     title: "Desktop"
     listOpen: look.pickerOpen
-    hint: look.pickerOpen ? "↑↓/jk move · Home/End · Enter pick"
-        : (onNumber ? "↑↓/jk move · ←→/hl change · Shift bigger steps · R row default" : "↑↓/jk move · Enter pick · R row default")
+    hint: look.pickerOpen ? "↑↓/jk move · Home/End jump · Enter pick"
+        : (onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓/jk move · Enter pick · R reset this setting")
     // The two halves name their fields differently ("radius", "idle.lock").
     sources: Object.assign({}, look.sources, system.sources)
 
@@ -36,7 +36,7 @@ SettingsSection {
         Column {
             id: col
             width: parent.width
-            spacing: 14
+            spacing: 12
 
             DesktopLook {
                 id: look

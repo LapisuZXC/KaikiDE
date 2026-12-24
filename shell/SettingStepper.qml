@@ -1,14 +1,12 @@
 import QtQuick
 
-// A number setting of the settings hub: "Volume  [-]  60 %  [+]". It is one
+// A number setting of the settings hub: "Volume        [-]  60 %  [+]". It is one
 // focus stop: Left and Right (or h and l) step the value, with Shift in steps
 // of `bigStep`, and R asks for the default. Holding a key steps many times, so
 // `moved` waits until the stepping pauses: one write per change, not per step.
-Rectangle {
+SettingRow {
     id: stepper
 
-    required property var kaiki
-    property string title: ""
     property int value: 0
     property int from: 0
     property int to: 100
@@ -21,15 +19,9 @@ Rectangle {
     // A function that writes a value its own way (milliseconds as "4 s"),
     // in place of the number and `suffix`.
     property var format: null
-    // Shown as "default N" beside the value when the value differs from it;
+    // Shown as "default N" beside the title when the value differs from it;
     // below `from` there is no default to show.
     property int defaultValue: from - 1
-    // The field the number writes, as the tab's `sources` name it, and
-    // whether the user changed it: the title then carries the override dot.
-    property string sourceKey: ""
-    property bool overridden: false
-    // SettingsSection collects the items that carry this as its focus stops.
-    property bool settingFocusable: true
     // The hub does not take a digit for a section while a number has the
     // keyboard: someone typing a value would land in another section.
     readonly property bool settingIsNumber: true
@@ -65,12 +57,7 @@ Rectangle {
         return format ? format(v) : v + suffix;
     }
 
-    implicitWidth: row.implicitWidth + 20
-    implicitHeight: 32
-    radius: kaiki.corner(8)
-    color: kaiki.bg0
-    border.width: 1
-    border.color: kaiki.borderIn
+    note: defaultValue >= from && shown !== defaultValue ? "default " + display(defaultValue) : ""
 
     // An answer to an earlier step is not yet the one waited for.
     onValueChanged: if (value === sentValue) settle.stop()
@@ -106,25 +93,7 @@ Rectangle {
     }
 
     Row {
-        id: row
-        anchors.verticalCenter: parent.verticalCenter
-        x: 10
-        spacing: 8
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: stepper.title
-            color: stepper.kaiki.fg0
-            font.family: stepper.kaiki.fontUI
-            font.pixelSize: 11
-            font.bold: true
-        }
-
-        SettingSourceDot {
-            anchors.verticalCenter: parent.verticalCenter
-            kaiki: stepper.kaiki
-            visible: stepper.overridden
-        }
+        spacing: 6
 
         Repeater {
             model: [-1, 0, 1]
@@ -134,8 +103,9 @@ Rectangle {
                 readonly property bool isValue: modelData === 0
                 readonly property bool atEnd: modelData < 0 ? stepper.shown <= stepper.from : stepper.shown >= stepper.to
 
-                anchors.verticalCenter: parent.verticalCenter
-                width: isValue ? Math.max(58, partText.implicitWidth + 12) : 22
+                // Every row gives the value the same room, so the buttons
+                // make two columns and do not move while the value changes.
+                width: isValue ? Math.max(88, partText.implicitWidth + 8) : 24
                 height: 22
                 radius: stepper.kaiki.corner(6)
                 color: isValue ? "transparent" : (partMouse.containsMouse && !atEnd ? stepper.kaiki.bg2 : stepper.kaiki.bg1)
@@ -166,19 +136,5 @@ Rectangle {
                 }
             }
         }
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: stepper.defaultValue >= stepper.from && stepper.shown !== stepper.defaultValue
-            text: "default " + stepper.display(stepper.defaultValue)
-            color: stepper.kaiki.noteColor
-            font.family: stepper.kaiki.fontUI
-            font.pixelSize: 10
-        }
-    }
-
-    SettingFocusRing {
-        kaiki: stepper.kaiki
-        visible: stepper.activeFocus
     }
 }

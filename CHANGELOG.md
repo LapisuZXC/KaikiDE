@@ -4,6 +4,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Settings has one form in every section:** a title at the left and its control in one column at the right, real switches in place of "X: ON" buttons, a flat list of sections, and the reset at the right end of the group it resets. Sounds and Calendar have reset buttons too.
+- **Settings speaks plainly:** themes go by their name, "For this theme" and "For every theme" say how far a setting reaches, and no text is smaller than 11 px.
+- **Glow moved** from Desktop to Notifications as "Talisman glow", the one thing it changes; it shows for talismans in a dark theme. Desktop's "Theme default" no longer resets the glow and the card shape.
+- **The font list** shows each name in the UI font with a sample beside it, so the name of a symbol font can be read.
 - **Wallpapers in Settings:** the selected picture has a visible frame, the wallpaper in use carries an "In use" badge and is selected when the section opens, and moving the pointer no longer changes what `Enter` applies.
 - **Settings status line:** each section shows only its own messages, results disappear after a few seconds, a long error is shown whole, and the Desktop section keeps its key hints while a control has the focus.
 - **Settings without kaikid:** one banner says that nothing can be read or changed and the section is dimmed, instead of some sections showing placeholder values as real ones.

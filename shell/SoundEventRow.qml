@@ -23,8 +23,8 @@ Rectangle {
     readonly property string origin: {
         var e = event;
         if (e.disabled_by_theme) return "disabled by the theme";
-        if (e.local_file) return "machine-local · " + e.local_file + (e.source === "local" ? "" : " (missing)");
-        if (e.config_file) return "your file · " + e.config_file + (e.source === "config" ? "" : " (missing)");
+        if (e.local_file) return "machine-local · " + e.local_file + (e.source === "local" ? "" : ", missing");
+        if (e.config_file) return "your file · " + e.config_file + (e.source === "config" ? "" : ", missing");
         return e.file ? "" : "no sound in this theme";
     }
     readonly property bool originWarns: !event.file
@@ -60,32 +60,12 @@ Rectangle {
         anchors.rightMargin: 6
         spacing: 8
 
-        Rectangle {
-            Layout.preferredWidth: 34
-            Layout.preferredHeight: 18
-            radius: row.kaiki.corner(5)
-            opacity: row.muted ? 0.45 : 1
-            color: row.on ? row.kaiki.accent1 : row.kaiki.bg1
-            border.width: 1
-            border.color: row.kaiki.borderIn
-
-            Text {
-                anchors.centerIn: parent
-                text: row.on ? "ON" : "OFF"
-                color: row.on ? row.kaiki.accent1Fg : row.kaiki.noteColor
-                font.family: row.kaiki.fontUI
-                font.pixelSize: 9
-                font.bold: true
-            }
-        }
-
         Text {
             textFormat: Text.PlainText
             text: row.event.label
             color: row.on && !row.muted ? row.kaiki.fg0 : row.kaiki.fg1
             font.family: row.kaiki.fontUI
-            font.pixelSize: 11
-            font.bold: row.on
+            font.pixelSize: 12
         }
 
         Text {
@@ -93,7 +73,7 @@ Rectangle {
             text: "sounds in Do Not Disturb"
             color: row.kaiki.accent2
             font.family: row.kaiki.fontUI
-            font.pixelSize: 9
+            font.pixelSize: 11
         }
 
         Text {
@@ -101,7 +81,7 @@ Rectangle {
             text: "default " + (row.event.default ? "on" : "off")
             color: row.kaiki.noteColor
             font.family: row.kaiki.fontUI
-            font.pixelSize: 9
+            font.pixelSize: 11
         }
 
         Text {
@@ -111,7 +91,7 @@ Rectangle {
             text: row.origin
             color: row.originWarns ? row.kaiki.warn : row.kaiki.noteColor
             font.family: row.kaiki.fontUI
-            font.pixelSize: 9
+            font.pixelSize: 11
             elide: Text.ElideMiddle
         }
 
@@ -129,7 +109,7 @@ Rectangle {
                 text: "▶"
                 color: play.containsMouse && row.event.file ? row.kaiki.accent1Fg : row.kaiki.fg1
                 font.family: row.kaiki.fontUI
-                font.pixelSize: 9
+                font.pixelSize: 11
             }
 
             MouseArea {
@@ -142,6 +122,19 @@ Rectangle {
                     row.ListView.view.forceActiveFocus();
                     row.previewed();
                 }
+            }
+        }
+
+        // On, Off and the switch in one column, as on the rows above.
+        Item {
+            Layout.preferredWidth: 66
+            Layout.fillHeight: true
+            SettingSwitch {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                opacity: row.muted ? 0.45 : 1
+                kaiki: row.kaiki
+                on: row.on
             }
         }
     }

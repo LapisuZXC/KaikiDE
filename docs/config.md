@@ -96,7 +96,7 @@ Window animations ([`anim.md`](anim.md)). Set by the hub's Animations section an
 | `native_wobble` | `true`, `false` | `true` | the file only; used by the native engine |
 | `border_shimmer` | `true`, `false` | `true` | hub |
 | `blur_enabled` | `true`, `false` | `true` | hub, `--blur` |
-| `themes` | by theme id, an object with the keys above | none | saved by every change, removed by Theme Default |
+| `themes` | by theme id, an object with the keys above | none | saved by every change, removed by **Theme default** |
 
 `engine` stays as it is across theme switches unless the theme sets one; the other keys are reset to the theme's look, or to the look saved under `themes.<id>`.
 
@@ -111,7 +111,7 @@ The desktop clock ([`overlay.md`](overlay.md)). Set by the hub's Clock section, 
 | `style` | `stacked`, `outline`, `editorial`, `cyber`, `analog`, `japanese` | `stacked`; the theme's `clock.style` | hub, `--style` |
 | `position` | `top-left`, `top-center`, `top-right`, `center`, `bottom-left`, `bottom-right` | `top-right`; the theme's `clock.position` | hub, `--position` |
 | `size` | `S`, `M`, `L` | `M`; the theme's `clock.size` | hub, `--size` |
-| `themes` | by theme id, an object with `style`, `position` and `size` | none | saved when the look changes, removed by Theme Default |
+| `themes` | by theme id, an object with `style`, `position` and `size` | none | saved when the look changes, removed by **Theme default** |
 
 Without the file the clock wears the active theme's look. `explain` shows these as `overlay.clock.<key>`.
 
@@ -135,7 +135,7 @@ The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, bord
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
-| `themes` | by theme id, an object with the keys below | none | removed by `kaiki theme ui reset` and the hub's Theme Default |
+| `themes` | by theme id, an object with the keys below | none | removed by `kaiki theme ui reset`; the hub's **Theme default** buttons reset the fields of their own group |
 | `radius` | `0` to `48`: the corner radius, in px | the theme's `ui.radius`, else `12` | hub, `--radius` |
 | `border_width` | `0` to `8`, in px | the theme's `ui.border_width`, else `1` | hub, `--border-width` |
 | `glow_intensity` | `0` to `1` | the theme's `ui.glow_intensity`, else `0.16` (`0` for a light theme) | hub, `--glow` |
