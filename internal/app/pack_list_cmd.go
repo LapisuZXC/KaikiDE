@@ -71,9 +71,17 @@ func formatInstalledPacks(w io.Writer, packs []deploy.InstalledPack) {
 		if p.Pack != "" {
 			source = p.Pack + " from " + p.Source
 		}
-		_, _ = fmt.Fprintf(rows, "  %s\t%s\t%s\t%s\t%s\n", p.Name, cmp.Or(p.PackVersion, "-"), p.Status, fileCount(p.Files), source)
+		_, _ = fmt.Fprintf(rows, "  %s\t%s\t%s\t%s\t%s\n", p.Name, cmp.Or(p.PackVersion, "-"), p.Status, fileCount(p.Files), source+lostFiles(p))
 	}
 	_ = rows.Flush()
+}
+
+// lostFiles explains a count lower than the pack brought.
+func lostFiles(p deploy.InstalledPack) string {
+	if len(p.LostTo) == 0 {
+		return ""
+	}
+	return " (files taken over by " + strings.Join(p.LostTo, ", ") + ")"
 }
 
 func fileCount(n int) string {

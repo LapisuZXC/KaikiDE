@@ -26,6 +26,8 @@ type packClaim struct {
 	// present content is still to be looked at.
 	fresh []packOp
 	taken map[string]bool
+	// snapshotID is the snapshot of this apply, once it is taken.
+	snapshotID string
 }
 
 func (s *Service) stateDir() string {
@@ -99,12 +101,28 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 			Enabled:     !known || old.Enabled,
 		},
 	}
+	if known && (old.Source != claim.rec.Source || old.Pack != claim.rec.Pack) {
+		rep.Notes = append(rep.Notes, fmt.Sprintf("a pack recorded as %q was applied from %s before; this one counts as a new version of it", rep.PackID, sourceOf(old)))
+	}
 	if err := claim.addFiles(ops, old); err != nil {
 		return nil, err
 	}
 	claim.rec.CreatedDirs = claim.createdDirs(old)
 	claim.rec.ConfigSkipped = skippedConfigDirs(old, rep)
-	return claim, s.settleOwners(claim, opts.TakeOver, rep)
+	if err := s.settleOwners(claim, opts.TakeOver, rep); err != nil {
+		return nil, err
+	}
+	claim.rec.LostTo = slices.DeleteFunc(slices.Clone(old.LostTo), func(name string) bool {
+		return slices.ContainsFunc(rep.TakenOver, func(t TakenPath) bool { return t.Pack == name })
+	})
+	return claim, nil
+}
+
+func sourceOf(r receipt.Receipt) string {
+	if r.Pack != "" {
+		return r.Pack + " in " + r.Source
+	}
+	return r.Source
 }
 
 // addFiles lists the files of this apply and those of earlier ones it does not
@@ -181,23 +199,32 @@ func (s *Service) settleOwners(claim *packClaim, takeOver bool, rep *PackReport)
 		if other.Name == claim.rec.Name {
 			continue
 		}
-		lost := func(f receipt.File) bool { return claim.written[f.Path] != "" }
-		if !slices.ContainsFunc(other.Files, lost) {
-			continue
-		}
-		for _, f := range other.Files {
-			if lost(f) {
-				claim.taken[f.Path] = true
-				rep.TakenOver = append(rep.TakenOver, TakenPath{Path: f.Path, Pack: other.Name})
-			}
-		}
-		other.Files = slices.DeleteFunc(other.Files, lost)
-		claim.losers = append(claim.losers, other)
+		rep.TakenOver = append(rep.TakenOver, claim.takeFrom(other)...)
 	}
 	if len(rep.TakenOver) > 0 && !takeOver {
 		return ownedError(rep.TakenOver)
 	}
 	return nil
+}
+
+// takeFrom moves the files of other that this pack writes too to this pack.
+func (c *packClaim) takeFrom(other receipt.Receipt) []TakenPath {
+	var taken []TakenPath
+	for _, f := range other.Files {
+		if c.written[f.Path] != "" {
+			c.taken[f.Path] = true
+			taken = append(taken, TakenPath{Path: f.Path, Pack: other.Name})
+		}
+	}
+	if len(taken) == 0 {
+		return nil
+	}
+	other.Files = slices.DeleteFunc(other.Files, func(f receipt.File) bool { return c.taken[f.Path] })
+	if !slices.Contains(other.LostTo, c.rec.Name) {
+		other.LostTo = append(other.LostTo, c.rec.Name)
+	}
+	c.losers = append(c.losers, other)
+	return taken
 }
 
 func ownedError(taken []TakenPath) error {
@@ -244,8 +271,10 @@ type InstalledPack struct {
 	Status  string `json:"status"`
 	Enabled bool   `json:"enabled"`
 	// Files is how many files the pack owns.
-	Files int    `json:"files"`
-	Error string `json:"error,omitempty"`
+	Files int `json:"files"`
+	// LostTo are the packs that took files of this one over.
+	LostTo []string `json:"lost_to,omitempty"`
+	Error  string   `json:"error,omitempty"`
 }
 
 // InstalledPacks lists the packs that have a receipt, sorted by name.
@@ -258,7 +287,7 @@ func (s *Service) InstalledPacks() ([]InstalledPack, error) {
 	for _, r := range receipts {
 		packs = append(packs, InstalledPack{
 			Name: r.Name, PackVersion: r.PackVersion, Source: r.Source, Pack: r.Pack,
-			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files),
+			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files), LostTo: r.LostTo,
 		})
 	}
 	for _, b := range broken {

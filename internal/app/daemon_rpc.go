@@ -123,7 +123,7 @@ func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string)
 		return
 	}
 	if d.overlayMgr != nil {
-		synced, syncErr := d.overlayMgr.ApplyThemePreset(resolved.ID, clockPresetFromTheme(resolved.Clock))
+		synced, syncErr := syncThemeClock(d.overlayMgr, resolved)
 		if syncErr == nil {
 			d.publishEvent(protocol.TopicOverlay, "theme_synced", synced)
 		}
@@ -146,7 +146,7 @@ func (d *daemonRuntime) syncThemeAnimations(ctx context.Context, resolved theme.
 		return
 	}
 	d.animMu.Lock()
-	rep, err := d.animSvc.ApplyThemePreset(ctx, resolved.ID, animPresetFromTheme(resolved.Anim), anim.ApplyOptions{Quiet: true})
+	rep, err := syncThemeAnim(ctx, d.animSvc, resolved)
 	d.animMu.Unlock()
 	if err == nil {
 		d.publishEvent(protocol.TopicAnim, "theme_synced", rep)

@@ -19,6 +19,11 @@ type fileVersion struct {
 	exists bool
 	data   []byte
 	mode   os.FileMode
+	// In a version from a snapshot: KaikiDE wrote it; the run left it as it
+	// was; the run was a pack's, which knows that for certain.
+	kaikiWrote bool
+	unchanged  bool
+	packRun    bool
 }
 
 func (v fileVersion) same(other fileVersion) bool {
@@ -86,6 +91,7 @@ func (h *runHistory) add(snapDir string) error {
 			h.receipts[entry.TargetPath] = receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before}
 			continue
 		}
+		before.unchanged, before.packRun = m.leftAsItWas(entry), entry.Pack != ""
 		h.earlier[entry.TargetPath] = append(h.earlier[entry.TargetPath], before)
 		if entry.WrittenSHA256 != "" {
 			h.written[entry.TargetPath] = append(h.written[entry.TargetPath], entry.WrittenSHA256)
@@ -110,24 +116,46 @@ func (s *Service) RecordWritten(snapshotID string) error {
 	if err != nil {
 		return err
 	}
+	m.Recorded = true
 	for i, entry := range m.Files {
 		if entry.Pack != "" {
 			continue // recorded before the run, which knew what it would write
 		}
-		now, err := readVersion(entry.TargetPath)
-		if err != nil || !now.exists {
+		sum, err := entry.outputNow(snapDir)
+		if err != nil {
+			m.Recorded = false // nobody can tell what the run did to this one
 			continue
 		}
-		if entry.Existed {
-			// A file the run did not get to is not its output.
-			before, err := os.ReadFile(filepath.Clean(filepath.Join(snapDir, entry.BackupRelPath)))
-			if err != nil || bytes.Equal(before, now.data) {
-				continue
-			}
-		}
-		m.Files[i].WrittenSHA256 = sha256Hex(now.data)
+		m.Files[i].WrittenSHA256 = sum
 	}
 	return writeManifest(snapDir, m)
+}
+
+// outputNow is the hash of what the run has just left in the file, "" when
+// there is no file or the run did not change it.
+func (e BackupEntry) outputNow(snapDir string) (string, error) {
+	now, err := readVersion(e.TargetPath)
+	if err != nil || !now.exists {
+		return "", err
+	}
+	before, err := e.before(snapDir)
+	if err != nil || (before.exists && bytes.Equal(before.data, now.data)) {
+		return "", err
+	}
+	return sha256Hex(now.data), nil
+}
+
+// leftAsItWas reports whether the run did not change the file of entry. A run
+// that was killed before it noted its output says nothing about its files; one
+// that noted any has gone through all of them, as KaikiDE 0.4 did without
+// setting Recorded.
+func (m SnapshotManifest) leftAsItWas(entry BackupEntry) bool {
+	if entry.WrittenSHA256 != "" {
+		return false
+	}
+	return entry.Pack != "" || m.Recorded || slices.ContainsFunc(m.Files, func(e BackupEntry) bool {
+		return e.Pack == "" && e.WrittenSHA256 != ""
+	})
 }
 
 func sha256Hex(data []byte) string {

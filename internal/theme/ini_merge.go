@@ -23,6 +23,10 @@ type iniDocSection struct {
 	lines []string
 }
 
+func (e targetEnv) mergeINIFile(path, fallbackContent string, updates []iniSection) error {
+	return e.guard.Carry(path, func() error { return mergeINIFile(path, fallbackContent, updates) })
+}
+
 func mergeINIFile(path, fallbackContent string, updates []iniSection) error {
 	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {

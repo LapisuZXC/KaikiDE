@@ -1,6 +1,7 @@
 package writeguard_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -199,4 +200,49 @@ func TestConcurrentGuardsMakeNoBackups(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// Carry follows a rewrite the user did not ask for, and only of KaikiDE's own
+// content: around an edit the file stays the user's.
+func TestCarryRecordsOnlyARewriteOfOwnContent(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	own := filepath.Join(dir, "kaiki")
+	path, ledger := filepath.Join(own, "anim.json"), filepath.Join(dir, "written.json")
+	guard := func() *writeguard.Guard { return writeguard.New(ledger, []string{own}) }
+	rewrite := func(body string) {
+		t.Helper()
+		if err := guard().Carry(path, func() error { write(t, path, body); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rewrite("created")
+	if !guard().Recorded(path) {
+		t.Error("a file the rewrite created is not recorded")
+	}
+	rewrite("rewritten")
+	if !guard().Recorded(path) {
+		t.Error("a rewrite of recorded content is not recorded")
+	}
+	write(t, path, "edited")
+	if guard().Recorded(path) {
+		t.Error("an edit counts as recorded")
+	}
+	rewrite("rewritten around the edit")
+	if guard().Recorded(path) {
+		t.Error("a rewrite claimed the user's edit")
+	}
+	if err := guard().Record(path, []byte("rewritten around the edit")); err != nil || !guard().Recorded(path) {
+		t.Errorf("Record did not take (%v)", err)
+	}
+
+	failed := errors.New("no space")
+	if err := guard().Carry(path, func() error { return failed }); !errors.Is(err, failed) {
+		t.Errorf("err = %v, want the rewrite's", err)
+	}
+	var none *writeguard.Guard
+	ran := false
+	if err := none.Carry(path, func() error { ran = true; return nil }); err != nil || !ran {
+		t.Errorf("without a guard: ran=%v err=%v", ran, err)
+	}
 }

@@ -54,6 +54,8 @@ type Receipt struct {
 	CreatedDirs []string `json:"created_dirs,omitempty"`
 	// ConfigSkipped are the config/<dir> directories the pack stayed out of.
 	ConfigSkipped []string `json:"config_skipped,omitempty"`
+	// LostTo are the packs that took files of this one over.
+	LostTo []string `json:"lost_to,omitempty"`
 }
 
 // File is one file a pack owns.

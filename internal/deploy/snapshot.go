@@ -67,6 +67,8 @@ type snapshotTarget struct {
 	sha256 string
 	// receipt marks the pack's own record.
 	receipt bool
+	// kaikiWrote is BackupEntry.KaikiWrote.
+	kaikiWrote bool
 }
 
 func plainTargets(paths []string) []snapshotTarget {
@@ -141,7 +143,7 @@ func removeCreatedDirs(dirs []string) {
 
 func backupTargetFile(filesDir string, idx int, target snapshotTarget) (BackupEntry, error) {
 	cleanTarget := filepath.Clean(target.path)
-	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt}
+	entry := BackupEntry{TargetPath: cleanTarget, WrittenSHA256: target.sha256, Pack: target.pack, Receipt: target.receipt, KaikiWrote: target.kaikiWrote}
 	info, err := os.Stat(cleanTarget)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -229,11 +231,12 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 	if err != nil {
 		return RollbackReport{}, err
 	}
-	if err := s.refuseUnderLaterRun(m); err != nil {
+	s.nameOldOwners(&m)
+	rep := RollbackReport{SnapshotID: m.ID, DryRun: dryRun}
+	if err := s.refuseUnderLaterRun(m, &rep); err != nil {
 		return RollbackReport{}, err
 	}
-	rep := RollbackReport{SnapshotID: m.ID, DryRun: dryRun}
-	receipts, err := s.restoreFiles(snapDir, m.Files, &rep)
+	receipts, err := s.restoreFiles(snapDir, m, &rep)
 	if err != nil {
 		return rep, err
 	}
@@ -262,22 +265,20 @@ func (s *Service) restoreSnapshot(snapshotID string, dryRun bool) (RollbackRepor
 
 // restoreFiles restores every file but the pack receipts, which it returns as
 // the steps still to do.
-func (s *Service) restoreFiles(snapDir string, entries []BackupEntry, rep *RollbackReport) ([]receiptStep, error) {
+func (s *Service) restoreFiles(snapDir string, m SnapshotManifest, rep *RollbackReport) ([]receiptStep, error) {
 	saved := s.savedPriors()
+	guard := s.packWriteGuard()
 	var receipts []receiptStep
-	for _, entry := range entries {
-		if entry.Receipt {
-			before, err := entry.before(snapDir)
-			if err != nil {
-				return nil, err
-			}
-			receipts = append(receipts, receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before})
-			continue
-		}
-		why, err := s.keepReason(snapDir, entry)
+	for _, entry := range m.Files {
+		before, err := entry.before(snapDir)
 		if err != nil {
 			return nil, err
 		}
+		if entry.Receipt {
+			receipts = append(receipts, receiptStep{pack: entry.Pack, path: entry.TargetPath, to: before})
+			continue
+		}
+		why := s.keepReason(guard, m, entry, before)
 		if why != "" {
 			rep.Actions = append(rep.Actions, ActionResult{
 				Name: "file", Status: "skipped", Path: entry.TargetPath, Detail: why + saved.hint(entry.TargetPath),
@@ -287,6 +288,10 @@ func (s *Service) restoreFiles(snapDir string, entries []BackupEntry, rep *Rollb
 		}
 		act, err := restoreEntry(snapDir, entry, rep.DryRun)
 		rep.Actions = append(rep.Actions, act)
+		if err == nil && entry.KaikiWrote && !rep.DryRun {
+			// The next theme switch has to know the file for KaikiDE's again.
+			err = guard.Record(entry.TargetPath, before.data)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -305,7 +310,7 @@ func (e BackupEntry) before(snapDir string) (fileVersion, error) {
 		return fileVersion{}, nil
 	}
 	data, err := os.ReadFile(filepath.Clean(filepath.Join(snapDir, e.BackupRelPath)))
-	return fileVersion{exists: true, data: data, mode: os.FileMode(e.Mode)}, err
+	return fileVersion{exists: true, data: data, mode: os.FileMode(e.Mode), kaikiWrote: e.KaikiWrote}, err
 }
 
 func restoreEntry(snapDir string, entry BackupEntry, dryRun bool) (ActionResult, error) {

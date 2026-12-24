@@ -224,11 +224,12 @@ func (s *Service) planConfigModule(rootReal string, active map[string]string, re
 }
 
 func (s *Service) capturePackSnapshot(label string, ops []packOp, claim *packClaim, rep *PackReport) error {
+	guard := s.packWriteGuard()
 	targets := make([]snapshotTarget, 0, len(ops)+1)
 	for _, op := range ops {
 		target := snapshotTarget{path: op.dst}
 		if sum, owned := claim.written[op.dst]; owned {
-			target.pack, target.sha256 = claim.rec.Name, sum
+			target.pack, target.sha256, target.kaikiWrote = claim.rec.Name, sum, guard.Recorded(op.dst)
 		}
 		targets = append(targets, target)
 	}
@@ -244,7 +245,7 @@ func (s *Service) capturePackSnapshot(label string, ops []packOp, claim *packCla
 	if err != nil {
 		return err
 	}
-	rep.SnapshotID = snapID
+	rep.SnapshotID, claim.snapshotID = snapID, snapID
 	return nil
 }
 
@@ -591,6 +592,9 @@ func (s *Service) executePackOps(ops []packOp, dryRun bool, rep *PackReport) err
 			act.Detail = op.effect(payload)
 			act.Status, err = writePackOp(guard, op, payload, dryRun, rep)
 		}
+		if err == nil && !dryRun && s.isSettingsFile(op) {
+			err = guard.Record(op.dst, payload)
+		}
 		if err != nil {
 			act.Status, act.Error = "failed", err.Error()
 			rep.Actions = append(rep.Actions, act)
@@ -641,6 +645,13 @@ func writePackOp(guard *writeguard.Guard, op packOp, payload []byte, dryRun bool
 		return "", err
 	}
 	return "applied", nil
+}
+
+// isSettingsFile picks the files KaikiDE itself rewrites in its own directory,
+// anim.json at every theme switch for one. The guard does not record what it
+// writes there, and a rollback has to tell such a rewrite from the user's edit.
+func (s *Service) isSettingsFile(op packOp) bool {
+	return op.owned() && filepath.Dir(op.dst) == filepath.Join(s.deps.ConfigDir, "kaiki")
 }
 
 // packWriteGuard keeps a config the user wrote as <file>.kaiki-backup before a

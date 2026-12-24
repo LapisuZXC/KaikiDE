@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -57,7 +58,7 @@ func TestRunCLIPackListShowsInstalledPacks(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &packs); code != 0 || err != nil || len(packs) != 2 {
 		t.Fatalf("json list = (%d, %q): %v", code, out, err)
 	}
-	if want := (deploy.InstalledPack{Name: "kaiki-jp", PackVersion: "0.1.0", Source: repo, Pack: "jp", Status: "installed", Enabled: true, Files: 3}); packs[1] != want {
+	if want := (deploy.InstalledPack{Name: "kaiki-jp", PackVersion: "0.1.0", Source: repo, Pack: "jp", Status: "installed", Enabled: true, Files: 3}); !reflect.DeepEqual(packs[1], want) {
 		t.Errorf("json list = %+v, want %+v", packs[1], want)
 	}
 
@@ -175,5 +176,51 @@ func TestPackApplyIsQuietWithoutASession(t *testing.T) {
 	pack := appPack(t, "lua", map[string]string{"wm/hypr/user.d/a.lua": "-- a\n"})
 	if code, _, stderr := runPackCLI(t, "", false, "apply", "--yes", pack); code != 0 || stderr != "" {
 		t.Errorf("apply = (%d, %q), want success and no message", code, stderr)
+	}
+}
+
+// A theme switch rewrites anim.json, overlay.json and the files of its
+// targets. None of that is the user's edit, so undoing the pack restores what
+// was there before it; an edit by hand is kept through any number of switches.
+func TestRollbackAfterAThemeSwitch(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		home := isolateThemeHome(t)
+		cfg := filepath.Join(home, ".config")
+		run := func(args ...string) string {
+			t.Helper()
+			var out, stderr bytes.Buffer
+			if code := app.RunCLI(context.Background(), args, &out, &stderr); code != 0 {
+				t.Fatalf("%v: code=%d stderr=%q", args, code, stderr.String())
+			}
+			return out.String()
+		}
+		anim := filepath.Join(cfg, "kaiki", "anim.json")
+		clock := filepath.Join(cfg, "kaiki", "overlay.json")
+		mustWriteAppFile(t, anim, `{"preset":"calm"}`)
+		mustWriteAppFile(t, clock, `{"clock":{"enabled":false}}`)
+		pack := appPack(t, "p", map[string]string{"wm/anim.json": `{"preset":"fast"}`, "wm/overlay.json": `{"clock":{"enabled":true}}`})
+		run("pack", "apply", "--yes", pack)
+		run("theme", "switch", "yomi")
+		run("theme", "switch", "kage")
+		if raw, _ := os.ReadFile(filepath.Clean(anim)); string(raw) == `{"preset":"fast"}` {
+			t.Fatal("the switch did not rewrite anim.json; the test shows nothing")
+		}
+		args := []string{"deploy", "rollback"}
+		if all {
+			args = append(args, "--all", "--yes")
+		}
+		out := run(args...)
+		for path, want := range map[string]string{anim: `{"preset":"calm"}`, clock: `{"clock":{"enabled":false}}`} {
+			if raw, _ := os.ReadFile(filepath.Clean(path)); string(raw) != want {
+				t.Errorf("all=%v: %s = %q, want %q\n%s", all, path, raw, want, out)
+			}
+		}
+
+		run("pack", "apply", "--yes", pack)
+		mustWriteAppFile(t, anim, `{"preset":"calm","by":"hand"}`)
+		run("theme", "switch", "yomi")
+		if out := run(args...); !strings.Contains(out, anim+" (changed since") {
+			t.Errorf("all=%v: a hand edit was not kept after a switch:\n%s", all, out)
+		}
 	}
 }

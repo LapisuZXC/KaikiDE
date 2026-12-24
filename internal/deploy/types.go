@@ -329,6 +329,9 @@ type BackupEntry struct {
 	// Receipt is set. Empty for files that are shared or not a pack's.
 	Pack    string `json:"pack,omitempty"`
 	Receipt bool   `json:"receipt,omitempty"`
+	// KaikiWrote says the write ledger knew the file, as it was before the run,
+	// for KaikiDE's own output.
+	KaikiWrote bool `json:"kaiki_wrote,omitempty"`
 }
 
 // SnapshotManifest stores the reversible state captured before a deploy apply run.
@@ -342,4 +345,7 @@ type SnapshotManifest struct {
 	// CreatedDirs are the directories that did not exist before the run,
 	// deepest first; rollback removes those that are empty again.
 	CreatedDirs []string `json:"created_dirs,omitempty"`
+	// Recorded says the run got as far as noting what it wrote: from then on a
+	// file without WrittenSHA256 is one the run left as it was.
+	Recorded bool `json:"recorded,omitempty"`
 }

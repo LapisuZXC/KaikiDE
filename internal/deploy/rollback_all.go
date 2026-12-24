@@ -146,7 +146,7 @@ func (s *Service) planFileUndo(guard *writeguard.Guard, h runHistory, path strin
 		return step
 	}
 	wrote := func(v fileVersion) bool { return s.wrote(h, path, v) }
-	to, users := undoTarget(now, h.earlier[path], wrote(now) || s.ledgerOwns(guard, path), wrote)
+	to, users := undoTarget(now, h.earlier[path], wrote(now) || s.ledgerOwns(guard, path) || guard.Recorded(path), wrote)
 	step.to, step.write = to, !to.same(now)
 	if users {
 		step.kept = "changed since KaikiDE wrote it"
@@ -168,13 +168,37 @@ func undoTarget(now fileVersion, earlier []fileVersion, ours bool, wrote func(fi
 		return now, false
 	}
 	to = now
-	for _, before := range earlier {
+	last := len(earlier) - 1
+	for i, before := range earlier {
 		same := to.same(before)
-		if !ours && !same {
+		switch {
+		case !ours && !same:
 			return to, true
+		case !same && before.unchanged:
+			// Something else, such as the undo of a run below it, has changed
+			// the file since: this run has nothing to take back.
+			continue
+		case before.adopted(i == last):
+			// It was there, just so, before the first pack that has it.
+			return before, false
 		}
-		to, ours = before, (ours && same) || wrote(before)
+		to, ours = before, before.isOurs(ours && same, i == last, wrote)
 	}
+	return endOfHistory(to, ours)
+}
+
+// adopted says the first run that touched the file was a pack that found it there
+// as its own version.
+func (v fileVersion) adopted(oldest bool) bool { return oldest && v.unchanged && v.packRun }
+
+// isOurs reports whether v is KaikiDE's output. What the ledger said of the
+// oldest version is not used: with no run below it, that is where to stop.
+func (v fileVersion) isOurs(sameAsOurs, oldest bool, wrote func(fileVersion) bool) bool {
+	return sameAsOurs || wrote(v) || (v.kaikiWrote && !oldest)
+}
+
+// endOfHistory answers for undoTarget when no version stopped it.
+func endOfHistory(to fileVersion, ours bool) (fileVersion, bool) {
 	if ours { // no file, or the oldest snapshot was taken over an earlier install
 		return fileVersion{}, false
 	}
