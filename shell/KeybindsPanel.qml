@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 
-// The keybind board (SUPER + /): every bind at once, in columns of groups. A
-// search dims what does not match and moves nothing, so a key keeps the place
-// the eye has learned.
+// The keybind board (SUPER + /): every bind at once, in columns of groups, or
+// one group by its tab. A search dims what does not match and moves nothing,
+// so a key keeps the place the eye has learned.
 ColumnLayout {
     id: panel
 
@@ -33,12 +33,18 @@ ColumnLayout {
 
     // [{ title, first, rows }]: neighbours that share a group.
     readonly property var groups: grouped(entries, 0)
+    // The group whose tab is open, or "" for all of them. A search covers every
+    // group whatever the tab, so that a match is never hidden; the tab is back
+    // when the field is empty.
+    readonly property string tab: shellRoot.keybindsGroup
+    readonly property var tabGroup: groups.find(function(g) { return g.title === tab; }) || null
+    readonly property var shownGroups: shownQuery === "" && tabGroup ? [tabGroup] : groups
     readonly property var extraGroups: grouped(extras, entries.length)
     readonly property int columnGap: 24
     readonly property int columnCount: columnsThatFit(board.width, actionMetrics.height, keyMetrics.height)
     readonly property real columnWidth: columnCount === 1 ? Math.min(board.width - 8, 560)
         : (board.width - 8 - (columnCount - 1) * columnGap) / columnCount
-    readonly property var columns: balanced(groups, columnCount, columnWidth, actionMetrics.height)
+    readonly property var columns: balanced(shownGroups, columnCount, columnWidth, actionMetrics.height)
 
     readonly property bool nothingFound: !failed && loaded && shownQuery !== "" && hitCount === 0
     readonly property bool failed: !kaiki.connected || loadError !== ""
@@ -95,7 +101,7 @@ ColumnLayout {
             return keys + Math.min(action, 22 * letter);
         }).sort(function(a, b) { return a - b; });
         var need = Math.max(least, usual[Math.floor(0.85 * (usual.length - 1))]);
-        return Math.max(1, Math.min(3, groups.length, Math.floor((width - 8 + columnGap) / (need + columnGap))));
+        return Math.max(1, Math.min(3, shownGroups.length, Math.floor((width - 8 + columnGap) / (need + columnGap))));
     }
 
     // An estimate: only the split into columns uses it.
@@ -174,7 +180,8 @@ ColumnLayout {
         hitCount = list.length;
         shownQuery = query;
         if (list.length === 0) {
-            selectedIdx = Math.min(selectedIdx, Math.max(0, entries.length - 1));
+            var open = stops();
+            if (open.length > 0 && open.indexOf(selectedIdx) < 0) select(open[0]);
             return;
         }
         // kaikid ranks the answer, so its first row is the best one.
@@ -189,11 +196,29 @@ ColumnLayout {
         return shownQuery === "" || hits[entry.id] === true;
     }
 
-    // The rows the keyboard stops at: all of them, or what a search found.
+    function onTab(index) {
+        return shownQuery !== "" || !tabGroup || (index >= tabGroup.first && index < tabGroup.first + tabGroup.rows.length);
+    }
+
+    // The rows the keyboard stops at: those of the open tab, or what a search found.
     function stops() {
         var out = [];
-        for (var i = 0; i < rowCount; i++) if (matches(entryAt(i))) out.push(i);
+        for (var i = 0; i < rowCount; i++) if (onTab(i) && matches(entryAt(i))) out.push(i);
         return out;
+    }
+
+    function openTab(title) {
+        shellRoot.keybindsGroup = title;
+        // An emptied field asks for nothing: the answer is known.
+        if (searchInput.text !== "") searchInput.clear();
+        var open = stops();
+        if (open.length > 0) select(open[0]);
+    }
+
+    function stepTab(delta) {
+        var titles = [""].concat(groups.map(function(g) { return g.title; }));
+        var here = tabGroup ? titles.indexOf(tab) : 0;
+        openTab(titles[(here + delta + titles.length) % titles.length]);
     }
 
     function select(index) {
@@ -260,8 +285,9 @@ ColumnLayout {
         // With text in the field these two move its cursor.
         case Qt.Key_Left: if (searchInput.text !== "") return; jump(-1, 0); break;
         case Qt.Key_Right: if (searchInput.text !== "") return; jump(1, 0); break;
-        case Qt.Key_Tab: stepGroup(1); break;
-        case Qt.Key_Backtab: stepGroup(-1); break;
+        // A search spans the groups, so there Tab goes from one with a match to the next.
+        case Qt.Key_Tab: if (shownQuery !== "") stepGroup(1); else stepTab(1); break;
+        case Qt.Key_Backtab: if (shownQuery !== "") stepGroup(-1); else stepTab(-1); break;
         case Qt.Key_PageUp: jump(0, -1); break;
         case Qt.Key_PageDown: jump(0, 1); break;
         case Qt.Key_Home: all = stops(); if (all.length > 0) select(all[0]); break;
@@ -330,11 +356,35 @@ ColumnLayout {
             anchors.verticalCenter: parent.verticalCenter
             visible: panel.entries.length > 0
             textFormat: Text.PlainText
-            text: panel.shownQuery === "" ? panel.entries.length + (panel.entries.length === 1 ? " bind" : " binds")
+            readonly property int shown: panel.tabGroup ? panel.tabGroup.rows.length : panel.entries.length
+            text: panel.shownQuery === "" ? shown + (shown === 1 ? " bind" : " binds")
                                           : panel.hitCount + " of " + panel.rowCount
             color: kaiki.noteColor
             font.family: kaiki.fontUI
             font.pixelSize: 11
+        }
+    }
+
+    // One tab a group, and one for the whole board.
+    Flow {
+        Layout.fillWidth: true
+        visible: panel.groups.length > 1
+        spacing: 6
+
+        Repeater {
+            model: [""].concat(panel.groups.map(function(g) { return g.title; }))
+            delegate: SettingButton {
+                required property string modelData
+                kaiki: panel.kaiki
+                settingFocusable: false
+                label: modelData === "" ? "All" : modelData
+                on: panel.shownQuery !== "" || !panel.tabGroup ? modelData === "" : panel.tab === modelData
+                implicitHeight: 26
+                onClicked: {
+                    panel.openTab(modelData);
+                    searchInput.forceActiveFocus();
+                }
+            }
         }
     }
 
@@ -538,7 +588,7 @@ ColumnLayout {
             id: hintText
             Layout.alignment: Qt.AlignRight | Qt.AlignBottom
             textFormat: Text.PlainText
-            text: (searchInput.text === "" ? "↑↓←→ move" : "↑↓ next match") + " · Tab next group · Esc close"
+            text: (searchInput.text !== "" ? "↑↓ next match" : panel.columnCount > 1 ? "↑↓←→ move" : "↑↓ move") + " · Tab next group · Esc close"
             color: kaiki.noteColor
             font.family: kaiki.fontUI
             font.pixelSize: 11

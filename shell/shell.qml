@@ -13,13 +13,15 @@ ShellRoot {
         calendar:  { title: "Calendar & Pomodoro", width: 840, height: 520, source: "CalendarPanel.qml" },
         settings:  { title: "Settings",            width: 900, height: 620, source: "SettingsHub.qml" },
         theme:     { title: "Theme Selector",      width: 480, height: 440, source: "ThemePanel.qml" },
-        keybinds:  { title: "Keybind Reference",   width: 1040, height: 680, source: "KeybindsPanel.qml" },
+        keybinds:  { title: "Keybind Reference",   width: 1040, height: 716, source: "KeybindsPanel.qml" },
         clip:      { title: "Clipboard History",   width: 680, height: 460, source: "ClipPanel.qml" }
     })
 
     // The settings hub's section, kept here because the hub itself is
     // unloaded when it closes: it reopens on the section last used.
     property string settingsSection: "wallpapers"
+    // The open tab of the keybind board, kept while the shell runs.
+    property string keybindsGroup: ""
 
     // Panel names the IPC took before: the settings hub was `wallpaper`, and
     // keybinds, bar configs and scripts that call it by that name keep working.
