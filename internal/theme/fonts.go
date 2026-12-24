@@ -482,6 +482,8 @@ func fontTargets() []target {
 		fontconfigTarget{},
 		obsidianTarget{},
 		readersTarget{},
+		learnHarnessTarget{},
+		telegramRestartTarget{},
 	}
 }
 

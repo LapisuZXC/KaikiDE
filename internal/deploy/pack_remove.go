@@ -217,7 +217,7 @@ func (s *Service) noteTargets(rem *removal, rep *RemoveReport) {
 	if i < 0 {
 		return
 	}
-	plans, err := s.planTargets([]packOp{{name: packTargetsOp, src: path}})
+	plans, _, err := s.planTargets([]packOp{{name: packTargetsOp, src: path}})
 	if err != nil {
 		return // a file that does not parse had no targets
 	}

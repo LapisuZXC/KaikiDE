@@ -267,6 +267,7 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	formatPackDropped(w, rep)
 	formatPackBuiltinTargets(w, rep)
 	formatPackTargets(w, rep)
+	formatPackFontApps(w, rep)
 	formatPackPlugins(w, rep)
 	for _, note := range rep.Notes {
 		_, _ = fmt.Fprintf(w, "Note: %s\n", note)

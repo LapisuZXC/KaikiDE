@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 // ErrInvalid reports a malformed targets.json or an unusable target in it.
@@ -24,11 +26,38 @@ type Spec struct {
 	ReloadCmd []string `json:"reload_cmd,omitempty"`
 }
 
-// File is targets.json: switches for the built-in targets and the targets the
-// user declares.
+// FontApp is a program that asks for fonts by name and is given the theme's.
+type FontApp struct {
+	// Program is the file name of the program's real executable.
+	Program string `json:"program"`
+	// UI and Mono name fonts this program asks for beyond the common ones.
+	UI   []string `json:"ui,omitempty"`
+	Mono []string `json:"mono,omitempty"`
+}
+
+// Check says why the entry cannot be used.
+func (a FontApp) Check() error {
+	if !isPlainName(a.Program) || strings.Contains(a.Program, "/") {
+		return fmt.Errorf("%w: font_apps: program %q must be the file name of an executable", ErrInvalid, a.Program)
+	}
+	for _, family := range slices.Concat(a.UI, a.Mono) {
+		if !isPlainName(family) {
+			return fmt.Errorf("%w: font_apps: %s: font name %q", ErrInvalid, a.Program, family)
+		}
+	}
+	return nil
+}
+
+func isPlainName(s string) bool {
+	return strings.TrimSpace(s) != "" && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// File is targets.json: switches for the built-in targets, the targets the
+// user declares, and the programs whose fonts follow the theme.
 type File struct {
-	Builtin map[string]bool `json:"builtin"`
-	Targets []Spec          `json:"targets"`
+	Builtin  map[string]bool `json:"builtin"`
+	Targets  []Spec          `json:"targets"`
+	FontApps []FontApp       `json:"font_apps"`
 }
 
 // Parse reads the content of a targets.json.

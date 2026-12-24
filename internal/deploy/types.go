@@ -212,6 +212,8 @@ type PackReport struct {
 	// brought and nothing else needs.
 	DroppedPackages    []string `json:"dropped_packages,omitempty"`
 	DroppedAURPackages []string `json:"dropped_aur_packages,omitempty"`
+	// FontApps are the programs that file gives the theme's fonts to.
+	FontApps []string `json:"font_apps,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
 	Notes []string `json:"notes,omitempty"`
 	// PackNotes are the "notes" of pack.json: the pack author's words, kept

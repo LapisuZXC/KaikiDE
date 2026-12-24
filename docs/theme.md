@@ -11,7 +11,7 @@ flowchart LR
     UserThemes["~/.config/kaiki/themes/*.json\n~/.config/kaiki/templates/*.tmpl\n~/.config/kaiki/targets.json\n~/.config/kaiki/theme.json"] --> Theme
     Theme --> WCAG["platform/wcag"]
     Theme --> REN["renameio/v2"]
-    Theme -->|"Target (internal seam, parallel)"| Targets["19 targets: hyprland · hyprlock · waybar · swaync · rofi\nkitty · tmux · neovim · shell\ngtk · qt · fontconfig · obsidian · firefox\nchromium · telegram · readers · wallpaper · login\n+ declarative targets.json"]
+    Theme -->|"Target (internal seam, parallel)"| Targets["21 targets: hyprland · hyprlock · waybar · swaync · rofi\nkitty · tmux · neovim · shell\ngtk · qt · fontconfig · obsidian · firefox\nchromium · telegram · telegram-restart · learnharness · readers · wallpaper · login\n+ declarative targets.json"]
     Targets --> Hypr["platform/hypripc"]
     Targets --> Kitty["platform/kittyipc"]
 ```
@@ -79,11 +79,13 @@ The settings hub shows each cursor theme by its own cursors, and Qt cannot load 
 
 ## Optional app targets
 
-Three built-in targets are off until you switch them on, because they go beyond KaikiDE's own configs:
+Five built-in targets are off until you switch them on, because they go beyond KaikiDE's own configs:
 
 - **`obsidian`** writes `snippets/kaiki.css` and edits `appearance.json` (theme, accent, enabled snippets) in every vault listed in `~/.config/obsidian/obsidian.json`.
 - **`telegram`** writes `~/.cache/kaiki/telegram/kaiki.tdesktop-theme`, which you then open in Telegram Desktop to apply.
 - **`chromium`** writes an unpacked theme extension to `~/.cache/kaiki/chromium-theme/`, which you then load from `chrome://extensions`.
+- **`learnharness`** writes the plugin `kaiki-font` into `~/.config/LearnHarness/data/plugins/` ([below](#fonts-in-other-apps)).
+- **`telegram-restart`** restarts a running Telegram Desktop when the theme's font changes ([below](#fonts-in-other-apps)).
 
 Switch them on in `~/.config/kaiki/targets.json`, under `builtin`:
 
@@ -93,13 +95,36 @@ Switch them on in `~/.config/kaiki/targets.json`, under `builtin`:
 }
 ```
 
-[`examples/targets.json`](examples/targets.json) is a complete file with the three switches and one declared target; it needs your own `~/.config/kaiki/templates/btop.theme.tmpl`.
+[`examples/targets.json`](examples/targets.json) is a complete file with these switches, one program under `font_apps` and one declared target; it needs your own `~/.config/kaiki/templates/btop.theme.tmpl`.
 
 - **Every built-in target has a switch.** The other fifteen are on by default; `"waybar": false` (or any other name from the diagram above) makes KaikiDE leave that app alone.
 - **A target that is off writes nothing.** `kaiki theme switch` lists it as `[skipped] obsidian (off in targets.json)`; the JSON report carries `"detail": "off in targets.json"`. A font change (`kaiki theme fonts set`) skips it too. Files written while it was on are left as they are.
 - **Switching a target on does not install the app.** A target whose app is missing is still skipped.
 - **A name `builtin` does not know is an error.** The switch reports a failed `targets.json` entry naming it, and the rest of the file still applies. A file that does not parse fails the same way and leaves every switch at its default.
-- **Packs can carry the file.** `targets.json` travels in a config pack as `apps/targets.json`, and the plan of `kaiki pack apply` lists the output and the command of every target in it, and every built-in target it switches on or off for you ([`deploy.md`](deploy.md)).
+- **Packs can carry the file.** `targets.json` travels in a config pack as `apps/targets.json`, and the plan of `kaiki pack apply` lists the output and the command of every target in it, and every built-in target it switches on or off for you, and every program under `font_apps` ([`deploy.md`](deploy.md)).
+
+## Fonts in other apps
+
+GTK and Qt apps get the theme's fonts from their toolkit, and any app that asks for `sans-serif`, `system-ui` or `monospace` gets them from fontconfig. An app that names a font (`Segoe UI`, `Roboto`, `Consolas`) needs a line in `~/.config/kaiki/targets.json`:
+
+```json
+{
+  "font_apps": [
+    { "program": "Pritunl" },
+    { "program": "SomeApp", "ui": ["Its Own Sans"], "mono": ["Its Own Mono"] }
+  ]
+}
+```
+
+- **What it does.** `fontconfig/conf.d/98-kaiki-apps.conf` gives these programs the theme's fonts in place of the commonly named ones and of those in `ui` and `mono`. The file is rewritten at every theme switch and font change; a program taken off the list loses its rule.
+- **`program` is the file name of the running executable**, in its exact case: `readlink /proc/<pid>/exe` shows it. Apps that run on the system's Electron all share the name `electron`.
+- **Restart the app** to see a new font: programs read fontconfig when they start.
+- **It cannot reach a font the app brings with it.** Such an app needs support of its own, as LearnHarness has.
+- **Leave out PDF viewers, office suites and browsers.** Their documents and pages name fonts too and would be shown with the wrong ones.
+
+**LearnHarness** brings its own fonts. Set `"learnharness": true` under `builtin`, switch the theme once, then open **Settings → Community plugins** in LearnHarness, leave its restricted mode if it is on (that allows every community plugin you enable), refresh the list and enable **Kaiki font**. From then on a new font shows as soon as its window gets the focus.
+
+**Telegram** reads its font only when it starts, and only with the system font chosen in its settings. With `"telegram-restart": true` KaikiDE quits a running Telegram and starts it again in the tray when the theme's text font changes, and once after you set the switch. A call or an upload in progress is cut off, which is why it is off by default. A Telegram that is not running stays closed.
 
 ## Commands
 
