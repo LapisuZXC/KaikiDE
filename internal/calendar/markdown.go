@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,10 @@ func LoadVaultDayItems(v Vault, day string) ([]DayItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readDayItems(path)
+}
+
+func readDayItems(path string) ([]DayItem, error) {
 	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -48,25 +53,46 @@ func (s *Service) MonthMarkers(ctx context.Context, year, month int) (map[int]Da
 	if err != nil {
 		return nil, err
 	}
-	dir, err := DailyFolderPath(v)
+	paths, err := newNotePaths(v)
 	if err != nil {
 		return nil, err
 	}
 	// A folder that cannot be read is an error, not a month without notes.
-	if _, err := os.ReadDir(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := checkReadableDir(paths.dir); err != nil {
 		return nil, fmt.Errorf("read daily dir: %w", err)
 	}
-	return monthMarkers(ctx, v, year, time.Month(month)), nil
+	return monthMarkers(ctx, paths, year, time.Month(month)), nil
+}
+
+// checkReadableDir asks for one name only: a vault can keep thousands of notes
+// in the folder. A missing folder is fine, its first note creates it.
+func checkReadableDir(dir string) error {
+	f, err := os.Open(filepath.Clean(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
 }
 
 // monthMarkers asks for each day's note instead of listing the folder: a daily
 // note format can spread a month over subfolders, and only the way from a day
 // to its file is known for every format. A note that cannot be read has no marker.
-func monthMarkers(ctx context.Context, v Vault, year int, month time.Month) map[int]DayMarker {
+func monthMarkers(ctx context.Context, paths *notePaths, year int, month time.Month) map[int]DayMarker {
 	markers := make(map[int]DayMarker)
 	for d := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC); d.Month() == month; d = d.AddDate(0, 0, 1) {
 		_, op := trace.Start(ctx, "calendar", "read-day")
-		items, err := LoadVaultDayItems(v, d.Format("2006-01-02"))
+		var items []DayItem
+		path, err := paths.find(d)
+		if err == nil {
+			items, err = readDayItems(path)
+		}
 		op.End(err)
 		if err == nil && len(items) > 0 {
 			markers[d.Day()] = summarizeMarkers(items)

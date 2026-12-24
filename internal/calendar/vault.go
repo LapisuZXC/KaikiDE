@@ -223,35 +223,16 @@ func DailyNotePath(v Vault, day string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir, err := DailyFolderPath(v)
+	paths, err := newNotePaths(v)
 	if err != nil {
 		return "", err
 	}
-	isoPath, err := safeNotePath(v, dir, day)
-	if err != nil {
-		return "", err
-	}
-	name, ok := dailyNoteName(v.DailyFormat, date)
-	if !ok {
-		return isoPath, nil
-	}
-	if _, err := os.Stat(isoPath); err == nil {
-		return isoPath, nil
-	}
-	return safeNotePath(v, dir, name)
-}
-
-func safeNotePath(v Vault, dir, name string) (string, error) {
-	full := filepath.Join(dir, name+".md")
-	if err := verifySafeContainedPath(filepath.Clean(v.Path), full); err != nil {
-		return "", err
-	}
-	return full, nil
+	return paths.find(date)
 }
 
 func verifySafeContainedPath(root, target string) error {
 	if !isContainedWithin(root, target) {
-		return fmt.Errorf("%w: %q escapes vault root or touches _private", ErrUnsafePath, target)
+		return unsafePathError(target)
 	}
 	resolvedRoot, err := resolveDeepestSymlinks(root)
 	if err != nil {
@@ -262,7 +243,7 @@ func verifySafeContainedPath(root, target string) error {
 		return fmt.Errorf("%w: resolve target path: %w", ErrUnsafePath, err)
 	}
 	if !isContainedWithin(resolvedRoot, resolvedTarget) {
-		return fmt.Errorf("%w: symlink %q escapes vault root or touches _private", ErrUnsafePath, target)
+		return unsafeLinkError(target)
 	}
 	return nil
 }
@@ -294,11 +275,13 @@ func resolveDeepestSymlinks(path string) (string, error) {
 	}
 }
 
+const isoDay = "2006-01-02"
+
 func parseISODate(day string) (time.Time, error) {
 	if len(day) != 10 {
 		return time.Time{}, fmt.Errorf("%w: %q (want YYYY-MM-DD)", ErrInvalidDate, day)
 	}
-	t, err := time.Parse("2006-01-02", day)
+	t, err := time.Parse(isoDay, day)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("%w: %q: %w", ErrInvalidDate, day, err)
 	}

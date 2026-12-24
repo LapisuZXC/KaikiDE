@@ -59,31 +59,51 @@ func ordinal(n int) string {
 	return strconv.Itoa(n) + suffix
 }
 
-// dailyNoteName is the path of a day's note below the Daily Notes folder,
-// without ".md", as Obsidian names it for the given format. ok is false for a
-// format kaiki cannot follow to the letter: one with a token it does not map,
-// one that gives several days the same note, or one that leaves the folder.
-func dailyNoteName(format string, day time.Time) (name string, ok bool) {
-	var b strings.Builder
+// dailyFormat is a vault's daily note format, taken apart once for all the days
+// it names.
+type dailyFormat struct {
+	parts []func(time.Time) string
+	// ok is false for a format kaiki cannot follow to the letter: one with a
+	// token it does not map, or one that gives several days the same note.
+	ok bool
+}
+
+func parseDailyFormat(format string) dailyFormat {
+	var parts []func(time.Time) string
+	text := func(s string) { parts = append(parts, func(time.Time) string { return s }) }
 	tokens := momentTokens()
 	used := make(map[string]bool)
 	for _, m := range momentTokenRe.FindAllStringSubmatch(format, -1) {
 		switch literal, token, other := m[1], m[2], m[3]; {
 		case literal != "":
-			b.WriteString(literal[1 : len(literal)-1])
+			text(literal[1 : len(literal)-1])
 		case token != "":
 			render, known := tokens[token]
 			if !known {
-				return "", false
+				return dailyFormat{}
 			}
 			used[token] = true
-			b.WriteString(render(day))
+			parts = append(parts, render)
 		default:
-			b.WriteString(other)
+			text(other)
 		}
 	}
+	return dailyFormat{parts: parts, ok: namesOneDay(used)}
+}
+
+// note is the path of a day's note below the Daily Notes folder, without
+// ".md", as Obsidian names it. ok is also false for a name that leaves the
+// folder.
+func (f dailyFormat) note(day time.Time) (name string, ok bool) {
+	if !f.ok {
+		return "", false
+	}
+	var b strings.Builder
+	for _, part := range f.parts {
+		b.WriteString(part(day))
+	}
 	name = strings.Trim(strings.TrimSpace(b.String()), "/")
-	return name, namesOneDay(used) && isSafeRelativeFolder(name)
+	return name, isSafeRelativeFolder(name)
 }
 
 func namesOneDay(used map[string]bool) bool {
