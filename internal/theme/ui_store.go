@@ -297,7 +297,7 @@ func (s *Service) clearThemeUIOverride(themeID string) error {
 		return nil
 	}
 	delete(store.Themes, themeID)
-	return s.saveUIStore(store)
+	return newWriteGuard(s.deps).Carry(s.deps.UIFile, func() error { return s.saveUIStore(store) })
 }
 
 // uiOverrideCursors names the cursor themes that entries of themes other than

@@ -118,6 +118,53 @@ func (g *Guard) Owns(path string) bool {
 	return err == nil && g.ownedLocked(path, existing)
 }
 
+// Recorded reports whether the file at path holds exactly what the ledger says
+// KaikiDE last wrote there. Unlike Owns it takes no directory and no marker for
+// an answer, so an edit is seen in KaikiDE's own directories too.
+func (g *Guard) Recorded(path string) bool {
+	existing, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.recordedLocked(path, sha256Hex(existing))
+}
+
+// Record notes data as what KaikiDE wrote at path. Write does it itself, except
+// in KaikiDE's own directories.
+func (g *Guard) Record(path string, data []byte) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	defer g.lockLedger()()
+	return g.recordLocked(path, data)
+}
+
+// Carry runs rewrite, which changes the file at path without the user asking
+// for that change (a theme switch brings anim.json in line). If KaikiDE wrote
+// what was there, or nothing was, the result is recorded as its own. An edit of
+// the user's stays unrecorded, however often the file is rewritten around it.
+//
+// No lock is held while rewrite runs: it may take locks of its own. A nil Guard
+// only runs it.
+func (g *Guard) Carry(path string, rewrite func() error) error {
+	if g == nil {
+		return rewrite()
+	}
+	_, statErr := os.Lstat(path)
+	ours := errors.Is(statErr, os.ErrNotExist) || g.Recorded(path)
+	err := rewrite()
+	if !ours {
+		return err
+	}
+	// Also after a failure: the file may have been written before it.
+	data, readErr := os.ReadFile(filepath.Clean(path))
+	if readErr != nil || g.Recorded(path) {
+		return err
+	}
+	return errors.Join(err, g.Record(path, data))
+}
+
 // TakeBackups returns the backups made so far, sorted, and forgets them. A
 // nil Guard made none.
 func (g *Guard) TakeBackups() []string {
@@ -154,7 +201,14 @@ func (g *Guard) isOwnDir(path string) bool {
 }
 
 func (g *Guard) ownedLocked(path string, existing []byte) bool {
-	sum := sha256Hex(existing)
+	if g.recordedLocked(path, sha256Hex(existing)) {
+		return true
+	}
+	_, known := g.ledger[path]
+	return !known && hasGeneratedMarker(existing)
+}
+
+func (g *Guard) recordedLocked(path, sum string) bool {
 	if g.ledger[path] == sum {
 		return true
 	}
@@ -163,10 +217,7 @@ func (g *Guard) ownedLocked(path string, existing []byte) bool {
 	if g.ledgerPath != "" {
 		g.ledger = readLedger(g.ledgerPath)
 	}
-	if known, ok := g.ledger[path]; ok {
-		return known == sum
-	}
-	return hasGeneratedMarker(existing)
+	return g.ledger[path] == sum
 }
 
 // lockLedger keeps other processes out from the look at a file until the ledger

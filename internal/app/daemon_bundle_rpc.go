@@ -113,11 +113,11 @@ func (d *daemonRuntime) afterThemeDelete(ctx context.Context, rep theme.DeleteRe
 	if d.animSvc != nil {
 		// animMu guards every read-modify-write of anim.json in the daemon.
 		d.animMu.Lock()
-		_ = d.animSvc.RemoveThemeOverride(rep.ThemeID)
+		forgetThemeAnim(d.animSvc, rep.ThemeID)
 		d.animMu.Unlock()
 	}
 	if d.overlayMgr != nil {
-		_ = d.overlayMgr.RemoveThemeOverride(rep.ThemeID)
+		forgetThemeClock(d.overlayMgr, rep.ThemeID)
 	}
 	if wasActive {
 		if switchRep, applyErr := d.themeSvc.Apply(ctx, "", theme.ApplyOptions{NoNotify: true}); applyErr == nil {

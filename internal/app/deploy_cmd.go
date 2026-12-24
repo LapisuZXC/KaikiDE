@@ -169,6 +169,7 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 		if err != nil {
 			return deployError(stderr, err)
 		}
+		reloadHyprAfter(ctx, rep.Actions, stderr)
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
 	})
 }
@@ -253,6 +254,7 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	for _, a := range rep.Actions {
 		_, _ = fmt.Fprintf(w, "  [%-9s] [%-8s] %-14s %s\n", a.Status, a.Detail, a.Name, a.Path)
 	}
+	formatPackTakenOver(w, rep)
 	formatPackConfigSkipped(w, rep)
 	formatPackBackups(w, rep)
 	formatPackBuiltinTargets(w, rep)
@@ -268,6 +270,17 @@ func formatDeployPack(w io.Writer, rep deploy.PackReport) {
 	// pack author's words, not kaiki's.
 	for _, note := range rep.PackNotes {
 		_, _ = fmt.Fprintf(w, "Note from the pack: %s\n", note)
+	}
+}
+
+// formatPackTakenOver names each file --take-over moves here and its old owner.
+func formatPackTakenOver(w io.Writer, rep deploy.PackReport) {
+	verb := "Took over"
+	if rep.DryRun {
+		verb = "Would take over"
+	}
+	for _, taken := range rep.TakenOver {
+		_, _ = fmt.Fprintf(w, "%s %s from pack %s\n", verb, taken.Path, taken.Pack)
 	}
 }
 

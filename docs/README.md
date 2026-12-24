@@ -25,6 +25,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | [`adr/0010-kaikid-notification-daemon.md`](adr/0010-kaikid-notification-daemon.md) | kaikid owns `org.freedesktop.Notifications`; `internal/notify` holds the state, the shell only draws it (delivered in three steps) |
 | [`adr/0011-neovim-is-the-editor.md`](adr/0011-neovim-is-the-editor.md) | Neovim is a base dependency and the default `EDITOR`/`VISUAL`; a value the user sets wins |
 | [`adr/0012-monitoring-is-a-development-tool.md`](adr/0012-monitoring-is-a-development-tool.md) | Metrics, traces and Grafana are for development, behind the build tag `monitor` and one command |
+| [`adr/0013-packs-have-receipts.md`](adr/0013-packs-have-receipts.md) | Every config pack leaves a receipt; a file has one owner; rollback keeps edits (amends 0007) |
 
 ## Modules
 
