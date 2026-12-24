@@ -118,6 +118,13 @@ func searchKeys(entry KeybindEntry) (names, aliases []string) {
 		if raw == "" {
 			continue
 		}
+		if raw == arrowsKey {
+			names = append(names, "arrow", "arrows")
+			for _, arrow := range arrowKeys() {
+				names = append(names, strings.ToLower(arrow), strings.ToLower(keyLabel(arrow)))
+			}
+			continue
+		}
 		label := keyLabel(raw)
 		names = append(names, strings.ToLower(raw), strings.ToLower(label))
 		names = append(names, strings.Fields(strings.ToLower(label))...)

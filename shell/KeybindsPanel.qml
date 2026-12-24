@@ -2,469 +2,545 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 
+// The keybind board (SUPER + /): every bind at once, in columns of groups. A
+// search dims what does not match and moves nothing, so a key keeps the place
+// the eye has learned.
 ColumnLayout {
     id: panel
+
     required property var kaiki
     required property var shellRoot
-    // Groups come from the `[Group]` description prefix in the user's keybind modules,
-    // in config order; "All" shows every group under its own header.
-    readonly property string allGroup: "All"
-    property string group: allGroup
-    property var groups: [allGroup]
-    property int selectedIdx: 0
-    readonly property int smallRadius: Math.max(4, Math.min(kaiki.uiRadius, 10))
-    // Caps of every bind seen so far, so the column does not jump while typing.
-    property var widestCaps: []
-    // One column for all rows, as wide as the widest combo. Past half the panel
-    // the caps wrap instead: a cut combo would hide the key that matters.
-    readonly property int keysColumnWidth: {
-        var widest = 220;
-        for (var i = 0; i < widestCaps.length; i++)
-            widest = Math.max(widest, capsWidth(widestCaps[i], capMetrics.height, plusMetrics.height));
-        return Math.min(widest, Math.max(220, Math.floor(panel.width / 2)));
-    }
 
-    // What the last answer was for: "" while the whole list is shown.
+    // The whole list, in config order; a search never replaces it.
+    property var entries: []
+    // The last answer to a search: the ids it found, and its media keys, which
+    // the whole list leaves out.
+    property var hits: ({})
+    property int hitCount: 0
+    property var extras: []
     property string shownQuery: ""
     property bool loaded: false
     property string loadError: ""
-    // Matches that the chosen group leaves out.
-    property int elsewhere: 0
     // Hyprland gave no binds, so kaikid answered with the shipped defaults.
     property bool showsDefaults: false
 
-    readonly property string notice: {
-        if (rows.count === 0) return "";
-        if (!kaiki.connected) return "kaikid is not running, so this list may be out of date.";
-        if (loadError !== "") return "Could not refresh the keybinds: " + loadError;
-        if (showsDefaults) return "Could not read your binds from Hyprland. These are the shipped defaults.";
-        return "";
-    }
-    readonly property string emptyText: {
-        if (rows.count > 0) return "";
-        if (!kaiki.connected) return "kaikid is not running, so the keybinds cannot be read.";
+    // A place in the rows of the whole board: the entries, then the extras.
+    property int selectedIdx: 0
+    readonly property int rowCount: entries.length + extras.length
+    readonly property var selectedEntry: rowCount === 0 || (shownQuery !== "" && hitCount === 0) ? null : entryAt(selectedIdx)
+    // The row items by index, for moving sideways and for scrolling.
+    property var rowItems: ({})
+
+    // [{ title, first, rows }]: neighbours that share a group.
+    readonly property var groups: grouped(entries, 0)
+    readonly property var extraGroups: grouped(extras, entries.length)
+    readonly property int columnGap: 24
+    readonly property int columnCount: columnsThatFit(board.width, actionMetrics.height, keyMetrics.height)
+    readonly property real columnWidth: columnCount === 1 ? Math.min(board.width - 8, 560)
+        : (board.width - 8 - (columnCount - 1) * columnGap) / columnCount
+    readonly property var columns: balanced(groups, columnCount, columnWidth, actionMetrics.height)
+
+    readonly property bool nothingFound: !failed && loaded && shownQuery !== "" && hitCount === 0
+    readonly property bool failed: !kaiki.connected || loadError !== ""
+    readonly property string statusText: {
+        if (!kaiki.connected) return entries.length > 0 ? "kaikid is not running, so this list may be out of date."
+                                                        : "kaikid is not running, so the keybinds cannot be read.";
         if (loadError !== "") return "Could not read the keybinds: " + loadError;
         if (!loaded) return "";
-        if (elsewhere > 0) return "Nothing in " + group + " matches “" + shownQuery + "”.";
-        if (shownQuery !== "") return "Nothing is bound to “" + shownQuery + "”.";
-        return "No keybinds to show.";
+        if (nothingFound) return "Nothing is bound to “" + shownQuery + "”.";
+        if (showsDefaults) return "Could not read your binds from Hyprland. These are the shipped defaults.";
+        if (entries.length === 0) return "No keybinds to show.";
+        return "";
     }
-    readonly property string emptyAction: {
-        if (emptyText === "" || !kaiki.connected) return "";
+    readonly property string statusAction: {
+        if (!kaiki.connected) return "";
         if (loadError !== "") return "Try again";
-        if (elsewhere > 0) return "Show " + elsewhere + " in other groups";
-        return shownQuery !== "" ? "Clear the search" : "";
+        return nothingFound ? "Clear the search" : "";
     }
 
-    FontMetrics { id: capMetrics; font.family: kaiki.fontMono; font.pixelSize: 11; font.bold: true }
-    FontMetrics { id: plusMetrics; font.family: kaiki.fontMono; font.pixelSize: 10 }
+    FontMetrics { id: actionMetrics; font.family: panel.kaiki.fontUI; font.pixelSize: 12 }
+    FontMetrics { id: keyMetrics; font.family: panel.kaiki.fontUI; font.pixelSize: 11; font.bold: true }
 
-    // The heights are passed only so that a font change measures again.
-    function capsWidth(caps, capHeight, plusHeight) {
-        var total = 0;
-        for (var i = 0; i < caps.length; i++)
-            total += capWidth(capMetrics.advanceWidth(caps[i])) + (i > 0 ? Math.ceil(plusMetrics.advanceWidth("+")) + 8 : 0);
-        return total + 2;
+    function entryAt(index) {
+        return index < entries.length ? entries[index] : extras[index - entries.length];
     }
 
-    function capWidth(textWidth) { return Math.max(24, Math.ceil(textWidth) + 14); }
-
-    function runEmptyAction() {
-        if (loadError !== "") loadKeybinds();
-        else if (elsewhere > 0) selectGroup(allGroup);
-        else searchInput.clear();
-        searchInput.forceActiveFocus();
-    }
-
-    spacing: 10
-
-    function loadKeybinds() {
-        var query = searchInput.text.trim();
-        kaiki.call("v1/keybinds.list", { category: "", query: query }, function(res, err) {
-            // What is on screen stays until kaikid is back.
-            if (err && !kaiki.connected) return;
-            loadError = err ? (err.message || String(err)) : "";
-            if (err) return;
-            var list = res || [];
-            // Pills reflect the whole config, not the current search.
-            if (query === "") {
-                groups = [allGroup].concat(distinctGroups(list));
-                if (groups.indexOf(group) < 0) group = allGroup;
-                showsDefaults = list.length > 0 && list.every(function(e) { return e.source === "catalog"; });
-                widestCaps = [];
-            }
-            var caps = widestCaps.slice();
-            var others = 0;
-            rows.clear();
-            for (var i = 0; i < list.length; i++) {
-                var e = list[i];
-                if (group !== allGroup && e.group !== group) { others++; continue; }
-                var entryCaps = e.caps || (e.keys || "").split("+");
-                caps.push(entryCaps);
-                rows.append({
-                    caps: entryCaps.join("\n"),
-                    action: e.action || "",
-                    section: group === allGroup && query === "" ? (e.group || "") : "",
-                    note: rowNote(e, query !== "")
-                });
-            }
-            widestCaps = caps;
-            elsewhere = others;
-            shownQuery = query;
-            loaded = true;
-            selectedIdx = 0;
-            kbList.positionViewAtBeginning();
-        });
-    }
-
-    // The quiet text at the right end. Search results are ranked, not grouped, so
-    // there each row names its group.
-    function rowNote(e, searching) {
-        var notes = [];
-        if (e.trigger === "hold") notes.push("hold");
-        if (e.trigger === "release") notes.push("on release");
-        if (e.also_bound) notes.push("also bound");
-        if (searching && e.group) notes.push(e.group);
-        else if (e.subgroup) notes.push(e.subgroup);
-        return notes.join(" · ");
-    }
-
-    function distinctGroups(list) {
-        var seen = {};
+    function grouped(list, offset) {
         var out = [];
         for (var i = 0; i < list.length; i++) {
-            var g = list[i].group || "";
-            if (g === "" || seen[g]) continue;
-            seen[g] = true;
-            out.push(g);
+            var title = list[i].group || "";
+            if (out.length === 0 || out[out.length - 1].title !== title) out.push({ title: title, first: offset + i, rows: [] });
+            out[out.length - 1].rows.push(list[i]);
         }
         return out;
     }
 
-    function selectGroup(name) {
-        group = name;
-        loadKeybinds();
+    // The room a row needs beside its action, as KeybindRow lays it out.
+    function keysWidth(e) {
+        var finals = e.final_caps || (e.caps || []).slice(-1);
+        var w = finals.reduce(function(sum, cap) { return sum + 3 + Math.max(22, keyMetrics.advanceWidth(cap) + 12); }, 0);
+        var mods = (e.caps || []).slice(0, -1).join(" ");
+        return w + (mods === "" ? 0 : keyMetrics.advanceWidth(mods) + 7) + 26;
     }
 
-    function cycleGroup(delta) {
-        var idx = Math.max(0, groups.indexOf(group));
-        selectGroup(groups[(idx + delta + groups.length) % groups.length]);
+    // As many columns as leave most rows on one line and give every row room for
+    // a word or two: what is longer wraps. The heights are passed only so that a
+    // font change measures again.
+    function columnsThatFit(width, actionHeight, keyHeight) {
+        if (entries.length === 0) return 1;
+        var letter = actionMetrics.averageCharacterWidth, least = 0;
+        var usual = entries.map(function(e) {
+            var action = actionMetrics.advanceWidth(e.action || ""), keys = keysWidth(e);
+            least = Math.max(least, keys + Math.min(action, 12 * letter));
+            return keys + Math.min(action, 22 * letter);
+        }).sort(function(a, b) { return a - b; });
+        var need = Math.max(least, usual[Math.floor(0.85 * (usual.length - 1))]);
+        return Math.max(1, Math.min(3, groups.length, Math.floor((width - 8 + columnGap) / (need + columnGap))));
     }
 
-    function moveSelection(delta) {
-        if (rows.count === 0) return;
-        selectedIdx = (selectedIdx + delta + rows.count) % rows.count;
-        kbList.positionViewAtIndex(selectedIdx, ListView.Contain);
+    // An estimate: only the split into columns uses it.
+    function groupHeight(g, width, lineHeight) {
+        return g.rows.reduce(function(sum, e) {
+            var lines = Math.ceil(actionMetrics.advanceWidth(e.action || "") / Math.max(40, width - keysWidth(e)));
+            return sum + Math.max(28, Math.max(1, lines) * lineHeight + 8);
+        }, 40);
     }
 
-    function selectRow(idx) {
-        if (rows.count === 0) return;
-        selectedIdx = Math.max(0, Math.min(rows.count - 1, idx));
-        if (selectedIdx === 0) kbList.positionViewAtBeginning();
-        else kbList.positionViewAtIndex(selectedIdx, ListView.Contain);
+    // Splits the groups into columns in config order so that the tallest column
+    // is as short as it can be.
+    function balanced(list, count, width, lineHeight) {
+        var heights = list.map(function(g) { return groupHeight(g, width, lineHeight); });
+        function best(from, left) {
+            if (left === 1 || from === list.length)
+                return { top: heights.slice(from).reduce(function(a, b) { return a + b; }, 0), cuts: [list.slice(from)] };
+            var found = null, own = 0;
+            for (var to = from + 1; to <= list.length - (left - 1); to++) {
+                own += heights[to - 1];
+                var rest = best(to, left - 1), top = Math.max(own, rest.top);
+                if (!found || top < found.top) found = { top: top, cuts: [list.slice(from, to)].concat(rest.cuts) };
+            }
+            return found;
+        }
+        return list.length === 0 ? [] : best(0, Math.min(count, list.length)).cuts;
     }
 
-    function pageRows() {
-        return Math.max(1, Math.floor(kbList.height * rows.count / Math.max(1, kbList.contentHeight)) - 1);
+    // The column with the most room at its end, for the media keys of a search.
+    readonly property int shortestColumn: {
+        var tops = columns.map(function(list) {
+            return list.reduce(function(sum, g) { return sum + groupHeight(g, columnWidth, actionMetrics.height); }, 0);
+        });
+        return tops.indexOf(Math.min.apply(null, tops));
     }
 
-    function handleListKey(ev) {
-        switch (ev.key) {
-        case Qt.Key_PageDown: selectRow(selectedIdx + pageRows()); break;
-        case Qt.Key_PageUp: selectRow(selectedIdx - pageRows()); break;
-        case Qt.Key_Home: selectRow(0); break;
-        case Qt.Key_End: selectRow(rows.count - 1); break;
+    function loadBoard() {
+        kaiki.call("v1/keybinds.list", { category: "", query: "" }, function(res, err) {
+            // What is on screen stays until kaikid is back.
+            if (!panel || (err && !kaiki.connected)) return;
+            loadError = err ? (err.message || String(err)) : "";
+            if (err) return;
+            var list = res || [];
+            showsDefaults = list.length > 0 && list.every(function(e) { return e.source === "catalog"; });
+            if (JSON.stringify(list) !== JSON.stringify(entries)) {
+                var held = selectedEntry ? selectedEntry.id : "";
+                extras = [];
+                rowItems = ({});
+                entries = list;
+                selectedIdx = Math.max(0, list.findIndex(function(e) { return e.id === held; }));
+            }
+            loaded = true;
+            search();
+        });
+    }
+
+    function search() {
+        var query = searchInput.text.trim();
+        if (query === "") {
+            showHits("", []);
+            return;
+        }
+        kaiki.call("v1/keybinds.list", { category: "", query: query }, function(res, err) {
+            // The answer to an earlier letter says nothing now.
+            if (!panel || query !== searchInput.text.trim() || (err && !kaiki.connected)) return;
+            loadError = err ? (err.message || String(err)) : "";
+            if (!err) showHits(query, res || []);
+        });
+    }
+
+    function showHits(query, list) {
+        var found = {};
+        list.forEach(function(e) { found[e.id] = true; });
+        extras = list.filter(function(e) { return e.search_only; });
+        hits = found;
+        hitCount = list.length;
+        shownQuery = query;
+        if (list.length === 0) {
+            selectedIdx = Math.min(selectedIdx, Math.max(0, entries.length - 1));
+            return;
+        }
+        // kaikid ranks the answer, so its first row is the best one.
+        for (var i = 0; i < rowCount; i++) {
+            if (entryAt(i).id === list[0].id) return select(i);
+        }
+        // The config was reloaded since the board was read.
+        loadBoard();
+    }
+
+    function matches(entry) {
+        return shownQuery === "" || hits[entry.id] === true;
+    }
+
+    // The rows the keyboard stops at: all of them, or what a search found.
+    function stops() {
+        var out = [];
+        for (var i = 0; i < rowCount; i++) if (matches(entryAt(i))) out.push(i);
+        return out;
+    }
+
+    function select(index) {
+        selectedIdx = index;
+        // The items of new rows are placed after this call.
+        Qt.callLater(reveal);
+    }
+
+    function reveal() {
+        var item = rowItems[selectedIdx];
+        if (!item) return;
+        var top = item.mapToItem(content, 0, 0).y;
+        // The first row of a group brings its heading along.
+        if (item.first) top -= 34;
+        var bottom = item.mapToItem(content, 0, 0).y + item.height + 4;
+        var y = board.contentY;
+        if (bottom > y + board.height) y = bottom - board.height;
+        if (top < y) y = top;
+        board.contentY = Math.max(0, Math.min(y, board.contentHeight - board.height));
+    }
+
+    function step(delta) {
+        var at = stops();
+        if (at.length === 0) return;
+        select(at[(at.indexOf(selectedIdx) + delta + at.length) % at.length]);
+    }
+
+    // The nearest row in the next column that has one, or a page up or down in
+    // this column.
+    function jump(columnDelta, pages) {
+        var from = rowItems[selectedIdx];
+        if (!from) return;
+        var y = from.mapToItem(content, 0, 0).y + pages * Math.max(40, board.height - 60);
+        var all = stops();
+        for (var c = from.column + columnDelta; c >= 0 && c < columnCount; c += columnDelta) {
+            var near = -1, best = Infinity;
+            all.forEach(function(i) {
+                var item = rowItems[i];
+                if (!item || item.column !== c) return;
+                var off = Math.abs(item.mapToItem(content, 0, 0).y - y);
+                if (off < best) { best = off; near = i; }
+            });
+            if (near >= 0) return select(near);
+            if (columnDelta === 0) return;
+        }
+    }
+
+    function stepGroup(delta) {
+        var all = stops();
+        var firsts = groups.concat(extraGroups).map(function(g) {
+            return all.find(function(i) { return i >= g.first && i < g.first + g.rows.length; });
+        }).filter(function(i) { return i !== undefined; });
+        if (firsts.length === 0) return;
+        var here = 0;
+        for (var n = 0; n < firsts.length; n++) if (firsts[n] <= selectedIdx) here = n;
+        select(firsts[(here + delta + firsts.length) % firsts.length]);
+    }
+
+    function handleKey(event) {
+        var all;
+        switch (event.key) {
+        case Qt.Key_Up: step(-1); break;
+        case Qt.Key_Down: step(1); break;
+        // With text in the field these two move its cursor.
+        case Qt.Key_Left: if (searchInput.text !== "") return; jump(-1, 0); break;
+        case Qt.Key_Right: if (searchInput.text !== "") return; jump(1, 0); break;
+        case Qt.Key_Tab: stepGroup(1); break;
+        case Qt.Key_Backtab: stepGroup(-1); break;
+        case Qt.Key_PageUp: jump(0, -1); break;
+        case Qt.Key_PageDown: jump(0, 1); break;
+        case Qt.Key_Home: all = stops(); if (all.length > 0) select(all[0]); break;
+        case Qt.Key_End: all = stops(); if (all.length > 0) select(all[all.length - 1]); break;
+        case Qt.Key_Escape: shellRoot.activePanel = ""; break;
         default: return;
         }
-        ev.accepted = true;
+        event.accepted = true;
     }
+
+    // What the selected bind is, beyond what its row shows.
+    function details(e) {
+        var parts = [[e.group, e.subgroup].filter(function(s) { return !!s; }).join(" › ")];
+        if (e.trigger === "hold") parts.push("fires when the key is held");
+        if (e.trigger === "release") parts.push("fires when the key is released");
+        if (e.submap) parts.push("works only in the submap " + e.submap);
+        if (e.search_only) parts.push("media key, listed only in a search");
+        if (e.also_bound) {
+            var others = entries.filter(function(o) {
+                return o.id !== e.id && o.keys === e.keys && (o.submap || "") === (e.submap || "") && (o.trigger || "") === (e.trigger || "");
+            }).map(function(o) { return o.action; });
+            parts.push(others.length > 0 ? "the same key also runs: " + others.join(", ") : "the key has another bind");
+        }
+        return parts.filter(function(s) { return s !== ""; }).join(" · ");
+    }
+
+    spacing: 8
 
     Connections {
         target: panel.kaiki
         function onConnectedChanged() {
-            if (panel.kaiki.connected) panel.loadKeybinds();
+            if (panel.kaiki.connected) panel.loadBoard();
         }
     }
 
     Component.onCompleted: {
-        loadKeybinds();
+        loadBoard();
         searchInput.forceActiveFocus();
     }
-    onActiveFocusChanged: {
-        if (activeFocus) searchInput.forceActiveFocus();
-    }
+    onActiveFocusChanged: if (activeFocus) searchInput.forceActiveFocus()
 
     TextField {
         id: searchInput
         Layout.fillWidth: true
-        placeholderText: "Type to filter keybinds... (↑↓ scroll · Tab group · Esc close)"
-        placeholderTextColor: kaiki.fg1
+        leftPadding: 12
+        rightPadding: countText.implicitWidth + 24
+        placeholderText: "Type a key or an action"
+        placeholderTextColor: kaiki.noteColor
         color: kaiki.fg0
         font.family: kaiki.fontUI
         font.pixelSize: 13
         background: Rectangle {
-            radius: panel.smallRadius
+            implicitHeight: 34
+            radius: kaiki.corner(8)
             color: kaiki.bg0
             border.width: 1
             border.color: searchInput.activeFocus ? kaiki.accent1 : kaiki.borderIn
         }
-        onTextChanged: panel.loadKeybinds()
-        Keys.onPressed: function(ev) { panel.handleListKey(ev); }
-        Keys.onUpPressed: function(ev) { panel.moveSelection(-1); ev.accepted = true; }
-        Keys.onDownPressed: function(ev) { panel.moveSelection(1); ev.accepted = true; }
-        Keys.onTabPressed: function(ev) { panel.cycleGroup(1); ev.accepted = true; }
-        Keys.onBacktabPressed: function(ev) { panel.cycleGroup(-1); ev.accepted = true; }
-        Keys.onEscapePressed: function(ev) { panel.shellRoot.activePanel = ""; ev.accepted = true; }
+        onTextChanged: panel.search()
+        Keys.onPressed: function(event) { panel.handleKey(event); }
+
+        Text {
+            id: countText
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            visible: panel.entries.length > 0
+            textFormat: Text.PlainText
+            text: panel.shownQuery === "" ? panel.entries.length + (panel.entries.length === 1 ? " bind" : " binds")
+                                          : panel.hitCount + " of " + panel.rowCount
+            color: kaiki.noteColor
+            font.family: kaiki.fontUI
+            font.pixelSize: 11
+        }
     }
 
-    Flow {
+    // A lasting notice under the field: it moves the board down once.
+    BoardNotice {
         Layout.fillWidth: true
-        spacing: 8
+        visible: !panel.nothingFound && panel.statusText !== ""
+    }
 
-        Repeater {
-            model: panel.groups
-            delegate: Rectangle {
-                required property string modelData
-                property bool selected: panel.group === modelData
-                width: catTxt.implicitWidth + 20; height: Math.max(28, catTxt.implicitHeight + 10); radius: 7
-                color: selected ? kaiki.accent1 : kaiki.bg0
-                Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
-                border.width: 1; border.color: kaiki.borderIn
+    component BoardNotice: Item {
+        implicitHeight: Math.max(actionButton.implicitHeight, statusLine.implicitHeight) + 4
 
-                Text {
-                    id: catTxt
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: modelData
-                    color: parent.selected ? kaiki.accent1Fg : kaiki.fg1
-                    Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 11
-                    font.bold: parent.selected
-                }
+        Text {
+            id: statusLine
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width - 24 - (actionButton.visible ? actionButton.width + 12 : 0))
+            textFormat: Text.PlainText
+            text: panel.statusText
+            color: panel.failed ? kaiki.err : (panel.showsDefaults && !panel.nothingFound ? kaiki.warn : kaiki.fg0)
+            font.family: kaiki.fontUI
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+        }
 
-                MouseArea {
-                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                    onClicked: panel.selectGroup(modelData)
-                }
+        SettingButton {
+            id: actionButton
+            anchors.left: statusLine.right
+            anchors.leftMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            visible: panel.statusAction !== ""
+            settingFocusable: false
+            kaiki: panel.kaiki
+            label: panel.statusAction
+            implicitHeight: 24
+            onClicked: {
+                if (panel.loadError !== "") panel.loadBoard();
+                else searchInput.clear();
+                searchInput.forceActiveFocus();
             }
         }
     }
 
-    ListModel {
-        id: rows
+    // A heading and the rows of one group.
+    component Group: Column {
+        id: group
+        required property var modelData
+        required property int column
+        width: panel.columnWidth
+        bottomPadding: 10
+
+        Item {
+            width: parent.width
+            opacity: group.modelData.rows.some(function(e) { return panel.matches(e); }) ? 1 : 0.32
+            height: Math.max(30, headingText.implicitHeight + 12)
+
+            Text {
+                id: headingText
+                anchors.left: parent.left
+                anchors.leftMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width - 16)
+                textFormat: Text.PlainText
+                text: group.modelData.title
+                color: kaiki.fg0
+                font.family: kaiki.fontUI
+                font.pixelSize: 13
+                font.bold: true
+                elide: Text.ElideRight
+            }
+            Rectangle {
+                anchors.left: headingText.right
+                anchors.leftMargin: 10
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 1
+                color: kaiki.borderIn
+            }
+        }
+
+        Repeater {
+            model: group.modelData.rows
+            delegate: KeybindRow {
+                required property var modelData
+                required property int index
+                readonly property int place: group.modelData.first + index
+                readonly property bool first: index === 0
+                readonly property int column: group.column
+                width: group.width
+                kaiki: panel.kaiki
+                entry: modelData
+                selected: panel.selectedEntry !== null && panel.selectedIdx === place
+                dim: !panel.matches(modelData)
+                onClicked: panel.selectedIdx = place
+                Component.onCompleted: panel.rowItems[place] = this
+                Component.onDestruction: if (panel && panel.rowItems[place] === this) delete panel.rowItems[place]
+            }
+        }
     }
 
-    Text {
-        Layout.fillWidth: true
-        visible: text !== ""
-        textFormat: Text.PlainText
-        text: panel.notice
-        color: kaiki.fg1
-        font.family: kaiki.fontUI
-        font.pixelSize: 11
-        wrapMode: Text.WordWrap
-    }
-
-    ListView {
-        id: kbList
+    Flickable {
+        id: board
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        spacing: 4
-        model: rows
+        contentWidth: width
+        contentHeight: content.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        // Rows that a search or a reload added have their place only now.
+        onContentHeightChanged: Qt.callLater(panel.reveal)
 
-        ColumnLayout {
-            // A plain child of a ListView would scroll with its content.
-            parent: kbList
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 40, 460)
-            visible: panel.emptyText !== ""
-            spacing: 10
+        Row {
+            id: content
+            spacing: panel.columnGap
 
-            Text {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                textFormat: Text.PlainText
-                text: panel.emptyText
-                color: kaiki.fg1
-                font.family: kaiki.fontUI
-                font.pixelSize: 13
-                wrapMode: Text.Wrap
-            }
+            Repeater {
+                model: panel.columns
+                delegate: Column {
+                    id: boardColumn
+                    required property var modelData
+                    required property int index
+                    width: panel.columnWidth
 
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                visible: panel.emptyAction !== ""
-                implicitWidth: emptyActionText.implicitWidth + 24
-                implicitHeight: emptyActionText.implicitHeight + 14
-                radius: panel.smallRadius
-                color: emptyActionArea.containsMouse ? kaiki.bg2 : kaiki.bg0
-                border.width: 1
-                border.color: kaiki.borderIn
-
-                Text {
-                    id: emptyActionText
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: panel.emptyAction
-                    color: kaiki.fg0
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 12
-                }
-
-                MouseArea {
-                    id: emptyActionArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: panel.runEmptyAction()
-                }
-            }
-        }
-
-        // Constant on purpose: changing it while the list holds rows crashes Qt.
-        // Rows without a header carry an empty section instead.
-        section.property: "section"
-        section.criteria: ViewSection.FullString
-        section.delegate: Item {
-            required property string section
-            width: kbList.width
-            height: section === "" ? 0 : Math.max(30, sectionText.implicitHeight + 14)
-            visible: section !== ""
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 4
-                anchors.topMargin: 8
-                spacing: 8
-
-                Text {
-                    id: sectionText
-                    textFormat: Text.PlainText
-                    text: section
-                    color: kaiki.accent1
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 11
-                    font.bold: true
-                    font.capitalization: Font.AllUppercase
-                    font.letterSpacing: 1
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: kaiki.borderIn
-                }
-            }
-        }
-
-        delegate: Rectangle {
-            id: row
-            required property string caps
-            required property string action
-            required property string note
-            required property int index
-            property bool isFocused: panel.selectedIdx === index
-            width: kbList.width
-            height: Math.max(38, capsFlow.implicitHeight + 14, actionText.implicitHeight + 14)
-            radius: panel.smallRadius
-            color: isFocused ? kaiki.bg2 : "transparent"
-            Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki.hoverMs } }
-            border.width: isFocused ? 1 : 0
-            border.color: kaiki.accent1
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: panel.selectedIdx = row.index
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 12
-                spacing: 12
-
-                Item {
-                    Layout.preferredWidth: panel.keysColumnWidth
-                    Layout.fillHeight: true
-
-                    Flow {
-                        id: capsFlow
-                        width: parent.width
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-
-                        Repeater {
-                            model: row.caps === "" ? [] : row.caps.split("\n")
-                            delegate: Row {
-                                required property string modelData
-                                required property int index
-                                spacing: 4
-
-                                Text {
-                                    visible: index > 0
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "+"
-                                    color: kaiki.muted
-                                    font.family: kaiki.fontMono
-                                    font.pixelSize: 10
-                                }
-
-                                // Keycap: a raised face over a darker base edge.
-                                Rectangle {
-                                    width: panel.capWidth(capTxt.implicitWidth)
-                                    height: 24
-                                    radius: 5
-                                    color: kaiki.borderIn
-
-                                    Rectangle {
-                                        anchors { left: parent.left; right: parent.right; top: parent.top }
-                                        height: parent.height - 2
-                                        radius: parent.radius
-                                        color: row.isFocused ? kaiki.bg1 : kaiki.bg2
-                                        Behavior on color { enabled: !row.isFocused; ColorAnimation { duration: kaiki.hoverMs } }
-                                        border.width: 1
-                                        border.color: row.isFocused ? kaiki.accent1 : kaiki.borderIn
-                                        Behavior on border.color { enabled: !row.isFocused; ColorAnimation { duration: kaiki.hoverMs } }
-
-                                        Text {
-                                            id: capTxt
-                                            anchors.centerIn: parent
-                                            textFormat: Text.PlainText
-                                            text: modelData
-                                            color: row.isFocused ? kaiki.accent1 : kaiki.fg0
-                                            Behavior on color { enabled: !row.isFocused; ColorAnimation { duration: kaiki.hoverMs } }
-                                            font.family: kaiki.fontMono
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    Repeater {
+                        model: boardColumn.modelData
+                        delegate: Group { column: boardColumn.index }
+                    }
+                    // Media keys a search found: at the end, where they push nothing.
+                    Repeater {
+                        model: boardColumn.index === panel.shortestColumn ? panel.extraGroups : []
+                        delegate: Group { column: boardColumn.index }
                     }
                 }
-
-                Text {
-                    id: actionText
-                    textFormat: Text.PlainText
-                    text: row.action
-                    color: kaiki.fg0
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                }
-
-                Text {
-                    textFormat: Text.PlainText
-                    text: row.note
-                    color: kaiki.fg1
-                    font.family: kaiki.fontUI
-                    font.pixelSize: 10
-                }
             }
+        }
+
+        // Over the dimmed board and not above it, so that a search which finds
+        // nothing moves nothing either.
+        Rectangle {
+            parent: board
+            z: 3
+            visible: panel.nothingFound
+            width: parent.width
+            height: nothingNotice.implicitHeight + 8
+            color: kaiki.bg1
+
+            BoardNotice {
+                id: nothingNotice
+                anchors.fill: parent
+            }
+        }
+
+        SettingScrollMark {
+            parent: board
+            kaiki: panel.kaiki
+            pane: board
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: 1
+        color: kaiki.borderIn
+    }
+
+    // The selected bind in full, and the keys of the board.
+    GridLayout {
+        Layout.fillWidth: true
+        columns: hintText.implicitWidth + 300 <= panel.width ? 2 : 1
+        columnSpacing: 20
+        rowSpacing: 4
+
+        Column {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: panel.selectedEntry ? panel.selectedEntry.action : " "
+                color: kaiki.fg0
+                font.family: kaiki.fontUI
+                font.pixelSize: 12
+                font.bold: true
+                wrapMode: Text.Wrap
+            }
+            Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: panel.selectedEntry ? (panel.selectedEntry.caps || []).join(" + ") + " · " + panel.details(panel.selectedEntry) : " "
+                color: kaiki.noteColor
+                font.family: kaiki.fontUI
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+            }
+        }
+
+        Text {
+            id: hintText
+            Layout.alignment: Qt.AlignRight | Qt.AlignBottom
+            textFormat: Text.PlainText
+            text: (searchInput.text === "" ? "↑↓←→ move" : "↑↓ next match") + " · Tab next group · Esc close"
+            color: kaiki.noteColor
+            font.family: kaiki.fontUI
+            font.pixelSize: 11
         }
     }
 }

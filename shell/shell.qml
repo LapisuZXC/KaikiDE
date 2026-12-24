@@ -13,7 +13,7 @@ ShellRoot {
         calendar:  { title: "Calendar & Pomodoro", width: 840, height: 520, source: "CalendarPanel.qml" },
         settings:  { title: "Settings",            width: 900, height: 620, source: "SettingsHub.qml" },
         theme:     { title: "Theme Selector",      width: 480, height: 440, source: "ThemePanel.qml" },
-        keybinds:  { title: "Keybind Reference",   width: 760, height: 500, source: "KeybindsPanel.qml" },
+        keybinds:  { title: "Keybind Reference",   width: 1040, height: 680, source: "KeybindsPanel.qml" },
         clip:      { title: "Clipboard History",   width: 680, height: 460, source: "ClipPanel.qml" }
     })
 

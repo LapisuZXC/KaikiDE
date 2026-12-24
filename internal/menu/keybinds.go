@@ -21,6 +21,8 @@ const (
 
 // KeybindEntry describes a hotkey from the curated catalog and/or live Hyprland j/binds.
 type KeybindEntry struct {
+	// ID names the row: a search returns it under the same id as the full list.
+	ID         string `json:"id"`
 	Keys       string `json:"keys"`
 	Action     string `json:"action"`
 	Category   string `json:"category"`
@@ -33,6 +35,9 @@ type KeybindEntry struct {
 	Subgroup string `json:"subgroup,omitempty"`
 	// Caps are the readable names of Keys, one per key, for a UI to draw.
 	Caps []string `json:"caps,omitempty"`
+	// FinalCaps are the keys after the modifiers when the row stands for several
+	// binds (the four arrows); the last of Caps then names them all.
+	FinalCaps []string `json:"final_caps,omitempty"`
 	// Submap names the submap the bind works in; empty for a global bind.
 	Submap string `json:"submap,omitempty"`
 	// Trigger is "hold" or "release" for a bind that does not fire on a press.
@@ -40,9 +45,9 @@ type KeybindEntry struct {
 	// AlsoBound marks a key with several binds: Hyprland runs all of them.
 	AlsoBound bool `json:"also_bound,omitempty"`
 
-	// hardware marks a plain media key: its cap says what it does, so only a
+	// SearchOnly marks a plain media key: its cap says what it does, so only a
 	// search lists it.
-	hardware bool
+	SearchOnly bool `json:"search_only,omitempty"`
 }
 
 // Label is the action with what else a reader has to know about the bind, for
@@ -122,6 +127,7 @@ func (s *Service) Keybinds(ctx context.Context, category, query string) ([]Keybi
 	if len(liveBinds) > 0 {
 		entries = mergeKeybinds(curatedKeybinds(), liveBinds)
 	}
+	assignKeybindIDs(entries)
 
 	searching := strings.TrimSpace(query) != ""
 	out := make([]KeybindEntry, 0, len(entries))
@@ -129,7 +135,7 @@ func (s *Service) Keybinds(ctx context.Context, category, query string) ([]Keybi
 		if cat != CategoryAll && entry.Category != cat {
 			continue
 		}
-		if entry.hardware && !searching {
+		if entry.SearchOnly && !searching {
 			continue
 		}
 		out = append(out, entry)
@@ -220,6 +226,20 @@ func (s *Service) fetchLiveBinds(ctx context.Context) ([]hypripc.Bind, error) {
 		return nil, nil
 	}
 	return binds, nil
+}
+
+// assignKeybindIDs builds an id from what the row is, not from its place, so it
+// survives a reload of the config. Equal rows are told apart by their order.
+func assignKeybindIDs(entries []KeybindEntry) {
+	seen := make(map[string]int, len(entries))
+	for i, e := range entries {
+		id := strings.Join([]string{e.Submap, e.Keys, e.Trigger, e.Group, e.Action}, "|")
+		seen[id]++
+		if n := seen[id]; n > 1 {
+			id += "|" + strconv.Itoa(n)
+		}
+		entries[i].ID = id
+	}
 }
 
 func normalizeCategory(category string) (string, error) {
