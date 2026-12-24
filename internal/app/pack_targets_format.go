@@ -47,3 +47,15 @@ func formatPackTargets(w io.Writer, rep deploy.PackReport) {
 	}
 	_, _ = fmt.Fprintln(w, "A theme target writes its file and runs its command as you, with no sandbox, at every theme switch. They are listed in ~/.config/kaiki/targets.json")
 }
+
+// formatPackFontApps names the programs that get the theme's fonts, quoted as
+// the names above are.
+func formatPackFontApps(w io.Writer, rep deploy.PackReport) {
+	verb := "Gave"
+	if rep.DryRun {
+		verb = "Would give"
+	}
+	for _, app := range rep.FontApps {
+		_, _ = fmt.Fprintf(w, "%s the theme's fonts to the program %q\n", verb, app)
+	}
+}

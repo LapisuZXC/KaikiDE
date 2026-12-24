@@ -58,6 +58,7 @@ type templateData struct {
 	Clock            ClockConfig
 	UI               ResolvedUI
 	Fonts            ResolvedFonts
+	FontApps         []fontAppRule
 	ThemeIDs         []string
 	KittyColors      []kittyColorEntry
 }

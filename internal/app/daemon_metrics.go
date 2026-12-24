@@ -113,7 +113,7 @@ var knownPrograms = map[string]bool{
 	"awww": true, "bash": true, "cliphist": true, "dbus-send": true, "fc-cache": true, "fc-list": true, "fc-match": true, "fc-query": true,
 	"git": true, "grim": true, "gsettings": true, "hyprctl": true, "Hyprland": true, "journalctl": true, "kitty": true, "nmcli": true,
 	"notify-send": true, "pacman": true, "pidof": true, "pkill": true, "pywalfox": true, "qdbus6": true, "rofi": true,
-	"swaync-client": true, "systemctl": true, "systemd-run": true, "tmux": true, "wl-copy": true, "xdg-mime": true, "xdg-open": true,
+	"swaync-client": true, "systemctl": true, "systemd-run": true, "Telegram": true, "tmux": true, "wl-copy": true, "xdg-mime": true, "xdg-open": true,
 }
 
 func (m *daemonMetrics) record(s trace.Span) {

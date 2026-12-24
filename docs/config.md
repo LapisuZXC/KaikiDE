@@ -225,7 +225,7 @@ Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)
 
 | Key | Values | Default |
 |---|---|---|
-| `builtin` | by target name, `true` or `false` | every target on, but `obsidian`, `telegram` and `chromium` |
+| `builtin` | by target name, `true` or `false` | every target on, but `obsidian`, `telegram`, `telegram-restart`, `chromium` and `learnharness` |
 | `targets` | a list of your own targets, each with the keys below | none |
 | `name` | the target's name in the switch report | required |
 | `template` | a file in `~/.config/kaiki/templates/` | required |
@@ -233,6 +233,9 @@ Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)
 | `if_bin` | apply only when this program is installed | always |
 | `if_path` | apply only when this path exists | always |
 | `reload_cmd` | a command to run after writing, as a list of arguments | none |
+| `font_apps` | a list of programs that get the theme's fonts ([`theme.md`](theme.md#fonts-in-other-apps)), each with the keys below | none |
+| `program` | the file name of the program's real executable, in its exact case | required |
+| `ui`, `mono` | names of further fonts the program asks for, to be replaced by the theme's text or monospace font | the common ones only |
 
 ## `pkg_user.lst`
 

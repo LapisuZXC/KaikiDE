@@ -142,7 +142,7 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 		describePack(&rep, manifest)
 	}
 	identifyPack(&rep, manifest.Name, label, opts)
-	if rep.Targets, err = s.planTargets(ops); err != nil {
+	if rep.Targets, rep.FontApps, err = s.planTargets(ops); err != nil {
 		return rep, nil, err
 	}
 	if rep.BuiltinTargets, err = s.planBuiltinTargets(ops); err != nil {

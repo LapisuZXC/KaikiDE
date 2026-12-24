@@ -2,8 +2,13 @@
   "builtin": {
     "obsidian": true,
     "telegram": true,
-    "chromium": true
+    "chromium": true,
+    "learnharness": true,
+    "telegram-restart": true
   },
+  "font_apps": [
+    { "program": "Pritunl" }
+  ],
   "targets": [
     {
       "name": "btop",

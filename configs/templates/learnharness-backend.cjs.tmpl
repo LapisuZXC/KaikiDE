@@ -1,0 +1,7 @@
+// Written by kaiki theme.
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+exports.activate = (ctx) => {
+  ctx.handle("css", () => fs.readFile(path.join(ctx.dataDirectory, "font.css"), "utf8"));
+};

@@ -184,6 +184,8 @@ type PackReport struct {
 	// BuiltinTargets are the built-in theme targets that file switches on or
 	// off compared with the user's present targets.json.
 	BuiltinTargets []BuiltinTargetPlan `json:"builtin_targets,omitempty"`
+	// FontApps are the programs that file gives the theme's fonts to.
+	FontApps []string `json:"font_apps,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
 	Notes []string `json:"notes,omitempty"`
 	// PackNotes are the "notes" of pack.json: the pack author's words, kept
