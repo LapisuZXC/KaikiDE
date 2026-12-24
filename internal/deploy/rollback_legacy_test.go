@@ -205,6 +205,52 @@ func TestPackAdoptionKeepsAnotherPacksOldFileAsPrior(t *testing.T) {
 	}
 }
 
+// The first snapshots of packs kept no hashes at all. A file such a run created
+// is still the pack's, though nothing proves it: the user had none.
+func TestPackAdoptionLooksPastARunWithoutHashes(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	home := filepath.Dir(cfg)
+	added := filepath.Join(cfg, "hypr", "user.d", "p.lua")
+	mine := filepath.Join(cfg, "hypr", "user.lua")
+	mustWriteFile(t, mine, "-- mine\n")
+	version := func(body string) string {
+		pack := v2Pack(t, "p", map[string]string{"wm/hypr/user.d/p.lua": body, "wm/hypr/user.lua": body})
+		mustWriteFile(t, filepath.Join(pack, "pack.json"), `{"version": 2, "name": "p"}`)
+		return pack
+	}
+	first := applyPack(t, svc, deploy.PackOptions{Path: version("-- v1\n")}).SnapshotID
+	makeLegacy(t, svc, home, first)
+	dropHashes(t, snapshotFile(home, first))
+	makeLegacy(t, svc, home, applyPack(t, svc, deploy.PackOptions{Path: version("-- v2\n")}).SnapshotID)
+	applyPack(t, svc, deploy.PackOptions{Path: version("-- v2\n")})
+	r := mustReceipt(t, cfg, "p")
+	if got := priorOf(t, cfg, r, added); got != "" {
+		t.Errorf("prior of a file the pack created = %q, want none", got)
+	}
+	if got := priorOf(t, cfg, r, mine); got != "-- mine\n" {
+		t.Errorf("prior of a file the pack replaced = %q, want the user's", got)
+	}
+}
+
+func dropHashes(t *testing.T, manifest string) {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(readStr(t, manifest)), &m); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := m["files"].([]any)
+	for _, f := range files {
+		entry, _ := f.(map[string]any)
+		delete(entry, "written_sha256")
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, manifest, string(raw))
+}
+
 func TestRollbackNamesADamagedLaterSnapshot(t *testing.T) {
 	t.Parallel()
 	svc, cfg := packV2Home(t)

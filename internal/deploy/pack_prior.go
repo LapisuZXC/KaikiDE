@@ -51,6 +51,9 @@ type earlierPackRun struct {
 	files map[string]BackupEntry
 	// same says the pack was, as far as a snapshot can tell, the one applied now.
 	same bool
+	// unhashed says the snapshot does not tell what the run wrote: it is from
+	// before hashes were kept, or the run was killed.
+	unhashed bool
 }
 
 // earlierPackRuns finds the pack applies recorded so far, newest first. A
@@ -82,6 +85,8 @@ func (c *packClaim) compareRun(dir string, m SnapshotManifest, label string) ear
 	for _, entry := range m.Files {
 		if entry.Pack != "" && !entry.Receipt {
 			run.files[entry.TargetPath] = entry
+			// A run that keeps hashes always has one for a file it created.
+			run.unhashed = run.unhashed || (!entry.Existed && entry.WrittenSHA256 == "")
 		}
 	}
 	run.same = slices.ContainsFunc(m.Profiles, func(p string) bool {
@@ -140,7 +145,10 @@ func (s *Service) beforePack(guard *writeguard.Guard, runs []earlierPackRun, op 
 	runs = slices.DeleteFunc(slices.Clone(runs), func(r earlierPackRun) bool { _, has := r.files[op.dst]; return !has })
 	for _, run := range runs {
 		entry := run.files[op.dst]
-		if !ours && !entry.wrote(v) {
+		// What this pack left without a hash is taken for its own output: called
+		// the user's, it would bring the pack's old binds back on a removal. An
+		// edit made in between stays in the backup of the next run.
+		if !ours && !entry.wrote(v) && (!run.same || !run.unhashed) {
 			continue
 		}
 		before, err := entry.before(run.dir)
