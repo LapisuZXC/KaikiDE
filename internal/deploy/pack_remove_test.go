@@ -474,8 +474,19 @@ func TestRemoveAfterAThemeSwitch(t *testing.T) {
 	}
 }
 
+func (r *orderRun) editUserD() {
+	name := []string{"a.lua", "b.lua", "shared.lua", "shared.lua"}[r.rng.IntN(4)]
+	path := filepath.Join(r.cfg, "hypr", "user.d", name)
+	if _, err := os.Stat(path); err == nil {
+		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
+		r.log += ", edit " + name
+	}
+}
+
 // Any packs, applied over each other in any order from any folder and removed
 // in any order, some of them in two goes, leave what was there before the first.
+// Files of theirs in user.d that the user edited are loaded no more, whichever
+// pack had them last, and are kept elsewhere.
 func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(40) {
@@ -489,11 +500,13 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 				mustWriteFile(t, filepath.Join(r.cfg, rel), "mine\n")
 			}
 		}
+		mustWriteFile(t, filepath.Join(r.cfg, "hypr", "user.d", "mine.lua"), "mine\n") // backups would keep the directory anyway
 		before := userTree(t, home)
-		steps := []func(){r.apply, r.apply, r.apply, r.remove}
+		steps := []func(){r.apply, r.apply, r.apply, r.remove, r.editUserD, r.editUserD}
 		for range 10 {
 			steps[r.rng.IntN(len(steps))]()
 		}
+		all := r.allEdits()
 		left := packs(t, svc)
 		r.rng.Shuffle(len(left), func(i, j int) { left[i], left[j] = left[j], left[i] })
 		for _, p := range left {
@@ -501,6 +514,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 			r.log += ", remove " + p.Name
 		}
 		assertTree(t, r.log, userTree(t, home), before)
+		r.assertEditsSomewhere(all)
 		if t.Failed() {
 			return
 		}

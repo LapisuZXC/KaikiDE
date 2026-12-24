@@ -52,9 +52,7 @@ func (s *Service) planFileSteps(guard *writeguard.Guard, rec receipt.Receipt, ot
 		}
 		steps = append(steps, st)
 	}
-	if err := s.keepConfigUnits(guard, rec, others, steps, rep); err != nil {
-		return nil, err
-	}
+	s.keepConfigUnits(guard, rec, others, steps, rep)
 	for _, st := range steps {
 		if st.action == removeKeep && st.reason != "" {
 			rep.Kept = append(rep.Kept, KeptFile{Path: st.file.Path, Reason: st.reason, Prior: s.priorOf(rec.Name, st.file)})
@@ -144,7 +142,7 @@ func (s *Service) savedName(f receipt.File) string {
 // keepConfigUnits treats each ~/.config/<dir> as a whole, as an apply does. A
 // file that was changed or added there works with the pack's files, and half of
 // an app's config is worse than either version of it.
-func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, steps []removeStep, rep *RemoveReport) error {
+func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, steps []removeStep, rep *RemoveReport) {
 	units := make(map[string][]int)
 	var dirs []string
 	for i, st := range steps {
@@ -158,10 +156,7 @@ func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, 
 		units[unit] = append(units[unit], i)
 	}
 	for _, dir := range dirs {
-		why, err := unitKeepReason(guard, dir, rec, others, steps, units[dir])
-		if err != nil {
-			return err
-		}
+		why := unitKeepReason(guard, dir, rec, others, steps, units[dir])
 		if why == "" {
 			continue
 		}
@@ -170,7 +165,6 @@ func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, 
 			keepWithUnit(&steps[i])
 		}
 	}
-	return nil
 }
 
 // keepWithUnit keeps a file for its directory's sake. The report names the
@@ -185,14 +179,14 @@ func keepWithUnit(st *removeStep) {
 	}
 }
 
-func unitKeepReason(guard *writeguard.Guard, dir string, rec receipt.Receipt, others []receipt.Receipt, steps []removeStep, members []int) (string, error) {
+func unitKeepReason(guard *writeguard.Guard, dir string, rec receipt.Receipt, others []receipt.Receipt, steps []removeStep, members []int) string {
 	if info, err := os.Lstat(dir); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-		return "it is a link of yours", nil
+		return "it is a link of yours"
 	}
 	for _, i := range members {
 		if steps[i].action == removeKeep {
 			rel, _ := filepath.Rel(dir, steps[i].file.Path)
-			return rel + ": " + steps[i].reason, nil
+			return rel + ": " + steps[i].reason
 		}
 	}
 	known := make(map[string]bool)
@@ -207,7 +201,10 @@ func unitKeepReason(guard *writeguard.Guard, dir string, rec receipt.Receipt, ot
 		}
 	}
 	foreign, err := foreignFiles(guard, dir, known)
-	return foreignReason(foreign), err
+	if err != nil {
+		return err.Error()
+	}
+	return foreignReason(foreign)
 }
 
 func foreignReason(foreign []string) string {
@@ -239,10 +236,12 @@ func (s *Service) runRemoveSteps(rem *removal, rep *RemoveReport) error {
 		rep.Session = rep.Session || (filepath.Ext(st.file.Path) == ".lua" && strings.HasPrefix(st.file.Path, hyprDir))
 	}
 	for _, l := range rem.lists {
-		act := ActionResult{Name: "package-list", Status: "changed", Path: l.path, Detail: l.detail}
+		act := l.describe(rep.DryRun)
 		if rep.DryRun {
-			act.Status = "would-change"
-		} else if err := l.run(); err != nil {
+			rep.Actions = append(rep.Actions, act)
+			continue
+		}
+		if err := l.run(); err != nil {
 			act.Status, act.Error = "failed", err.Error()
 			rep.Actions = append(rep.Actions, act)
 			return err
@@ -332,8 +331,26 @@ type listStep struct {
 	detail string
 }
 
+// goes says the list is empty now and its file is deleted. A link is the user's
+// and stays, with nothing in the file it leads to.
+func (l listStep) goes() bool {
+	info, err := os.Lstat(l.path)
+	return len(l.data) == 0 && (err != nil || info.Mode()&fs.ModeSymlink == 0)
+}
+
+func (l listStep) describe(dryRun bool) ActionResult {
+	act := ActionResult{Name: "package-list", Status: "changed", Path: l.path, Detail: l.detail}
+	if l.goes() {
+		act.Status = "removed"
+	}
+	if dryRun {
+		act.Status = map[string]string{"removed": "would-remove", "changed": "would-change"}[act.Status]
+	}
+	return act
+}
+
 func (l listStep) run() error {
-	if len(l.data) > 0 {
+	if !l.goes() {
 		return writeAtomic(l.path, l.data, l.mode)
 	}
 	if err := os.Remove(l.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -344,16 +361,18 @@ func (l listStep) run() error {
 
 // planLists takes the lines out that the pack added and no other pack brings
 // too. Such a line is from now on the other pack's to take out.
-func (s *Service) planLists(rem *removal, others []receipt.Receipt, rep *RemoveReport) error {
+func (s *Service) planLists(rem *removal, others []receipt.Receipt, rep *RemoveReport) {
 	if !rem.rec.ListsRecorded {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("this pack was applied before kaiki recorded package names, so the lists in %s stay as they are; to have the names taken out, apply the pack once more before you remove it", filepath.Join(s.deps.ConfigDir, "kaiki")))
-		return nil
+		return
 	}
 	var left []string
 	for _, l := range rem.rec.Lists {
 		now, err := readVersion(l.Path)
 		if err != nil {
-			return err
+			rep.Kept = append(rep.Kept, KeptFile{Path: l.Path, Reason: "cannot be read, so the names the pack added stay in it: " + err.Error()})
+			left = append(left, packageNames(l.Lines)...)
+			continue
 		}
 		needed := linesOf(others, l.Path)
 		drop := without(l.Added, needed)
@@ -374,7 +393,6 @@ func (s *Service) planLists(rem *removal, others []receipt.Receipt, rep *RemoveR
 			rep.Packages = names
 		}
 	}
-	return nil
 }
 
 // dropListLines leaves every other byte of the list as it is.

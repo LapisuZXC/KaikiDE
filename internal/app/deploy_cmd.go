@@ -108,7 +108,7 @@ func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in 
 		SkipSystemd: *skipSystemd,
 	}
 	if !opts.DryRun && !*yes {
-		if code, ok := confirmDeployPlan(ctx, svc, opts, in, stderr); !ok {
+		if code, ok := confirmDeployPlan(ctx, svc, &opts, in, stderr); !ok {
 			return code
 		}
 	}
@@ -121,12 +121,12 @@ func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in 
 
 // confirmDeployPlan shows the dry-run plan and asks before anything is written. Without a
 // terminal there is nobody to ask, so it refuses rather than change files unasked.
-func confirmDeployPlan(ctx context.Context, svc *deploy.Service, opts deploy.ApplyOptions, in Input, stderr io.Writer) (int, bool) {
+func confirmDeployPlan(ctx context.Context, svc *deploy.Service, opts *deploy.ApplyOptions, in Input, stderr io.Writer) (int, bool) {
 	if !in.Terminal {
 		_, _ = fmt.Fprintln(stderr, "kaiki deploy apply: not running in a terminal; pass --yes to apply non-interactively (or --dry-run to preview)")
 		return 2, false
 	}
-	planOpts := opts
+	planOpts := *opts
 	planOpts.DryRun = true
 	plan, err := svc.Apply(ctx, planOpts)
 	if err != nil {
@@ -137,6 +137,7 @@ func confirmDeployPlan(ctx context.Context, svc *deploy.Service, opts deploy.App
 		_, _ = fmt.Fprintln(stderr, "kaiki deploy apply: aborted, nothing changed")
 		return 1, false
 	}
+	opts.Shown = &plan
 	return 0, true
 }
 
@@ -159,7 +160,7 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 	}
 	opts := deploy.RollbackOptions{SnapshotID: *snapshot, DryRun: *dryRun, All: *all}
 	if opts.All && !opts.DryRun && !*yes {
-		if code, ok := confirmRollbackAll(ctx, svc, in, stderr); !ok {
+		if code, ok := confirmRollbackAll(ctx, svc, &opts, in, stderr); !ok {
 			return code
 		}
 	}
@@ -175,7 +176,7 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 }
 
 // confirmRollbackAll shows what a rollback of every run would do and asks.
-func confirmRollbackAll(ctx context.Context, svc *deploy.Service, in Input, stderr io.Writer) (int, bool) {
+func confirmRollbackAll(ctx context.Context, svc *deploy.Service, opts *deploy.RollbackOptions, in Input, stderr io.Writer) (int, bool) {
 	if !in.Terminal {
 		_, _ = fmt.Fprintln(stderr, "kaiki deploy rollback --all: not running in a terminal; pass --yes to undo everything non-interactively (or --dry-run to preview)")
 		return 2, false
@@ -189,6 +190,7 @@ func confirmRollbackAll(ctx context.Context, svc *deploy.Service, in Input, stde
 		_, _ = fmt.Fprintln(stderr, "kaiki deploy rollback: aborted, nothing changed")
 		return 1, false
 	}
+	opts.Shown = &plan
 	return 0, true
 }
 

@@ -55,6 +55,21 @@ func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, 
 		return PackReport{}, err
 	}
 	defer cleanup()
+	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (PackReport, error) {
+		opts := opts
+		opts.DryRun = dryRun
+		rep, err := s.applyPackRoot(ctx, rootReal, displayPath, label, opts)
+		if rep.SnapshotID != "" {
+			if stopped := s.stopBefore("record"); stopped != nil {
+				return rep, stopped
+			}
+		}
+		// Also after a failure: what was written before it is the pack's.
+		return rep, errors.Join(err, s.RecordWritten(rep.SnapshotID))
+	})
+}
+
+func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, label string, opts PackOptions) (_ PackReport, err error) {
 	if opts.Pack != "" {
 		if rootReal, err = repoPackRoot(rootReal, opts.Pack); err != nil {
 			return PackReport{}, err
@@ -84,7 +99,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 		return err
 	}
 	if err := s.writePackFiles(ops, false, rep); err != nil {
-		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback)", err, claim.rec.Name)
+		return fmt.Errorf("%w (pack %s is recorded as unfinished: apply it again to finish it, or undo it with kaiki deploy rollback --snapshot=%s)", err, claim.rec.Name, rep.SnapshotID)
 	}
 	if err := s.closeClaim(claim); err != nil {
 		return err

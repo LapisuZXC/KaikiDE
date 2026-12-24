@@ -24,6 +24,8 @@ type RemoveOptions struct {
 	// Name is the one kaiki pack list shows.
 	Name   string
 	DryRun bool
+	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
+	Shown *RemoveReport
 }
 
 // RemoveReport says what a removal took away and what it left.
@@ -77,20 +79,31 @@ type removal struct {
 	steps  []removeStep
 	lists  []listStep
 	copies []receipt.PriorCopy
+	// edits of this pack's files are held by other packs; asides save them.
+	edits  []receipt.Edit
+	asides []asideEdit
 	// drop are the saved copies nothing needs afterwards.
 	drop    []string
 	plugins bool
+	// opened says the receipt names the snapshot, gone that there is none any more.
+	opened, gone bool
 }
 
 // RemovePack undoes what an installed pack did: it deletes its files, puts back
 // what they replaced and leaves what the user has changed. The receipt goes
 // last, so a removal that was cut short is finished by the next one.
 func (s *Service) RemovePack(ctx context.Context, opts RemoveOptions) (RemoveReport, error) {
-	rep := RemoveReport{Name: opts.Name, DryRun: opts.DryRun, Actions: []ActionResult{}}
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
-		return rep, ErrInvalidHome
+		return RemoveReport{}, ErrInvalidHome
 	}
-	rec, err := s.installedPack(opts.Name)
+	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (RemoveReport, error) {
+		return s.removePack(ctx, opts.Name, dryRun)
+	})
+}
+
+func (s *Service) removePack(ctx context.Context, name string, dryRun bool) (RemoveReport, error) {
+	rep := RemoveReport{Name: name, DryRun: dryRun, Actions: []ActionResult{}}
+	rec, err := s.installedPack(name)
 	if err != nil {
 		return rep, err
 	}
@@ -99,16 +112,31 @@ func (s *Service) RemovePack(ctx context.Context, opts RemoveOptions) (RemoveRep
 	if err != nil {
 		return rep, err
 	}
-	if opts.DryRun {
+	if dryRun {
 		return rep, s.runRemoveSteps(rem, &rep)
 	}
 	if err := s.commitRemoval(rem, &rep); err != nil {
-		return rep, fmt.Errorf("%w (the removal of %s did not finish: run kaiki pack remove %s again, or undo it with kaiki deploy rollback)", err, rec.Name, rec.Name)
+		return rep, fmt.Errorf("%w (%s)", err, rem.advice(rec.Removing, rep.SnapshotID))
 	}
 	if slices.ContainsFunc(rem.steps, func(st removeStep) bool { return st.changes() && s.isPackFont(st.file.Path) }) {
 		s.refreshFontCache(ctx)
 	}
 	return rep, nil
+}
+
+// advice says how to go on after a run that failed. It names the snapshot, as
+// the latest one may be another run's, and none before the run changed anything.
+func (rem *removal) advice(earlier, id string) string {
+	name := rem.rec.Name
+	switch {
+	case rem.gone:
+		return fmt.Sprintf("%s is removed, only copies kaiki had saved for it are left; undo the removal with kaiki deploy rollback --snapshot=%s", name, id)
+	case rem.opened:
+		return fmt.Sprintf("the removal of %s did not finish: run kaiki pack remove %s again, or undo it with kaiki deploy rollback --snapshot=%s", name, name, id)
+	case earlier != "":
+		return fmt.Sprintf("nothing was changed; an earlier removal of %s is still unfinished: run kaiki pack remove %s again, or undo it with kaiki deploy rollback --snapshot=%s", name, name, earlier)
+	}
+	return "nothing was changed"
 }
 
 func (s *Service) isPackFont(path string) bool {
@@ -153,12 +181,13 @@ func (s *Service) planRemoval(rec receipt.Receipt, rep *RemoveReport) (*removal,
 		return nil, err
 	}
 	rem.plugins = slices.ContainsFunc(rec.Files, func(f receipt.File) bool { return f.Module == PackModulePlugins })
-	after := rem.handOver(before, rep)
-	if err := s.planLists(rem, before, rep); err != nil {
-		return nil, err
-	}
+	after := rem.handOver(before, s.movesAside, rep)
+	s.planLists(rem, before, rep)
 	rem.keepChanged(before, after)
 	rem.findUnusedCopies(s.receipts())
+	if err := s.moveEditsAside(rem, after, rep); err != nil {
+		return nil, err
+	}
 	s.noteTargets(rem, rep)
 	return rem, nil
 }
@@ -191,28 +220,47 @@ func (s *Service) commitRemoval(rem *removal, rep *RemoveReport) error {
 		run  func() error
 	}{
 		{"snapshot", func() error { return s.captureRemoval(rem, rep) }},
-		{"open", func() error {
-			rem.rec.Status, rem.rec.Removing = receipt.StatusPending, rep.SnapshotID
-			return s.receipts().Save(rem.rec)
-		}},
+		{"open", func() error { return s.openRemoval(rem, rep.SnapshotID) }},
 		{"files", func() error { return s.runRemoveSteps(rem, rep) }},
 		{"bar", func() error { return s.syncBarAfter(rem) }},
 		{"others", func() error { return s.saveOthers(rem) }},
 		{"record", func() error { return s.RecordWritten(rep.SnapshotID) }},
-		{"receipt", func() error { return s.receipts().Delete(rem.rec.Name) }},
+		{"receipt", func() error {
+			err := s.receipts().Delete(rem.rec.Name)
+			rem.gone = err == nil
+			return err
+		}},
 		{"copies", func() error { return s.dropCopies(rem) }},
 	}
 	for _, stage := range stages {
-		if s.beforeStage != nil {
-			if err := s.beforeStage(stage.name); err != nil {
-				return err
-			}
+		if err := s.stopBefore(stage.name); err != nil {
+			return err
 		}
 		if err := stage.run(); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// openRemoval marks the pack as being removed. When that fails nothing has been
+// changed, and the snapshot must not be left as the latest run.
+func (s *Service) openRemoval(rem *removal, id string) error {
+	earlier := rem.rec.Removing
+	rem.rec.Status, rem.rec.Removing = receipt.StatusPending, id
+	err := s.receipts().Save(rem.rec)
+	rem.opened = err == nil
+	if err != nil && id != earlier {
+		_ = os.RemoveAll(filepath.Join(s.backupsDir(), id))
+	}
+	return err
+}
+
+func (s *Service) stopBefore(stage string) error {
+	if s.beforeStage == nil {
+		return nil
+	}
+	return s.beforeStage(stage)
 }
 
 func (s *Service) syncBarAfter(rem *removal) error {
@@ -227,6 +275,11 @@ func (s *Service) syncBarAfter(rem *removal) error {
 // saveOthers copies what other packs need from this one before their receipts
 // name it.
 func (s *Service) saveOthers(rem *removal) error {
+	for _, a := range rem.asides {
+		if err := a.run(); err != nil {
+			return err
+		}
+	}
 	if err := s.copyPriors(rem.copies); err != nil {
 		return err
 	}
@@ -262,6 +315,30 @@ func (s *Service) captureRemoval(rem *removal, rep *RemoveReport) error {
 }
 
 func (s *Service) removalTargets(rem *removal) []snapshotTarget {
+	name := rem.rec.Name
+	targets := s.stepTargets(rem)
+	for _, a := range rem.asides {
+		if !a.there {
+			targets = append(targets, snapshotTarget{path: a.savedAs, pack: name, restored: sha256Hex(a.data), savedFrom: a.from})
+		}
+	}
+	for _, l := range rem.lists {
+		targets = append(targets, snapshotTarget{path: l.path, restored: sha256Hex(l.data)})
+	}
+	if rem.plugins {
+		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
+	}
+	for _, path := range rem.drop {
+		targets = append(targets, snapshotTarget{path: path, pack: name})
+	}
+	for _, r := range append(slices.Clone(rem.others), rem.rec) {
+		targets = append(targets, snapshotTarget{path: s.receipts().Path(r.Name), pack: r.Name, receipt: true})
+	}
+	return targets
+}
+
+// stepTargets are the pack's own files and the copies made of edited ones.
+func (s *Service) stepTargets(rem *removal) []snapshotTarget {
 	guard, name := s.packWriteGuard(), rem.rec.Name
 	var targets []snapshotTarget
 	for _, st := range rem.steps {
@@ -277,20 +354,8 @@ func (s *Service) removalTargets(rem *removal) []snapshotTarget {
 		}
 		targets = append(targets, target)
 		if st.action == removeSave && !st.saved {
-			targets = append(targets, snapshotTarget{path: st.savedAs, pack: name, restored: sha256Hex(st.now.data)})
+			targets = append(targets, snapshotTarget{path: st.savedAs, pack: name, restored: sha256Hex(st.now.data), savedFrom: st.file.Path})
 		}
-	}
-	for _, l := range rem.lists {
-		targets = append(targets, snapshotTarget{path: l.path, restored: sha256Hex(l.data)})
-	}
-	if rem.plugins {
-		targets = append(targets, snapshotTarget{path: s.pluginStore().BarFile})
-	}
-	for _, path := range rem.drop {
-		targets = append(targets, snapshotTarget{path: path, pack: name})
-	}
-	for _, r := range append(slices.Clone(rem.others), rem.rec) {
-		targets = append(targets, snapshotTarget{path: s.receipts().Path(r.Name), pack: r.Name, receipt: true})
 	}
 	return targets
 }
@@ -325,23 +390,19 @@ func (s *Service) mustMatch(t snapshotTarget) bool {
 
 // handOver updates the other packs: files that were taken over go back, and no
 // record names this pack any more.
-func (rem *removal) handOver(others []receipt.Receipt, rep *RemoveReport) []receipt.Receipt {
+func (rem *removal) handOver(others []receipt.Receipt, movesAside func(receipt.File) bool, rep *RemoveReport) []receipt.Receipt {
 	name := rem.rec.Name
 	after := make([]receipt.Receipt, len(others))
 	for i, r := range others {
 		r.Files, r.CreatedDirs = slices.Clone(r.Files), slices.Clone(r.CreatedDirs)
 		for f := range r.Files {
-			var copies []receipt.PriorCopy
-			r.Files[f], copies = receipt.Unlink(r.Name, r.Files[f], name)
-			rem.copies = append(rem.copies, copies...)
+			r.Files[f] = rem.unlink(r.Name, r.Files[f], movesAside)
 		}
 		for _, f := range rem.rec.Files {
 			if f.TakenFrom == nil || f.TakenFrom.Pack != r.Name || slices.ContainsFunc(r.Files, func(o receipt.File) bool { return o.Path == f.Path }) {
 				continue
 			}
-			back, copies := receipt.Unlink(r.Name, f.TakenFrom.File, name)
-			rem.copies = append(rem.copies, copies...)
-			r.Files = append(r.Files, back)
+			r.Files = append(r.Files, rem.unlink(r.Name, f.TakenFrom.File, movesAside))
 			rep.Returned = append(rep.Returned, TakenPath{Path: f.Path, Pack: r.Name})
 		}
 		slices.SortFunc(r.Files, func(a, b receipt.File) int { return strings.Compare(a.Path, b.Path) })
@@ -350,6 +411,12 @@ func (rem *removal) handOver(others []receipt.Receipt, rep *RemoveReport) []rece
 		after[i] = r
 	}
 	return after
+}
+
+func (rem *removal) unlink(holder string, f receipt.File, movesAside func(receipt.File) bool) receipt.File {
+	f, out := receipt.Unlink(holder, f, rem.rec.Name, movesAside)
+	rem.copies, rem.edits = append(rem.copies, out.Copies...), append(rem.edits, out.Edits...)
+	return f
 }
 
 // dirsFor adds to the directories r cleans up those that this pack created and

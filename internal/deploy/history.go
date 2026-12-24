@@ -90,6 +90,9 @@ func (h *runHistory) add(snapDir string) error {
 		return err
 	}
 	for _, entry := range m.Files {
+		if entry.Unread {
+			continue // the run left it alone
+		}
 		before, err := entry.before(snapDir)
 		if err != nil {
 			return err
@@ -115,8 +118,8 @@ func (h *runHistory) add(snapDir string) error {
 }
 
 // RecordWritten notes in the snapshot what its run left in each file, so a later
-// rollback can tell KaikiDE's output from a file the user changed since. Apply
-// does it itself; call it after ApplyPack, also after one that failed halfway.
+// rollback can tell KaikiDE's output from a file the user changed since. Every run
+// ends with it, also one that failed halfway.
 func (s *Service) RecordWritten(snapshotID string) error {
 	if snapshotID == "" {
 		return nil

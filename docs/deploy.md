@@ -176,15 +176,17 @@ Installed packs:
 | Unchanged since the pack wrote it | Deleted, or replaced by the version from before the pack |
 | Edited, in `hypr/user.d/` or a plugin | Moved to `~/.local/state/kaiki/packs/<name>/saved/`, so that nothing loads it; an earlier saved copy is never overwritten |
 | Edited, anywhere else | Stays; the report names it and the copy of what was there before the pack |
+| Unreadable: no permission, a directory or a link in its place | Stays; the rest of the pack goes, and a rollback leaves that path alone too |
 | Missing | Nothing, or the version from before the pack comes back |
 | The user's before the pack, identical to the pack's | Stays |
 
 - **"Edited"** means what it means for a rollback: a theme switch is no edit.
 - **`~/.config/<dir>` is one unit.** An edited file, or one the pack did not bring, keeps the whole directory. Files of yours that were there when `--replace-config` let the pack in do not count: the pack's files go, and what they replaced comes back.
 - **Package lists.** The lines the pack added are taken out, except those another installed pack brings too. Names that were in the list before stay. The report lists the packages nothing else needs, without those KaikiDE itself uses, and a `pacman` command that only shows what removing them would do; KaikiDE uninstalls nothing. A pack last applied before KaikiDE recorded its names leaves the lists alone; apply it once more first.
-- **After a take-over** a file goes back to the pack it was taken from, or, when that one is gone, to what was there before both.
-- **Undo.** The removal takes a snapshot, and `kaiki deploy rollback` brings the pack back whole. An older run that wrote the same files cannot be undone before that.
-- **Cut short,** the pack is listed as `removing`. Run `kaiki pack remove` again to finish: it continues with the same snapshot when nothing changed in between. Until then neither the pack nor another one that writes the same files can be applied.
+- **After a take-over** a file goes back to the pack it was taken from, or, when that one is gone, to what was there before both. If you had edited a file in `hypr/user.d/` or a plugin before another pack took it over, your version goes to the `saved/` directory of the pack you edited when that pack is removed, so no code of a removed pack comes back later.
+- **Undo.** The removal takes a snapshot, and `kaiki deploy rollback` brings the pack back whole. A copy in `saved/` goes only when your edit is back in its place; if you have put another file there since, both stay and the report names the copy. An older run that wrote the same files cannot be undone before that.
+- **Cut short,** the pack is listed as `removing`. Run `kaiki pack remove` again to finish: it continues with the same snapshot when nothing changed in between. A failed run names the snapshot to undo, or says that nothing was changed. Until then neither the pack nor another one that writes the same files can be applied.
+- **One at a time.** `pack apply`, `pack remove`, `deploy apply` and `deploy rollback` wait for each other, up to 30 seconds, and then give up without changing anything. The question whether to go on keeps nobody waiting: if the plan is another one by the time you answer, the command stops and says so. `--dry-run` waits for nothing and needs no write access.
 - **The session.** Hyprland reloads its config, the bar and the font cache follow, and an open keybind board reads the binds again. Programs the pack started and environment variables it set last until the next login.
 - **What it does not clean up:** files that theme switches wrote for the pack's own theme targets (the report names them), and `.kaiki-backup` copies.
 

@@ -35,7 +35,7 @@ func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in I
 	}
 	opts := deploy.RemoveOptions{Name: name, DryRun: *dryRun}
 	if !opts.DryRun && !*yes {
-		if code, ok := confirmPackRemoval(ctx, svc, opts, in, stderr); !ok {
+		if code, ok := confirmPackRemoval(ctx, svc, &opts, in, stderr); !ok {
 			return code
 		}
 	}
@@ -43,6 +43,7 @@ func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in I
 }
 
 func removePack(ctx context.Context, svc *deploy.Service, opts deploy.RemoveOptions, asJSON bool, stdout, stderr io.Writer) int {
+	theme := activeThemeID() // its file may be gone afterwards
 	return reloadBarIfChanged(func() int {
 		rep, err := svc.RemovePack(ctx, opts)
 		if !opts.DryRun {
@@ -52,7 +53,7 @@ func removePack(ctx context.Context, svc *deploy.Service, opts deploy.RemoveOpti
 		if err != nil {
 			return packRemoveError(stderr, err)
 		}
-		noteActiveTheme(&rep)
+		noteActiveTheme(&rep, theme)
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackRemove(w, rep) })
 	})
 }
@@ -65,9 +66,8 @@ func packRemoveError(stderr io.Writer, err error) int {
 	return 1
 }
 
-func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts deploy.RemoveOptions, in Input, stderr io.Writer) (int, bool) {
-	opts.DryRun = true
-	plan, err := svc.RemovePack(ctx, opts)
+func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts *deploy.RemoveOptions, in Input, stderr io.Writer) (int, bool) {
+	plan, err := svc.RemovePack(ctx, deploy.RemoveOptions{Name: opts.Name, DryRun: true})
 	if err != nil {
 		return packRemoveError(stderr, err), false
 	}
@@ -75,7 +75,9 @@ func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts deploy.Re
 		_, _ = fmt.Fprintln(stderr, "kaiki pack remove: not running in a terminal; pass --yes to remove non-interactively (or --dry-run to preview)")
 		return 2, false
 	}
-	noteActiveTheme(&plan)
+	opts.Shown = new(deploy.RemoveReport)
+	*opts.Shown = plan // without the note, which the service does not make
+	noteActiveTheme(&plan, activeThemeID())
 	formatPackRemove(stderr, plan)
 	if !in.confirm(stderr, "Remove this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/N] ") {
 		_, _ = fmt.Fprintln(stderr, "kaiki pack remove: aborted, nothing changed")
@@ -84,11 +86,18 @@ func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts deploy.Re
 	return 0, true
 }
 
-// noteActiveTheme warns when the theme in use goes with the pack: the desktop
-// keeps its colors until the next switch and cannot load it again.
-func noteActiveTheme(rep *deploy.RemoveReport) {
+func activeThemeID() string {
 	id, err := buildThemeService().CurrentID()
 	if err != nil {
+		return ""
+	}
+	return id
+}
+
+// noteActiveTheme warns when the theme in use goes with the pack: the desktop
+// keeps its colors until the next switch and cannot load it again.
+func noteActiveTheme(rep *deploy.RemoveReport, id string) {
+	if id == "" {
 		return
 	}
 	file := filepath.Join(kaikiConfigRoot(), "kaiki", "themes", id+".json")

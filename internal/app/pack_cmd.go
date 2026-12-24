@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -96,14 +95,14 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 	opts.ReplaceConfig = splitCommaList(*replaceConfig)
 	opts.TakeOver = *takeOver
 	if !opts.DryRun && !*yes {
-		if code, ok := confirmPackPlan(ctx, svc, opts, in, stderr); !ok {
+		if code, ok := confirmPackPlan(ctx, svc, &opts, in, stderr); !ok {
 			return code
 		}
 	}
 	// A pack can install plugins, and with them bar buttons.
 	return reloadBarIfChanged(func() int {
 		rep, err := svc.ApplyPack(ctx, opts)
-		if err = errors.Join(err, svc.RecordWritten(rep.SnapshotID)); err != nil {
+		if err != nil {
 			return deployError(stderr, err)
 		}
 		refreshAfterPack(ctx, rep.Actions, stderr)
@@ -133,8 +132,8 @@ func resolvePackSource(ctx context.Context, src string) (deploy.PackOptions, fun
 // whose bar buttons run programs; the plan names each of those programs. So
 // without a terminal there is nobody to agree and it refuses, as kaiki deploy
 // apply does.
-func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackOptions, in Input, stderr io.Writer) (int, bool) {
-	planOpts := opts
+func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts *deploy.PackOptions, in Input, stderr io.Writer) (int, bool) {
+	planOpts := *opts
 	planOpts.DryRun = true
 	plan, err := svc.ApplyPack(ctx, planOpts)
 	if err != nil {
@@ -149,6 +148,7 @@ func confirmPackPlan(ctx context.Context, svc *deploy.Service, opts deploy.PackO
 		_, _ = fmt.Fprintln(stderr, "kaiki pack apply: aborted, nothing changed")
 		return 1, false
 	}
+	opts.Shown = &plan
 	return 0, true
 }
 

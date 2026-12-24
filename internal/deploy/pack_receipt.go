@@ -35,6 +35,11 @@ type packClaim struct {
 	oldLists bool
 	// copies are earlier versions this claim needs from other packs.
 	copies []receipt.PriorCopy
+	// edits of files this pack had before are held by the losers; movesAside
+	// says which of them must not come back.
+	edits      []receipt.Edit
+	movesAside func(receipt.File) bool
+	asides     []asideEdit
 }
 
 func (s *Service) stateDir() string {
@@ -102,9 +107,10 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 		return nil, fmt.Errorf("%w: run kaiki pack remove %s once more, then apply the pack", ErrRemovalPending, rep.PackID)
 	}
 	claim := &packClaim{
-		ops:     ops,
-		written: make(map[string]string, len(ops)),
-		taken:   make(map[string]bool),
+		ops:        ops,
+		movesAside: s.movesAside,
+		written:    make(map[string]string, len(ops)),
+		taken:      make(map[string]bool),
 		rec: receipt.Receipt{
 			Name:        rep.PackID,
 			PackVersion: rep.PackVersion,
@@ -136,7 +142,15 @@ func (s *Service) claimShared(claim *packClaim, old receipt.Receipt, known bool,
 	if err := claim.claimLists(old, known && !old.ListsRecorded, rep); err != nil {
 		return err
 	}
-	claim.rec.ConfigDirs, err = s.sharedConfigDirs(claim.ops, old)
+	if claim.rec.ConfigDirs, err = s.sharedConfigDirs(claim.ops, old); err != nil {
+		return err
+	}
+	var notes []string
+	claim.asides, notes, err = s.planAside(claim.rec.Name, claim.edits)
+	rep.Notes = append(rep.Notes, notes...)
+	for _, a := range claim.asides {
+		rep.Notes = append(rep.Notes, "an edited file of this pack that another pack had taken over is kept as "+a.savedAs)
+	}
 	return err
 }
 
@@ -249,8 +263,8 @@ func (c *packClaim) takeFrom(guard *writeguard.Guard, other receipt.Receipt) []T
 			c.taken[f.Path] = true
 			// Had this pack owned the file before other did, that part of the
 			// line is over: it starts anew with what stands there now.
-			was, copies := receipt.Unlink(other.Name, f, c.rec.Name)
-			c.copies = append(c.copies, copies...)
+			was, out := receipt.Unlink(other.Name, f, c.rec.Name, c.movesAside)
+			c.copies, c.edits = append(c.copies, out.Copies...), append(c.edits, out.Edits...)
 			i := slices.IndexFunc(c.rec.Files, func(own receipt.File) bool { return own.Path == f.Path })
 			c.rec.Files[i].TakenFrom = &receipt.Taken{Pack: other.Name, File: was, Edited: packFileChanged(guard, f)}
 			taken = append(taken, TakenPath{Path: f.Path, Pack: other.Name})
@@ -288,6 +302,11 @@ func (s *Service) openClaim(claim *packClaim, label string) error {
 	}
 	if err := s.keepPriors(claim, label); err != nil {
 		return err
+	}
+	for _, a := range claim.asides {
+		if err := a.run(); err != nil {
+			return err
+		}
 	}
 	for _, r := range claim.losers {
 		if err := s.receipts().Save(r); err != nil {
