@@ -339,6 +339,10 @@ func (h runHistory) shortened(path string, v fileVersion) bool {
 // isShippedDefault recognizes an unchanged starter config whose snapshot, taken
 // by an older KaikiDE, does not say what the run wrote.
 func (s *Service) isShippedDefault(path string, data []byte) bool {
+	// kaikid writes this one again when a part is switched after a run.
+	if path == s.hyprGeneratedPath() && bytes.Equal(data, s.renderHypr()) {
+		return true
+	}
 	for _, entry := range defaultBundleFiles() {
 		if path == filepath.Join(s.deps.ConfigDir, entry.relConfigPath) {
 			raw, err := configs.Defaults.ReadFile(entry.embedPath)

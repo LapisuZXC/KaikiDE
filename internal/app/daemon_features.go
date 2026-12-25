@@ -161,6 +161,11 @@ func (d *daemonRuntime) applyFeaturesLocked() {
 			}
 		}
 	}
+	// Before the word goes out: a client that then reads the binds has the new
+	// ones. Asked every time, as the file may have been switched without kaikid.
+	if err := syncFeatureBinds(context.Background()); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: keybinds: %v\n", err)
+	}
 	if changed {
 		d.publishEvent(protocol.TopicFeatures, "changed", d.parts.reply())
 	}

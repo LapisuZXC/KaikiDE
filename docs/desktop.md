@@ -77,3 +77,10 @@ The OSD half never depends on any of this: the key steps and the display time wo
 - The shell reads `v1/desktop.status` when it connects and listens on the `desktop` topic (`updated`, with the new status), so `shell/OsdOverlay.qml` holds the display for `osd.timeout_ms` without a restart.
 - `kaiki deploy apply` renders `hypridle.conf` from the idle times, so a deploy does not put the shipped times back. With a broken `desktop.json` it uses the defaults and does not fail.
 - `kaiki pack export` carries the file as `wm/desktop.json` ([`deploy.md`](deploy.md)).
+
+## Keybinds of a part that is off
+
+`kaiki feature off calendar` also takes the part's keybinds, without a change to your Hyprland files. `~/.config/kaiki/generated/hypr-kaiki.lua` is loaded before every bind file; kaikid writes the commands of the parts that are off into it and has Hyprland reload. While your files load, `hl.bind` then skips a bind that only runs one of these commands. So it does not matter which file a bind is in or which key you moved it to, and the key is free for applications.
+
+- **What counts:** `kaiki` by any path, with flags, also behind `uwsm app --`. A command that does more (`kaiki pomodoro toggle && notify-send done`) or goes through `sh -c` stays, and so does a bind to a Lua function.
+- **It needs the `dofile` line** for `hypr-kaiki.lua` above your binds, as the starter `hyprland.lua` has it. Without it the bind stays, and pressing it does nothing.

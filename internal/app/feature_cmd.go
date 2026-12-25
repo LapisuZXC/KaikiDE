@@ -115,6 +115,9 @@ func switchFeature(ctx context.Context, part feature.Part, on bool, res *feature
 			_, _ = fmt.Fprintf(stderr, "kaiki feature: pause the timer: %v\n", err)
 		}
 	}
+	if err := syncFeatureBinds(ctx); err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki feature: keybinds: %v\n", err)
+	}
 	if old {
 		_, _ = fmt.Fprintln(stderr, "kaiki feature: the running kaikid is older; restart it to apply this: systemctl --user restart kaikid")
 	}
@@ -152,6 +155,9 @@ func formatFeatureSwitch(w io.Writer, part feature.Part, was, on, dryRun bool) {
 	_, _ = fmt.Fprintf(w, "%s %s: %s\n", verb, onOff(on), part.Title)
 	if !on {
 		_, _ = fmt.Fprintf(w, "  goes:  %s\n  stays: %s\n", part.Off, part.Stays)
+		for _, left := range barCallsTo(part) {
+			_, _ = fmt.Fprintf(w, "  does nothing then: %s\n", left)
+		}
 	}
 	if dryRun {
 		_, _ = fmt.Fprintf(w, "  in %s\n", featureStore().Path)

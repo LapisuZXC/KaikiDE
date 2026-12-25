@@ -66,6 +66,28 @@ func reloadHyprAfter(ctx context.Context, actions []deploy.ActionResult, stderr 
 	}
 }
 
+// hyprReloadTimeout bounds a reload nobody waits to see.
+const hyprReloadTimeout = 2 * time.Second
+
+// syncFeatureBinds writes the generated Hyprland file for the parts that are
+// off and, when that changed it, has Hyprland read its config again.
+func syncFeatureBinds(ctx context.Context) error {
+	changed, err := buildDeployService().SyncHypr()
+	if err != nil || !changed {
+		return err
+	}
+	client, _, _ := connectHyprFromEnv()
+	if client == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, hyprReloadTimeout)
+	defer cancel()
+	if err := client.Reload(ctx); err != nil && !errors.Is(err, hypripc.ErrUnavailable) {
+		return fmt.Errorf("hyprland did not reload its config: %w", err)
+	}
+	return nil
+}
+
 func changedHyprConfig(a deploy.ActionResult) bool {
 	if !slices.Contains(changedStatuses(), a.Status) {
 		return false

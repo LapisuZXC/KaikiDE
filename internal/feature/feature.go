@@ -45,7 +45,7 @@ func All() []Part {
 		ID:       Calendar,
 		Title:    "Calendar & Pomodoro",
 		Summary:  "Daily notes, tasks, reminders and the focus timer",
-		Off:      "the panel, the bar timer, reminders and the notes folder watcher; a running timer is paused",
+		Off:      "the panel, its keybinds, the bar timer, reminders and the notes folder watcher; a running timer is paused",
 		Stays:    "your notes and the calendar settings",
 		Commands: []string{"calendar", "pomodoro"},
 		Panels:   []string{"calendar"},
