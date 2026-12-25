@@ -13,7 +13,7 @@ SettingsSection {
     sectionId: "packs"
     title: "Packs"
     hint: root.openName !== "" ? "↑↓/jk move · Enter choose" + (planList.activeFocus && planList.count > 0 ? " · Y copy path" : "")
-        : (packList.count > 0 ? "↑↓/jk move · Enter what it would do · Del removal · " : "") + "R reload"
+        : (packList.count > 0 ? "↑↓/jk move · Enter what it would do · Del remove · " : "") + "R reload"
     // The plan takes Escape, to go back to the list.
     listOpen: openName !== ""
     entryItem: openName !== "" ? backButton : packList
@@ -40,8 +40,6 @@ SettingsSection {
 
     readonly property var openPack: root.packNamed(openName)
     readonly property var verbs: ({ enable: "Turn on", disable: "Turn off", remove: "Remove" })
-    // Which plan shows. Not the words of the button that does it.
-    readonly property var views: ({ enable: "Turning on", disable: "Turning off", remove: "Removal" })
     readonly property string command: "kaiki pack " + action + " " + openName
 
     function packNamed(name) {
@@ -57,6 +55,10 @@ SettingsSection {
         if (pack.enabled) return (pack.switched_off || []).length > 0 ? ["enable", "disable", "remove"] : ["disable", "remove"];
         return (pack.loaded || []).length > 0 ? ["disable", "enable", "remove"] : ["enable", "remove"];
     }
+
+    // The rest of them while a plan is open. A string, so that reading the packs
+    // again leaves the buttons, and the keyboard on one of them, alone.
+    readonly property string otherActions: root.actionsOf(root.openPack).filter(function(a) { return a !== root.action; }).join(" ")
 
     // A name may be 128 characters long.
     function shortName(name) {
@@ -114,6 +116,15 @@ SettingsSection {
         root.plan = null;
         root.refusal = "";
         root.refresh();
+    }
+
+    // Shows another plan of the same pack. The buttons for it change places with
+    // each other, so the second half of a double click would press the next one.
+    function turnTo(action) {
+        if (root.running || (!root.plan && root.refusal === "")) return;
+        if (Date.now() - root.planShownAt < Qt.styleHints.mouseDoubleClickInterval) return;
+        root.ask(action);
+        root.focusOn(backButton);
     }
 
     // Plans again; a plan that is still the same stays as it is on screen.
@@ -347,14 +358,18 @@ SettingsSection {
                 font.bold: true
                 elide: Text.ElideMiddle
             }
-            SettingChoice {
-                visible: root.actionsOf(root.openPack).length > 1
-                Layout.preferredWidth: implicitWidth
-                kaiki: root.kaiki
-                caption: "Show"
-                options: root.actionsOf(root.openPack).map(function(a) { return { id: a, label: root.views[a] }; })
-                value: root.action
-                onPicked: function(id) { if (id !== root.action && !root.running) root.ask(id); }
+            // What else can be done with the pack. Each opens its own plan; only
+            // the button under a plan, which names the pack, does anything.
+            Repeater {
+                model: root.otherActions === "" ? [] : root.otherActions.split(" ")
+                SettingButton {
+                    required property string modelData
+
+                    kaiki: root.kaiki
+                    label: root.verbs[modelData]
+                    dim: root.running
+                    onClicked: root.turnTo(modelData)
+                }
             }
         }
 
