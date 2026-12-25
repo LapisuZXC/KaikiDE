@@ -27,14 +27,14 @@ func partOffError(part feature.Part) error {
 }
 
 // partOff reports whether the user switched the part off. A file that cannot
-// be read stops no command: it warns, and the part counts as on.
+// be read stops no command: it warns, and the last choice counts.
 func partOff(part feature.Part, stderr io.Writer) bool {
-	off, err := featureStore().Disabled()
+	off, err := featureStore().InForce()
+	isOff := slices.Contains(off, part.ID)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "kaiki: %v; taking %s as on\n", err, part.Title)
-		return false
+		_, _ = fmt.Fprintf(stderr, "kaiki: %v; taking %s as %s\n", err, part.Title, onOff(!isOff))
 	}
-	return slices.Contains(off, part.ID)
+	return isOff
 }
 
 // refusePartOff prints why a command of an off part does nothing.

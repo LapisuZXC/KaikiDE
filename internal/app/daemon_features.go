@@ -44,8 +44,8 @@ type daemonParts struct {
 	// loopCtx makes the context of a part's loops; nil until kaikid starts its
 	// loops, and again once it is ending.
 	loopCtx func() (context.Context, context.CancelFunc)
-	// problem is why features.json could not be read. The parts then stay as
-	// they were.
+	// problem is why features.json could not be read. The last list that could
+	// be is in force then.
 	problem string
 }
 
@@ -83,7 +83,7 @@ type featureSetParams struct {
 }
 
 func featureStore() feature.Store {
-	return feature.NewStore(kaikiDirs().Config)
+	return feature.NewStore(kaikiDirs().Config, kaikiStateDir())
 }
 
 func (d *daemonRuntime) registerFeatureHandlers() {
@@ -140,19 +140,18 @@ func (d *daemonRuntime) applyFeatures() {
 
 func (d *daemonRuntime) applyFeaturesLocked() {
 	before := d.parts.problem
-	off, err := featureStore().Disabled()
-	if err != nil {
-		// What is running keeps running: reading the file as "all on" would
-		// start what the user switched off.
-		d.parts.problem = err.Error()
-		if before != d.parts.problem {
-			_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %v; keeping the parts as they are\n", err)
-			d.publishEvent(protocol.TopicFeatures, "changed", d.parts.reply())
-		}
-		return
-	}
+	store := featureStore()
+	off, err := store.InForce()
 	d.parts.problem = ""
-	changed := before != ""
+	if err != nil {
+		d.parts.problem = err.Error()
+	} else {
+		err = store.Remember(off)
+	}
+	changed := before != d.parts.problem
+	if err != nil && (changed || d.parts.problem == "") {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %v; the last choice that could be read stays in force\n", err)
+	}
 	for _, part := range feature.All() {
 		state := d.parts.parts[part.ID]
 		if state.set(!slices.Contains(off, part.ID), d.parts.loopCtx) {
@@ -213,12 +212,6 @@ func (d *daemonRuntime) runParts(ctx context.Context) {
 	d.parts.mu.Lock()
 	d.parts.loopCtx = func() (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
 	d.applyFeaturesLocked()
-	// An unreadable file leaves the parts as they are, and they are on.
-	for _, state := range d.parts.parts {
-		if state.on {
-			state.start(d.parts.loopCtx)
-		}
-	}
 	d.parts.mu.Unlock()
 
 	<-ctx.Done()

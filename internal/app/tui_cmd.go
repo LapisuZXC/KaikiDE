@@ -32,6 +32,10 @@ func runTUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "kaiki tui: %v\n", err)
 		return 2
 	}
+	return openTUI(ctx, mode, stderr)
+}
+
+func openTUI(ctx context.Context, mode tui.Mode, stderr io.Writer) int {
 	if part, ok := feature.ByTUI(string(mode)); ok && partOff(part, stderr) {
 		refusePartOff("tui", part, stderr)
 		return exitPartOff

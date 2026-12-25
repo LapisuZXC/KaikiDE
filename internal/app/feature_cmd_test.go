@@ -28,9 +28,9 @@ type featuresGot struct {
 	Problem string `json:"problem"`
 }
 
-func (f featuresGot) on(id string) bool {
+func (f featuresGot) calendarOn() bool {
 	for _, p := range f.Features {
-		if p.ID == id {
+		if p.ID == "calendar" {
 			return p.Enabled
 		}
 	}
@@ -41,7 +41,7 @@ func setFeature(t *testing.T, client *ipc.Client, on bool) {
 	t.Helper()
 	var got featuresGot
 	mustCall(t, client, protocol.MethodFeaturesSet, map[string]any{"id": "calendar", "enabled": on}, &got)
-	if got.on("calendar") != on {
+	if got.calendarOn() != on {
 		t.Fatalf("after set %v: %+v", on, got)
 	}
 }
@@ -101,6 +101,35 @@ func TestFeaturesSetRefusesBadRequests(t *testing.T) {
 	wantRPCCode(t, client, protocol.MethodFeaturesSet, map[string]any{"id": "theme", "enabled": false}, protocol.CodeNotFound)
 	if _, err := os.Stat(filepath.Join(cfg, "features.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a refused request left a file: %v", err)
+	}
+}
+
+func TestABrokenFileDoesNotSwitchAPartOnOverARestart(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	home := filepath.Dir(filepath.Dir(sockPath))
+	path := filepath.Join(home, "config", "kaiki", "features.json")
+	// By hand, so that the choice is kaikid's to remember, not the command's.
+	mustWriteAppFile(t, path, `{"disabled": ["calendar"]}`)
+	cancel, done := startTestDaemon(t, sockPath)
+	cancel()
+	<-done
+	mustWriteAppFile(t, path, "{")
+
+	cancel, done = startTestDaemon(t, sockPath)
+	t.Cleanup(func() { cancel(); <-done })
+	client, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	var got featuresGot
+	mustCall(t, client, protocol.MethodFeaturesList, nil, &got)
+	if got.calendarOn() || got.Problem == "" {
+		t.Errorf("after the restart: %+v", got)
+	}
+	wantRPCCode(t, client, protocol.MethodCalendarDay, nil, protocol.CodeUnavailable)
+	if code, _, errOut := kaikiExit("calendar", "day"); code != 3 {
+		t.Errorf("calendar day = %d %q", code, errOut)
 	}
 }
 
@@ -178,16 +207,16 @@ func TestAHandEditAppliesAndABrokenFileChangesNothing(t *testing.T) {
 		// Written again each time: the watch may not be in place yet.
 		mustWriteAppFile(t, path, `{"disabled": ["calendar"]}`)
 		time.Sleep(400 * time.Millisecond)
-		return !list().on("calendar")
+		return !list().calendarOn()
 	})
 	mustWriteAppFile(t, path, `{"disabled": [`)
 	eventually(t, "the problem is reported", func() bool { return list().Problem != "" })
-	if list().on("calendar") {
+	if list().calendarOn() {
 		t.Error("a broken file switched the calendar on")
 	}
 	wantRPCCode(t, client, protocol.MethodFeaturesSet, map[string]any{"id": "calendar", "enabled": true}, protocol.CodeValidationFailed)
 	mustWriteAppFile(t, path, `{}`)
-	eventually(t, "a repaired file applies", func() bool { got := list(); return got.on("calendar") && got.Problem == "" })
+	eventually(t, "a repaired file applies", func() bool { got := list(); return got.calendarOn() && got.Problem == "" })
 }
 
 func TestASwitchIsAnnouncedOnce(t *testing.T) {
@@ -209,7 +238,7 @@ func TestASwitchIsAnnouncedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got featuresGot
-	if err := json.Unmarshal(ev.Data, &got); err != nil || got.on("calendar") {
+	if err := json.Unmarshal(ev.Data, &got); err != nil || got.calendarOn() {
 		t.Errorf("event %s: %v", ev.Data, err)
 	}
 	// The settings watcher sees the same file change and must stay quiet.
@@ -308,7 +337,7 @@ func TestFeatureCommand(t *testing.T) {
 	}
 	code, out, _ := kaikiExit("feature", "--json", "list")
 	var got featuresGot
-	if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || !got.on("calendar") {
+	if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || !got.calendarOn() {
 		t.Errorf("list = %d %q %v", code, out, err)
 	}
 	mustWriteAppFile(t, filepath.Join(home, "config", "kaiki", "features.json"), "null")

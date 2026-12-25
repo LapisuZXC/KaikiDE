@@ -33,11 +33,45 @@ var (
 // new in a later version starts on.
 type Store struct {
 	Path string
+	// Last is a copy of the last list that could be read, in the state
+	// directory. It stands in while Path does not parse.
+	Last string
 }
 
-// NewStore places the store in KaikiDE's config directory (~/.config/kaiki).
-func NewStore(kaikiConfigDir string) Store {
-	return Store{Path: filepath.Join(kaikiConfigDir, FileName)}
+// NewStore places the store in KaikiDE's config directory (~/.config/kaiki)
+// and its copy in the state directory (~/.local/state/kaiki).
+func NewStore(kaikiConfigDir, kaikiStateDir string) Store {
+	return Store{Path: filepath.Join(kaikiConfigDir, FileName), Last: filepath.Join(kaikiStateDir, FileName)}
+}
+
+// InForce lists the parts that are off now. With an error the list is still
+// the one to go by: the last that could be read, so a half-finished edit does
+// not switch a part on, not even over a restart.
+func (s Store) InForce() ([]ID, error) {
+	off, err := s.Disabled()
+	if err == nil {
+		return off, nil
+	}
+	last, lastErr := Store{Path: s.Last}.Disabled()
+	if lastErr != nil {
+		last = []ID{}
+	}
+	return last, err
+}
+
+// Remember keeps off as the last list that could be read.
+func (s Store) Remember(off []ID) error {
+	if last, err := (Store{Path: s.Last}).Disabled(); err == nil && slices.Equal(last, off) {
+		return nil
+	}
+	out, err := json.Marshal(map[string][]ID{disabledKey: off})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.Last), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.Write(s.Last, append(out, '\n'), 0o600)
 }
 
 // Disabled lists the parts that are off, as the file has them: a name this
@@ -82,7 +116,10 @@ func (s Store) Set(id ID, on bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, atomicfile.Write(s.Path, append(out, '\n'), 0o600)
+	if err := atomicfile.Write(s.Path, append(out, '\n'), 0o600); err != nil {
+		return false, err
+	}
+	return true, s.Remember(off)
 }
 
 func (s Store) read() (map[string]json.RawMessage, []ID, error) {

@@ -14,7 +14,7 @@ import (
 
 func storeWith(t *testing.T, content string) feature.Store {
 	t.Helper()
-	s := feature.NewStore(filepath.Join(t.TempDir(), "kaiki"))
+	s := feature.NewStore(filepath.Join(t.TempDir(), "kaiki"), t.TempDir())
 	if content != "" {
 		if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 			t.Fatal(err)
@@ -112,6 +112,27 @@ func TestABrokenFileIsNeverReadAsAllOnNorOverwritten(t *testing.T) {
 		if raw, _ := os.ReadFile(s.Path); string(raw) != content {
 			t.Errorf("%q was overwritten with %q", content, raw)
 		}
+	}
+}
+
+func TestABrokenFileLeavesTheLastChoiceInForce(t *testing.T) {
+	t.Parallel()
+	s := storeWith(t, "")
+	if _, err := s.Set(feature.Calendar, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.Path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if off, err := s.InForce(); !errors.Is(err, feature.ErrInvalidFile) || !slices.Equal(off, []feature.ID{feature.Calendar}) {
+		t.Errorf("InForce = %v, %v", off, err)
+	}
+	// No file is a choice of its own: everything on.
+	if err := os.Remove(s.Path); err != nil {
+		t.Fatal(err)
+	}
+	if off, err := s.InForce(); err != nil || len(off) > 0 {
+		t.Errorf("without a file: %v, %v", off, err)
 	}
 }
 

@@ -29,13 +29,8 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return 2
 	}
-	part, owned := feature.ByPanel(req.panel)
-	if !owned {
-		part, owned = feature.BySection(req.section)
-	}
-	if owned && partOff(part, stderr) {
+	if uiPartOff(req, stderr) {
 		// Not a failure: a keybind or a bar cell may still call the panel.
-		refusePartOff("ui", part, stderr)
 		return 0
 	}
 	switch req.panel {
@@ -56,6 +51,20 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return runTUI(ctx, []string{req.panel}, stdout, stderr)
+}
+
+// uiPartOff reports, and says, that the panel or section asked for belongs to
+// a part that is switched off.
+func uiPartOff(req uiRequest, stderr io.Writer) bool {
+	part, owned := feature.ByPanel(req.panel)
+	if !owned {
+		part, owned = feature.BySection(req.section)
+	}
+	if !owned || !partOff(part, stderr) {
+		return false
+	}
+	refusePartOff("ui", part, stderr)
+	return true
 }
 
 func parseUIArgs(args []string, stderr io.Writer) (uiRequest, bool) {
