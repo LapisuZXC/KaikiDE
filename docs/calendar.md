@@ -83,6 +83,10 @@ Only the key that changes is written: the other keys of the file, also ones this
 
 **RPC.** `v1/calendar.settings` without parameters returns `{source, reminder_lead_min, ranges, problem?}`, where `ranges` gives `{min, max, default}` for `reminder_lead_min`, `focus_min` and `break_min`, and `problem` is set while the default stands in for a bad `reminder_lead_min`. With `{"reminder_lead_min": n}` or `{"reset": ["reminder_lead_min"]}` it writes that and returns the same object; kaikid then publishes `calendar` / `settings_changed` with it. `v1/pomodoro.preset` takes `{focus_min?, break_min?, keep_timer?}`: a length that is not named stays. The `reminder` event's `stage` is `pre` for the early reminder (it was `pre10`) and `now` for the one at the start.
 
+## Switching it off
+
+`kaiki feature off calendar` stops reminders, the Pomodoro timer and the watch on the notes folder, and no folder is made. `kaiki calendar` and `kaiki pomodoro` then exit with 3 and name the way back; `kaiki ui calendar` does nothing and exits with 0. Notes and `calendar.json` are not touched.
+
 ## Opening a day's note
 
 `kaiki calendar open [--dry-run] [YYYY-MM-DD]` (the Waybar clock's right click) shows the note outside the panel, and never creates one:

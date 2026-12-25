@@ -104,4 +104,6 @@ type Config struct {
 	Backend Backend
 	Palette Palette
 	Now     func() time.Time
+	// Hidden tabs are left out; the others keep their digits.
+	Hidden []Mode
 }

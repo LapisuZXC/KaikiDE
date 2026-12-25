@@ -149,6 +149,19 @@ What `kaiki pack list`, `enable`, `disable` and `remove` do ([`deploy.md`](deplo
 - **A run takes its time and is not cut short** when its client goes. It waits for another `kaiki` command that changes packs, and rebuilds the font cache when fonts changed (30 seconds at most; after that a note in the report says how to finish it). Neither holds up any other call: a theme switch or a write of a theme's settings waits only while the files change. Calls on one connection are answered in order, so use one of its own for these two.
 - **A theme switched to while a run waited** can be one the run removes. That was not in the plan, so the answer is `-32004`.
 
+## Built-in parts
+
+```json
+{"jsonrpc":"2.0","id":14,"method":"v1/features.list"}
+{"jsonrpc":"2.0","id":15,"method":"v1/features.set","params":{"id":"calendar","enabled":false}}
+```
+
+- **Both return** `{features: [...], problem?}`. A feature is `{id, title, summary, off, stays, commands, panels, tui, sections, bar_cells, enabled}`: what goes and what stays when it is off, and the slots it fills. `problem` says why `features.json` cannot be read; the states are then the ones in force.
+- **`v1/features.set`** writes `features.json` and answers once the part has stopped or started. After "off" no call of the part is still running. An unknown id is `-32001`, a file that does not parse `-32002`, and the file is then left alone.
+- **The methods of a part that is off** (`v1/calendar.*` and `v1/pomodoro.*` for `calendar`) answer `-32003` and name the part.
+- **`features` / `changed`** carries the same object, also after an edit of the file by hand. Subscribe to `features` in a call of its own: a kaikid from before it refuses the whole list of topics. Without these methods every part is on.
+- **`pomodoro` / `off` and `on`** carry the bar cell's payload: an empty text with the class `off`, and the timer again.
+
 ## Shell calls
 
 `v1/shell.call` passes a call to one of the shell's `IpcHandler`s, so a key press need not start `qs ipc` (some 30 ms) for it. `kaiki ui` and `kaiki osd` use it.

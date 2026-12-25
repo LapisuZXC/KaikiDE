@@ -17,6 +17,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
@@ -278,11 +279,11 @@ func decodeRequiredParams(raw json.RawMessage, dst any) *protocol.RPCError {
 
 func mapDomainRPCError(err error) *protocol.RPCError {
 	switch {
-	case errors.Is(err, lang.ErrUnavailable):
+	case errorsIsAny(err, lang.ErrUnavailable, feature.ErrOff):
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
+	case errorsIsAny(err, theme.ErrNotFound, feature.ErrUnknown, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore, theme.ErrInvalidTarget,
+	case errorsIsAny(err, theme.ErrInvalidTheme, feature.ErrInvalidFile, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore, theme.ErrInvalidTarget,
 		desktop.ErrInvalidFile, desktop.ErrUserManaged):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	case errorsIsAny(err,

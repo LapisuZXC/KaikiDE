@@ -92,9 +92,7 @@ func (s *Service) PomodoroToggle() (PomodoroState, error) {
 	}
 	nowUnix := now.Unix()
 	if st.Status == PomoStatusRunning {
-		st.RemainingSec = max(1, int(st.EndUnix-nowUnix))
-		st.Status = PomoStatusPaused
-		st.EndUnix = 0
+		pausePomodoro(&st, nowUnix)
 	} else {
 		if st.RemainingSec <= 0 {
 			st.RemainingSec = phaseDurationSec(st)
@@ -106,6 +104,29 @@ func (s *Service) PomodoroToggle() (PomodoroState, error) {
 		return PomodoroState{}, err
 	}
 	return st, nil
+}
+
+// PomodoroPause stops the clock of a running timer and leaves any other as it is.
+func (s *Service) PomodoroPause() (PomodoroState, error) {
+	s.pomoMu.Lock()
+	defer s.pomoMu.Unlock()
+
+	now := s.deps.Now()
+	st, err := s.pomodoroStatusLocked(now)
+	if err != nil || st.Status != PomoStatusRunning {
+		return st, err
+	}
+	pausePomodoro(&st, now.Unix())
+	if err := s.savePomodoroFile(st); err != nil {
+		return PomodoroState{}, err
+	}
+	return st, nil
+}
+
+func pausePomodoro(st *PomodoroState, nowUnix int64) {
+	st.RemainingSec = max(1, int(st.EndUnix-nowUnix))
+	st.Status = PomoStatusPaused
+	st.EndUnix = 0
 }
 
 // PomodoroReset resets the timer to idle at the start of a focus phase.

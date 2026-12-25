@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/trace"
 )
@@ -105,6 +106,7 @@ func cliCommands(in Input) []cliCommand {
 		{"login", "Graphical login screen (SDDM) in the active theme: enable, disable, status", login},
 		{"pack", "Export or apply a config pack: a directory, archive or git URL", pack},
 		{"plugin", "Bar buttons installed by config packs: list, enable, disable", runPlugin},
+		{"feature", "Built-in parts of KaikiDE: list, switch on or off", runFeature},
 		{"config", "Where each setting comes from, and the files you can edit", config},
 		{"diag", "Session health, config validation and logs", runDiag},
 		{"version", "Print the version", nil},
@@ -124,6 +126,10 @@ func printRootUsage(w io.Writer) {
 func dispatchCLICommand(ctx context.Context, cmd string, args []string, in Input, stdout, stderr io.Writer) int {
 	for _, c := range cliCommands(in) {
 		if c.name == cmd && c.run != nil {
+			if part, ok := feature.ByCommand(cmd); ok && !asksForHelp(args) && partOff(part, stderr) {
+				refusePartOff(cmd, part, stderr)
+				return exitPartOff
+			}
 			return c.run(ctx, args, stdout, stderr)
 		}
 	}
@@ -133,6 +139,12 @@ func dispatchCLICommand(ctx context.Context, cmd string, args []string, in Input
 
 func isHelpArgs(args []string) bool {
 	return len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help"
+}
+
+// asksForHelp is isHelpArgs behind an optional --json.
+func asksForHelp(args []string) bool {
+	_, args = peelJSONFlag(args)
+	return isHelpArgs(args)
 }
 
 func peelJSONFlag(args []string) (bool, []string) {

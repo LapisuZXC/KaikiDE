@@ -170,6 +170,10 @@ components:
   plugin:
     in: plugin
 
+  # The built-in parts, the slots each one fills, and which are switched off: leaf package.
+  feature:
+    in: feature
+
   # What each config pack installed: one JSON receipt per pack and the copies of what it replaced: leaf package.
   receipt:
     in: receipt
@@ -237,6 +241,7 @@ deps:
       - deploy
       - layout
       - plugin
+      - feature
       - origin
   diag:
     mayDependOn:
@@ -318,6 +323,9 @@ deps:
     mayDependOn:
       - platformAtomicFile
   plugin:
+    mayDependOn:
+      - platformAtomicFile
+  feature:
     mayDependOn:
       - platformAtomicFile
   receipt:

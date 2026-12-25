@@ -40,6 +40,9 @@ func (m Model) renderTabs() string {
 	all := Modes()
 	parts := make([]string, 0, len(all))
 	for i, mode := range all {
+		if m.isHidden(mode) {
+			continue
+		}
 		label := fmt.Sprintf("%d:%s", i+1, mode)
 		if mode == m.mode {
 			parts = append(parts, m.styles.tabActive.Render(label))

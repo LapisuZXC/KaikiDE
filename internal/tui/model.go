@@ -82,6 +82,7 @@ type Model struct {
 	errText  string
 	loading  bool
 	loadSeq  int
+	hidden   []Mode
 
 	keybinds []menu.KeybindEntry
 	wifi     menu.WiFiState
@@ -140,6 +141,7 @@ func NewModel(ctx context.Context, cfg Config) Model {
 		promptIn: promptIn,
 		power:    power,
 		loading:  cfg.Backend != nil,
+		hidden:   cfg.Hidden,
 	}
 }
 

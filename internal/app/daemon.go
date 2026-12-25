@@ -62,6 +62,7 @@ type daemonRuntime struct {
 	stderr             io.Writer
 	startedAt          time.Time
 	metrics            *daemonMetrics // nil unless monitored
+	parts              *daemonParts
 	themeMu            sync.Mutex
 	assetsMu           sync.Mutex
 	animMu             sync.Mutex
@@ -130,6 +131,9 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
 	d.metrics = newDaemonMetrics(d)
+	d.parts = d.newParts()
+	// Before the socket opens: a part that is off then never answers.
+	d.applyFeatures()
 	d.registerHandlers()
 	// Before the socket opens: a client that asks for the plugins then finds
 	// the bar file already in line with them.
@@ -184,11 +188,10 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 	ctx = d.metrics.trace(ctx)
 	for _, loop := range []func(context.Context){
-		d.runScheduler,
+		d.runParts,
 		d.runNotifyServer,
 		d.runNotifyHistory,
 		d.runSettingsWatcher,
-		d.runVaultWatcher,
 		d.runSystemWatch,
 		d.runDeviceWatch,
 		d.runPowerWatch,

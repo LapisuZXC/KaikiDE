@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -31,12 +32,31 @@ func runTUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "kaiki tui: %v\n", err)
 		return 2
 	}
+	return openTUI(ctx, mode, stderr)
+}
+
+func openTUI(ctx context.Context, mode tui.Mode, stderr io.Writer) int {
+	if part, ok := feature.ByTUI(string(mode)); ok && partOff(part, stderr) {
+		refusePartOff("tui", part, stderr)
+		return exitPartOff
+	}
 	backend := buildLiveTUIBackend()
-	if err := tui.Run(ctx, tui.Config{Mode: mode, Backend: backend}); err != nil {
+	if err := tui.Run(ctx, tui.Config{Mode: mode, Backend: backend, Hidden: hiddenTUIModes(stderr)}); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki tui: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// hiddenTUIModes are the tabs of the parts that are off.
+func hiddenTUIModes(stderr io.Writer) []tui.Mode {
+	var hidden []tui.Mode
+	for _, mode := range tui.Modes() {
+		if part, ok := feature.ByTUI(string(mode)); ok && partOff(part, stderr) {
+			hidden = append(hidden, mode)
+		}
+	}
+	return hidden
 }
 
 func buildLiveTUIBackend() *tui.LiveBackend {
