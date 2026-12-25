@@ -52,9 +52,7 @@ func reloadHyprAfter(ctx context.Context, actions []deploy.ActionResult, stderr 
 	if !slices.ContainsFunc(actions, changedHyprConfig) {
 		return
 	}
-	// Undoing the install takes hyprland.lua away, and a Hyprland that reloads
-	// without one writes a config of its own there.
-	if _, err := os.Stat(filepath.Join(kaikiConfigRoot(), "hypr", "hyprland.lua")); err != nil {
+	if !hasHyprConfig() {
 		return
 	}
 	client, _, _ := connectHyprFromEnv()
@@ -64,6 +62,36 @@ func reloadHyprAfter(ctx context.Context, actions []deploy.ActionResult, stderr 
 	if err := client.Reload(ctx); err != nil && !errors.Is(err, hypripc.ErrUnavailable) {
 		_, _ = fmt.Fprintf(stderr, "kaiki: Hyprland did not reload its config: %v\n", err)
 	}
+}
+
+// hasHyprConfig is asked before a reload: undoing the install takes
+// hyprland.lua away, and a Hyprland that reloads without one writes a config
+// of its own there.
+func hasHyprConfig() bool {
+	_, err := os.Stat(filepath.Join(kaikiConfigRoot(), "hypr", "hyprland.lua"))
+	return err == nil
+}
+
+// hyprReloadTimeout bounds a reload nobody waits to see.
+const hyprReloadTimeout = 2 * time.Second
+
+// syncFeatureBinds writes the generated Hyprland file for the parts that are
+// off and, when that changed it, has Hyprland read its config again.
+func syncFeatureBinds(ctx context.Context) error {
+	changed, err := buildDeployService().SyncHypr()
+	if err != nil || !changed || !hasHyprConfig() {
+		return err
+	}
+	client, _, _ := connectHyprFromEnv()
+	if client == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, hyprReloadTimeout)
+	defer cancel()
+	if err := client.Reload(ctx); err != nil && !errors.Is(err, hypripc.ErrUnavailable) {
+		return fmt.Errorf("hyprland did not reload its config: %w", err)
+	}
+	return nil
 }
 
 func changedHyprConfig(a deploy.ActionResult) bool {

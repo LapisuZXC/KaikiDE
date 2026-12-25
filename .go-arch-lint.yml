@@ -315,6 +315,7 @@ deps:
       - configsFiles
       - layout
       - plugin
+      - feature
       - targets
       - receipt
       - platformWriteGuard

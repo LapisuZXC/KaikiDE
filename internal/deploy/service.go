@@ -52,7 +52,7 @@ func (s *Service) profileStatePath() string {
 // rollback revert, or delete, edits the user made after the deploy.
 func (s *Service) managedTargetPaths(opts ApplyOptions) []string {
 	paths := []string{
-		filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "hypr-kaiki.lua"),
+		s.hyprGeneratedPath(),
 		s.profileStatePath(),
 		s.pluginStore().BarFile,
 	}
@@ -175,8 +175,7 @@ func (s *Service) applyBashrc(dryRun bool, rep *ApplyReport) error {
 }
 
 func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *ApplyReport) error {
-	hyprGenPath := filepath.Join(s.deps.ConfigDir, "kaiki", "generated", "hypr-kaiki.lua")
-	if err := writeOrDryRun("hypr-generated", hyprGenPath, []byte(renderHyprKaikiLua()), dryRun, rep); err != nil {
+	if err := writeOrDryRun("hypr-generated", s.hyprGeneratedPath(), s.renderHypr(), dryRun, rep); err != nil {
 		return err
 	}
 
@@ -381,7 +380,10 @@ func (s *Service) rollBack(ctx context.Context, opts RollbackOptions) (RollbackR
 	}
 	rep, err := s.restoreSnapshot(ctx, snapID, opts.DryRun)
 	if err == nil && !opts.DryRun {
-		err = s.resyncPluginBar()
+		// Both files follow choices made since the snapshot, which has them as
+		// they were.
+		_, hyprErr := s.SyncHypr()
+		err = errors.Join(s.resyncPluginBar(), hyprErr)
 	}
 	return rep, err
 }
