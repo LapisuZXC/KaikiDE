@@ -230,6 +230,8 @@ type PackReport struct {
 	// Removed counts the files of the earlier version that are gone.
 	Removed int            `json:"removed,omitempty"`
 	Actions []ActionResult `json:"actions"`
+
+	fontsChanged bool
 }
 
 // EditedFile is a file the user had changed since the pack wrote it.

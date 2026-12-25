@@ -170,7 +170,7 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 		if err != nil {
 			return deployError(stderr, err)
 		}
-		refreshAfterPack(ctx, rep.Actions, stderr)
+		refreshAfterPack(ctx, rep.Actions, stderr, tellKaikid)
 		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployRollback(w, rep) })
 	})
 }

@@ -26,6 +26,7 @@ type RemoveOptions struct {
 	DryRun bool
 	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
 	Shown *RemoveReport
+	Hold  Hold
 }
 
 // RemoveReport says what a removal took away and what it left.
@@ -56,6 +57,8 @@ type RemoveReport struct {
 	// until the next login.
 	Session bool     `json:"session,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
+
+	fontsChanged bool
 }
 
 // KeptFile is a file or directory a removal left in place.
@@ -105,12 +108,16 @@ func (s *Service) RemovePack(ctx context.Context, opts RemoveOptions) (RemoveRep
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return RemoveReport{}, ErrInvalidHome
 	}
-	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (RemoveReport, error) {
-		return s.removePack(ctx, opts.Name, dryRun)
+	rep, err := runLocked(ctx, s, opts.DryRun, opts.Shown, opts.Hold, func(dryRun bool) (RemoveReport, error) {
+		return s.removePack(opts.Name, dryRun)
 	})
+	if rep.fontsChanged {
+		s.refreshFontCache(ctx, &rep.Notes)
+	}
+	return rep, err
 }
 
-func (s *Service) removePack(ctx context.Context, name string, dryRun bool) (RemoveReport, error) {
+func (s *Service) removePack(name string, dryRun bool) (RemoveReport, error) {
 	rep := RemoveReport{Name: name, DryRun: dryRun, Actions: []ActionResult{}}
 	rec, err := s.installedPack(name)
 	if err != nil {
@@ -130,9 +137,7 @@ func (s *Service) removePack(ctx context.Context, name string, dryRun bool) (Rem
 	if err := s.commitRemoval(rem, &rep); err != nil {
 		return rep, fmt.Errorf("%w (%s)", err, rem.advice(rec.Removing, rep.SnapshotID))
 	}
-	if rem.changesFont(s) {
-		s.refreshFontCache(ctx)
-	}
+	rep.fontsChanged = rem.changesFont(s)
 	return rep, nil
 }
 

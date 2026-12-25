@@ -77,10 +77,10 @@ func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, 
 		return PackReport{}, err
 	}
 	defer cleanup()
-	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (PackReport, error) {
+	rep, err := runLocked(ctx, s, opts.DryRun, opts.Shown, nil, func(dryRun bool) (PackReport, error) {
 		opts := opts
 		opts.DryRun = dryRun
-		rep, err := s.applyPackRoot(ctx, rootReal, displayPath, label, opts)
+		rep, err := s.applyPackRoot(rootReal, displayPath, label, opts)
 		if rep.SnapshotID != "" {
 			if stopped := s.stopBefore("record"); stopped != nil {
 				return rep, stopped
@@ -89,9 +89,13 @@ func (s *Service) ApplyPack(ctx context.Context, opts PackOptions) (PackReport, 
 		// Also after a failure: what was written before it is the pack's.
 		return rep, errors.Join(err, s.RecordWritten(rep.SnapshotID))
 	})
+	if rep.fontsChanged {
+		s.refreshFontCache(ctx, &rep.Notes)
+	}
+	return rep, err
 }
 
-func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, label string, opts PackOptions) (_ PackReport, err error) {
+func (s *Service) applyPackRoot(rootReal, displayPath, label string, opts PackOptions) (_ PackReport, err error) {
 	if opts.Pack != "" {
 		if rootReal, err = repoPackRoot(rootReal, opts.Pack); err != nil {
 			return PackReport{}, err
@@ -107,10 +111,10 @@ func (s *Service) applyPackRoot(ctx context.Context, rootReal, displayPath, labe
 	if err != nil {
 		return rep, err
 	}
-	return rep, s.commitPackApply(ctx, opts.DryRun, label, claim, &rep)
+	return rep, s.commitPackApply(opts.DryRun, label, claim, &rep)
 }
 
-func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string, claim *packClaim, rep *PackReport) error {
+func (s *Service) commitPackApply(dryRun bool, label string, claim *packClaim, rep *PackReport) error {
 	if dryRun {
 		return errors.Join(s.removeDropped(claim, rep), s.writePackFiles(claim, true, rep))
 	}
@@ -120,9 +124,7 @@ func (s *Service) commitPackApply(ctx context.Context, dryRun bool, label string
 		}
 		return err
 	}
-	if hasFontPackOps(claim.ops) || claim.dropped.changesFont(s) {
-		s.refreshFontCache(ctx)
-	}
+	rep.fontsChanged = hasFontPackOps(claim.ops) || claim.dropped.changesFont(s)
 	return nil
 }
 
@@ -334,14 +336,22 @@ func hasFontPackOps(ops []packOp) bool {
 	return false
 }
 
-func (s *Service) refreshFontCache(ctx context.Context) {
+// refreshFontCache runs after the locks are free: with many fonts it takes long.
+// The files are in place by then and fontconfig scans what its cache lacks, so a
+// rebuild that takes too long is worth a note and is no failure.
+func (s *Service) refreshFontCache(ctx context.Context, notes *[]string) {
 	if s.deps.Runner == nil || s.deps.LookPath == nil {
 		return
 	}
 	if _, err := s.deps.LookPath("fc-cache"); err != nil {
 		return
 	}
-	_, _, _ = s.deps.Runner.Run(ctx, "fc-cache", "-f")
+	limited, cancel := context.WithTimeout(ctx, s.fontCacheWait)
+	defer cancel()
+	_, _, _ = s.deps.Runner.Run(limited, "fc-cache", "-f")
+	if errors.Is(limited.Err(), context.DeadlineExceeded) {
+		*notes = append(*notes, fmt.Sprintf("fc-cache did not finish in %s; run fc-cache -f to rebuild the font cache", s.fontCacheWait))
+	}
 }
 
 func resolvePackRoot(path string) (string, error) {

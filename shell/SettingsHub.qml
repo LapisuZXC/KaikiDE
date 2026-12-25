@@ -75,7 +75,7 @@ FocusScope {
     readonly property string keyHint: {
         if (!current) return "";
         var own = current.capturesKeys || current.listOpen;
-        var switching = own ? "" : (current.onNumber ? "Tab next section" : "1-" + sections.length + "/Tab switch section");
+        var switching = own ? "" : (current.onNumber ? "Tab next section" : (sections.length < 10 ? "1-" + sections.length : "1-9, 0") + "/Tab switch section");
         return [switching, current.hint, own ? "Esc back" : "Esc close"].filter(function(s) { return s !== ""; }).join(" · ");
     }
 
@@ -99,10 +99,11 @@ FocusScope {
 
     Keys.onPressed: function(event) {
         if (current && current.capturesKeys) return;
-        var digit = event.key - Qt.Key_1;
+        // 0 follows 9 on the keyboard: it is the tenth section.
+        var digit = event.key === Qt.Key_0 ? 9 : event.key - Qt.Key_1;
         if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9 && current && current.onNumber) {
             // Someone types a value: the row steps, and takes no digits.
-        } else if (digit >= 0 && digit < sections.length) {
+        } else if (digit >= 0 && digit < Math.min(10, sections.length)) {
             show(sections[digit]);
         } else if (event.key === Qt.Key_Tab) {
             stepSection(1);
@@ -168,7 +169,7 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 12
                             Text {
-                                text: place.index + 1
+                                text: (place.index + 1) % 10
                                 color: panel.kaiki.noteColor
                                 font.family: panel.kaiki.fontUI
                                 font.pixelSize: 12
@@ -285,6 +286,12 @@ FocusScope {
                         kaiki: panel.kaiki
                         onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
                         onSectionRequested: function(id) { panel.shellRoot.settingsSection = id; }
+                    }
+                    PacksTab {
+                        anchors.fill: parent
+                        visible: panel.currentSection === sectionId
+                        kaiki: panel.kaiki
+                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
                     }
                 }
             }

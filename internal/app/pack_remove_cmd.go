@@ -30,23 +30,11 @@ func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in I
 			return code
 		}
 	}
-	return removePack(ctx, svc, opts, asJSON, stdout, stderr)
-}
-
-func removePack(ctx context.Context, svc *deploy.Service, opts deploy.RemoveOptions, asJSON bool, stdout, stderr io.Writer) int {
-	theme := activeThemeID() // its file may be gone afterwards
-	return reloadBarIfChanged(func() int {
-		rep, err := svc.RemovePack(ctx, opts)
-		if !opts.DryRun {
-			// Also after a failure: the binds whose file is gone should go.
-			refreshAfterPack(ctx, rep.Actions, stderr)
-		}
-		if err != nil {
-			return packRemoveError(stderr, err)
-		}
-		noteActiveTheme(rep.Actions, &rep.Notes, theme)
-		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackRemove(w, rep) })
-	})
+	rep, err := removePack(ctx, svc, opts, stderr, tellKaikid)
+	if err != nil {
+		return packRemoveError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackRemove(w, rep) })
 }
 
 func packRemoveError(stderr io.Writer, err error) int {
@@ -58,7 +46,7 @@ func packRemoveError(stderr io.Writer, err error) int {
 }
 
 func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts *deploy.RemoveOptions, in Input, stderr io.Writer) (int, bool) {
-	plan, err := svc.RemovePack(ctx, deploy.RemoveOptions{Name: opts.Name, DryRun: true})
+	plan, made, err := planPackRemoval(ctx, svc, opts.Name)
 	if err != nil {
 		return packRemoveError(stderr, err), false
 	}
@@ -66,9 +54,7 @@ func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts *deploy.R
 		_, _ = fmt.Fprintln(stderr, "kaiki pack remove: not running in a terminal; pass --yes to remove non-interactively (or --dry-run to preview)")
 		return 2, false
 	}
-	opts.Shown = new(deploy.RemoveReport)
-	*opts.Shown = plan // without the note, which the service does not make
-	noteActiveTheme(plan.Actions, &plan.Notes, activeThemeID())
+	opts.Shown = &made
 	formatPackRemove(stderr, plan)
 	if !in.confirm(stderr, "Remove this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/N] ") {
 		_, _ = fmt.Fprintln(stderr, "kaiki pack remove: aborted, nothing changed")

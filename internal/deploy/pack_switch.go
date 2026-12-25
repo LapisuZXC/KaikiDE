@@ -28,6 +28,7 @@ type SwitchOptions struct {
 	DryRun bool
 	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
 	Shown *SwitchReport
+	Hold  Hold
 }
 
 // SwitchReport says what a switch changed and, for a pack that is off, what of
@@ -85,7 +86,7 @@ func (s *Service) SwitchPack(ctx context.Context, opts SwitchOptions) (SwitchRep
 	if s.deps.HomeDir == "" || s.deps.ConfigDir == "" {
 		return SwitchReport{}, ErrInvalidHome
 	}
-	return runLocked(ctx, s, opts.DryRun, opts.Shown, func(dryRun bool) (SwitchReport, error) {
+	return runLocked(ctx, s, opts.DryRun, opts.Shown, opts.Hold, func(dryRun bool) (SwitchReport, error) {
 		return s.switchPack(opts.Name, opts.On, dryRun)
 	})
 }
@@ -106,7 +107,10 @@ func (s *Service) switchPack(name string, on, dryRun bool) (SwitchReport, error)
 	}
 	sw.describe(&rep)
 	if !on {
-		rep.InForce = s.stillInForce(rec)
+		// An unfinished switch has files in its record as off that it still moves.
+		rep.InForce = slices.DeleteFunc(s.stillInForce(rec), func(f InForce) bool {
+			return slices.ContainsFunc(sw.moves, func(m fileMove) bool { return m.from == f.Path })
+		})
 	} else if rep.BindConflicts, err = s.switchConflicts(sw); err != nil {
 		return rep, err
 	}
@@ -287,7 +291,7 @@ func (sw *packSwitch) describe(rep *SwitchReport) {
 	}
 	rep.Unchanged = sw.idle()
 	if len(rep.Actions) == 0 && !rep.Unchanged {
-		rep.Actions = append(rep.Actions, ActionResult{Name: "receipt", Status: status, Path: sw.rec.Name, Detail: "it has no Hyprland file or plugin to switch, so only the record changes"})
+		rep.Actions = append(rep.Actions, ActionResult{Name: "receipt", Status: status, Path: sw.rec.Name, Detail: "no Hyprland file or plugin has to be switched, so only the record changes"})
 	}
 }
 

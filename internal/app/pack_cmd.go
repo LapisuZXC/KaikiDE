@@ -123,7 +123,7 @@ func runPackApply(ctx context.Context, svc *deploy.Service, args []string, in In
 		rep, err := svc.ApplyPack(ctx, opts)
 		if !opts.DryRun {
 			// Also after a failure: the binds whose file is gone should go.
-			refreshAfterPack(ctx, rep.Actions, stderr)
+			refreshAfterPack(ctx, rep.Actions, stderr, tellKaikid)
 		}
 		if err != nil {
 			return deployError(stderr, err)
