@@ -14,10 +14,10 @@ func (p Part) CommandLines() [][]string {
 	for _, name := range p.Commands {
 		lines = append(lines, []string{name})
 	}
-	for _, name := range p.Panels {
+	for _, name := range p.PanelNames() {
 		lines = append(lines, []string{"ui", name})
 	}
-	for _, name := range p.Sections {
+	for _, name := range p.SectionIDs() {
 		lines = append(lines, []string{"ui", "settings", name})
 	}
 	for _, name := range p.TUI {

@@ -8,6 +8,8 @@ FocusScope {
     id: section
 
     required property var kaiki
+    // The settings hub: what it says of the section, and the way to others.
+    required property var hub
     // The stable name of the tab; the hub selects tabs by it.
     property string sectionId: ""
     property string title: ""
@@ -43,6 +45,7 @@ FocusScope {
     // "..." is work under way, an error stays until the next message, and
     // anything else goes after a while.
     signal statusMessage(string msg, bool isError)
+    onStatusMessage: function(msg, isError) { hub.setStatus(sectionId, msg, isError); }
 
     Component {
         id: scrollMark

@@ -49,6 +49,10 @@ Scope {
     property var themeAnim: ({})
 
     property var themes: []
+    // The built-in parts that can be switched, as v1/features.list has them.
+    // Empty while no kaikid has said: every part then counts as on.
+    property var features: []
+    property string featuresProblem: ""
     property var pomodoro: ({ status: "idle", phase: "focus", remaining_sec: 1500, focus_min: 25, break_min: 5, sessions_today: 0 })
     property var animConfig: ({ engine: "auto", window_style: "liquid", intensity: "full", speed: "smooth", drag_enabled: true, native_wobble: true, border_shimmer: true, blur_enabled: true })
     property string animEffective: "hyprimate"
@@ -262,6 +266,7 @@ Scope {
         refreshVaults();
         refreshNotify();
         refreshDesktop();
+        refreshFeatures();
     }
 
     // Reads again what the shell mirrors of one topic. Panels that keep data of
@@ -280,6 +285,7 @@ Scope {
         case "desktop": refreshDesktop(); break;
         case "notify": refreshNotify(); break;
         case "calendar": refreshVaults(); break;
+        case "features": refreshFeatures(); break;
         }
     }
 
@@ -388,6 +394,19 @@ Scope {
         });
     }
 
+    function refreshFeatures() {
+        call("v1/features.list", null, function(res, err) {
+            if (res) takeFeatures(res);
+            // A kaikid from before the switches has every part on.
+            else if (err && err.code === -32601) takeFeatures({ features: [] });
+        });
+    }
+
+    function takeFeatures(reply) {
+        features = reply.features;
+        featuresProblem = reply.problem || "";
+    }
+
     function refreshVaults() {
         call("v1/calendar.vaults", null, function(res) {
             if (!res) return;
@@ -427,6 +446,8 @@ Scope {
                 refreshAnim();
             } else if (ev.topic === "overlay") {
                 refreshOverlay();
+            } else if (ev.topic === "features" && ev.data) {
+                takeFeatures(ev.data);
             } else if (ev.topic === "desktop" && ev.data) {
                 desktopStatus = ev.data;
             } else if (ev.topic === "notify" && ev.type === "state" && ev.data) {

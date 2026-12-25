@@ -54,9 +54,6 @@ SettingsSection {
     readonly property var currentFile: currentRow && !currentRow.fold ? currentRow : null
     readonly property string home: Quickshell.env("HOME") || ""
 
-    // Asks the hub to show another section.
-    signal sectionRequested(string id)
-
     function shortPath(path) {
         return root.home !== "" && path.indexOf(root.home + "/") === 0 ? "~" + path.slice(root.home.length) : path;
     }
@@ -138,7 +135,7 @@ SettingsSection {
         case Qt.Key_R: load(); break;
         case Qt.Key_G:
             if (!root.currentFile || !root.currentFile.section) return false;
-            root.sectionRequested(root.currentFile.section);
+            root.hub.showSection(root.currentFile.section);
             break;
         default: return false;
         }
@@ -192,7 +189,7 @@ SettingsSection {
                     fileList.forceActiveFocus();
                     root.activate(modelData);
                 }
-                onSectionClicked: root.sectionRequested(modelData.section)
+                onSectionClicked: root.hub.showSection(modelData.section)
             }
         }
     }

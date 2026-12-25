@@ -85,7 +85,7 @@ Only the key that changes is written: the other keys of the file, also ones this
 
 ## Switching it off
 
-`kaiki feature off calendar` stops reminders, the Pomodoro timer and the watch on the notes folder, and no folder is made. `kaiki calendar` and `kaiki pomodoro` then exit with 3 and name the way back; `kaiki ui calendar` does nothing and exits with 0. Notes and `calendar.json` are not touched. The keybinds go too: see [`desktop.md`](desktop.md#keybinds-of-a-part-that-is-off). The clock on the bar still calls the panel, and nothing opens; `kaiki feature off --dry-run calendar` names such lines of your bar config.
+`kaiki feature off calendar` stops reminders, the Pomodoro timer and the watch on the notes folder, and no folder is made. `kaiki calendar` and `kaiki pomodoro` then exit with 3 and name the way back; `kaiki ui calendar` does nothing and exits with 0. Its section leaves the settings hub, whose Parts section has the same switch. Notes and `calendar.json` are not touched. The keybinds go too: see [`desktop.md`](desktop.md#keybinds-of-a-part-that-is-off). The clock on the bar still calls the panel, and nothing opens; `kaiki feature off --dry-run calendar` names such lines of your bar config.
 
 ## Opening a day's note
 

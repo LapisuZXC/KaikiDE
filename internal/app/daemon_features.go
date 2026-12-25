@@ -67,7 +67,15 @@ func (d *daemonRuntime) newParts() *daemonParts {
 // featureView is a part with its state, as v1/features.list has it.
 type featureView struct {
 	feature.Part
-	Enabled bool `json:"enabled"`
+	// Only their names: the shell has its own list of files and sizes
+	// (shell/PartsCatalog.qml), which cannot name a file it lacks.
+	Panels   []string `json:"panels"`
+	Sections []string `json:"sections"`
+	Enabled  bool     `json:"enabled"`
+}
+
+func viewFeature(part feature.Part, enabled bool) featureView {
+	return featureView{Part: part, Panels: part.PanelNames(), Sections: part.SectionIDs(), Enabled: enabled}
 }
 
 type featuresReply struct {
@@ -235,7 +243,7 @@ func (d *daemonRuntime) runParts(ctx context.Context) {
 func (p *daemonParts) reply() featuresReply {
 	res := featuresReply{Features: []featureView{}, Problem: p.problem}
 	for _, part := range feature.All() {
-		res.Features = append(res.Features, featureView{Part: part, Enabled: p.parts[part.ID].on})
+		res.Features = append(res.Features, viewFeature(part, p.parts[part.ID].on))
 	}
 	return res
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -87,13 +88,16 @@ func parseUIArgs(args []string, stderr io.Writer) (uiRequest, bool) {
 	return resolveSettingsSection(req, stderr)
 }
 
+// isValidUIPanel accepts the windows of the parts, the two overlays and the
+// settings hub's older name.
 func isValidUIPanel(panel string) bool {
 	switch panel {
-	case "calendar", "settings", "wallpaper", "theme", "keybinds", "clip", "lang", "apps":
+	case "wallpaper", "lang", "apps":
 		return true
-	default:
-		return false
 	}
+	return slices.ContainsFunc(feature.Registry(), func(p feature.Part) bool {
+		return slices.Contains(p.PanelNames(), panel)
+	})
 }
 
 func tryQuickshellPanel(ctx context.Context, panel string, strict bool, stderr io.Writer) bool {

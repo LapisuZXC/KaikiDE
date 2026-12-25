@@ -29,10 +29,10 @@ func storeWith(t *testing.T, content string) feature.Store {
 func TestNoSlotNameBelongsToTwoParts(t *testing.T) {
 	t.Parallel()
 	seen := map[string]feature.ID{}
-	for _, p := range feature.All() {
+	for _, p := range feature.Registry() {
 		slots := map[string][]string{
-			"command": p.Commands, "panel": p.Panels, "tui": p.TUI,
-			"section": p.Sections, "bar": p.BarCells, "method": p.Methods, "id": {string(p.ID)},
+			"command": p.Commands, "panel": p.PanelNames(), "tui": p.TUI,
+			"section": p.SectionIDs(), "bar": p.BarCells, "method": p.Methods, "id": {string(p.ID)},
 		}
 		for slot, names := range slots {
 			for _, name := range names {
@@ -43,9 +43,24 @@ func TestNoSlotNameBelongsToTwoParts(t *testing.T) {
 				seen[key] = p.ID
 			}
 		}
-		if p.Title == "" || p.Summary == "" || p.Off == "" || p.Stays == "" {
+		if !p.Fixed && (p.Title == "" || p.Summary == "" || p.Off == "" || p.Stays == "") {
 			t.Errorf("%s lacks a text people read", p.ID)
 		}
+	}
+}
+
+func TestPartsOfTheCoreCannotBeSwitched(t *testing.T) {
+	t.Parallel()
+	for _, p := range feature.All() {
+		if p.Fixed {
+			t.Errorf("%s belongs to the core and is offered for switching", p.ID)
+		}
+	}
+	if _, ok := feature.ByPanel("settings"); ok {
+		t.Error("the settings hub has a part that can take it away")
+	}
+	if p, ok := feature.BySection("calendar"); !ok || p.ID != feature.Calendar {
+		t.Errorf("the calendar section belongs to %q, %v", p.ID, ok)
 	}
 }
 

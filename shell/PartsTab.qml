@@ -2,21 +2,41 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 
-// Settings hub section: the installed packs. A row opens what switching the
-// pack off or on, or removing it, would do, as kaikid plans it; the button
-// under that plan does it. kaikid runs only the plan that was shown, which the
-// request names by its hash, and takes no paths. A pack is applied and upgraded
-// in a terminal, since it brings code that runs.
+// Settings hub section: what KaikiDE is put together from. A built-in part has
+// a switch, which acts at once and loses nothing. A pack's row opens what
+// switching the pack off or on, or removing it, would do, as kaikid plans it;
+// the button under that plan does it. kaikid runs only the plan that was shown,
+// which the request names by its hash, and takes no paths. A pack is applied
+// and upgraded in a terminal, since it brings code that runs.
 SettingsSection {
     id: root
 
-    sectionId: "packs"
-    title: "Packs"
+    sectionId: "parts"
+    title: "Parts"
     hint: root.openName !== "" ? "↑↓/jk move · Enter choose" + (planList.activeFocus && planList.count > 0 ? " · Y copy path" : "")
-        : (packList.count > 0 ? "↑↓/jk move · Enter what it would do · Del remove · " : "") + "R reload"
+        : "↑↓/jk move · " + ({ part: "Enter switch · ", pack: "Enter what it would do · Del remove · " }[root.currentKind] || "") + "R reload"
     // The plan takes Escape, to go back to the list.
     listOpen: openName !== ""
-    entryItem: openName !== "" ? backButton : packList
+    entryItem: openName !== "" ? backButton : partList
+
+    // The rows of both groups, in the form PartsRow takes.
+    readonly property var rows: {
+        var out = [];
+        function group(title, items) {
+            items.forEach(function(it, i) { out.push(Object.assign({}, it, { groupTitle: i === 0 ? title : "" })); });
+        }
+        function note(text, warn) { return { kind: "note", text: text, warn: !!warn }; }
+        function rowsOf(kind, items) { return items.map(function(it) { return Object.assign({}, it, { kind: kind }); }); }
+
+        var parts = rowsOf("part", kaiki.features);
+        if (parts.length === 0) parts.push(note(kaiki.connected ? "The kaikid that runs is older than this shell and has no switches. Restart it: systemctl --user restart kaikid" : "Known once kaikid runs."));
+        if (kaiki.featuresProblem !== "") parts.push(note(kaiki.featuresProblem + ". The last choice that could be read is in force.", true));
+        group("Built in", parts);
+        group("Packs", root.packs.length > 0 ? rowsOf("pack", root.packs) : [root.problem !== "" ? note(root.problem, true)
+            : note(!root.loaded ? "Reading the packs..." : "None yet. A pack adds keybinds, app settings, themes or plugins, and can be taken off again. One that was applied before KaikiDE kept records shows here after you apply it again.")]);
+        return out;
+    }
+    readonly property string currentKind: (root.rows[partList.currentIndex] || {}).kind || ""
 
     // v1/packs.get, or why there is none.
     property var packs: []
@@ -35,6 +55,8 @@ SettingsSection {
     // The plan came under the pointer of whoever opened it: the second half of a
     // double click must not press its button.
     property double planShownAt: 0
+    // A built-in part is being switched.
+    property bool turning: false
     // One run at a time, also one begun before the hub was closed and opened.
     readonly property bool running: kaiki.packRun !== null
 
@@ -91,6 +113,30 @@ SettingsSection {
         else item.focus = true;
     }
 
+    // What Enter or a click on a row does.
+    function pick(row) {
+        if (row.kind === "pack") root.open(row, "");
+        else if (row.kind === "part") root.turn(row);
+    }
+
+    function askRemove(row) {
+        if (row.kind === "pack") root.open(row, "remove");
+        else if (row.kind === "part") root.statusMessage(row.title + " is built in: it can be turned off, not removed", false);
+    }
+
+    // Switches a built-in part. Its answer comes once the part has stopped.
+    function turn(part) {
+        if (root.turning) return;
+        var on = !part.enabled;
+        root.turning = true;
+        root.statusMessage((on ? "Turning on " : "Turning off ") + part.title + "...", false);
+        kaiki.call("v1/features.set", { id: part.id, enabled: on }, function(res, err) {
+            root.turning = false;
+            if (res) kaiki.takeFeatures(res);
+            root.statusMessage(err ? root.failure(err) : part.title + (on ? " is on" : " is off. Kept: " + part.stays), !!err);
+        });
+    }
+
     function open(pack, action) {
         var can = root.actionsOf(pack);
         if (can.length === 0) {
@@ -107,7 +153,7 @@ SettingsSection {
         root.plan = null;
         root.refusal = "";
         root.planAsk++;
-        root.focusOn(packList);
+        root.focusOn(partList);
     }
 
     // Shows the plan of an action in place of what is shown.
@@ -296,7 +342,7 @@ SettingsSection {
             Layout.fillWidth: true
             leftPadding: 2
             textFormat: Text.PlainText
-            text: "What is installed on top of KaikiDE. Open a pack to see what turning it off or removing it would do."
+            text: "What KaikiDE is put together from. A built-in part switches at once; a pack opens on what turning it off or removing it would do."
             color: root.kaiki.fg1
             font.family: root.kaiki.fontUI
             font.pixelSize: 11
@@ -304,24 +350,23 @@ SettingsSection {
         }
 
         SettingList {
-            id: packList
+            id: partList
             focus: true
             Layout.fillWidth: true
             Layout.fillHeight: true
             kaiki: root.kaiki
-            model: root.packs
-            emptyText: !root.kaiki.connected ? "" : root.problem !== "" ? root.problem : !root.loaded ? "Reading the packs..."
-                : "No packs yet. A pack adds keybinds, app settings, themes or plugins, and can be taken off again.\n\nOne that was applied before KaikiDE kept records shows here after you apply it again."
-            onActivated: function(row) { root.open(row, ""); }
-            onRemoveAsked: function(row) { root.open(row, "remove"); }
-            onRemoveRequested: function(row) { root.open(row, "remove"); }
-            delegate: PackRow {
+            model: root.rows
+            onActivated: function(row) { root.pick(row); }
+            onRemoveAsked: function(row) { root.askRemove(row); }
+            onRemoveRequested: function(row) { root.askRemove(row); }
+            delegate: PartsRow {
                 required property int index
 
                 kaiki: root.kaiki
                 onClicked: {
-                    packList.currentIndex = index;
-                    root.open(modelData, "");
+                    partList.currentIndex = index;
+                    partList.forceActiveFocus();
+                    root.pick(modelData);
                 }
             }
         }

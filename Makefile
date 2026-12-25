@@ -27,7 +27,7 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 QSB ?= /usr/lib/qt6/bin/qsb
 
-.PHONY: shaders sounds install-sounds script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
+.PHONY: shaders shell-parts sounds install-sounds script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -75,6 +75,10 @@ install-shell:
 shaders:
 	for f in shell/shaders/*.frag; do $(QSB) --qt6 -o "$$f.qsb" "$$f" || exit 1; done
 	cd shell/shaders && sha256sum *.frag > sources.sha256
+
+## shell-parts: write shell/PartsCatalog.qml from the registry of parts (internal/feature)
+shell-parts:
+	CGO_ENABLED=0 $(GO) run ./tools/shellparts
 
 ## sounds: render the bundled sound theme into configs/sounds with tools/soundgen (pure Go)
 sounds:

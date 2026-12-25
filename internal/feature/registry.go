@@ -1,0 +1,148 @@
+package feature
+
+// Registry lists every built-in part with the slots it fills. The settings
+// hub shows the sections in this order, and shell/PartsCatalog.qml is written
+// from it (make shell-parts).
+func Registry() []Part {
+	return []Part{
+		themesPart(),
+		desktopPart(),
+		notificationsPart(),
+		soundsPart(),
+		calendarPart(),
+		clipboardPart(),
+		keybindsPart(),
+		settingsPart(),
+	}
+}
+
+func themesPart() Part {
+	return Part{
+		ID: "themes", Fixed: true, Title: "Themes",
+		Panels: []Panel{{Name: "theme", Title: "Theme Selector", Width: 480, Height: 440, Source: "ThemePanel.qml"}},
+		Sections: []Section{
+			{ID: "wallpapers", Source: "WallpapersTab.qml", Terminal: []string{"kaiki theme wallpaper [next|prev]"}},
+			{ID: "animations", Source: "AnimationsTab.qml", Terminal: []string{
+				"kaiki anim status",
+				"kaiki anim set [--engine=...] [--style=...] [--intensity=...] [--speed=...] [--drag=true|false] [--blur=true|false]",
+			}},
+			{ID: "clock", Source: "ClockTab.qml", Terminal: []string{
+				"kaiki overlay status",
+				"kaiki overlay clock [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]",
+			}},
+			{ID: "fonts", Source: "FontsTab.qml", Terminal: []string{
+				"kaiki theme fonts list",
+				"kaiki theme fonts set [--ui=<family>] [--mono=<family>] [--cjk=<family>] [--size=<n>] [--reset]",
+				"kaiki theme fonts import <font-file>...",
+				"kaiki theme fonts delete <filename>",
+				"kaiki config edit targets.json  (font_apps and builtin: fonts in other apps)",
+			}},
+		},
+	}
+}
+
+func desktopPart() Part {
+	return Part{
+		ID: "desktop", Fixed: true, Title: "Desktop",
+		Sections: []Section{
+			{ID: "desktop", Source: "DesktopTab.qml", Terminal: []string{
+				"kaiki theme ui status",
+				"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--cursor=<name>] [--cursor-size=<n>]",
+				"kaiki theme ui reset [field...]",
+				"kaiki desktop status",
+				"kaiki desktop set [--style=kaiki|plain] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>]",
+				"kaiki desktop reset [field...]",
+			}},
+		},
+	}
+}
+
+func notificationsPart() Part {
+	return Part{
+		ID: "notifications", Fixed: true, Title: "Notifications",
+		Sections: []Section{
+			{ID: "notifications", Source: "NotificationsTab.qml", Terminal: []string{
+				"kaiki notify settings [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
+				"kaiki theme ui set [--layout=glass|ledger|shrine]  (the card shape of the stacks layout, per theme)",
+				"kaiki theme ui reset layout",
+				"kaiki notify dnd [on|off|toggle]",
+				"kaiki notify rules",
+				"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",
+			}},
+		},
+	}
+}
+
+func soundsPart() Part {
+	return Part{
+		ID: "sounds", Fixed: true, Title: "Sounds",
+		Sections: []Section{
+			{ID: "sounds", Source: "SoundsTab.qml", Terminal: []string{
+				"kaiki sound status",
+				"kaiki sound on|off",
+				"kaiki sound volume <0-100>",
+				"kaiki sound theme <name>",
+				"kaiki sound event <id> on|off",
+				"kaiki sound play --preview <event>",
+			}},
+		},
+	}
+}
+
+func calendarPart() Part {
+	return Part{
+		ID:       Calendar,
+		Title:    "Calendar & Pomodoro",
+		Summary:  "Daily notes, tasks, reminders and the focus timer",
+		Off:      "the panel, its keybinds, the bar timer, reminders and the notes folder watcher; a running timer is paused",
+		Stays:    "your notes and the calendar settings",
+		Commands: []string{"calendar", "pomodoro"},
+		Panels:   []Panel{{Name: "calendar", Title: "Calendar & Pomodoro", Width: 840, Height: 520, Source: "CalendarPanel.qml"}},
+		TUI:      []string{"calendar", "pomodoro"},
+		Sections: []Section{
+			{ID: "calendar", Source: "CalendarTab.qml", Terminal: []string{
+				"kaiki calendar vaults",
+				"kaiki calendar set-vault <name>",
+				"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
+				"kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>",
+			}},
+		},
+		BarCells: []string{"pomodoro"},
+		Methods:  []string{"v1/calendar.", "v1/pomodoro."},
+	}
+}
+
+func clipboardPart() Part {
+	return Part{
+		ID: "clipboard", Fixed: true, Title: "Clipboard history",
+		Panels: []Panel{{Name: "clip", Title: "Clipboard History", Width: 680, Height: 460, Source: "ClipPanel.qml"}},
+	}
+}
+
+func keybindsPart() Part {
+	return Part{
+		ID: "keybinds", Fixed: true, Title: "Keybind board",
+		Panels: []Panel{{Name: "keybinds", Title: "Keybind Reference", Mark: "早見表", Width: 1040, Height: 736, Source: "KeybindsPanel.qml"}},
+	}
+}
+
+func settingsPart() Part {
+	return Part{
+		ID: "settings", Fixed: true, Title: "Settings hub",
+		Panels: []Panel{{Name: "settings", Title: "Settings", Mark: "設定", Width: 900, Height: 620, Source: "SettingsHub.qml"}},
+		Sections: []Section{
+			{ID: "files", Source: "FilesTab.qml", Terminal: []string{
+				"kaiki config files",
+				"kaiki config edit <id>",
+				"kaiki config explain [domain[.field]]",
+			}},
+			{ID: "parts", Source: "PartsTab.qml", Terminal: []string{
+				"kaiki feature list",
+				"kaiki feature on|off [--dry-run] <part>",
+				"kaiki pack list",
+				"kaiki pack enable|disable [--dry-run] <name>",
+				"kaiki pack remove [--dry-run] <name>",
+			}},
+		},
+	}
+}
