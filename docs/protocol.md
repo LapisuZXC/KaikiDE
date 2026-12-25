@@ -145,7 +145,8 @@ What `kaiki pack list`, `enable`, `disable` and `remove` do ([`deploy.md`](deplo
 - **`v1/packs.run`** takes `{name, action, plan}`, does it, brings Hyprland and the bar in line, publishes `packs` / `changed` and returns `{name, action, report}`. It works out the plan again first: if that is not the one `plan` names, it changes nothing and answers `-32004`, so what runs is what the user read.
 - **Errors:** `-32001` for a name no record has, `-32002` for a plan that cannot be made now (a file in the way, an unfinished switch or removal), `-32003` when another `kaiki` command held the lock for 30 seconds, `-32004` for another plan. A run that fails halfway answers `-32603` with `{name, action, report}` as the error's `data`: what it did and its snapshot.
 - **There is no path parameter, and none is read.** In the answers the home directory is `~`.
-- **A run takes its time and is not cut short** when its client goes. It waits for another `kaiki` command that changes packs, and a theme switch through kaikid waits for it; other calls on other connections go on. Calls on one connection are answered in order, so use one of its own for these two.
+- **A run takes its time and is not cut short** when its client goes. It waits for another `kaiki` command that changes packs, and rebuilds the font cache when fonts changed (30 seconds at most; after that a note in the report says how to finish it). Neither holds up any other call: a theme switch or a write of a theme's settings waits only while the files change. Calls on one connection are answered in order, so use one of its own for these two.
+- **A theme switched to while a run waited** can be one the run removes. That was not in the plan, so the answer is `-32004`.
 
 ## Shell calls
 

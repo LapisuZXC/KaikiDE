@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"slices"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -83,9 +84,6 @@ func (d *daemonRuntime) rpcPacksRun(ctx context.Context, raw json.RawMessage) (a
 		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "plan is required: the hash v1/packs.plan gave"}
 	}
 	ctx = context.WithoutCancel(ctx)
-	// A theme switch reads the themes and templates a pack brings.
-	d.themeMu.Lock()
-	defer d.themeMu.Unlock()
 	plan, err := d.planPack(ctx, p)
 	switch {
 	case errors.Is(err, deploy.ErrPackNotInstalled):
@@ -127,15 +125,36 @@ func (d *daemonRuntime) planPack(ctx context.Context, p packParams) (packPlan, e
 	if p.Action == "remove" {
 		show, made, err := planPackRemoval(ctx, svc, p.Name)
 		return newPackPlan(p, show, func(ctx context.Context) (any, error) {
-			return removePack(ctx, svc, deploy.RemoveOptions{Name: p.Name, Shown: &made}, d.stderr, d.publishPacksChanged)
+			hold := d.holdTheme(func() bool {
+				// The run may have waited long since the plan was made.
+				notes := slices.Clone(made.Notes)
+				noteActiveTheme(made.Actions, &notes, activeThemeID())
+				return slices.Equal(notes, show.Notes)
+			})
+			return removePack(ctx, svc, deploy.RemoveOptions{Name: p.Name, Shown: &made, Hold: hold}, d.stderr, d.publishPacksChanged)
 		}), err
 	}
 	opts := deploy.SwitchOptions{Name: p.Name, On: p.Action == "enable", DryRun: true}
 	made, err := svc.SwitchPack(ctx, opts)
 	return newPackPlan(p, made, func(ctx context.Context) (any, error) {
-		opts.DryRun, opts.Shown = false, &made
+		opts.DryRun, opts.Shown, opts.Hold = false, &made, d.holdTheme(nil)
 		return switchPack(ctx, svc, opts, d.stderr, d.publishPacksChanged)
 	}), err
+}
+
+// holdTheme keeps theme switches, which read the themes and templates of packs,
+// from seeing half of a run. The order is the lock of the packs, then themeMu:
+// nothing that holds themeMu may wait for the packs. `still` says, with the theme
+// held, whether the plan is good yet.
+func (d *daemonRuntime) holdTheme(still func() bool) deploy.Hold {
+	return func() (func(), error) {
+		d.themeMu.Lock()
+		if still != nil && !still() {
+			d.themeMu.Unlock()
+			return nil, deploy.ErrPlanChanged
+		}
+		return d.themeMu.Unlock, nil
+	}
 }
 
 func newPackPlan(p packParams, report any, run func(context.Context) (any, error)) packPlan {

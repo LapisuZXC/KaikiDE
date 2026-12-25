@@ -1,6 +1,7 @@
 package deploy_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
@@ -574,4 +576,34 @@ func TestRollbackOfARemovalUnderANewOwner(t *testing.T) {
 	if !errors.Is(err, deploy.ErrLaterRun) || !strings.Contains(err.Error(), later.SnapshotID) {
 		t.Errorf("err = %v, want ErrLaterRun naming %s", err, later.SnapshotID)
 	}
+}
+
+// A font cache that takes long is no failure: the files are where they belong.
+func TestASlowFontCacheIsOnlyANote(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	svc := deploy.New(deploy.Deps{
+		HomeDir: home, ConfigDir: filepath.Join(home, ".config"), DataDir: filepath.Join(home, "data"), StateDir: filepath.Join(home, "state"),
+		LookPath: func(string) (string, error) { return "/usr/bin/fc-cache", nil }, Runner: hangingRunner{},
+	})
+	svc.SetFontCacheWait(20 * time.Millisecond)
+	path := v2Pack(t, "a", map[string]string{"themes/fonts/f/f.ttf": "font"})
+	applied, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: path})
+	if err != nil || !strings.Contains(strings.Join(applied.Notes, "\n"), "fc-cache") {
+		t.Errorf("apply: notes %q, err %v", applied.Notes, err)
+	}
+	removed, err := svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "a"})
+	if err != nil || !strings.Contains(strings.Join(removed.Notes, "\n"), "fc-cache") {
+		t.Errorf("remove: notes %q, err %v", removed.Notes, err)
+	}
+	if got := packs(t, svc); len(got) != 0 {
+		t.Errorf("packs = %+v", got)
+	}
+}
+
+type hangingRunner struct{}
+
+func (hangingRunner) Run(ctx context.Context, _ string, _ ...string) (string, string, error) {
+	<-ctx.Done()
+	return "", "", ctx.Err()
 }

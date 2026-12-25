@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -185,20 +186,27 @@ func TestPacksTakeOnlyNamesOfRecordedPacks(t *testing.T) {
 	}
 }
 
+// lockPacks holds the lock of the packs as another kaiki command does.
+func lockPacks(t *testing.T) (unlock func()) {
+	t.Helper()
+	lock, err := os.Open(filepath.Join(os.Getenv("XDG_DATA_HOME"), "kaiki", "deploy")) //nolint:gosec // G703: the test's own directory.
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Close() })
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = lock.Close() }
+}
+
 // Another kaiki command holds the lock: the run waits for it, the rest of
 // kaikid does not, and a client that has gone does not cut the run short.
 func TestPacksRunWaitsAlone(t *testing.T) {
 	client, home, hypr := packsDaemon(t)
 	sub := subscribeOnOwnConn(t, filepath.Join(home, "config", "kaiki"), protocol.TopicPacks)
 	plan := planPack(t, client, "disable")
-	lock, err := os.Open(filepath.Join(os.Getenv("XDG_DATA_HOME"), "kaiki", "deploy")) //nolint:gosec // G703: the test's own directory.
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = lock.Close() }()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
+	unlock := lockPacks(t)
 	gone := dialTestDaemon(t, filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki.sock"))
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
@@ -218,7 +226,7 @@ func TestPacksRunWaitsAlone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(hypr, "user.d", "o.lua")); err != nil {
 		t.Errorf("the run did not wait: %v", err)
 	}
-	_ = lock.Close()
+	unlock()
 	assertNextEvent(t, sub, protocol.TopicPacks, "changed")
 	if _, err := os.Stat(filepath.Join(hypr, "user.d", "o.lua.off")); err != nil {
 		t.Errorf("the run was dropped with its client: %v", err)
@@ -292,4 +300,194 @@ func TestPacksRunReloadsHyprland(t *testing.T) {
 	default:
 		t.Error("Hyprland was not told to reload")
 	}
+}
+
+// assertThemeCallsAnswer makes the calls the shell sends on its main connection,
+// where one that waits holds up all others.
+func assertThemeCallsAnswer(t *testing.T, client *ipc.Client) {
+	t.Helper()
+	for _, call := range []struct {
+		method string
+		params map[string]any
+	}{
+		{protocol.MethodAnimSet, map[string]any{"speed": "fast"}},
+		{protocol.MethodOverlaySet, map[string]any{"clock": map[string]any{"size": "S"}}},
+		{protocol.MethodThemeUISet, map[string]any{"radius": 5}},
+		{protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if err := client.Call(ctx, call.method, call.params, nil); err != nil {
+			t.Fatalf("%s while a pack run is under way: %v", call.method, err)
+		}
+		cancel()
+	}
+}
+
+// startRun begins a run on a connection of its own.
+func startRun(t *testing.T, plan packReply) <-chan error {
+	t.Helper()
+	conn := dialTestDaemon(t, filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki.sock"))
+	t.Cleanup(func() { _ = conn.Close() })
+	done := make(chan error, 1)
+	go func() { done <- runPlan(conn, plan, nil) }()
+	return done
+}
+
+func TestPacksRunThatWaitsHoldsUpNoThemeCall(t *testing.T) {
+	client, _, _ := packsDaemon(t)
+	unlock := lockPacks(t)
+	done := startRun(t, planPack(t, client, "disable"))
+	time.Sleep(200 * time.Millisecond) // until it waits for the lock
+	assertThemeCallsAnswer(t, client)
+	select {
+	case err := <-done:
+		t.Fatalf("the run did not wait: %v", err)
+	default:
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Errorf("the run after the wait: %v", err)
+	}
+}
+
+// slowFontCache puts an fc-cache into PATH that says when it starts and then
+// takes long.
+func slowFontCache(t *testing.T, seconds string) (started string) {
+	t.Helper()
+	bin := t.TempDir()
+	started = filepath.Join(bin, "started")
+	script := "#!/bin/sh\n: > '" + started + "'\nexec sleep " + seconds + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "fc-cache"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a program.
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return started
+}
+
+func TestPacksRunWithASlowFontCacheHoldsUpNothing(t *testing.T) {
+	client, _, _ := packsDaemon(t)
+	runKaiki(t, "pack", "remove", "--yes", "one")
+	runKaiki(t, "pack", "apply", "--yes", appPack(t, "one", map[string]string{"themes/fonts/f/f.ttf": "font"}))
+	started := slowFontCache(t, "8")
+	done := startRun(t, planPack(t, client, "remove"))
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("fc-cache was not started")
+		}
+	}
+	assertThemeCallsAnswer(t, client)
+	runKaiki(t, "pack", "disable", "--yes", "two") // the lock of the packs is free too
+	select {
+	case err := <-done:
+		t.Fatalf("the run did not wait for fc-cache: %v", err)
+	default:
+	}
+	if err := <-done; err != nil {
+		t.Errorf("the run: %v", err)
+	}
+}
+
+// The theme in use can become one of the pack's while the run waits. Its loss is
+// not what the user agreed to.
+func TestPacksRunRefusesToTakeAThemeSwitchedToMeanwhile(t *testing.T) {
+	client, _, _ := packsDaemon(t)
+	runKaiki(t, "pack", "remove", "--yes", "one")
+	runKaiki(t, "pack", "apply", "--yes", appPack(t, "one", map[string]string{"themes/packed.json": `{"id": "packed", "label": "Packed", "extends": "kage"}`}))
+	plan := planPack(t, client, "remove")
+	unlock := lockPacks(t)
+	done := startRun(t, plan)
+	time.Sleep(200 * time.Millisecond) // until it waits for the lock
+	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "packed", "no_notify": true}, nil)
+	unlock()
+	assertRPCErrorCode(t, <-done, protocol.CodePlanChanged)
+	if notes := planPack(t, client, "remove").Report["notes"]; notes == nil {
+		t.Error("the new plan does not say that the active theme goes")
+	}
+}
+
+func TestThemeSwitchesRaceWithPackRuns(t *testing.T) {
+	client, _, hypr := packsDaemon(t)
+	sock := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki.sock")
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, call := range []func(i int) (string, map[string]any){
+		func(i int) (string, map[string]any) {
+			return protocol.MethodThemeSwitch, map[string]any{"target": []string{"kage", "yomi"}[i%2], "no_notify": true}
+		},
+		func(i int) (string, map[string]any) {
+			return protocol.MethodAnimSet, map[string]any{"speed": []string{"fast", "smooth"}[i%2]}
+		},
+	} {
+		conn := dialTestDaemon(t, sock)
+		t.Cleanup(func() { _ = conn.Close() })
+		wg.Go(func() {
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				method, params := call(i)
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				err := conn.Call(ctx, method, params, nil)
+				cancel()
+				if err != nil {
+					t.Errorf("%s: %v", method, err)
+					return
+				}
+			}
+		})
+	}
+	for i := range 40 {
+		action := []string{"disable", "enable"}[i%2]
+		if err := runPlan(client, planPack(t, client, action), nil); err != nil {
+			t.Errorf("run %d, %s: %v", i, action, err)
+		}
+	}
+	if err := runPlan(client, planPack(t, client, "remove"), nil); err != nil {
+		t.Errorf("remove: %v", err)
+	}
+	close(stop)
+	wg.Wait()
+
+	var got struct {
+		Packs []deploy.InstalledPack `json:"packs"`
+	}
+	mustCall(t, client, protocol.MethodPacksGet, nil, &got)
+	if len(got.Packs) != 1 || got.Packs[0].Name != "two" || got.Packs[0].Status != "installed" {
+		t.Errorf("packs = %+v", got.Packs)
+	}
+	left, _ := filepath.Glob(filepath.Join(hypr, "user.d", "*"))
+	if len(left) != 1 || filepath.Base(left[0]) != "t.lua" {
+		t.Errorf("user.d has %v", left)
+	}
+	before := configTree(t, filepath.Dir(hypr))
+	var current struct {
+		ID string `json:"id"`
+	}
+	mustCall(t, client, protocol.MethodThemeCurrent, nil, &current)
+	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": current.ID, "no_notify": true}, nil)
+	if after := configTree(t, filepath.Dir(hypr)); len(before) < 3 || !maps.Equal(before, after) {
+		t.Errorf("the files are not those of the theme in use, %s:\n%v\n%v", current.ID, before, after)
+	}
+}
+
+func configTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	tree := make(map[string]string)
+	err := filepath.WalkDir(root, func(path string, e os.DirEntry, err error) error {
+		if err != nil || !e.Type().IsRegular() {
+			return err
+		}
+		raw, err := os.ReadFile(path) //nolint:gosec // G304, G122: the test's own files.
+		tree[path] = string(raw)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
 }

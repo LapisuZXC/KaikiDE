@@ -35,8 +35,8 @@ SettingsSection {
     // The plan came under the pointer of whoever opened it: the second half of a
     // double click must not press its button.
     property double planShownAt: 0
-    // The run under way, in words; one at a time.
-    property string running: ""
+    // One run at a time, also one begun before the hub was closed and opened.
+    readonly property bool running: kaiki.packRun !== null
 
     readonly property var openPack: root.packNamed(openName)
     readonly property var verbs: ({ enable: "Turn on", disable: "Turn off", remove: "Remove" })
@@ -76,7 +76,7 @@ SettingsSection {
             root.loaded = true;
             root.problem = err ? root.failure(err) : "";
             root.packs = res ? res.packs : [];
-            if (res && root.openName !== "" && !root.openPack && root.running === "") {
+            if (res && root.openName !== "" && !root.openPack && !root.running) {
                 root.statusMessage(root.shortName(root.openName) + " is not installed any more", false);
                 root.close();
             }
@@ -134,31 +134,33 @@ SettingsSection {
     }
 
     function run() {
-        if (!root.plan || root.running !== "" || root.plan.report.unchanged) return;
+        if (!root.plan || root.running || root.plan.report.unchanged) return;
         if (Date.now() - root.planShownAt < Qt.styleHints.mouseDoubleClickInterval) return;
         var name = root.openName, action = root.action;
-        root.running = { enable: "Turning on ", disable: "Turning off ", remove: "Removing " }[action] + root.shortName(name) + "...";
-        root.statusMessage(root.running, false);
-        kaiki.call("v1/packs.run", { name: name, action: action, plan: root.plan.plan }, function(res, err) {
-            root.running = "";
-            root.load();
-            var here = root.openName === name && root.action === action;
-            if (res) {
-                root.statusMessage(root.outcome(res), false);
-                if (here) root.close();
-                return;
-            }
-            root.statusMessage(err.code === -32004 ? "Nothing was done: something changed since this plan was made. Read the new one." : root.failure(err), true);
-            if (!here) return;
-            root.ask(action);
-            root.focusOn(backButton);
-        });
+        var words = { enable: "Turning on ", disable: "Turning off ", remove: "Removing " }[action] + root.shortName(name);
+        root.statusMessage(words + "...", false);
+        kaiki.runPack({ name: name, action: action, words: words, notes: root.plan.report.notes || [], told: false }, root.plan.plan);
     }
 
-    function outcome(res) {
+    function ended(run, res, err) {
+        run.told = true;
+        root.load();
+        var here = root.openName === run.name && root.action === run.action;
+        if (res) {
+            root.statusMessage(root.outcome(res, kaiki.newNotes(run, res)), false);
+            if (here) root.close();
+            return;
+        }
+        root.statusMessage(err.code === -32004 ? "Nothing was done: something changed since this plan was made. Read the new one." : root.failure(err), true);
+        if (!here) return;
+        root.ask(run.action);
+        root.focusOn(backButton);
+    }
+
+    function outcome(res, notes) {
         var name = root.shortName(res.name);
-        if (res.action === "remove") return name + " is removed. To undo it: kaiki deploy rollback";
-        return name + " is " + (res.report.enabled ? "on" : "off");
+        var done = res.action === "remove" ? name + " is removed. To undo it: kaiki deploy rollback" : name + " is " + (res.report.enabled ? "on" : "off");
+        return [done].concat(notes).join("\n");
     }
 
     // The plan as rows, { title, path, note, warn }; the first of a group carries
@@ -186,7 +188,6 @@ SettingsSection {
         (r.returned || []).forEach(function(t) {
             if (!named[t.path]) back.push({ path: t.path, note: "belongs to pack " + t.pack + " again" });
         });
-        if (r.resumed) group("Unfinished", [{ path: "", note: "This was begun before and did not finish. It goes on from there." }], true);
         group("Keys that would do two things", (r.bind_conflicts || []).map(function(b) {
             return { path: b.keys, note: "bound in " + b.pack_file + " of the pack and in your " + b.file + (b.description ? " (" + b.description + ")" : "") };
         }), true);
@@ -213,6 +214,12 @@ SettingsSection {
         if (root.refusal !== "") return "This cannot be done now.";
         if (!root.plan) return "Working out what would change...";
         if (root.plan.report.unchanged) return "It is " + (root.plan.report.enabled ? "on" : "off") + " already: there is nothing to do.";
+        if (root.plan.report.resumed) {
+            var begun = root.openPack ? root.openPack.status : "";
+            if (root.action === "enable" && begun === "disabling") return "Turning it off did not finish. This would turn it on again:";
+            if (root.action === "disable" && begun === "enabling") return "Turning it on did not finish. This would turn it off again:";
+            return "This was begun before and did not finish. It would go on from there:";
+        }
         return { enable: "Turning it on would do this. Nothing has changed yet.", disable: "Turning it off would do this. Nothing has changed yet.",
             remove: "Removing it would do this. A snapshot is taken first. Nothing has changed yet." }[root.action];
     }
@@ -248,16 +255,20 @@ SettingsSection {
     // Packs change behind the hub's back: a terminal, an edit of a file.
     function showNow() {
         root.load();
-        if (root.openName !== "" && root.running === "") root.refresh();
+        if (root.openName !== "" && !root.running) root.refresh();
     }
     onVisibleChanged: if (visible) showNow()
-    Component.onCompleted: if (visible) showNow()
+    Component.onCompleted: {
+        if (visible) showNow();
+        if (kaiki.packRun) root.statusMessage(kaiki.packRun.words + "...", false);
+    }
 
     Connections {
         target: root.kaiki
         function onConnectedChanged() {
             if (root.visible && root.kaiki.connected) root.showNow();
         }
+        function onPackRunEnded(run, res, err) { root.ended(run, res, err); }
         // A command in a terminal, or a run of this section, whose answer
         // comes after its event.
         function onEventReceived(topic) {
@@ -343,7 +354,7 @@ SettingsSection {
                 caption: "Show"
                 options: root.actionsOf(root.openPack).map(function(a) { return { id: a, label: root.views[a] }; })
                 value: root.action
-                onPicked: function(id) { if (id !== root.action && root.running === "") root.ask(id); }
+                onPicked: function(id) { if (id !== root.action && !root.running) root.ask(id); }
             }
         }
 
@@ -392,7 +403,7 @@ SettingsSection {
                 kaiki: root.kaiki
                 label: root.verbs[root.action] + " " + root.shortName(root.openName)
                 textColor: root.action === "remove" ? root.kaiki.err : root.kaiki.fg0
-                dim: root.running !== ""
+                dim: root.running
                 onClicked: root.run()
             }
         }
