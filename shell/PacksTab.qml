@@ -1,0 +1,400 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+
+// Settings hub section: the installed packs. A row opens what switching the
+// pack off or on, or removing it, would do, as kaikid plans it; the button
+// under that plan does it. kaikid runs only the plan that was shown, which the
+// request names by its hash, and takes no paths. A pack is applied and upgraded
+// in a terminal, since it brings code that runs.
+SettingsSection {
+    id: root
+
+    sectionId: "packs"
+    title: "Packs"
+    hint: root.openName !== "" ? "↑↓/jk move · Enter choose" + (planList.activeFocus && planList.count > 0 ? " · Y copy path" : "")
+        : (packList.count > 0 ? "↑↓/jk move · Enter what it would do · Del removal · " : "") + "R reload"
+    // The plan takes Escape, to go back to the list.
+    listOpen: openName !== ""
+    entryItem: openName !== "" ? backButton : packList
+
+    // v1/packs.get, or why there is none.
+    property var packs: []
+    property bool loaded: false
+    property string problem: ""
+
+    // The pack whose plan is open, "" for the list, and what the plan is of:
+    // "enable", "disable" or "remove".
+    property string openName: ""
+    property string action: ""
+    // v1/packs.plan's answer, null until it comes, or why there is none.
+    property var plan: null
+    property string refusal: ""
+    // Only the last request for a plan is answered.
+    property int planAsk: 0
+    // The plan came under the pointer of whoever opened it: the second half of a
+    // double click must not press its button.
+    property double planShownAt: 0
+    // The run under way, in words; one at a time.
+    property string running: ""
+
+    readonly property var openPack: root.packNamed(openName)
+    readonly property var verbs: ({ enable: "Turn on", disable: "Turn off", remove: "Remove" })
+    // Which plan shows. Not the words of the button that does it.
+    readonly property var views: ({ enable: "Turning on", disable: "Turning off", remove: "Removal" })
+    readonly property string command: "kaiki pack " + action + " " + openName
+
+    function packNamed(name) {
+        return root.packs.filter(function(p) { return p.name === name; })[0] || null;
+    }
+
+    // What can be planned for a pack. The first is what its row opens.
+    function actionsOf(pack) {
+        if (!pack || pack.status === "unreadable") return [];
+        if (pack.status === "removing") return ["remove"];
+        if (pack.status === "enabling") return ["enable", "disable"];
+        if (pack.status === "disabling") return ["disable", "enable"];
+        if (pack.enabled) return (pack.switched_off || []).length > 0 ? ["enable", "disable", "remove"] : ["disable", "remove"];
+        return (pack.loaded || []).length > 0 ? ["disable", "enable", "remove"] : ["enable", "remove"];
+    }
+
+    // A name may be 128 characters long.
+    function shortName(name) {
+        return name.length > 32 ? name.slice(0, 18) + "…" + name.slice(-13) : name;
+    }
+
+    function files(n) {
+        return n + (n === 1 ? " file" : " files");
+    }
+
+    function failure(err) {
+        return err.code === -32601 ? "The kaikid that runs is older than this shell and cannot do this. Restart it: systemctl --user restart kaikid" : err.message;
+    }
+
+    function load() {
+        kaiki.call("v1/packs.get", null, function(res, err) {
+            root.loaded = true;
+            root.problem = err ? root.failure(err) : "";
+            root.packs = res ? res.packs : [];
+            if (res && root.openName !== "" && !root.openPack && root.running === "") {
+                root.statusMessage(root.shortName(root.openName) + " is not installed any more", false);
+                root.close();
+            }
+        });
+    }
+
+    function focusOn(item) {
+        // A section that is not showing does not take the keyboard.
+        if (root.activeFocus) item.forceActiveFocus();
+        else item.focus = true;
+    }
+
+    function open(pack, action) {
+        var can = root.actionsOf(pack);
+        if (can.length === 0) {
+            root.statusMessage(pack.name + ": " + (pack.error || "nothing can be done with it here"), true);
+            return;
+        }
+        root.openName = pack.name;
+        root.ask(can.indexOf(action) >= 0 ? action : can[0]);
+        root.focusOn(backButton);
+    }
+
+    function close() {
+        root.openName = "";
+        root.plan = null;
+        root.refusal = "";
+        root.planAsk++;
+        root.focusOn(packList);
+    }
+
+    // Shows the plan of an action in place of what is shown.
+    function ask(action) {
+        root.action = action;
+        root.plan = null;
+        root.refusal = "";
+        root.refresh();
+    }
+
+    // Plans again; a plan that is still the same stays as it is on screen.
+    function refresh() {
+        var turn = ++root.planAsk;
+        kaiki.call("v1/packs.plan", { name: root.openName, action: root.action }, function(res, err) {
+            if (turn !== root.planAsk) return;
+            if (res && root.plan && root.plan.plan === res.plan) return;
+            if (root.plan) {
+                root.statusMessage("Something changed on the disk: this is the new plan", false);
+                root.focusOn(backButton);
+            }
+            root.plan = res;
+            root.refusal = err ? root.failure(err) : "";
+            root.planShownAt = Date.now();
+            planList.showRow(0);
+        });
+    }
+
+    function run() {
+        if (!root.plan || root.running !== "" || root.plan.report.unchanged) return;
+        if (Date.now() - root.planShownAt < Qt.styleHints.mouseDoubleClickInterval) return;
+        var name = root.openName, action = root.action;
+        root.running = { enable: "Turning on ", disable: "Turning off ", remove: "Removing " }[action] + root.shortName(name) + "...";
+        root.statusMessage(root.running, false);
+        kaiki.call("v1/packs.run", { name: name, action: action, plan: root.plan.plan }, function(res, err) {
+            root.running = "";
+            root.load();
+            var here = root.openName === name && root.action === action;
+            if (res) {
+                root.statusMessage(root.outcome(res), false);
+                if (here) root.close();
+                return;
+            }
+            root.statusMessage(err.code === -32004 ? "Nothing was done: something changed since this plan was made. Read the new one." : root.failure(err), true);
+            if (!here) return;
+            root.ask(action);
+            root.focusOn(backButton);
+        });
+    }
+
+    function outcome(res) {
+        var name = root.shortName(res.name);
+        if (res.action === "remove") return name + " is removed. To undo it: kaiki deploy rollback";
+        return name + " is " + (res.report.enabled ? "on" : "off");
+    }
+
+    // The plan as rows, { title, path, note, warn }; the first of a group carries
+    // its title. All of it comes from the fields of the report.
+    readonly property var planRows: {
+        var out = [], r = root.plan ? root.plan.report : null;
+        if (!r) return out;
+        function group(title, items, warn) {
+            var many = items.length > 5 ? " (" + items.length + ")" : "";
+            items.forEach(function(it, i) { out.push(Object.assign({ groupTitle: i === 0 ? title + many : "", warn: !!warn }, it)); });
+        }
+        function acts(status) {
+            return (r.actions || []).filter(function(a) { return a.status === status; }).map(function(a) {
+                // The record of a pack is no file of the user's.
+                if (a.name === "receipt") return { path: "", note: a.detail };
+                if (a.name === "package-list" && status === "would-remove") return { path: a.path, note: "it held only package names of the pack" };
+                return { path: a.path, note: a.detail || "" };
+            });
+        }
+        var saved = (r.saved || []).map(function(s) { return { path: s.path, note: "to " + s.saved_as }; });
+        var moved = {};
+        saved.forEach(function(s) { moved[s.path] = true; });
+        var back = acts("would-restore"), named = {};
+        back.forEach(function(a) { named[a.path] = true; });
+        (r.returned || []).forEach(function(t) {
+            if (!named[t.path]) back.push({ path: t.path, note: "belongs to pack " + t.pack + " again" });
+        });
+        if (r.resumed) group("Unfinished", [{ path: "", note: "This was begun before and did not finish. It goes on from there." }], true);
+        group("Keys that would do two things", (r.bind_conflicts || []).map(function(b) {
+            return { path: b.keys, note: "bound in " + b.pack_file + " of the pack and in your " + b.file + (b.description ? " (" + b.description + ")" : "") };
+        }), true);
+        group("Switched off", acts("would-disable"));
+        group("Switched on", acts("would-enable"));
+        group("Your edited files move out of the way", saved);
+        group("Goes", acts("would-remove").filter(function(a) { return !moved[a.path]; }));
+        group("Comes back", back);
+        group("Changes", acts("would-change"));
+        group("Stays", (r.kept_dirs || []).map(function(k) { return { path: k.path, note: "the whole folder: " + k.reason }; })
+            .concat((r.kept || []).map(function(k) {
+                return { path: k.path, note: k.reason + (k.prior ? "; the version from before the pack is " + k.prior : "") };
+            })));
+        group("Still in use while the pack is off", (r.in_force || []).map(function(f) { return { path: f.path || "", note: f.does }; }));
+        if (r.session) group("Until you log out", [{ path: "", note: "Programs that its Hyprland files started, and environment variables that they set, stay." }]);
+        var packages = (r.packages || []).concat(r.aur_packages || []);
+        if (packages.length > 0) group("Packages stay installed", [{ path: "", note: packages.join(" ") }]);
+        group("Good to know", (r.notes || []).map(function(n) { return { path: "", note: n }; }));
+        return out;
+    }
+
+    // The line above the plan.
+    readonly property string planLead: {
+        if (root.refusal !== "") return "This cannot be done now.";
+        if (!root.plan) return "Working out what would change...";
+        if (root.plan.report.unchanged) return "It is " + (root.plan.report.enabled ? "on" : "off") + " already: there is nothing to do.";
+        return { enable: "Turning it on would do this. Nothing has changed yet.", disable: "Turning it off would do this. Nothing has changed yet.",
+            remove: "Removing it would do this. A snapshot is taken first. Nothing has changed yet." }[root.action];
+    }
+
+    function handleKey(event) {
+        if (root.openName !== "") {
+            if (event.key === Qt.Key_Escape) {
+                root.close();
+                return true;
+            }
+            // Under the plan the keyboard comes to Back, whichever is nearer.
+            if (planList.activeFocus && (event.key === Qt.Key_Down || event.key === Qt.Key_J)) {
+                root.focusOn(backButton);
+                return true;
+            }
+            var line = planList.activeFocus ? root.planRows[planList.currentIndex] : null;
+            if (event.key !== Qt.Key_Y || !line || !line.path) return false;
+            Quickshell.clipboardText = line.path;
+            root.statusMessage("Copied " + line.path, false);
+            return true;
+        }
+        if (event.key !== Qt.Key_R) return false;
+        root.load();
+        return true;
+    }
+
+    // The window closes on an Escape shortcut, which wins over a key handler
+    // unless the item with the keyboard claims the key first.
+    Keys.onShortcutOverride: function(event) {
+        event.accepted = event.key === Qt.Key_Escape && root.openName !== "";
+    }
+
+    // Packs change behind the hub's back: a terminal, an edit of a file.
+    function showNow() {
+        root.load();
+        if (root.openName !== "" && root.running === "") root.refresh();
+    }
+    onVisibleChanged: if (visible) showNow()
+    Component.onCompleted: if (visible) showNow()
+
+    Connections {
+        target: root.kaiki
+        function onConnectedChanged() {
+            if (root.visible && root.kaiki.connected) root.showNow();
+        }
+        // A command in a terminal, or a run of this section, whose answer
+        // comes after its event.
+        function onEventReceived(topic) {
+            if (topic === "packs" && root.visible) root.showNow();
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        visible: root.openName === ""
+        spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            leftPadding: 2
+            textFormat: Text.PlainText
+            text: "What is installed on top of KaikiDE. Open a pack to see what turning it off or removing it would do."
+            color: root.kaiki.fg1
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 11
+            wrapMode: Text.Wrap
+        }
+
+        SettingList {
+            id: packList
+            focus: true
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            kaiki: root.kaiki
+            model: root.packs
+            emptyText: !root.kaiki.connected ? "" : root.problem !== "" ? root.problem : !root.loaded ? "Reading the packs..."
+                : "No packs yet. A pack adds keybinds, app settings, themes or plugins, and can be taken off again.\n\nOne that was applied before KaikiDE kept records shows here after you apply it again."
+            onActivated: function(row) { root.open(row, ""); }
+            onRemoveAsked: function(row) { root.open(row, "remove"); }
+            onRemoveRequested: function(row) { root.open(row, "remove"); }
+            delegate: PackRow {
+                required property int index
+
+                kaiki: root.kaiki
+                onClicked: {
+                    packList.currentIndex = index;
+                    root.open(modelData, "");
+                }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            leftPadding: 2
+            textFormat: Text.PlainText
+            text: "Add or upgrade a pack in a terminal: kaiki pack apply <folder, archive or git URL>"
+            color: root.kaiki.noteColor
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 11
+            wrapMode: Text.Wrap
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        visible: root.openName !== ""
+        spacing: 8
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Text {
+                Layout.fillWidth: true
+                leftPadding: 2
+                textFormat: Text.PlainText
+                text: root.openName
+                color: root.kaiki.fg0
+                font.family: root.kaiki.fontUI
+                font.pixelSize: 14
+                font.bold: true
+                elide: Text.ElideMiddle
+            }
+            SettingChoice {
+                visible: root.actionsOf(root.openPack).length > 1
+                Layout.preferredWidth: implicitWidth
+                kaiki: root.kaiki
+                caption: "Show"
+                options: root.actionsOf(root.openPack).map(function(a) { return { id: a, label: root.views[a] }; })
+                value: root.action
+                onPicked: function(id) { if (id !== root.action && root.running === "") root.ask(id); }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            leftPadding: 2
+            textFormat: Text.PlainText
+            text: root.planLead
+            color: root.kaiki.fg1
+            font.family: root.kaiki.fontUI
+            font.pixelSize: 11
+            wrapMode: Text.Wrap
+        }
+
+        SettingList {
+            id: planList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            kaiki: root.kaiki
+            model: root.planRows
+            emptyText: root.refusal !== "" ? root.refusal.charAt(0).toUpperCase() + root.refusal.slice(1) + "\n\nIn a terminal: " + root.command : ""
+            delegate: PackPlanRow {
+                required property int index
+
+                kaiki: root.kaiki
+                onClicked: {
+                    planList.currentIndex = index;
+                    planList.forceActiveFocus();
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            SettingButton {
+                id: backButton
+                kaiki: root.kaiki
+                label: "Back"
+                onClicked: root.close()
+            }
+            Item { Layout.fillWidth: true }
+            SettingButton {
+                visible: !!root.plan && !root.plan.report.unchanged
+                kaiki: root.kaiki
+                label: root.verbs[root.action] + " " + root.shortName(root.openName)
+                textColor: root.action === "remove" ? root.kaiki.err : root.kaiki.fg0
+                dim: root.running !== ""
+                onClicked: root.run()
+            }
+        }
+    }
+}

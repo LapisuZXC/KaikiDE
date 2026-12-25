@@ -167,7 +167,7 @@ Scope {
     // kaikid answers one connection's calls in order, so a call that takes
     // seconds would hold every other panel, notifications included. These
     // have a connection of their own, opened by the first of them.
-    readonly property var slowMethods: ["v1/theme.fonts_import", "v1/theme.fonts_delete", "v1/assets.import", "v1/clip.thumb"]
+    readonly property var slowMethods: ["v1/theme.fonts_import", "v1/theme.fonts_delete", "v1/assets.import", "v1/clip.thumb", "v1/packs.plan", "v1/packs.run"]
     property var _slowPending: ({})
     property string _slowQueue: ""
 
