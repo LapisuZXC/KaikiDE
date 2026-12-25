@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 )
 
 // uiRequest is a parsed `kaiki ui` call. Section is set only for the settings hub.
@@ -26,6 +28,15 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	req, ok := parseUIArgs(args, stderr)
 	if !ok {
 		return 2
+	}
+	part, owned := feature.ByPanel(req.panel)
+	if !owned {
+		part, owned = feature.BySection(req.section)
+	}
+	if owned && partOff(part, stderr) {
+		// Not a failure: a keybind or a bar cell may still call the panel.
+		refusePartOff("ui", part, stderr)
+		return 0
 	}
 	switch req.panel {
 	case "lang":

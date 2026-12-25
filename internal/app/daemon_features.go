@@ -1,0 +1,263 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+)
+
+// partWiring is what a part does inside kaikid; what it fills outside is in
+// its feature.Part.
+type partWiring struct {
+	// loops run while the part is on.
+	loops []func(context.Context)
+	// off runs once the loops and the calls of the part have ended.
+	off func()
+	// announce tells clients that follow the part's own topic.
+	announce func(on bool)
+}
+
+// partState is one part inside a running kaikid.
+type partState struct {
+	wiring partWiring
+	// gate is held for reading by every call to the part, so switching it off
+	// waits for them and none writes afterwards. It guards on.
+	gate sync.RWMutex
+	on   bool
+	// settled says wiring.off has run since the part was last on.
+	settled bool
+	// stop ends the loops and waits for them; nil while none run.
+	stop func()
+}
+
+// daemonParts keeps the parts of kaikid in line with features.json.
+type daemonParts struct {
+	// mu serialises switches: the settings watcher and a client may both ask.
+	mu    sync.Mutex
+	parts map[feature.ID]*partState
+	// loopCtx makes the context of a part's loops; nil until kaikid starts its
+	// loops, and again once it is ending.
+	loopCtx func() (context.Context, context.CancelFunc)
+	// problem is why features.json could not be read. The parts then stay as
+	// they were.
+	problem string
+}
+
+func (d *daemonRuntime) newParts() *daemonParts {
+	wiring := map[feature.ID]partWiring{
+		feature.Calendar: {
+			loops:    []func(context.Context){d.runScheduler, d.runVaultWatcher},
+			off:      d.pausePomodoro,
+			announce: d.announcePomodoro,
+		},
+	}
+	p := &daemonParts{parts: map[feature.ID]*partState{}}
+	for _, part := range feature.All() {
+		p.parts[part.ID] = &partState{wiring: wiring[part.ID], on: true}
+	}
+	return p
+}
+
+// featureView is a part with its state, as v1/features.list has it.
+type featureView struct {
+	feature.Part
+	Enabled bool `json:"enabled"`
+}
+
+type featuresReply struct {
+	Features []featureView `json:"features"`
+	// Problem is why features.json cannot be read; the states are then the
+	// ones in force, not the file's.
+	Problem string `json:"problem,omitempty"`
+}
+
+type featureSetParams struct {
+	ID      feature.ID `json:"id"`
+	Enabled *bool      `json:"enabled"`
+}
+
+func featureStore() feature.Store {
+	return feature.NewStore(kaikiDirs().Config)
+}
+
+func (d *daemonRuntime) registerFeatureHandlers() {
+	d.srv.Handle(protocol.MethodFeaturesList, func(context.Context, json.RawMessage) (any, *protocol.RPCError) {
+		d.parts.mu.Lock()
+		defer d.parts.mu.Unlock()
+		return d.parts.reply(), nil
+	})
+	d.srv.Handle(protocol.MethodFeaturesSet, d.rpcFeaturesSet)
+}
+
+func (d *daemonRuntime) rpcFeaturesSet(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p featureSetParams
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	if p.ID == "" || p.Enabled == nil {
+		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "id and enabled are required"}
+	}
+	d.parts.mu.Lock()
+	defer d.parts.mu.Unlock()
+	if _, err := featureStore().Set(p.ID, *p.Enabled); err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	d.applyFeaturesLocked()
+	return d.parts.reply(), nil
+}
+
+// handle registers a method. When a part owns it, the method answers only
+// while the part is on.
+func (d *daemonRuntime) handle(method string, h ipc.HandlerFunc) {
+	part, owned := feature.ByMethod(method)
+	if !owned {
+		d.srv.Handle(method, h)
+		return
+	}
+	state := d.parts.parts[part.ID]
+	d.srv.Handle(method, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+		state.gate.RLock()
+		defer state.gate.RUnlock()
+		if !state.on {
+			return nil, mapDomainRPCError(partOffError(part))
+		}
+		return h(ctx, raw)
+	})
+}
+
+// applyFeatures brings the parts in line with features.json.
+func (d *daemonRuntime) applyFeatures() {
+	d.parts.mu.Lock()
+	defer d.parts.mu.Unlock()
+	d.applyFeaturesLocked()
+}
+
+func (d *daemonRuntime) applyFeaturesLocked() {
+	before := d.parts.problem
+	off, err := featureStore().Disabled()
+	if err != nil {
+		// What is running keeps running: reading the file as "all on" would
+		// start what the user switched off.
+		d.parts.problem = err.Error()
+		if before != d.parts.problem {
+			_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %v; keeping the parts as they are\n", err)
+			d.publishEvent(protocol.TopicFeatures, "changed", d.parts.reply())
+		}
+		return
+	}
+	d.parts.problem = ""
+	changed := before != ""
+	for _, part := range feature.All() {
+		state := d.parts.parts[part.ID]
+		if state.set(!slices.Contains(off, part.ID), d.parts.loopCtx) {
+			changed = true
+			if state.wiring.announce != nil {
+				state.wiring.announce(state.on)
+			}
+		}
+	}
+	if changed {
+		d.publishEvent(protocol.TopicFeatures, "changed", d.parts.reply())
+	}
+}
+
+// set switches the part and reports whether it was the other way before. Its
+// caller holds daemonParts.mu, the only place on is written.
+func (s *partState) set(on bool, loopCtx func() (context.Context, context.CancelFunc)) bool {
+	changed := s.on != on
+	if changed {
+		s.gate.Lock()
+		s.on = on
+		s.gate.Unlock()
+	}
+	if on {
+		s.settled = false
+		s.start(loopCtx)
+		return changed
+	}
+	if s.stop != nil {
+		s.stop()
+		s.stop = nil
+	}
+	if !s.settled && s.wiring.off != nil {
+		s.wiring.off()
+	}
+	s.settled = true
+	return changed
+}
+
+func (s *partState) start(loopCtx func() (context.Context, context.CancelFunc)) {
+	if s.stop != nil || loopCtx == nil {
+		return
+	}
+	ctx, cancel := loopCtx()
+	var wg sync.WaitGroup
+	for _, loop := range s.wiring.loops {
+		wg.Go(func() { loop(ctx) })
+	}
+	s.stop = func() {
+		cancel()
+		wg.Wait()
+	}
+}
+
+// runParts runs the loops of the parts that are on until ctx ends. It returns
+// once all of them have, whatever was switched in between.
+func (d *daemonRuntime) runParts(ctx context.Context) {
+	d.parts.mu.Lock()
+	d.parts.loopCtx = func() (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+	d.applyFeaturesLocked()
+	// An unreadable file leaves the parts as they are, and they are on.
+	for _, state := range d.parts.parts {
+		if state.on {
+			state.start(d.parts.loopCtx)
+		}
+	}
+	d.parts.mu.Unlock()
+
+	<-ctx.Done()
+
+	d.parts.mu.Lock()
+	defer d.parts.mu.Unlock()
+	d.parts.loopCtx = nil
+	for _, state := range d.parts.parts {
+		if state.stop != nil {
+			state.stop()
+			state.stop = nil
+		}
+	}
+}
+
+func (p *daemonParts) reply() featuresReply {
+	res := featuresReply{Features: []featureView{}, Problem: p.problem}
+	for _, part := range feature.All() {
+		res.Features = append(res.Features, featureView{Part: part, Enabled: p.parts[part.ID].on})
+	}
+	return res
+}
+
+// pausePomodoro stops the clock of a running timer: without the scheduler
+// nothing would end it, and it would come back as long expired.
+func (d *daemonRuntime) pausePomodoro() {
+	if _, err := d.calSvc.PomodoroPause(); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: pause the timer: %v\n", err)
+	}
+}
+
+// announcePomodoro empties the bar cell when the calendar goes off and fills
+// it when it is back: kaiki waybar pomodoro keeps running and only listens.
+func (d *daemonRuntime) announcePomodoro(on bool) {
+	if !on {
+		d.publishEvent(protocol.TopicPomodoro, "off", offWaybarPayload())
+		return
+	}
+	if st, err := d.calSvc.PomodoroStatus(); err == nil {
+		d.publishEvent(protocol.TopicPomodoro, "on", pomodoroWaybarPayload(st))
+	}
+}

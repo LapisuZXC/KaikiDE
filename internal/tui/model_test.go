@@ -182,3 +182,22 @@ func TestModelNilBackendDoesNotPanic(t *testing.T) {
 		t.Error("expected non-empty view on narrow terminal")
 	}
 }
+
+func TestHiddenTabsAreSkippedAndTheOthersKeepTheirDigits(t *testing.T) {
+	t.Parallel()
+	m := tui.NewModel(context.Background(), tui.Config{
+		Mode: tui.ModeClip, Backend: newFakeBackend(), Now: fixedNow, Hidden: []tui.Mode{tui.ModeTheme, tui.ModePomodoro},
+	})
+	view := m.View()
+	if strings.Contains(view, "5:theme") || !strings.Contains(view, "6:calendar") {
+		t.Errorf("tabs:\n%s", view)
+	}
+	same, _ := m.Update(keyMsg("5"))
+	if strings.Contains(same.View(), "Theme") {
+		t.Errorf("the digit of a hidden tab opened it:\n%s", same.View())
+	}
+	next, _ := m.Update(keyMsg("tab"))
+	if !strings.Contains(next.View(), "Calendar ·") {
+		t.Errorf("Tab from clip did not skip to the calendar:\n%s", next.View())
+	}
+}

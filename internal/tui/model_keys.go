@@ -26,7 +26,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
-	if nextMode, ok := modeByShortcut(key); ok {
+	if nextMode, ok := m.modeByShortcut(key); ok {
 		return m.switchMode(nextMode)
 	}
 	if next, cmd, handled := m.handleGlobalNavKey(key); handled {
@@ -114,7 +114,7 @@ func (m Model) switchMode(next Mode) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) cycleMode(delta int) (tea.Model, tea.Cmd) {
-	all := Modes()
+	all := slices.DeleteFunc(Modes(), m.isHidden)
 	idx := slices.Index(all, m.mode)
 	if idx < 0 {
 		idx = 0
@@ -123,11 +123,13 @@ func (m Model) cycleMode(delta int) (tea.Model, tea.Cmd) {
 	return m.switchMode(next)
 }
 
-func modeByShortcut(key string) (Mode, bool) {
+func (m Model) isHidden(mode Mode) bool { return slices.Contains(m.hidden, mode) }
+
+func (m Model) modeByShortcut(key string) (Mode, bool) {
 	all := Modes()
 	if len(key) == 1 && key[0] >= '1' && key[0] <= '7' {
 		idx := int(key[0] - '1')
-		if idx < len(all) {
+		if idx < len(all) && !m.isHidden(all[idx]) {
 			return all[idx], true
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/layout"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -93,6 +94,10 @@ func configFileChecks() map[string]func() error {
 				return err
 			}
 			_, err = notify.ParseSettings(keys)
+			return err
+		},
+		feature.FileName: func() error {
+			_, err := featureStore().Disabled()
 			return err
 		},
 		"local.json": func() error {

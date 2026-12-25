@@ -164,3 +164,23 @@ func assertNoReminders(t *testing.T, svc *calendar.Service, notifier *fakeNotifi
 		t.Fatalf("CheckReminders = (%+v, %v), calls=%d want %d", fired, err, len(notifier.calls), wantCalls)
 	}
 }
+
+func TestPomodoroPauseOnlyStopsARunningTimer(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	svc := calendar.New(calendar.Deps{HomeDir: t.TempDir(), StateDir: t.TempDir(), Now: func() time.Time { return now }})
+	if st, err := svc.PomodoroPause(); err != nil || st.Status != calendar.PomoStatusIdle {
+		t.Fatalf("pause of an idle timer = %+v, %v", st, err)
+	}
+	if _, err := svc.PomodoroToggle(); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Minute)
+	for range 2 {
+		st, err := svc.PomodoroPause()
+		if err != nil || st.Status != calendar.PomoStatusPaused || st.RemainingSec != 20*60 {
+			t.Fatalf("pause = %+v, %v", st, err)
+		}
+		now = now.Add(time.Hour)
+	}
+}

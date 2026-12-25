@@ -219,6 +219,14 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 |---|---|---|---|
 | `source` | `local`, `obsidian` | `local` | the calendar panel's "Vault:" row, `kaiki calendar set-vault` ([`calendar.md`](calendar.md)) |
 
+## `features.json`
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `disabled` | a list of built-in parts: `calendar` | `[]` | `kaiki feature on\|off <part>` |
+
+Only what is off is listed, so a part that is new in a later version starts on. Names and keys KaikiDE does not know are kept. kaikid follows the file; while it does not parse, the parts stay as they are and `kaiki feature list` says why.
+
 ## `targets.json`
 
 Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)). Edited by hand, but for `font_apps` and the switches `learnharness` and `telegram-restart`, which the settings hub sets too; [`examples/targets.json`](examples/targets.json) is a complete file.

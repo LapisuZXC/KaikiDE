@@ -39,6 +39,7 @@ func (d *daemonRuntime) registerHandlers() {
 	d.srv.Handle(protocol.MethodPluginsList, rpcPluginsList)
 	d.srv.Handle(protocol.MethodShellCall, d.rpcShellCall)
 	d.registerConfigHandlers()
+	d.registerFeatureHandlers()
 }
 
 // rpcPluginsList reads the plugin folders as they are now. The shell and the
@@ -223,14 +224,14 @@ func (d *daemonRuntime) registerAnimHandlers() {
 }
 
 func (d *daemonRuntime) registerCalendarHandlers() {
-	d.srv.Handle(protocol.MethodCalendarVaults, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodCalendarVaults, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		active, vaults, err := d.calSvc.ActiveVault()
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
 		return calendarVaultsResult{Active: active, Vaults: vaults}, nil
 	})
-	d.srv.Handle(protocol.MethodCalendarSetVault, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodCalendarSetVault, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p calendarSetVaultParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -243,12 +244,12 @@ func (d *daemonRuntime) registerCalendarHandlers() {
 		d.publishEvent(protocol.TopicCalendar, "vault_changed", v)
 		return v, nil
 	})
-	d.srv.Handle(protocol.MethodCalendarSettings, d.rpcCalendarSettings)
-	d.srv.Handle(protocol.MethodCalendarDay, d.rpcCalendarDay)
-	d.srv.Handle(protocol.MethodCalendarMonth, d.rpcCalendarMonth)
-	d.srv.Handle(protocol.MethodCalendarAdd, d.rpcCalendarAdd)
-	d.srv.Handle(protocol.MethodCalendarToggle, d.rpcCalendarToggle)
-	d.srv.Handle(protocol.MethodCalendarDelete, d.rpcCalendarDelete)
+	d.handle(protocol.MethodCalendarSettings, d.rpcCalendarSettings)
+	d.handle(protocol.MethodCalendarDay, d.rpcCalendarDay)
+	d.handle(protocol.MethodCalendarMonth, d.rpcCalendarMonth)
+	d.handle(protocol.MethodCalendarAdd, d.rpcCalendarAdd)
+	d.handle(protocol.MethodCalendarToggle, d.rpcCalendarToggle)
+	d.handle(protocol.MethodCalendarDelete, d.rpcCalendarDelete)
 }
 
 func (d *daemonRuntime) rpcCalendarDay(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
@@ -334,23 +335,23 @@ func (d *daemonRuntime) rpcCalendarDelete(_ context.Context, raw json.RawMessage
 }
 
 func (d *daemonRuntime) registerPomodoroHandlers() {
-	d.srv.Handle(protocol.MethodPomodoroStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodPomodoroStatus, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		st, err := d.calSvc.PomodoroStatus()
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
 		return st, nil
 	})
-	d.srv.Handle(protocol.MethodPomodoroToggle, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodPomodoroToggle, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		return d.mutatePomodoro("toggled", d.calSvc.PomodoroToggle)
 	})
-	d.srv.Handle(protocol.MethodPomodoroReset, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodPomodoroReset, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		return d.mutatePomodoro("reset", d.calSvc.PomodoroReset)
 	})
-	d.srv.Handle(protocol.MethodPomodoroSkip, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodPomodoroSkip, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		return d.mutatePomodoro("skipped", d.calSvc.PomodoroSkip)
 	})
-	d.srv.Handle(protocol.MethodPomodoroPreset, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodPomodoroPreset, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p pomodoroPresetParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr

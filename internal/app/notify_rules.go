@@ -262,6 +262,7 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 				d.publishNotifySettings()
 				d.reloadSoundSettings()
 				d.syncPluginBar()
+				d.applyFeatures()
 				_ = w.Run(ctx, func(changed string) {
 					_, op := trace.Start(ctx, "job", "settings-reload")
 					d.settingsFileChanged(changed)
@@ -280,6 +281,8 @@ func (d *daemonRuntime) runSettingsWatcher(ctx context.Context) {
 func (d *daemonRuntime) settingsFileChanged(path string) {
 	notifyPath := notifySettingsPath()
 	switch filepath.Clean(path) {
+	case featureStore().Path:
+		d.applyFeatures()
 	case pluginStore().Settings:
 		d.syncPluginBar()
 	case filepath.Join(filepath.Dir(notifyPath), "desktop.json"):

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -66,7 +67,7 @@ func streamWaybar(ctx context.Context, module string, stdout, stderr io.Writer) 
 			emittedFallback = false
 		} else if !emittedFallback {
 			emittedFallback = true
-			if isWaybarStopErr(ctx, emitLocalWaybarFallback(module, stdout)) {
+			if isWaybarStopErr(ctx, emitLocalWaybarFallback(module, stdout, stderr)) {
 				return 0
 			}
 		}
@@ -144,13 +145,19 @@ func emitInitialWaybarState(ctx context.Context, client *ipc.Client, module stri
 		return writeWaybarLine(stdout, themeWaybarPayload(cur))
 	}
 	var st calendar.PomodoroState
-	if err := client.Call(callCtx, protocol.MethodPomodoroStatus, nil, &st); err != nil {
+	err := client.Call(callCtx, protocol.MethodPomodoroStatus, nil, &st)
+	var rpcErr *protocol.RPCError
+	if errors.As(err, &rpcErr) && rpcErr.Code == protocol.CodeUnavailable {
+		// Switched off. The cell stays connected: kaikid says when it is back.
+		return writeWaybarLine(stdout, offWaybarPayload())
+	}
+	if err != nil {
 		return err
 	}
 	return writeWaybarLine(stdout, pomodoroWaybarPayload(st))
 }
 
-func emitLocalWaybarFallback(module string, stdout io.Writer) error {
+func emitLocalWaybarFallback(module string, stdout, stderr io.Writer) error {
 	if module == "theme" {
 		svc := buildThemeService()
 		if id, err := svc.CurrentID(); err == nil {
@@ -160,11 +167,19 @@ func emitLocalWaybarFallback(module string, stdout io.Writer) error {
 		}
 		return writeWaybarLine(stdout, protocol.WaybarPayload{Text: "kaiki", Class: "offline"})
 	}
+	if part, ok := feature.ByBarCell(module); ok && partOff(part, stderr) {
+		return writeWaybarLine(stdout, offWaybarPayload())
+	}
 	svc := buildCalendarService(nil)
 	if st, err := svc.PomodoroStatus(); err == nil {
 		return writeWaybarLine(stdout, pomodoroWaybarPayload(st))
 	}
 	return writeWaybarLine(stdout, protocol.WaybarPayload{Text: "󱎫 --:--", Class: "offline"})
+}
+
+// offWaybarPayload hides a cell: Waybar draws nothing for an empty text.
+func offWaybarPayload() protocol.WaybarPayload {
+	return protocol.WaybarPayload{Class: "off"}
 }
 
 func writeWaybarLine(w io.Writer, payload protocol.WaybarPayload) error {
