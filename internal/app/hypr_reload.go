@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,13 +21,18 @@ import (
 const packsChangedTimeout = 2 * time.Second
 
 // refreshAfterPack brings the session in line with the files a pack apply, a
-// pack removal, a switch or a rollback changed: Hyprland first, so that a shell kaikid
-// then tells about the change reads the binds as they are now.
-func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr io.Writer) {
+// pack removal, a switch or a rollback changed: Hyprland first, so that a shell
+// that `tell` lets know then reads the binds as they are now.
+func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr io.Writer, tell func(context.Context)) {
 	if !slices.ContainsFunc(actions, func(a deploy.ActionResult) bool { return slices.Contains(changedStatuses(), a.Status) }) {
 		return
 	}
 	reloadHyprAfter(ctx, actions, stderr)
+	tell(ctx)
+}
+
+// tellKaikid has kaikid publish that packs changed.
+func tellKaikid(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, packsChangedTimeout)
 	defer cancel()
 	// Without kaikid nobody is listening, and one from before this method
@@ -38,13 +42,6 @@ func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr
 
 func changedStatuses() []string {
 	return []string{"applied", "restored", "removed", "changed", "enabled", "disabled"}
-}
-
-func (d *daemonRuntime) registerPacksHandlers() {
-	d.srv.Handle(protocol.MethodPacksChanged, func(context.Context, json.RawMessage) (any, *protocol.RPCError) {
-		d.publishEvent(protocol.TopicPacks, "changed", nil)
-		return struct{}{}, nil
-	})
 }
 
 // reloadHyprAfter has the Hyprland of this session read its config again when

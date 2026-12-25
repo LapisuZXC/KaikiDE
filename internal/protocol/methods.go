@@ -62,6 +62,11 @@ const (
 	// MethodPacksChanged tells kaikid that a kaiki command changed installed
 	// packs; it passes that on as an event on TopicPacks.
 	MethodPacksChanged = "v1/packs.changed"
+	// The installed packs, what switching or removing one would do, and doing
+	// it: packs.run takes the hash of the plan that was shown.
+	MethodPacksGet  = "v1/packs.get"
+	MethodPacksPlan = "v1/packs.plan"
+	MethodPacksRun  = "v1/packs.run"
 
 	// Desktop settings that belong to no theme: idle timeouts and the OSD.
 	MethodDesktopStatus = "v1/desktop.status"

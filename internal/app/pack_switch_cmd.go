@@ -49,17 +49,11 @@ func runPackSwitch(ctx context.Context, svc *deploy.Service, verb string, args [
 			return code
 		}
 	}
-	return reloadBarIfChanged(func() int {
-		rep, err := svc.SwitchPack(ctx, opts)
-		if !opts.DryRun {
-			// Also after a failure: some files may have been switched before it.
-			refreshAfterPack(ctx, rep.Actions, stderr)
-		}
-		if err != nil {
-			return packSwitchError(stderr, verb, err)
-		}
-		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackSwitch(w, rep) })
-	})
+	rep, err := switchPack(ctx, svc, opts, stderr, tellKaikid)
+	if err != nil {
+		return packSwitchError(stderr, verb, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackSwitch(w, rep) })
 }
 
 func packSwitchError(stderr io.Writer, verb string, err error) int {

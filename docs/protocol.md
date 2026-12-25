@@ -23,7 +23,7 @@ sequenceDiagram
 - **Non-blocking pub-sub:** each connection has its own writer goroutine and a bounded buffer (32 events). When a slow subscriber's buffer overflows, the event is dropped (`DroppedEvents()`), so a stuck client never blocks `kaikid` or other subscribers.
 - **A drop is announced.** Once the slow subscriber has read its queue empty, it gets one event of type `resync`, without `data`, for each topic that lost events: `{"topic":"notify","type":"resync","timestamp":"..."}`. A client that mirrors a topic's state reads it again then (`v1/notify.state` and so on); the lost events themselves are not repeated. Any topic can send it. A client that does not know the type ignores it, as every unknown type.
 - **A lost connection ends every open call.** The shell (`KaikiClient.qml`) answers each pending callback with an error, reconnects every 1.5 s and then reads its state again; an open panel that keeps data of its own reloads when `connected` turns true.
-- **`packs` / `changed`**, without `data`, says a `kaiki` command applied, removed or rolled back pack files. It is sent after Hyprland has reloaded its config, so a client that shows binds reads them again. The command calls `v1/packs.changed` (no parameters, an empty result) for it. `v1/subscribe` refuses a request with a topic it does not know, and topics of several requests add up, so a client that may meet an older kaikid subscribes to a new topic in a request of its own.
+- **`packs` / `changed`**, without `data`, says a `kaiki` command or `v1/packs.run` applied, switched, removed or rolled back pack files. It is sent after Hyprland has reloaded its config, so a client that shows binds reads them again. The command calls `v1/packs.changed` (no parameters, an empty result) for it. `v1/subscribe` refuses a request with a topic it does not know, and topics of several requests add up, so a client that may meet an older kaikid subscribes to a new topic in a request of its own.
 - **`desktop` / `resumed`**, without `data`, follows a wake-up from sleep. Timers stand still while the machine sleeps, so a client that wakes rarely (the desktop clock) reads the time again.
 - **Compatibility control:** JSON schemas (`internal/protocol/schemas/v1/`) and golden fixtures (`internal/protocol/testdata/*.golden.json`) pin the envelope format and `WaybarPayload` for clients in other languages.
 - **Manual debugging with `socat`:**
@@ -130,6 +130,22 @@ The status replies `v1/anim.status`, `v1/overlay.status`, `v1/theme.fonts_list`,
 - **The program** is `kitty --class kaiki-terminal <editor…> <path>`, where the editor is `$VISUAL` or else `$EDITOR` from kaikid's environment, split on spaces, or else `nvim` ([ADR-0011](adr/0011-neovim-is-the-editor.md)); a value that starts with `-` or names a program that is not installed is not used. Without an editor or without `kitty` it is `xdg-open <path>`. The command is started directly, with the path as one argument; no shell reads any of it.
 
 `internal/protocol/testdata/request_config_open.golden.json` pins the request.
+
+## Installed packs
+
+What `kaiki pack list`, `enable`, `disable` and `remove` do ([`deploy.md`](deploy.md)), for the settings hub.
+
+```json
+{"jsonrpc":"2.0","id":12,"method":"v1/packs.plan","params":{"name":"sample-lang","action":"remove"}}
+{"jsonrpc":"2.0","id":13,"method":"v1/packs.run","params":{"name":"sample-lang","action":"remove","plan":"9f2c..."}}
+```
+
+- **`v1/packs.get`** takes no parameters and returns `{packs: [...]}`, the entries of `kaiki pack --json list`.
+- **`v1/packs.plan`** takes `{name, action}`, where `action` is `enable`, `disable` or `remove`, and returns `{name, action, plan, report}`. `report` is what the command prints with `--json --dry-run`, `plan` a hash of it. Nothing changes. A plan that cannot be made is an error that says why.
+- **`v1/packs.run`** takes `{name, action, plan}`, does it, brings Hyprland and the bar in line, publishes `packs` / `changed` and returns `{name, action, report}`. It works out the plan again first: if that is not the one `plan` names, it changes nothing and answers `-32004`, so what runs is what the user read.
+- **Errors:** `-32001` for a name no record has, `-32002` for a plan that cannot be made now (a file in the way, an unfinished switch or removal), `-32003` when another `kaiki` command held the lock for 30 seconds, `-32004` for another plan. A run that fails halfway answers `-32603` with `{name, action, report}` as the error's `data`: what it did and its snapshot.
+- **There is no path parameter, and none is read.** In the answers the home directory is `~`.
+- **A run takes its time and is not cut short** when its client goes. It waits for another `kaiki` command that changes packs, and a theme switch through kaikid waits for it; other calls on other connections go on. Calls on one connection are answered in order, so use one of its own for these two.
 
 ## Shell calls
 

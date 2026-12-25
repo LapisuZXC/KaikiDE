@@ -25,6 +25,8 @@ const (
 	CodeNotFound         = -32001
 	CodeValidationFailed = -32002
 	CodeUnavailable      = -32003
+	// CodePlanChanged refuses a run because its plan is not the one shown.
+	CodePlanChanged = -32004
 )
 
 // ErrInvalidLine reports invalid NDJSON framing during encoding.
