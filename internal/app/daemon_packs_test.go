@@ -202,7 +202,8 @@ func TestPacksRunWaitsAlone(t *testing.T) {
 	gone := dialTestDaemon(t, filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki.sock"))
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if err := gone.Call(ctx, protocol.MethodPacksRun, plan, nil); !errors.Is(err, context.DeadlineExceeded) {
+	// The deadline of the socket may pass a moment before that of the context.
+	if err := gone.Call(ctx, protocol.MethodPacksRun, plan, nil); !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("the run did not wait: %v", err)
 	}
 	_ = gone.Close()
