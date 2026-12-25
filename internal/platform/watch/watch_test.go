@@ -15,9 +15,23 @@ func TestWatcherCoalescesBurstAndCatchesAtomicRename(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	w, err := watch.New([]string{dir}, 60*time.Millisecond)
+	w, err := watch.New([]string{dir}, 200*time.Millisecond)
 	if err != nil {
 		t.Fatalf("watch.New: %v", err)
+	}
+
+	// A burst of atomic-rename writes (Obsidian/fsatomic style) must coalesce into 1 target event.
+	// It happens before Run starts reading: the kernel queues the events, so a slow
+	// disk cannot stretch the burst past the debounce.
+	target := filepath.Join(dir, "2026-12-11.md")
+	for i := range 5 {
+		tmp := filepath.Join(dir, ".tmp-note")
+		if err := os.WriteFile(tmp, []byte{byte('a' + i)}, 0o600); err != nil {
+			t.Fatalf("write tmp: %v", err)
+		}
+		if err := os.Rename(tmp, target); err != nil {
+			t.Fatalf("rename tmp: %v", err)
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -31,18 +45,6 @@ func TestWatcherCoalescesBurstAndCatchesAtomicRename(t *testing.T) {
 		})
 	}()
 	<-w.Ready()
-
-	// A burst of atomic-rename writes (Obsidian/fsatomic style) must coalesce into 1 target event.
-	target := filepath.Join(dir, "2026-12-11.md")
-	for i := range 5 {
-		tmp := filepath.Join(dir, ".tmp-note")
-		if err := os.WriteFile(tmp, []byte{byte('a' + i)}, 0o600); err != nil {
-			t.Fatalf("write tmp: %v", err)
-		}
-		if err := os.Rename(tmp, target); err != nil {
-			t.Fatalf("rename tmp: %v", err)
-		}
-	}
 
 	// Wait for target event, then write a sentinel file and verify target arrived once.
 	sentinel := filepath.Join(dir, "sentinel.md")
