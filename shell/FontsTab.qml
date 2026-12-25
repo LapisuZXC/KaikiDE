@@ -3,15 +3,19 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 
 // Settings hub tab: the active theme's fonts (fonts.json) and the font files
-// KaikiDE installed for the user.
+// KaikiDE installed for the user. Its second page, FontAppsPane, is for the
+// fonts of other apps.
 SettingsSection {
     id: root
 
     sectionId: "fonts"
     title: "Fonts"
-    hint: "←↑↓→ move · Enter apply · / search · I import · R reset this font · Del remove"
-    capturesKeys: filterInput.activeFocus
-    entryItem: roleRow
+    hint: onApps ? "←↑↓→ move · Enter add or change · / type a name · Del remove" : "←↑↓→ move · Enter apply · / search · I import · R reset this font · Del remove"
+    capturesKeys: filterInput.activeFocus || appsPane.typing
+    entryItem: onApps ? appsPane : roleRow
+
+    property bool onApps: false
+    onOnAppsChanged: refresh()
 
     property string selectedRole: "ui"
     property string filterMode: "all"
@@ -169,6 +173,11 @@ SettingsSection {
     }
 
     function handleKey(event) {
+        if (onApps) {
+            if (event.key !== Qt.Key_Slash) return false;
+            appsPane.focusName();
+            return true;
+        }
         switch (event.key) {
         case Qt.Key_Slash: filterInput.forceActiveFocus(); break;
         case Qt.Key_I: fontFileDialog.open(); break;
@@ -180,18 +189,23 @@ SettingsSection {
 
     // The list costs kaikid a scan of every font, so it is read only while the
     // section shows.
-    onVisibleChanged: if (visible) loadFonts()
-    Component.onCompleted: if (visible) loadFonts()
+    function refresh() {
+        if (!visible) return;
+        if (onApps) appsPane.load();
+        else loadFonts();
+    }
+    onVisibleChanged: refresh()
+    Component.onCompleted: refresh()
 
     Connections {
         target: root.kaiki
         function onEventReceived(topic, eventType) {
             // A radius or a cursor changes no font.
-            if (!root.visible || (topic === "theme" && eventType === "ui_updated")) return;
+            if (!root.visible || root.onApps || (topic === "theme" && eventType === "ui_updated")) return;
             if (topic === "theme" || topic === "assets") root.loadFonts();
         }
         function onConnectedChanged() {
-            if (root.visible && root.kaiki.connected) root.loadFonts();
+            if (root.kaiki.connected) root.refresh();
         }
     }
 
@@ -207,14 +221,38 @@ SettingsSection {
         id: fontDropArea
         anchors.fill: parent
         z: 5
+        enabled: !root.onApps
         onEntered: function(drag) { drag.accept(Qt.CopyAction); }
         onDropped: function(drop) {
             if (drop.hasUrls) root.importFontUrls(drop.urls);
         }
     }
 
+    SettingChoice {
+        id: pages
+        kaiki: root.kaiki
+        options: [
+            { id: "theme", label: "This theme" },
+            { id: "apps", label: "Other apps" }
+        ]
+        value: root.onApps ? "apps" : "theme"
+        chipHeight: 26
+        onPicked: function(id) { root.onApps = id === "apps"; }
+    }
+
+    FontAppsPane {
+        id: appsPane
+        anchors.fill: parent
+        anchors.topMargin: pages.height + 8
+        visible: root.onApps
+        kaiki: root.kaiki
+        onStatusMessage: function(msg, isError) { root.statusMessage(msg, isError); }
+    }
+
     ColumnLayout {
         anchors.fill: parent
+        anchors.topMargin: pages.height + 8
+        visible: !root.onApps
         spacing: 8
 
         SettingHeading {

@@ -102,6 +102,26 @@ func (d *daemonRuntime) rpcThemeFontsDelete(ctx context.Context, raw json.RawMes
 	return out, nil
 }
 
+func (d *daemonRuntime) rpcThemeFontApps(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	return d.themeSvc.FontApps(ctx), nil
+}
+
+func (d *daemonRuntime) rpcThemeFontAppsSet(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	var p theme.FontAppsPatch
+	if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
+		return nil, rpcErr
+	}
+	p.Add, p.Remove = strings.TrimSpace(p.Add), strings.TrimSpace(p.Remove)
+	d.themeMu.Lock()
+	defer d.themeMu.Unlock()
+
+	st, err := d.themeSvc.SetFontApps(ctx, p)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return st, nil
+}
+
 // publishFontsUpdated tells the shell to reread the active theme.
 func (d *daemonRuntime) publishFontsUpdated() {
 	id, err := d.themeSvc.CurrentID()

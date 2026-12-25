@@ -282,7 +282,7 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
 	case errorsIsAny(err, theme.ErrNotFound, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore,
+	case errorsIsAny(err, theme.ErrInvalidTheme, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore, theme.ErrInvalidTarget,
 		desktop.ErrInvalidFile, desktop.ErrUserManaged):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	case errorsIsAny(err,

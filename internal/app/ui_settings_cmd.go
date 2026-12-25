@@ -38,6 +38,7 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki theme fonts set [--ui=<family>] [--mono=<family>] [--cjk=<family>] [--size=<n>] [--reset]",
 			"kaiki theme fonts import <font-file>...",
 			"kaiki theme fonts delete <filename>",
+			"kaiki config edit targets.json  (font_apps and builtin: fonts in other apps)",
 		}},
 		{"desktop", []string{
 			"kaiki theme ui status",
