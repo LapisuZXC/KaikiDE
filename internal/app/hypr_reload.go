@@ -52,9 +52,7 @@ func reloadHyprAfter(ctx context.Context, actions []deploy.ActionResult, stderr 
 	if !slices.ContainsFunc(actions, changedHyprConfig) {
 		return
 	}
-	// Undoing the install takes hyprland.lua away, and a Hyprland that reloads
-	// without one writes a config of its own there.
-	if _, err := os.Stat(filepath.Join(kaikiConfigRoot(), "hypr", "hyprland.lua")); err != nil {
+	if !hasHyprConfig() {
 		return
 	}
 	client, _, _ := connectHyprFromEnv()
@@ -66,6 +64,14 @@ func reloadHyprAfter(ctx context.Context, actions []deploy.ActionResult, stderr 
 	}
 }
 
+// hasHyprConfig is asked before a reload: undoing the install takes
+// hyprland.lua away, and a Hyprland that reloads without one writes a config
+// of its own there.
+func hasHyprConfig() bool {
+	_, err := os.Stat(filepath.Join(kaikiConfigRoot(), "hypr", "hyprland.lua"))
+	return err == nil
+}
+
 // hyprReloadTimeout bounds a reload nobody waits to see.
 const hyprReloadTimeout = 2 * time.Second
 
@@ -73,7 +79,7 @@ const hyprReloadTimeout = 2 * time.Second
 // off and, when that changed it, has Hyprland read its config again.
 func syncFeatureBinds(ctx context.Context) error {
 	changed, err := buildDeployService().SyncHypr()
-	if err != nil || !changed {
+	if err != nil || !changed || !hasHyprConfig() {
 		return err
 	}
 	client, _, _ := connectHyprFromEnv()

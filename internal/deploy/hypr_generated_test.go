@@ -73,7 +73,7 @@ func runLua(t *testing.T, script string) string {
 	if err != nil {
 		t.Skip("lua is not installed")
 	}
-	cmd := exec.CommandContext(t.Context(), bin, "-")
+	cmd := exec.CommandContext(t.Context(), bin, "-") // #nosec G204 -- lua from PATH, in a test
 	cmd.Stdin = strings.NewReader(script)
 	cmd.Env = append(os.Environ(), "HOME="+t.TempDir())
 	out, err := cmd.CombinedOutput()
@@ -208,7 +208,7 @@ if on == nil or type(on) == "table" then error("the bind of the rest was not") e
 	if err := os.WriteFile(conf, []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), bin, "--verify-config", "-c", conf)
+	cmd := exec.CommandContext(t.Context(), bin, "--verify-config", "-c", conf) // #nosec G204 -- Hyprland from PATH, in a test
 	run := t.TempDir()
 	cmd.Env = []string{"PATH=/usr/bin", "HOME=" + run, "XDG_RUNTIME_DIR=" + run}
 	out, err := cmd.CombinedOutput()

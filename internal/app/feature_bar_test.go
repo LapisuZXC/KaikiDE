@@ -28,7 +28,7 @@ func TestSwitchingWritesTheHyprlandFile(t *testing.T) {
 	path := filepath.Join(cfg, "generated", "hypr-kaiki.lua")
 	mustWriteAppFile(t, path, "-- from an older deploy\n")
 	filtered := func() bool {
-		got, err := os.ReadFile(path)
+		got, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {
 			t.Fatal(err)
 		}
