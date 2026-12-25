@@ -167,7 +167,7 @@ Scope {
     // kaikid answers one connection's calls in order, so a call that takes
     // seconds would hold every other panel, notifications included. These
     // have a connection of their own, opened by the first of them.
-    readonly property var slowMethods: ["v1/theme.fonts_import", "v1/theme.fonts_delete", "v1/assets.import", "v1/clip.thumb"]
+    readonly property var slowMethods: ["v1/theme.fonts_import", "v1/theme.fonts_delete", "v1/assets.import", "v1/clip.thumb", "v1/packs.plan", "v1/packs.run"]
     property var _slowPending: ({})
     property string _slowQueue: ""
 
@@ -199,6 +199,32 @@ Scope {
             client._slowQueue += line;
             slowSock.connected = true;
         }
+    }
+
+    // The run of a pack that is under way, { name, action, words, notes }, or
+    // null. It is kept here, since the settings hub may close before it ends.
+    // `words` say what is being done, `notes` are those of the plan.
+    property var packRun: null
+    // Whoever tells the user of the end sets run.told.
+    signal packRunEnded(var run, var res, var err)
+
+    function runPack(run, plan) {
+        if (packRun) return;
+        packRun = run;
+        call("v1/packs.run", { name: run.name, action: run.action, plan: plan }, function(res, err) {
+            packRun = null;
+            packRunEnded(run, res, err);
+            if (run.told) return;
+            // Nobody sees a status line: a failure must not pass in silence, nor
+            // what the plan did not say.
+            var news = err ? "This failed: " + err.message : newNotes(run, res).join("\n");
+            if (news !== "") Quickshell.execDetached(["notify-send", "-a", "kaiki", run.words, news]);
+        });
+    }
+
+    // What came up only while a pack was being changed.
+    function newNotes(run, res) {
+        return (res.report.notes || []).filter(function(n) { return run.notes.indexOf(n) < 0; });
     }
 
     // The connection went with calls still open: each caller hears that no

@@ -64,6 +64,14 @@ var (
 	// ErrRemovalPending is returned when an apply would write files of a pack
 	// whose removal was cut short.
 	ErrRemovalPending = errors.New("the removal of a pack did not finish")
+	// ErrSwitchPending is returned for a pack that was not switched on or off to
+	// the end.
+	ErrSwitchPending = errors.New("a pack is only partly switched")
+	// ErrInTheWay is returned when a file nobody asked to replace stands where a
+	// switched pack's file has to go.
+	ErrInTheWay = errors.New("a file is in the way")
+	// ErrPackDisabled is returned when a disabled pack would take over files.
+	ErrPackDisabled = errors.New("the pack is disabled")
 	// ErrBusy is returned when another run did not finish in time.
 	ErrBusy = errors.New("another kaiki command is changing packs or the deployed files")
 	// ErrPlanChanged is returned when the plan is not the one the user agreed to.
@@ -144,6 +152,10 @@ type PackOptions struct {
 	// TakeOver lets the pack write files another installed pack owns and moves
 	// their ownership to it.
 	TakeOver bool
+	// ReplaceEdited names the files the pack may write although the user has
+	// changed them since it last did; ReplaceAllEdited names all of them. The
+	// user's versions are kept among the pack's saved files.
+	ReplaceEdited []string
 	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
 	Shown *PackReport
 }
@@ -160,6 +172,8 @@ type PackReport struct {
 	PackID string `json:"pack_id,omitempty"`
 	// TakenOver are the files --take-over moves from other packs to this one.
 	TakenOver []TakenPath `json:"taken_over,omitempty"`
+	// Disabled says the pack is switched off and stays so.
+	Disabled bool `json:"disabled,omitempty"`
 	// Description, PackVersion and Homepage come from pack.json.
 	Description string `json:"description,omitempty"`
 	PackVersion string `json:"pack_version,omitempty"`
@@ -184,6 +198,20 @@ type PackReport struct {
 	// BuiltinTargets are the built-in theme targets that file switches on or
 	// off compared with the user's present targets.json.
 	BuiltinTargets []BuiltinTargetPlan `json:"builtin_targets,omitempty"`
+	// Edited are the files of the pack that the user had changed, and that
+	// therefore stay as they are.
+	Edited []EditedFile `json:"edited,omitempty"`
+	// Kept, KeptDirs and Returned tell of files an earlier version of the pack
+	// had and this one has not, as RemoveReport does for those of a pack that
+	// goes. Saved are edited files that were moved or replaced.
+	Kept     []KeptFile  `json:"kept,omitempty"`
+	KeptDirs []KeptFile  `json:"kept_dirs,omitempty"`
+	Saved    []SavedFile `json:"saved,omitempty"`
+	Returned []TakenPath `json:"returned,omitempty"`
+	// DroppedPackages and DroppedAURPackages are names only the earlier version
+	// brought and nothing else needs.
+	DroppedPackages    []string `json:"dropped_packages,omitempty"`
+	DroppedAURPackages []string `json:"dropped_aur_packages,omitempty"`
 	// FontApps are the programs that file gives the theme's fonts to.
 	FontApps []string `json:"font_apps,omitempty"`
 	// Notes are things the user should know before agreeing to the plan.
@@ -193,13 +221,24 @@ type PackReport struct {
 	PackNotes []string `json:"pack_notes,omitempty"`
 	// Backups are the copies of user files kept as <file>.kaiki-backup before
 	// the pack replaced them; in a dry run, the copies it would keep.
-	Backups    []string       `json:"backups,omitempty"`
-	Modules    []string       `json:"modules,omitempty"`
-	DryRun     bool           `json:"dry_run"`
-	SnapshotID string         `json:"snapshot_id,omitempty"`
-	Replaced   int            `json:"replaced"`
-	Added      int            `json:"added"`
-	Actions    []ActionResult `json:"actions"`
+	Backups    []string `json:"backups,omitempty"`
+	Modules    []string `json:"modules,omitempty"`
+	DryRun     bool     `json:"dry_run"`
+	SnapshotID string   `json:"snapshot_id,omitempty"`
+	Replaced   int      `json:"replaced"`
+	Added      int      `json:"added"`
+	// Removed counts the files of the earlier version that are gone.
+	Removed int            `json:"removed,omitempty"`
+	Actions []ActionResult `json:"actions"`
+
+	fontsChanged bool
+}
+
+// EditedFile is a file the user had changed since the pack wrote it.
+type EditedFile struct {
+	Path string `json:"path"`
+	// NewVersion is where the pack's version is kept when that changed as well.
+	NewVersion string `json:"new_version,omitempty"`
 }
 
 // TakenPath is a file a pack takes over, and the pack that owned it.
@@ -250,6 +289,9 @@ type ConfigSkip struct {
 	More     bool     `json:"more,omitempty"`
 	// Replaceable says --replace-config=<dir> would apply the directory.
 	Replaceable bool `json:"replaceable"`
+	// NewVersion is where the pack's version of a directory it is already in was
+	// put.
+	NewVersion string `json:"new_version,omitempty"`
 }
 
 // PackExportOptions controls modular DE pack export.

@@ -75,6 +75,8 @@ func TestPackChangesReachTheShell(t *testing.T) {
 	pack := appPack(t, "jp", map[string]string{"wm/anim.json": "{}\n"})
 	for _, args := range [][]string{
 		{"pack", "apply", "--yes", pack},
+		{"pack", "disable", "--yes", "jp"},
+		{"pack", "enable", "--yes", "jp"},
 		{"pack", "remove", "--yes", "jp"},
 		{"deploy", "rollback"},
 	} {

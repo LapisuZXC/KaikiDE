@@ -234,11 +234,10 @@ func TestPackReapplyKeepsTheFirstPrior(t *testing.T) {
 			t.Errorf("after %q a file the pack created has the prior %q", body, got)
 		}
 	}
-	// A run that writes less, or a version that dropped a file, still leaves
-	// the pack the owner of what is on disk.
-	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "p", map[string]string{"wm/anim.json": "{}\n"})})
+	// A run that writes less still leaves the pack the owner of what is on disk.
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "p", map[string]string{"themes/p.json": "{}\n"}), Modules: []string{deploy.PackModuleThemes}})
 	if r := mustReceipt(t, cfg, "p"); len(r.Files) != 3 || priorOf(t, cfg, r, userLua) != "-- mine\n" {
-		t.Errorf("receipt = %+v, want the files of both versions", r)
+		t.Errorf("receipt = %+v, want the files of both runs", r)
 	}
 }
 

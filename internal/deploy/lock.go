@@ -15,7 +15,9 @@ const (
 	// defaultLockWait is long enough for a pack and short enough that nobody
 	// takes the command for hanging.
 	defaultLockWait = 30 * time.Second
-	lockPoll        = 50 * time.Millisecond
+	// defaultFontCacheWait is more than fc-cache needs for thousands of fonts.
+	defaultFontCacheWait = 30 * time.Second
+	lockPoll             = 50 * time.Millisecond
 )
 
 // lockRuns keeps other kaiki commands from planning or changing anything until
@@ -55,9 +57,16 @@ func (s *Service) lockRuns(ctx context.Context) (func(), error) {
 	}
 }
 
+// Hold takes a lock of the caller's for as long as a run plans and changes files.
+// That is after the wait for other kaiki commands and ends before fc-cache runs,
+// so whoever needs the same lock is not held up by either. An error from it stops
+// the run before it has done anything.
+type Hold func() (release func(), err error)
+
 // runLocked does what the commands that change something have in common. A dry
-// run only reads, so it takes no lock and needs no write access.
-func runLocked[T any](ctx context.Context, s *Service, dryRun bool, shown *T, run func(dryRun bool) (T, error)) (T, error) {
+// run only reads, so it takes no lock and needs no write access. `hold`, when it
+// is not nil, is called once nothing is left to wait for.
+func runLocked[T any](ctx context.Context, s *Service, dryRun bool, shown *T, hold Hold, run func(dryRun bool) (T, error)) (T, error) {
 	if dryRun {
 		return run(true)
 	}
@@ -67,6 +76,13 @@ func runLocked[T any](ctx context.Context, s *Service, dryRun bool, shown *T, ru
 		return none, err
 	}
 	defer unlock()
+	if hold != nil {
+		release, err := hold()
+		if err != nil {
+			return none, err
+		}
+		defer release()
+	}
 	if err := checkShown(shown, func() (T, error) { return run(true) }); err != nil {
 		return none, err
 	}

@@ -264,6 +264,13 @@ func reloadSessionWaybar() {
 	}
 }
 
+func pluginStaysOff(name string, withPack bool) string {
+	if withPack {
+		return name + " is off and stays off with this pack."
+	}
+	return fmt.Sprintf("You switched %[1]s off and it stays off: kaiki plugin enable %[1]s", name)
+}
+
 // formatPackPlugins is the part of a pack's plan the user's consent rests
 // on: each plugin, and for each bar button the exact program and arguments a
 // click would start.
@@ -291,7 +298,7 @@ func formatPackPlugins(w io.Writer, rep deploy.PackReport) {
 			_, _ = fmt.Fprintf(w, "  It replaces the installed plugin %s.\n", p.Name)
 		}
 		if p.Disabled {
-			_, _ = fmt.Fprintf(w, "  You switched %s off and it stays off: kaiki plugin enable %s\n", p.Name, p.Name)
+			_, _ = fmt.Fprintln(w, "  "+pluginStaysOff(p.Name, rep.Disabled))
 		}
 	}
 	_, _ = fmt.Fprintln(w, "A bar button runs its program as you, with no sandbox, each time you click it. Switch a plugin off with: kaiki plugin disable <name>")

@@ -96,11 +96,38 @@ func (s *Service) keepReason(guard *writeguard.Guard, m SnapshotManifest, entry 
 	}
 	// hypridle.conf follows the desktop settings, so another hash there is
 	// KaikiDE's doing as often as the user's; userTookOver knows the difference.
-	if entry.Pack != "" && entry.TargetPath != s.hypridlePath() {
+	if entry.Pack != "" {
+		if entry.TargetPath == s.hypridlePath() {
+			return s.hypridleKept(entry, before)
+		}
+		if m.wroteForOtherPlace(entry) {
+			return ""
+		}
 		return packFileEdited(guard, entry, before)
 	}
 	if now, err := readVersion(entry.TargetPath); err == nil && m.leftAsItWas(entry) && !now.same(before) {
 		return "this run did not change it"
+	}
+	return ""
+}
+
+// wroteForOtherPlace reports a file that the run left in the other place of a
+// Hyprland file, and that was switched on or off by hand since.
+func (m SnapshotManifest) wroteForOtherPlace(entry BackupEntry) bool {
+	if !entry.canBeOff() {
+		return false
+	}
+	now, err := readVersion(entry.TargetPath)
+	i := slices.IndexFunc(m.Files, func(e BackupEntry) bool { return e.TargetPath == otherPlace(entry.TargetPath) })
+	return err == nil && now.exists && i >= 0 && slices.Contains([]string{m.Files[i].WrittenSHA256, m.Files[i].RestoredSHA256}, sha256Hex(now.data))
+}
+
+// hypridleKept leaves a new hypridle.conf of KaikiDE's alone when the run that is
+// undone had written none.
+func (s *Service) hypridleKept(entry BackupEntry, before fileVersion) string {
+	now, err := readVersion(entry.TargetPath)
+	if err == nil && now.exists && entry.WrittenSHA256 == "" && entry.RestoredSHA256 == "" && !now.same(before) {
+		return "this run did not write it"
 	}
 	return ""
 }
@@ -145,7 +172,7 @@ func (s *Service) savedPriors() savedPriors {
 // hint names the copy of what was at path before the pack. The rollback that
 // keeps an edited file deletes the snapshot, the other place that had it.
 func (p savedPriors) hint(path string) string {
-	if copied := p[path]; copied != "" {
+	if copied := p[onPath(path)]; copied != "" {
 		return "; the version from before the pack is " + copied
 	}
 	return ""
@@ -165,7 +192,7 @@ func (s *Service) restoreReceipts(steps []receiptStep, rep *RollbackReport) erro
 	var kept []string
 	for _, act := range rep.Actions {
 		if act.Status == "kept" || act.Status == "skipped" {
-			kept = append(kept, act.Path)
+			kept = append(kept, onPath(act.Path))
 		}
 	}
 	for _, step := range steps {

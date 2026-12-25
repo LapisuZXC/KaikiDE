@@ -75,6 +75,11 @@ func uiSettingsSections() []uiSettingsSection {
 			"kaiki config edit <id>",
 			"kaiki config explain [domain[.field]]",
 		}},
+		{"packs", []string{
+			"kaiki pack list",
+			"kaiki pack enable|disable [--dry-run] <name>",
+			"kaiki pack remove [--dry-run] <name>",
+		}},
 	}
 }
 

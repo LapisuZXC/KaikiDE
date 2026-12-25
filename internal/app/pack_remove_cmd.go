@@ -19,18 +19,9 @@ func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in I
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan the removal without modifying files")
 	yes := fs.Bool("yes", false, "remove without asking (required when not run from a terminal)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	name := fs.Arg(0)
-	// The flags may follow the name too: that is how it is typed.
-	if fs.NArg() > 0 {
-		if err := fs.Parse(fs.Args()[1:]); err != nil {
-			return 2
-		}
-	}
-	if name == "" || fs.NArg() != 0 {
-		_, _ = fmt.Fprintln(stderr, packRemoveUsage)
+	fs.Usage = func() { _, _ = fmt.Fprintln(stderr, packRemoveUsage) }
+	name, ok := parsePackName(fs, args)
+	if !ok {
 		return 2
 	}
 	opts := deploy.RemoveOptions{Name: name, DryRun: *dryRun}
@@ -39,23 +30,11 @@ func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in I
 			return code
 		}
 	}
-	return removePack(ctx, svc, opts, asJSON, stdout, stderr)
-}
-
-func removePack(ctx context.Context, svc *deploy.Service, opts deploy.RemoveOptions, asJSON bool, stdout, stderr io.Writer) int {
-	theme := activeThemeID() // its file may be gone afterwards
-	return reloadBarIfChanged(func() int {
-		rep, err := svc.RemovePack(ctx, opts)
-		if !opts.DryRun {
-			// Also after a failure: the binds whose file is gone should go.
-			refreshAfterPack(ctx, rep.Actions, stderr)
-		}
-		if err != nil {
-			return packRemoveError(stderr, err)
-		}
-		noteActiveTheme(&rep, theme)
-		return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackRemove(w, rep) })
-	})
+	rep, err := removePack(ctx, svc, opts, stderr, tellKaikid)
+	if err != nil {
+		return packRemoveError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackRemove(w, rep) })
 }
 
 func packRemoveError(stderr io.Writer, err error) int {
@@ -67,7 +46,7 @@ func packRemoveError(stderr io.Writer, err error) int {
 }
 
 func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts *deploy.RemoveOptions, in Input, stderr io.Writer) (int, bool) {
-	plan, err := svc.RemovePack(ctx, deploy.RemoveOptions{Name: opts.Name, DryRun: true})
+	plan, made, err := planPackRemoval(ctx, svc, opts.Name)
 	if err != nil {
 		return packRemoveError(stderr, err), false
 	}
@@ -75,9 +54,7 @@ func confirmPackRemoval(ctx context.Context, svc *deploy.Service, opts *deploy.R
 		_, _ = fmt.Fprintln(stderr, "kaiki pack remove: not running in a terminal; pass --yes to remove non-interactively (or --dry-run to preview)")
 		return 2, false
 	}
-	opts.Shown = new(deploy.RemoveReport)
-	*opts.Shown = plan // without the note, which the service does not make
-	noteActiveTheme(&plan, activeThemeID())
+	opts.Shown = &made
 	formatPackRemove(stderr, plan)
 	if !in.confirm(stderr, "Remove this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/N] ") {
 		_, _ = fmt.Fprintln(stderr, "kaiki pack remove: aborted, nothing changed")
@@ -96,23 +73,23 @@ func activeThemeID() string {
 
 // noteActiveTheme warns when the theme in use goes with the pack: the desktop
 // keeps its colors until the next switch and cannot load it again.
-func noteActiveTheme(rep *deploy.RemoveReport, id string) {
+func noteActiveTheme(actions []deploy.ActionResult, notes *[]string, id string) {
 	if id == "" {
 		return
 	}
 	file := filepath.Join(kaikiConfigRoot(), "kaiki", "themes", id+".json")
-	for _, a := range rep.Actions {
+	for _, a := range actions {
 		if a.Path == file && (a.Status == "removed" || a.Status == "would-remove") {
-			rep.Notes = append(rep.Notes, fmt.Sprintf("the active theme %s came with this pack; its colors stay until the next kaiki theme switch", id))
+			*notes = append(*notes, fmt.Sprintf("the active theme %s came with this pack and goes; its colors stay until the next kaiki theme switch", id))
 		}
 	}
 }
 
 // formatPackRemove says what stays as plainly as what goes.
 func formatPackRemove(w io.Writer, rep deploy.RemoveReport) {
-	verb, moved, leaves := "Removed", "Moved", "What stays:"
+	verb, leaves := "Removed", "What stays:"
 	if rep.DryRun {
-		verb, moved, leaves = "Dry-run: remove", "Would move", "What would stay:"
+		verb, leaves = "Dry-run: remove", "What would stay:"
 	}
 	_, _ = fmt.Fprintf(w, "%s pack %s (removed=%d restored=%d snapshot=%s)\n", verb, strings.TrimSpace(rep.Name+" "+rep.PackVersion), rep.Removed, rep.Restored, rep.SnapshotID)
 	if rep.Resumed {
@@ -125,16 +102,11 @@ func formatPackRemove(w io.Writer, rep deploy.RemoveReport) {
 		}
 		_, _ = fmt.Fprintf(w, "  [%-13s] %-12s %s\n", a.Status, a.Name, target)
 	}
-	for _, r := range rep.Returned {
-		_, _ = fmt.Fprintf(w, "%s belongs to pack %s again\n", r.Path, r.Pack)
-	}
-	for _, s := range rep.Saved {
-		_, _ = fmt.Fprintf(w, "%s your edited %s to %s\n", moved, s.Path, s.SavedAs)
-	}
+	formatPackMoved(w, rep)
 	for _, note := range rep.Notes {
 		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
 	}
-	stays := packRemoveLeftovers(rep)
+	stays := packRemoveLeftovers(rep, "packages that came with the pack")
 	if len(stays) == 0 {
 		return
 	}
@@ -144,7 +116,20 @@ func formatPackRemove(w io.Writer, rep deploy.RemoveReport) {
 	}
 }
 
-func packRemoveLeftovers(rep deploy.RemoveReport) []string {
+func formatPackMoved(w io.Writer, rep deploy.RemoveReport) {
+	moved := "Moved"
+	if rep.DryRun {
+		moved = "Would move"
+	}
+	for _, r := range rep.Returned {
+		_, _ = fmt.Fprintf(w, "%s belongs to pack %s again\n", r.Path, r.Pack)
+	}
+	for _, s := range rep.Saved {
+		_, _ = fmt.Fprintf(w, "%s your edited %s to %s\n", moved, s.Path, s.SavedAs)
+	}
+}
+
+func packRemoveLeftovers(rep deploy.RemoveReport, packages string) []string {
 	var lines []string
 	for _, dir := range rep.KeptDirs {
 		lines = append(lines, fmt.Sprintf("%s, the whole directory: %s", dir.Path, dir.Reason))
@@ -159,7 +144,7 @@ func packRemoveLeftovers(rep deploy.RemoveReport) []string {
 	if names := append(append([]string{}, rep.Packages...), rep.AURPackages...); len(names) > 0 {
 		joined := strings.Join(names, " ")
 		lines = append(lines,
-			"packages that came with the pack (kaiki uninstalls none): "+joined,
+			packages+" (kaiki uninstalls none): "+joined,
 			"  see what removing them would take along: pacman -Rs --print "+joined)
 	}
 	if rep.Session {

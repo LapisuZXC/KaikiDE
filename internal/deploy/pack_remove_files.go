@@ -29,8 +29,16 @@ type removeStep struct {
 	file   receipt.File
 	action string
 	now    fileVersion
-	// to is what stands there afterwards, but for a file that is kept.
-	to     fileVersion
+	// at is where the file stands. to is what stands at dest afterwards, but for
+	// a file that is kept; the two differ for a file that is switched off.
+	at, dest string
+	to       fileVersion
+	// there is what stands at dest now, and blocked that it is the user's, so
+	// what the pack had replaced cannot come back.
+	there   fileVersion
+	blocked bool
+	// unsure says the step could not be planned: something cannot be read.
+	unsure bool
 	reason string
 	// savedAs is where removeSave moves the file; saved says a run that was cut
 	// short has put the copy there.
@@ -41,18 +49,26 @@ type removeStep struct {
 	record bool
 }
 
+// moved says the file does not stand where what it replaced goes.
+func (st removeStep) moved() bool { return st.at != st.dest }
+
 func (st removeStep) changes() bool { return st.action != removeKeep && st.action != removeNothing }
 
-func (s *Service) planFileSteps(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, rep *RemoveReport) ([]removeStep, error) {
+// planFileSteps decides on each file of rec. In the config directories still the
+// pack stays, so there each file is judged alone.
+func (s *Service) planFileSteps(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, still []string, rep *RemoveReport) ([]removeStep, error) {
 	steps := make([]removeStep, 0, len(rec.Files))
 	for _, f := range rec.Files {
-		st, err := s.planFileStep(guard, rec.Name, f)
+		st, err := s.planFileStep(guard, rec.Name, f, others)
 		if err != nil {
 			return nil, err
 		}
+		if st.blocked {
+			rep.Kept = append(rep.Kept, KeptFile{Path: st.dest, Reason: "a new file, not the pack's", Prior: s.priorOf(rec.Name, f)})
+		}
 		steps = append(steps, st)
 	}
-	s.keepConfigUnits(guard, rec, others, steps, rep)
+	s.keepConfigUnits(guard, rec, others, still, steps, rep)
 	for _, st := range steps {
 		if st.action == removeKeep && st.reason != "" {
 			rep.Kept = append(rep.Kept, KeptFile{Path: st.file.Path, Reason: st.reason, Prior: s.priorOf(rec.Name, st.file)})
@@ -68,22 +84,55 @@ func (s *Service) priorOf(name string, f receipt.File) string {
 	return s.receipts().PriorPath(name, *f.Prior)
 }
 
-func (s *Service) planFileStep(guard *writeguard.Guard, name string, f receipt.File) (removeStep, error) {
+func (s *Service) planFileStep(guard *writeguard.Guard, name string, f receipt.File, others []receipt.Receipt) (removeStep, error) {
 	st := removeStep{file: f, action: removeKeep, record: f.TakenFrom != nil && !f.TakenFrom.Edited}
-	if info, err := os.Lstat(f.Path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+	st.at, st.dest = f.Standing(), s.returned(f, others).Standing()
+	if info, err := os.Lstat(st.at); err == nil && info.Mode()&fs.ModeSymlink != 0 {
 		st.reason = "a link of yours"
 		return st, nil
 	}
-	var err error
-	if st.now, err = readVersion(f.Path); err != nil {
-		st.reason = "cannot be read: " + err.Error()
-		return st, nil
-	}
-	if st.to, err = s.priorVersion(name, f); err != nil {
-		st.reason = "what it replaced cannot be read: " + err.Error()
+	if st.reason = s.readStep(name, &st); st.reason != "" {
+		st.unsure = true
 		return st, nil
 	}
 	return st, s.chooseAction(guard, name, &st)
+}
+
+// readStep reads the versions the step chooses between, and returns why it
+// cannot.
+func (s *Service) readStep(name string, st *removeStep) string {
+	var err error
+	if st.now, err = readVersion(st.at); err != nil {
+		return "cannot be read: " + err.Error()
+	}
+	if st.to, err = s.priorVersion(name, st.file); err != nil {
+		return "what it replaced cannot be read: " + err.Error()
+	}
+	if link := st.file.TakenFrom; link != nil && link.File.Original(sha256Hex(st.to.data)) {
+		st.record = false // that pack never got to write its own
+	}
+	if !st.moved() {
+		return ""
+	}
+	if st.there, err = readVersion(st.dest); err != nil {
+		return st.dest + " cannot be read: " + err.Error()
+	}
+	if st.to.exists && st.there.exists && !st.there.same(st.to) {
+		st.blocked, st.to = true, fileVersion{}
+	}
+	return ""
+}
+
+// returned is the file as the pack it goes back to has it, which may be
+// disabled, or as the user had it.
+func (s *Service) returned(f receipt.File, others []receipt.Receipt) receipt.File {
+	link := f.TakenFrom
+	if link == nil {
+		return receipt.File{Path: f.Path}
+	}
+	back := link.File
+	back.Off = isHyprUserFile(f.Path) && slices.ContainsFunc(others, func(r receipt.Receipt) bool { return r.Name == link.Pack && !r.Enabled })
+	return back
 }
 
 // priorVersion is what the pack had replaced, or no file.
@@ -100,28 +149,39 @@ func (s *Service) priorVersion(name string, f receipt.File) (fileVersion, error)
 
 func (s *Service) chooseAction(guard *writeguard.Guard, name string, st *removeStep) (err error) {
 	switch {
-	case st.now.same(st.to):
+	case st.done():
 		st.action = removeNothing
-	case !s.editedByUser(guard, *st):
+	case !s.editedByUser(guard, st.file):
 		st.action = removeDelete
 		if st.to.exists {
 			st.action = removeRestore
 		}
 	case s.savedName(st.file) != "":
 		st.action = removeSave
-		st.savedAs, st.saved, err = s.receipts().Free(name, s.savedName(st.file), st.now.data)
+		st.savedAs, st.saved, err = s.receipts().Free(name, s.savedName(st.file), st.now.data, nil)
 	default:
 		st.reason = "changed since the pack wrote it"
 	}
 	return err
 }
 
-// editedByUser asks what a rollback asks, so that both keep the same files.
-func (s *Service) editedByUser(guard *writeguard.Guard, st removeStep) bool {
-	if st.file.Path == s.hypridlePath() {
-		return st.now.exists && s.userTookOver(BackupEntry{TargetPath: st.file.Path, WrittenSHA256: st.file.SHA256})
+func (st removeStep) done() bool {
+	if st.moved() {
+		return !st.now.exists && (!st.to.exists || st.there.same(st.to))
 	}
-	return packFileChanged(guard, st.file)
+	return st.now.same(st.to)
+}
+
+// editedByUser asks what a rollback asks, so that all of them keep the same files.
+func (s *Service) editedByUser(guard *writeguard.Guard, f receipt.File) bool {
+	if f.Path != s.hypridlePath() {
+		return packFileChanged(guard, f)
+	}
+	now, err := readVersion(f.Path)
+	if err != nil || !now.exists || f.Wrote(sha256Hex(now.data)) {
+		return err != nil
+	}
+	return s.userTookOver(BackupEntry{TargetPath: f.Path, WrittenSHA256: f.SHA256})
 }
 
 // savedName is where among the saved files an edited one goes, "" for a file
@@ -142,7 +202,7 @@ func (s *Service) savedName(f receipt.File) string {
 // keepConfigUnits treats each ~/.config/<dir> as a whole, as an apply does. A
 // file that was changed or added there works with the pack's files, and half of
 // an app's config is worse than either version of it.
-func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, steps []removeStep, rep *RemoveReport) {
+func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, others []receipt.Receipt, still []string, steps []removeStep, rep *RemoveReport) {
 	units := make(map[string][]int)
 	var dirs []string
 	for i, st := range steps {
@@ -150,6 +210,9 @@ func (s *Service) keepConfigUnits(guard *writeguard.Guard, rec receipt.Receipt, 
 			continue
 		}
 		unit := s.configUnit(st.file.Path)
+		if slices.Contains(still, unit) {
+			continue
+		}
 		if units[unit] == nil {
 			dirs = append(dirs, unit)
 		}
@@ -224,6 +287,7 @@ func (s *Service) runRemoveSteps(rem *removal, rep *RemoveReport) error {
 	guard := s.packWriteGuard()
 	hyprDir := filepath.Join(s.deps.ConfigDir, "hypr") + string(filepath.Separator)
 	for _, st := range rem.steps {
+		st.clean(rep.DryRun)
 		if !st.changes() {
 			if err := st.finish(guard, rep.DryRun); err != nil {
 				return err
@@ -233,7 +297,7 @@ func (s *Service) runRemoveSteps(rem *removal, rep *RemoveReport) error {
 		if err := st.runAndReport(guard, rep); err != nil {
 			return err
 		}
-		rep.Session = rep.Session || (filepath.Ext(st.file.Path) == ".lua" && strings.HasPrefix(st.file.Path, hyprDir))
+		rep.Session = rep.Session || (filepath.Ext(st.at) == ".lua" && strings.HasPrefix(st.at, hyprDir))
 	}
 	for _, l := range rem.lists {
 		act := l.describe(rep.DryRun)
@@ -241,7 +305,7 @@ func (s *Service) runRemoveSteps(rem *removal, rep *RemoveReport) error {
 			rep.Actions = append(rep.Actions, act)
 			continue
 		}
-		if err := l.run(); err != nil {
+		if err := l.run(guard); err != nil {
 			act.Status, act.Error = "failed", err.Error()
 			rep.Actions = append(rep.Actions, act)
 			return err
@@ -277,8 +341,9 @@ func (rep *RemoveReport) add(st removeStep, act ActionResult) {
 }
 
 func (st removeStep) describe(dryRun bool) ActionResult {
-	act := ActionResult{Name: st.file.Module, Status: "removed", Path: st.file.Path}
+	act := ActionResult{Name: st.file.Module, Status: "removed", Path: st.at}
 	if st.to.exists {
+		act.Path = st.dest
 		act.Status, act.Detail = "restored", "as it was before the pack"
 		if st.file.TakenFrom != nil {
 			act.Detail = "the version of pack " + st.file.TakenFrom.Pack
@@ -294,25 +359,46 @@ func (st removeStep) describe(dryRun bool) ActionResult {
 }
 
 func (st removeStep) run(guard *writeguard.Guard) error {
-	path := st.file.Path
-	if st.action == removeSave && !st.saved {
-		if err := writeAtomic(st.savedAs, st.now.data, st.now.mode); err != nil {
-			return fmt.Errorf("save your version of %s: %w", path, err)
-		}
-	}
-	if !st.to.exists {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	if err := writeAtomic(path, st.to.data, st.to.mode); err != nil {
+	if err := unchangedSince(guard, st.at, st.now); err != nil {
 		return err
 	}
-	if st.record {
-		return guard.Record(path, st.to.data)
+	if st.action == removeSave && !st.saved {
+		if err := writeAtomic(st.savedAs, st.now.data, st.now.mode); err != nil {
+			return fmt.Errorf("save your version of %s: %w", st.at, err)
+		}
+	}
+	if err := st.putBack(guard); err != nil || (st.to.exists && !st.moved()) {
+		return err
+	}
+	if err := os.Remove(st.at); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	return nil
+}
+
+func (st removeStep) putBack(guard *writeguard.Guard) error {
+	if !st.to.exists || (st.moved() && st.there.exists) {
+		return nil
+	}
+	if st.moved() {
+		if err := unchangedSince(guard, st.dest, st.there); err != nil {
+			return err
+		}
+	}
+	err := writeAtomic(st.dest, st.to.data, st.to.mode)
+	if err == nil && st.record {
+		err = guard.Record(st.dest, st.to.data)
+	}
+	return err
+}
+
+// clean deletes what killed writes of the file left. Without the content that was
+// being written, half of it cannot be told from a file of the user's.
+func (st removeStep) clean(dryRun bool) {
+	if dryRun || st.action == removeKeep {
+		return
+	}
+	dropLeftovers(st.file.Path, func(data []byte) bool { return len(data) == 0 || st.file.Wrote(sha256Hex(data)) })
 }
 
 // finish notes in the ledger what a run that was cut short had put back.
@@ -320,12 +406,13 @@ func (st removeStep) finish(guard *writeguard.Guard, dryRun bool) error {
 	if dryRun || !st.record || st.action != removeNothing || !st.to.exists {
 		return nil
 	}
-	return guard.Record(st.file.Path, st.to.data)
+	return guard.Record(st.dest, st.to.data)
 }
 
 // listStep is the new content of a package list.
 type listStep struct {
 	path   string
+	was    fileVersion
 	data   []byte
 	mode   os.FileMode
 	detail string
@@ -349,7 +436,10 @@ func (l listStep) describe(dryRun bool) ActionResult {
 	return act
 }
 
-func (l listStep) run() error {
+func (l listStep) run(guard *writeguard.Guard) error {
+	if err := unchangedSince(guard, l.path, l.was); err != nil {
+		return err
+	}
 	if !l.goes() {
 		return writeAtomic(l.path, l.data, l.mode)
 	}
@@ -382,7 +472,7 @@ func (s *Service) planLists(rem *removal, others []receipt.Receipt, rep *RemoveR
 			rep.Notes = append(rep.Notes, fmt.Sprintf("still in %s, because you, another pack or an earlier KaikiDE had them there: %s", l.Path, strings.Join(stays, " ")))
 		}
 		if now.exists && string(data) != string(now.data) {
-			rem.lists = append(rem.lists, listStep{path: l.Path, data: data, mode: now.mode, detail: "without " + strings.Join(packageNames(intersect(listLines(now.data), drop)), " ")})
+			rem.lists = append(rem.lists, listStep{path: l.Path, was: now, data: data, mode: now.mode, detail: "without " + strings.Join(packageNames(intersect(listLines(now.data), drop)), " ")})
 		}
 	}
 	for _, l := range rem.rec.Lists {

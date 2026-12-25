@@ -1,6 +1,7 @@
 package deploy_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
@@ -478,7 +480,7 @@ func (r *orderRun) editUserD() {
 	name := []string{"a.lua", "b.lua", "shared.lua", "shared.lua"}[r.rng.IntN(4)]
 	path := filepath.Join(r.cfg, "hypr", "user.d", name)
 	if _, err := os.Stat(path); err == nil {
-		mustWriteFile(r.t, path, fmt.Sprintf("edit %d", r.rng.IntN(1_000_000)))
+		r.write(path)
 		r.log += ", edit " + name
 	}
 }
@@ -492,7 +494,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 	for seed := range uint64(40) {
 		svc, home := uninstallHome(t, "")
 		r := &orderRun{
-			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{},
+			t: t, svc: svc, home: home, cfg: filepath.Join(home, ".config"), log: fmt.Sprintf("seed %d", seed), deploys: map[string]bool{}, onlyLua: true, ever: map[string]bool{}, renamed: map[string]bool{}, spoiled: map[string]bool{},
 			rng: rand.New(rand.NewPCG(seed, 7)), //nolint:gosec // G404: a repeatable test sequence, not a secret
 		}
 		for _, rel := range []string{"hypr/user.lua", "kaiki/anim.json", "waybar/style.css", "kaiki/pkg_user.lst", "kaiki/desktop.json"} {
@@ -505,6 +507,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 		steps := []func(){r.apply, r.apply, r.apply, r.remove, r.editUserD, r.editUserD}
 		for range 10 {
 			steps[r.rng.IntN(len(steps))]()
+			r.assertNoEditLost()
 		}
 		all := r.allEdits()
 		left := packs(t, svc)
@@ -512,6 +515,7 @@ func TestRemovingEveryPackLeavesTheOriginalTree(t *testing.T) {
 		for _, p := range left {
 			removePack(t, svc, p.Name)
 			r.log += ", remove " + p.Name
+			r.assertNoEditLost()
 		}
 		assertTree(t, r.log, userTree(t, home), before)
 		r.assertEditsSomewhere(all)
@@ -572,4 +576,34 @@ func TestRollbackOfARemovalUnderANewOwner(t *testing.T) {
 	if !errors.Is(err, deploy.ErrLaterRun) || !strings.Contains(err.Error(), later.SnapshotID) {
 		t.Errorf("err = %v, want ErrLaterRun naming %s", err, later.SnapshotID)
 	}
+}
+
+// A font cache that takes long is no failure: the files are where they belong.
+func TestASlowFontCacheIsOnlyANote(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	svc := deploy.New(deploy.Deps{
+		HomeDir: home, ConfigDir: filepath.Join(home, ".config"), DataDir: filepath.Join(home, "data"), StateDir: filepath.Join(home, "state"),
+		LookPath: func(string) (string, error) { return "/usr/bin/fc-cache", nil }, Runner: hangingRunner{},
+	})
+	svc.SetFontCacheWait(20 * time.Millisecond)
+	path := v2Pack(t, "a", map[string]string{"themes/fonts/f/f.ttf": "font"})
+	applied, err := svc.ApplyPack(t.Context(), deploy.PackOptions{Path: path})
+	if err != nil || !strings.Contains(strings.Join(applied.Notes, "\n"), "fc-cache") {
+		t.Errorf("apply: notes %q, err %v", applied.Notes, err)
+	}
+	removed, err := svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "a"})
+	if err != nil || !strings.Contains(strings.Join(removed.Notes, "\n"), "fc-cache") {
+		t.Errorf("remove: notes %q, err %v", removed.Notes, err)
+	}
+	if got := packs(t, svc); len(got) != 0 {
+		t.Errorf("packs = %+v", got)
+	}
+}
+
+type hangingRunner struct{}
+
+func (hangingRunner) Run(ctx context.Context, _ string, _ ...string) (string, string, error) {
+	<-ctx.Done()
+	return "", "", ctx.Err()
 }

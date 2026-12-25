@@ -2,14 +2,25 @@
 package atomicfile
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	"github.com/google/renameio/v2"
+	"regexp"
+	"strings"
 )
+
+// tempMark is in the name of every file Write has not finished: a run that is
+// killed leaves it behind, and it must not pass for one of the user's.
+const tempMark = ".kaiki-tmp-"
+
+// maxTempBase leaves room for the rest of the name: a file name has 255 bytes.
+const maxTempBase = 200
+
+var tempName = regexp.MustCompile(`^\..+\.kaiki-tmp-[0-9a-f]{16}$`)
 
 // maxLinks bounds a chain of links; Linux gives up after 40 as well.
 const maxLinks = 40
@@ -29,7 +40,83 @@ func Write(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("create the folder of %s: %w", path, err)
 	}
-	return renameio.WriteFile(target, data, perm)
+	mode := perm
+	existing, err := os.Lstat(target)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err == nil {
+		mode = existing.Mode().Perm()
+	}
+	// Created with the mode, not changed to it later, so that the umask counts.
+	var id [8]byte
+	_, _ = rand.Read(id[:]) // never fails
+	tmp := filepath.Join(filepath.Dir(target), tempPrefix(filepath.Base(target))+hex.EncodeToString(id[:]))
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // G304: next to the file the caller names
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(fill(f, data, existing), f.Close()); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// fill writes f to the disk before it takes the place of the old file: after a
+// crash a renamed file could otherwise be empty.
+func fill(f *os.File, data []byte, existing fs.FileInfo) error {
+	if existing != nil {
+		if err := setMode(f, existing.Mode().Perm()); err != nil {
+			return err
+		}
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
+// setMode undoes what the umask took off the mode. Some file systems refuse any
+// chmod, so there is none when the mode is right.
+func setMode(f *os.File, mode fs.FileMode) error {
+	info, err := f.Stat()
+	if err != nil || info.Mode().Perm() == mode {
+		return err
+	}
+	return f.Chmod(mode)
+}
+
+func tempPrefix(base string) string {
+	if len(base) > maxTempBase {
+		base = base[:maxTempBase]
+	}
+	return "." + base + tempMark
+}
+
+// IsTemp reports whether name, without a folder, is what Write calls a file it
+// has not finished.
+func IsTemp(name string) bool { return tempName.MatchString(name) }
+
+// Leftovers lists the unfinished files that a Write of path which was killed left
+// next to it. It goes by the name; whoever deletes one looks inside first.
+func Leftovers(path string) []string {
+	dir, prefix := filepath.Dir(path), tempPrefix(filepath.Base(path))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var found []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && IsTemp(e.Name()) && strings.HasPrefix(e.Name(), prefix) {
+			found = append(found, filepath.Join(dir, e.Name()))
+		}
+	}
+	return found
 }
 
 // resolve follows path while it is a link. Unlike filepath.EvalSymlinks it also

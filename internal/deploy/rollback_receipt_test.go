@@ -3,6 +3,7 @@ package deploy_test
 import (
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestRollbackOfAReapplyBringsTheOldReceiptBack(t *testing.T) {
 		t.Fatalf("err = %v, want ErrLaterRun naming %s", err, second.SnapshotID)
 	}
 	rollback(t, svc, second.SnapshotID)
-	if got := mustReceipt(t, cfg, "p"); got.Files[0] != before.Files[0] || len(got.Files) != 1 {
+	if got := mustReceipt(t, cfg, "p"); !reflect.DeepEqual(got.Files[0], before.Files[0]) || len(got.Files) != 1 {
 		t.Errorf("receipt = %+v, want %+v", got, before)
 	}
 	if got := readStr(t, lua); got != "-- v1\n" {

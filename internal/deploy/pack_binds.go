@@ -18,10 +18,15 @@ const maxBindConflicts = 20
 // static and best-effort: it reads hl.bind("...") calls whose key is made of
 // string literals and the modifier variable (k.mod, mainMod), and skips keys
 // built in loops or by functions. It only warns.
-func (s *Service) findBindConflicts(ops []packOp) []BindConflict {
+//
+// gone are files that bind nothing any more after the run.
+func (s *Service) findBindConflicts(ops []packOp, gone ...string) []BindConflict {
 	hyprDir := filepath.Join(s.deps.ConfigDir, "hypr")
 	var packFiles []packOp
 	replaced := make(map[string]bool, len(ops))
+	for _, path := range gone {
+		replaced[path] = true
+	}
 	for _, op := range ops {
 		// A file the plan overwrites stops binding what it binds now, the
 		// pack's own file from an earlier apply included.
@@ -51,4 +56,17 @@ func (s *Service) findBindConflicts(ops []packOp) []BindConflict {
 		conflicts = conflicts[:maxBindConflicts]
 	}
 	return conflicts
+}
+
+// applyConflicts is findBindConflicts for what the apply really writes and
+// Hyprland then loads.
+func (s *Service) applyConflicts(claim *packClaim) []BindConflict {
+	ops := slices.DeleteFunc(slices.Clone(claim.ops), func(op packOp) bool { return op.keep || op.off })
+	var gone []string
+	for _, st := range claim.dropped.steps {
+		if st.changes() {
+			gone = append(gone, st.at)
+		}
+	}
+	return s.findBindConflicts(ops, gone...)
 }
