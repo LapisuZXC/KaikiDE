@@ -106,7 +106,10 @@ func (s *Service) switchPack(name string, on, dryRun bool) (SwitchReport, error)
 	}
 	sw.describe(&rep)
 	if !on {
-		rep.InForce = s.stillInForce(rec)
+		// An unfinished switch has files in its record as off that it still moves.
+		rep.InForce = slices.DeleteFunc(s.stillInForce(rec), func(f InForce) bool {
+			return slices.ContainsFunc(sw.moves, func(m fileMove) bool { return m.from == f.Path })
+		})
 	} else if rep.BindConflicts, err = s.switchConflicts(sw); err != nil {
 		return rep, err
 	}

@@ -427,3 +427,20 @@ func TestASwitchCutShort(t *testing.T) {
 		}
 	}
 }
+
+// The plan that finishes a switch must not call a file it still moves one that
+// stays in use.
+func TestPlanOfAnUnfinishedSwitchNamesNoFileItMoves(t *testing.T) {
+	t.Parallel()
+	svc, _ := packV2Home(t)
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "a", map[string]string{"wm/hypr/user.d/a.lua": "a"})})
+	svc.BeforeStage(failAt("files"))
+	if _, err := svc.SwitchPack(t.Context(), deploy.SwitchOptions{Name: "a"}); !errors.Is(err, errKilled) {
+		t.Fatalf("the switch was not cut short: %v", err)
+	}
+	svc.BeforeStage(nil)
+	plan, err := svc.SwitchPack(t.Context(), deploy.SwitchOptions{Name: "a", DryRun: true})
+	if err != nil || len(plan.Actions) != 1 || len(plan.InForce) != 0 {
+		t.Errorf("plan = %+v (%v)", plan, err)
+	}
+}
