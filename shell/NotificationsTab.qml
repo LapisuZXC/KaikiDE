@@ -52,8 +52,6 @@ SettingsSection {
     property bool historyArmed: false
     property double historyArmedAt: 0
 
-    signal rulesRequested()
-
     Timer {
         id: historyDisarm
         interval: 5000
@@ -292,7 +290,7 @@ SettingsSection {
                 kaiki: tab.kaiki
                 label: "Rules for single apps →"
                 bold: false
-                onClicked: tab.rulesRequested()
+                onClicked: tab.hub.openNotificationRules()
             }
 
             SettingHeading {

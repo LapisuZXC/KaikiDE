@@ -132,7 +132,7 @@ func storedFeatures() (featuresReply, error) {
 	}
 	res := featuresReply{Features: []featureView{}}
 	for _, part := range feature.All() {
-		res.Features = append(res.Features, featureView{Part: part, Enabled: !slices.Contains(off, part.ID)})
+		res.Features = append(res.Features, viewFeature(part, !slices.Contains(off, part.ID)))
 	}
 	return res, nil
 }

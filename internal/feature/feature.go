@@ -19,7 +19,10 @@ const Calendar ID = "calendar"
 // is what the core asks for before it lets a call through, so a part that
 // fills a new slot needs a line here and no check of its own.
 type Part struct {
-	ID      ID     `json:"id"`
+	ID ID `json:"id"`
+	// Fixed parts belong to the core: they fill slots like any other and
+	// cannot be switched off.
+	Fixed   bool   `json:"-"`
 	Title   string `json:"title"`
 	Summary string `json:"summary"`
 	// Off says what goes when the part is switched off, Stays what does not.
@@ -28,32 +31,60 @@ type Part struct {
 
 	// Commands are the kaiki commands that belong to the part.
 	Commands []string `json:"commands"`
-	// Panels are the names kaiki ui opens; TUI the tabs of kaiki tui.
-	Panels []string `json:"panels"`
+	// Panels are the windows kaiki ui opens; TUI the tabs of kaiki tui.
+	Panels []Panel  `json:"-"`
 	TUI    []string `json:"tui"`
-	// Sections are the sectionId names of the settings hub.
-	Sections []string `json:"sections"`
+	// Sections are the part's places in the settings hub.
+	Sections []Section `json:"-"`
 	// BarCells are the modules of kaiki waybar.
 	BarCells []string `json:"bar_cells"`
 	// Methods are prefixes of RPC methods, up to and with the dot.
 	Methods []string `json:"-"`
 }
 
+// Panel is a window of the shell.
+type Panel struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	// Mark is the Japanese word beside the title in the Kaiki style.
+	Mark   string `json:"mark,omitempty"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	// Source is the panel's file in shell/.
+	Source string `json:"source"`
+}
+
+// Section is a section of the settings hub.
+type Section struct {
+	// ID is the sectionId of its file in shell/, which is Source.
+	ID     string `json:"id"`
+	Source string `json:"source"`
+	// Terminal lists the commands that change what the section shows, for
+	// where the hub cannot open.
+	Terminal []string `json:"-"`
+}
+
 // All lists the parts that can be switched, in the order people see them.
 func All() []Part {
-	return []Part{{
-		ID:       Calendar,
-		Title:    "Calendar & Pomodoro",
-		Summary:  "Daily notes, tasks, reminders and the focus timer",
-		Off:      "the panel, its keybinds, the bar timer, reminders and the notes folder watcher; a running timer is paused",
-		Stays:    "your notes and the calendar settings",
-		Commands: []string{"calendar", "pomodoro"},
-		Panels:   []string{"calendar"},
-		TUI:      []string{"calendar", "pomodoro"},
-		Sections: []string{"calendar"},
-		BarCells: []string{"pomodoro"},
-		Methods:  []string{"v1/calendar.", "v1/pomodoro."},
-	}}
+	return slices.DeleteFunc(Registry(), func(p Part) bool { return p.Fixed })
+}
+
+// PanelNames are the names kaiki ui opens the part's windows by.
+func (p Part) PanelNames() []string {
+	names := make([]string, 0, len(p.Panels))
+	for _, panel := range p.Panels {
+		names = append(names, panel.Name)
+	}
+	return names
+}
+
+// SectionIDs are the names of the part's sections of the settings hub.
+func (p Part) SectionIDs() []string {
+	ids := make([]string, 0, len(p.Sections))
+	for _, section := range p.Sections {
+		ids = append(ids, section.ID)
+	}
+	return ids
 }
 
 // ByID finds a part by its name.
@@ -66,9 +97,9 @@ func ByCommand(name string) (Part, bool) {
 	return find(func(p Part) bool { return slices.Contains(p.Commands, name) })
 }
 
-// ByPanel finds the part a panel of kaiki ui belongs to.
+// ByPanel finds the switchable part a panel of kaiki ui belongs to.
 func ByPanel(name string) (Part, bool) {
-	return find(func(p Part) bool { return slices.Contains(p.Panels, name) })
+	return find(func(p Part) bool { return slices.Contains(p.PanelNames(), name) })
 }
 
 // ByTUI finds the part a tab of kaiki tui belongs to.
@@ -76,9 +107,9 @@ func ByTUI(name string) (Part, bool) {
 	return find(func(p Part) bool { return slices.Contains(p.TUI, name) })
 }
 
-// BySection finds the part a section of the settings hub belongs to.
+// BySection finds the switchable part a section of the settings hub belongs to.
 func BySection(name string) (Part, bool) {
-	return find(func(p Part) bool { return slices.Contains(p.Sections, name) })
+	return find(func(p Part) bool { return slices.Contains(p.SectionIDs(), name) })
 }
 
 // ByBarCell finds the part a module of kaiki waybar belongs to.

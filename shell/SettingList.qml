@@ -98,7 +98,8 @@ FocusScope {
                 } else if (key === Qt.Key_K && currentIndex > 0) {
                     decrementCurrentIndex();
                 } else if (currentItem && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
-                    box.activated(currentItem.modelData);
+                    // A held key would switch the row back and forth.
+                    if (!event.isAutoRepeat) box.activated(currentItem.modelData);
                 } else if (currentItem && event.key === Qt.Key_Delete) {
                     if (!event.isAutoRepeat) box.askRemove(currentIndex, currentItem.modelData);
                 } else {

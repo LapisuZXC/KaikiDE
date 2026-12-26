@@ -10,83 +10,23 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 )
 
-// uiSettingsSection is a section of the settings hub: its name, which is the
-// `sectionId` of its shell/*Tab.qml, and the commands that change what it
-// shows, for where the hub cannot open.
-type uiSettingsSection struct {
-	id       string
-	commands []string
-}
-
-// uiSettingsSections lists the sections in the order of the hub's column. A
-// test holds the names to the shell's.
-func uiSettingsSections() []uiSettingsSection {
-	return []uiSettingsSection{
-		{"wallpapers", []string{"kaiki theme wallpaper [next|prev]"}},
-		{"animations", []string{
-			"kaiki anim status",
-			"kaiki anim set [--engine=...] [--style=...] [--intensity=...] [--speed=...] [--drag=true|false] [--blur=true|false]",
-		}},
-		{"clock", []string{
-			"kaiki overlay status",
-			"kaiki overlay clock [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]",
-		}},
-		{"fonts", []string{
-			"kaiki theme fonts list",
-			"kaiki theme fonts set [--ui=<family>] [--mono=<family>] [--cjk=<family>] [--size=<n>] [--reset]",
-			"kaiki theme fonts import <font-file>...",
-			"kaiki theme fonts delete <filename>",
-			"kaiki config edit targets.json  (font_apps and builtin: fonts in other apps)",
-		}},
-		{"desktop", []string{
-			"kaiki theme ui status",
-			"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--cursor=<name>] [--cursor-size=<n>]",
-			"kaiki theme ui reset [field...]",
-			"kaiki desktop status",
-			"kaiki desktop set [--style=kaiki|plain] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>]",
-			"kaiki desktop reset [field...]",
-		}},
-		{"notifications", []string{
-			"kaiki notify settings [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
-			"kaiki theme ui set [--layout=glass|ledger|shrine]  (the card shape of the stacks layout, per theme)",
-			"kaiki theme ui reset layout",
-			"kaiki notify dnd [on|off|toggle]",
-			"kaiki notify rules",
-			"kaiki notify rule <app> <mute|unmute|popup on|off|sound <name>|reset>",
-		}},
-		{"sounds", []string{
-			"kaiki sound status",
-			"kaiki sound on|off",
-			"kaiki sound volume <0-100>",
-			"kaiki sound theme <name>",
-			"kaiki sound event <id> on|off",
-			"kaiki sound play --preview <event>",
-		}},
-		{"calendar", []string{
-			"kaiki calendar vaults",
-			"kaiki calendar set-vault <name>",
-			"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
-			"kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>",
-		}},
-		{"files", []string{
-			"kaiki config files",
-			"kaiki config edit <id>",
-			"kaiki config explain [domain[.field]]",
-		}},
-		{"packs", []string{
-			"kaiki pack list",
-			"kaiki pack enable|disable [--dry-run] <name>",
-			"kaiki pack remove [--dry-run] <name>",
-		}},
+// uiSettingsSections lists the sections in the order of the hub's column.
+func uiSettingsSections() []feature.Section {
+	var sections []feature.Section
+	for _, part := range feature.Registry() {
+		sections = append(sections, part.Sections...)
 	}
+	return sections
 }
 
 func uiSettingsSectionIDs() []string {
 	var ids []string
 	for _, s := range uiSettingsSections() {
-		ids = append(ids, s.id)
+		ids = append(ids, s.ID)
 	}
 	return ids
 }
@@ -101,6 +41,10 @@ func resolveSettingsSection(req uiRequest, stderr io.Writer) (uiRequest, bool) {
 	// configs written for it keep working.
 	if req.panel == "wallpaper" {
 		req.panel, req.section = "settings", "wallpapers"
+	}
+	// Its name while it listed only packs.
+	if req.section == "packs" {
+		req.section = "parts"
 	}
 	ids := uiSettingsSectionIDs()
 	if req.section != "" && !slices.Contains(ids, req.section) {
@@ -138,8 +82,8 @@ func runUISettings(ctx context.Context, req uiRequest, stdout, stderr io.Writer)
 func explainNoSettingsPanel(ctx context.Context, reason, section string, stdout, stderr io.Writer) {
 	_, _ = fmt.Fprintf(stdout, "kaiki ui settings: %s. The same settings from the command line:\n", reason)
 	for _, s := range uiSettingsSections() {
-		if section == "" || section == s.id {
-			_, _ = fmt.Fprintf(stdout, "\n%s\n  %s\n", s.id, strings.Join(s.commands, "\n  "))
+		if section == "" || section == s.ID {
+			_, _ = fmt.Fprintf(stdout, "\n%s\n  %s\n", s.ID, strings.Join(s.Terminal, "\n  "))
 		}
 	}
 	if isTerminalWriter(stdout) || isTerminalWriter(stderr) {

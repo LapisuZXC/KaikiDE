@@ -5,7 +5,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -210,30 +209,24 @@ func TestRunCLIUISettingsFastModeAtATerminalSendsNoNotification(t *testing.T) {
 	}
 }
 
-// The section names the CLI accepts are the hub's own, in the order of its
-// column: the hub lists its sections as `<Name>Tab { ... }` and each tab file
-// names its `sectionId`, so a section added to the shell alone fails here.
-func TestUISettingsSectionsMatchTheShell(t *testing.T) {
-	shellDir := filepath.Join("..", "..", "shell")
-	hub, err := os.ReadFile(filepath.Join(shellDir, "SettingsHub.qml")) //nolint:gosec // G304: a file of this repository.
-	if err != nil {
-		t.Fatal(err)
+// The order is the hub's column, and with it the digit each section answers to.
+func TestUISettingsSectionsKeepTheirDigits(t *testing.T) {
+	want := []string{"wallpapers", "animations", "clock", "fonts", "desktop", "notifications", "sounds", "calendar", "files", "parts"}
+	if got := app.UISettingsSections(); !slices.Equal(got, want) {
+		t.Errorf("sections = %v, want %v", got, want)
 	}
-	idRe := regexp.MustCompile(`(?m)^\s*sectionId:\s*"([a-z]+)"`)
-	var shell []string
-	for _, m := range regexp.MustCompile(`(?m)^\s*(\w+Tab)\s*\{`).FindAllSubmatch(hub, -1) {
-		f := filepath.Join(shellDir, string(m[1])+".qml")
-		raw, err := os.ReadFile(f) //nolint:gosec // G304: files of this repository.
-		if err != nil {
-			t.Fatal(err)
-		}
-		id := idRe.FindSubmatch(raw)
-		if id == nil {
-			t.Fatalf("%s names no sectionId", f)
-		}
-		shell = append(shell, string(id[1]))
+}
+
+// `packs` was the name of Parts, and keybinds may still call it.
+func TestRunCLIUISettingsPacksIsParts(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"ui", "--mode=fast", "settings", "packs"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
-	if cli := app.UISettingsSections(); len(shell) == 0 || !slices.Equal(cli, shell) {
-		t.Errorf("CLI sections %v, shell sections %v", cli, shell)
+	for _, want := range []string{"\nparts\n", "kaiki feature on|off", "kaiki pack list"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("no %q in:\n%s", want, stdout.String())
+		}
 	}
 }

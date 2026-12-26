@@ -3,7 +3,7 @@ import QtQuick.Layouts
 
 // The settings hub (SUPER + SHIFT + W): a column of sections on the left, the
 // SettingsSection that is showing on the right, and a status line. The hub
-// knows its sections only as the children of `sectionHost`: it switches
+// takes its sections from the parts that are on (Slots.qml): it switches
 // between them and closes; every other key belongs to the section showing.
 FocusScope {
     id: panel
@@ -12,7 +12,9 @@ FocusScope {
     // The shell holds the section to show, so `kaiki ui settings <section>`
     // can name it and a reopened hub returns to it.
     required property var shellRoot
-    readonly property var sections: sectionHost.children
+    // The loaded sections, top to bottom.
+    property var sections: []
+    property bool built: false
     // A name no section carries shows the first one, not an empty pane.
     readonly property Item current: {
         for (var i = 0; i < sections.length; i++) {
@@ -79,8 +81,29 @@ FocusScope {
         return [switching, current.hint, own ? "Esc back" : "Esc close"].filter(function(s) { return s !== ""; }).join(" · ");
     }
 
+    function collect() {
+        // Once for all of them while the hub is being built.
+        if (!built) return;
+        var out = [];
+        for (var i = 0; i < places.count; i++) {
+            var it = places.itemAt(i);
+            if (it && it.item) out.push(it.item);
+        }
+        sections = out;
+    }
+
     function show(section) {
         shellRoot.settingsSection = section.sectionId;
+    }
+
+    // For a section that leads to another one.
+    function showSection(id) {
+        if (sections.some(function(s) { return s.sectionId === id; })) shellRoot.settingsSection = id;
+        else setStatus(currentSection, shellRoot.slots.sectionOwner(id) + " is off. Turn it on in Parts.", true);
+    }
+
+    function openNotificationRules() {
+        shellRoot.openNotificationRules();
     }
 
     function stepSection(delta) {
@@ -94,8 +117,16 @@ FocusScope {
 
     // A hidden item keeps the keyboard focus it has, so the focus is handed
     // to the section that is showing.
-    onCurrentChanged: if (current) current.focus = true
-    Component.onCompleted: if (current) current.focus = true
+    onCurrentChanged: {
+        if (!current) return;
+        current.focus = true;
+        // Its Loader is a focus scope of its own.
+        current.parent.focus = true;
+    }
+    Component.onCompleted: {
+        built = true;
+        collect();
+    }
 
     Keys.onPressed: function(event) {
         if (current && current.capturesKeys) return;
@@ -231,67 +262,26 @@ FocusScope {
                     // The values may be old or made up: they are not the state.
                     opacity: panel.kaiki.connected ? 1 : 0.45
 
-                    WallpapersTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    AnimationsTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    ClockTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    FontsTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    DesktopTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    NotificationsTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                        onRulesRequested: panel.shellRoot.openNotificationRules()
-                    }
-                    SoundsTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    CalendarTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                    }
-                    FilesTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
-                        onSectionRequested: function(id) { panel.shellRoot.settingsSection = id; }
-                    }
-                    PacksTab {
-                        anchors.fill: parent
-                        visible: panel.currentSection === sectionId
-                        kaiki: panel.kaiki
-                        onStatusMessage: function(msg, isError) { panel.setStatus(sectionId, msg, isError); }
+                    // One place per section of the registry. A section whose
+                    // part is off is not loaded, and the others stay as they are.
+                    Repeater {
+                        id: places
+                        model: panel.shellRoot.slots.sections
+                        delegate: Loader {
+                            required property var modelData
+                            readonly property bool filled: panel.shellRoot.slots.isOn(modelData.part)
+
+                            anchors.fill: parent
+                            visible: panel.currentSection === modelData.id
+                            onFilledChanged: fill()
+                            Component.onCompleted: fill()
+                            onItemChanged: panel.collect()
+
+                            function fill() {
+                                if (filled) setSource(modelData.source, { kaiki: panel.kaiki, hub: panel });
+                                else setSource("");
+                            }
+                        }
                     }
                 }
             }

@@ -194,7 +194,7 @@ To upgrade a pack, apply its new version: `kaiki pack apply` compares it with th
 
 ### Switching a pack off and on
 
-`kaiki pack disable <name>` takes the code of a pack that runs by itself out of use, and `kaiki pack enable <name>` puts it back. Both take `--dry-run`, ask before they change anything unless `--yes` is given, and take a snapshot. The Packs section of the settings hub (`kaiki ui settings packs`) does the same, and removes packs, after showing the same plan.
+`kaiki pack disable <name>` takes the code of a pack that runs by itself out of use, and `kaiki pack enable <name>` puts it back. Both take `--dry-run`, ask before they change anything unless `--yes` is given, and take a snapshot. The Parts section of the settings hub (`kaiki ui settings parts`) does the same, and removes packs, after showing the same plan.
 
 | Part of the pack | Disabled |
 |---|---|
