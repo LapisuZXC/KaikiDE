@@ -227,6 +227,8 @@ func TestBindsOfAnOffPluginAreSkipped(t *testing.T) {
 	binds := `
 hl.bind("A", hl.dsp.exec_cmd("kaiki plugin run ocr last"))
 hl.bind("B", hl.dsp.exec_cmd("kaiki plugin run ocr-two last"))
+hl.bind("C", hl.dsp.exec_cmd("kaiki ui plugin:ocr"))
+hl.bind("D", hl.dsp.exec_cmd("kaiki ui plugin:ocr-two"))
 for _, b in ipairs(bound) do print(b) end
 `
 	if err := plugins.Switch(nil, []string{"ocr"}); err != nil {
@@ -235,7 +237,7 @@ for _, b in ipairs(bound) do print(b) end
 	if changed, err := svc.SyncHypr(); err != nil || !changed {
 		t.Fatalf("SyncHypr = %v, %v", changed, err)
 	}
-	if out := runLua(t, fakeHL+readStr(t, path)+binds); strings.Contains(out, "A=") || !strings.Contains(out, "B=") {
+	if out := runLua(t, fakeHL+readStr(t, path)+binds); strings.Contains(out, "A=") || !strings.Contains(out, "B=") || strings.Contains(out, "C=") || !strings.Contains(out, "D=") {
 		t.Errorf("off: bound\n%s", out)
 	}
 	if err := plugins.Switch([]string{"ocr"}, nil); err != nil {

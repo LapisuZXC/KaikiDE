@@ -252,19 +252,24 @@ func (s *cellStream) command(ctx context.Context, env []string) *exec.Cmd {
 	argv := s.button.Stream
 	//nolint:gosec // G204: the argument list the user agreed to in the plan of kaiki pack apply, validated by plugin.Parse; no shell reads it.
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	inOwnGroup(cmd, s.errOut)
+	cmd.Env = env
+	return cmd
+}
+
+// inOwnGroup has all that cmd starts end with its context, and with this process.
+func inOwnGroup(cmd *exec.Cmd, errOut io.Writer) {
 	// A group of its own, so that all of it can be ended, and a signal from
 	// the kernel should this process be killed first.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = streamGrace
-	cmd.Env = env
 	if home, err := os.UserHomeDir(); err == nil {
 		cmd.Dir = filepath.Clean(home)
 	}
-	if f, ok := s.errOut.(*os.File); ok {
+	if f, ok := errOut.(*os.File); ok {
 		cmd.Stderr = f
 	}
-	return cmd
 }
 
 var errLongLine = fmt.Errorf("longer than %d KiB", streamMaxLine>>10)

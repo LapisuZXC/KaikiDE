@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,6 +125,12 @@ func TestPackPluginRefusals(t *testing.T) {
 		"hub tab":            {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "hub_tab": {"title": "T", "qml": "Tab.qml"}}`}, "hub_tab"},
 		"shell in a name":    {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "bar": [{"id": "x;reboot", "icon": "x", "run": ["p"]}]}`}, "bar button id"},
 		"escape sequence":    {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "bar": [{"id": "x", "icon": "x", "run": ["p", "\u001b[2K"]}]}`}, "run"},
+		"panel api 1":        {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "panel": {"file": "Panel.qml"}}`, "plugins/a/Panel.qml": "Item {}"}, "needs api 2"},
+		"panel missing":      {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n", "panel": {"file": "Panel.qml"}}`}, "has no Panel.qml"},
+		"panel elsewhere":    {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n", "panel": {"file": "../b/Panel.qml"}}`}, "panel file"},
+		"panel too wide":     {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n", "panel": {"file": "Panel.qml", "width": 9000}}`, "plugins/a/Panel.qml": "Item {}"}, "panel size"},
+		"script by a panel":  {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n", "panel": {"file": "Panel.qml"}}`, "plugins/a/Panel.qml": "Item {}", "plugins/a/run.sh": "x"}, "only the regular .qml"},
+		"panel too large":    {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n", "panel": {"file": "Panel.qml"}}`, "plugins/a/Panel.qml": strings.Repeat(" ", 300_000)}, "larger than"},
 		"no manifest":        {map[string]string{"plugins/a/README.md": "x"}, "plugins/a"},
 		"qml beside it":      {map[string]string{"plugins/a/plugin.json": ocrPlugin, "plugins/a/Tab.qml": "Item {}"}, "only plugin.json"},
 		"script beside it":   {map[string]string{"plugins/a/plugin.json": ocrPlugin, "plugins/a/run.sh": "#!/bin/sh"}, "only plugin.json"},
@@ -407,4 +414,47 @@ func TestExportPackCarriesPlugins(t *testing.T) {
 	if len(plan.Plugins) != 1 || readStr(t, filepath.Join(otherCfg, "kaiki", "plugins", "jp-ocr", "plugin.json")) != ocrPlugin {
 		t.Errorf("the export did not apply: %+v", plan.Plugins)
 	}
+}
+
+// The panel's code comes and goes with the plugin, is named in the plan, and
+// counts as one plugin however many files it has.
+func TestPackPluginWithAPanel(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	manifest := `{"api": 2, "name": "OCR", "panel": {"file": "Panel.qml", "width": 500}}`
+	pack := v2Pack(t, "jp", map[string]string{
+		"plugins/ocr/plugin.json": manifest, "plugins/ocr/Panel.qml": "Item {}", "plugins/ocr/Aside.qml": "Item { }",
+	})
+	dir := filepath.Join(cfg, "kaiki", "plugins", "ocr")
+	plan := applyPack(t, svc, deploy.PackOptions{Path: pack, DryRun: true})
+	if len(plan.Plugins) != 1 || !slices.Equal(plan.Plugins[0].PanelFiles, []string{"Panel.qml", "Aside.qml"}) {
+		t.Fatalf("plan = %+v", plan.Plugins)
+	}
+	assertMissing(t, dir)
+	applyPack(t, svc, deploy.PackOptions{Path: pack})
+	if got := readStr(t, filepath.Join(dir, "Aside.qml")); got != "Item { }" {
+		t.Errorf("Aside.qml = %q", got)
+	}
+	packs, err := svc.InstalledPacks()
+	if err != nil || len(packs) != 1 || !slices.Equal(packs[0].Plugins, []string{"ocr"}) {
+		t.Errorf("installed = %+v, %v", packs, err)
+	}
+
+	out := filepath.Join(t.TempDir(), "mine")
+	mustWriteFile(t, filepath.Join(cfg, "kaiki", "anim.json"), "{}\n")
+	if _, err := svc.ExportPack(context.Background(), deploy.PackExportOptions{Output: out}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readStr(t, filepath.Join(out, "plugins", "ocr", "Aside.qml")); got != "Item { }" {
+		t.Errorf("exported Aside.qml = %q", got)
+	}
+
+	// The next version of the pack has one file less.
+	next := v2Pack(t, "jp", map[string]string{"plugins/ocr/plugin.json": manifest, "plugins/ocr/Panel.qml": "Item {}"})
+	applyPack(t, svc, deploy.PackOptions{Path: next})
+	assertMissing(t, filepath.Join(dir, "Aside.qml"))
+	if _, err := svc.RemovePack(context.Background(), deploy.RemoveOptions{Name: "jp"}); err != nil {
+		t.Fatal(err)
+	}
+	assertMissing(t, dir)
 }

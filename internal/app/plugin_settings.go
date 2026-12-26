@@ -45,6 +45,9 @@ func viewPlugins(store plugin.Store, plugins []plugin.Plugin) []pluginView {
 				view.Programs = append(view.Programs, c.what+": "+plugin.CommandLine(c.argv))
 			}
 		}
+		if p.Panel != nil {
+			view.Programs = append(view.Programs, "panel: "+p.Panel.File)
+		}
 		views = append(views, view)
 	}
 	return views

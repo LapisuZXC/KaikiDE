@@ -15,6 +15,7 @@ Item {
     readonly property alias backButton: back
 
     signal closed()
+    signal panelRequested()
     signal turned(bool on)
     // Values to change; null goes back to the default.
     signal changed(var values)
@@ -205,11 +206,20 @@ Item {
             }
         }
 
-        SettingButton {
-            id: back
-            kaiki: page.kaiki
-            label: "Back"
-            onClicked: page.closed()
+        Row {
+            spacing: 8
+            SettingButton {
+                id: back
+                kaiki: page.kaiki
+                label: "Back"
+                onClicked: page.closed()
+            }
+            SettingButton {
+                visible: !!page.plugin && !!page.plugin.panel && page.plugin.state === "enabled"
+                kaiki: page.kaiki
+                label: "Open its panel"
+                onClicked: page.panelRequested()
+            }
         }
     }
 }

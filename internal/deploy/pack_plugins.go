@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/plugin"
@@ -35,6 +36,10 @@ type PluginPlan struct {
 	Disabled bool             `json:"disabled,omitempty"`
 	Bar      []plugin.Button  `json:"bar,omitempty"`
 	Settings []plugin.Setting `json:"settings,omitempty"`
+	// Panel is the plugin's window, and PanelFiles all the code it may load
+	// from the pack, the panel's own file first.
+	Panel      *plugin.Panel `json:"panel,omitempty"`
+	PanelFiles []string      `json:"panel_files,omitempty"`
 }
 
 // packPlugin is one validated plugins/<name> of a pack.
@@ -42,6 +47,8 @@ type packPlugin struct {
 	name     string
 	src      string
 	manifest plugin.Manifest
+	// panel are the names of the files of its window, the one it starts with first.
+	panel []string
 }
 
 func (s *Service) pluginStore() plugin.Store {
@@ -95,20 +102,15 @@ func packPluginEntries(rootReal string) ([]os.DirEntry, error) {
 	return entries, err
 }
 
-// readPackPlugin accepts a folder that holds plugin.json and nothing else.
-// A bar button needs no other file, and anything else would be installed
-// without the plan saying what it is for: a script a button could run, or
-// QML a later KaikiDE might load as a hub tab nobody agreed to.
+// readPackPlugin accepts a folder that holds plugin.json and, for a plugin
+// with a panel, the code of that. Anything else would be installed without the
+// plan saying what it is for: a script a button could run, or QML nothing
+// shows.
 func readPackPlugin(rootReal, name string) (packPlugin, error) {
 	rel := filepath.Join(packPluginsDir, name)
 	entries, err := os.ReadDir(filepath.Join(rootReal, rel))
 	if err != nil {
 		return packPlugin{}, fmt.Errorf("%w: read %s: %w", ErrInvalidPack, rel, err)
-	}
-	for _, e := range entries {
-		if e.Name() != plugin.ManifestName || !e.Type().IsRegular() {
-			return packPlugin{}, fmt.Errorf("%w: %s/%q: a plugin folder holds only %s, a regular file", ErrInvalidPack, rel, e.Name(), plugin.ManifestName)
-		}
 	}
 	src, ok, err := safePackFile(rootReal, filepath.Join(rootReal, rel, plugin.ManifestName))
 	if err != nil {
@@ -121,7 +123,55 @@ func readPackPlugin(rootReal, name string) (packPlugin, error) {
 	if err != nil {
 		return packPlugin{}, fmt.Errorf("%w: %s: %s", ErrInvalidPack, filepath.ToSlash(rel), strings.TrimPrefix(err.Error(), plugin.ErrInvalid.Error()+": "))
 	}
-	return packPlugin{name: name, src: src, manifest: manifest}, nil
+	panel, err := packPanelFiles(rootReal, rel, entries, manifest.Panel)
+	if err != nil {
+		return packPlugin{}, err
+	}
+	return packPlugin{name: name, src: src, manifest: manifest, panel: panel}, nil
+}
+
+func checkPackPanelFile(rootReal, rel string, e os.DirEntry) error {
+	name := e.Name()
+	if !e.Type().IsRegular() || !plugin.ValidPanelFile(name) {
+		return fmt.Errorf("%w: %s/%q: beside %s a plugin folder holds only the regular .qml and .js files of its panel", ErrInvalidPack, rel, name, plugin.ManifestName)
+	}
+	info, err := os.Lstat(filepath.Join(rootReal, rel, name))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidPack, err)
+	}
+	if info.Size() > plugin.MaxPanelFileBytes {
+		return fmt.Errorf("%w: %s/%s is larger than %d KiB", ErrInvalidPack, rel, name, plugin.MaxPanelFileBytes>>10)
+	}
+	return nil
+}
+
+// packPanelFiles checks everything in a plugin's folder beside its manifest.
+func packPanelFiles(rootReal, rel string, entries []os.DirEntry, panel *plugin.Panel) ([]string, error) {
+	var files []string
+	for _, e := range entries {
+		name := e.Name()
+		if name == plugin.ManifestName && e.Type().IsRegular() {
+			continue
+		}
+		if panel == nil {
+			return nil, fmt.Errorf("%w: %s/%q: the folder of a plugin without a panel holds only %s, a regular file", ErrInvalidPack, rel, name, plugin.ManifestName)
+		}
+		if err := checkPackPanelFile(rootReal, rel, e); err != nil {
+			return nil, err
+		}
+		files = append(files, name)
+	}
+	if panel == nil {
+		return nil, nil
+	}
+	if len(files) > plugin.MaxPanelFiles {
+		return nil, fmt.Errorf("%w: %s holds more than %d panel files", ErrInvalidPack, rel, plugin.MaxPanelFiles)
+	}
+	first := slices.Index(files, panel.File)
+	if first < 0 {
+		return nil, fmt.Errorf("%w: %s has no %s, the file of its panel", ErrInvalidPack, rel, panel.File)
+	}
+	return slices.Concat([]string{panel.File}, slices.Delete(files, first, first+1)), nil
 }
 
 // parsePackPlugin checks the size before reading: the file comes from a
@@ -165,10 +215,27 @@ func (s *Service) planPluginsModule(rootReal string, active map[string]string, r
 		}
 		buttons += len(plan.Bar)
 		rep.Plugins = append(rep.Plugins, plan)
-		ops = append(ops, packOp{name: "plugin", module: PackModulePlugins, strategy: packStrategyAdditive, src: p.src, dst: plan.Path})
+		files, err := pluginOps(p, filepath.Dir(plan.Path))
+		if err != nil {
+			return nil, err
+		}
+		ops = append(ops, files...)
 	}
 	if note := s.pluginBarNote(); note != "" && buttons > 0 {
 		rep.Notes = append(rep.Notes, note)
+	}
+	return ops, nil
+}
+
+// pluginOps puts the manifest last: until then the plugin is the old one, or none.
+func pluginOps(p packPlugin, dir string) ([]packOp, error) {
+	var ops []packOp
+	for _, name := range append(slices.Clone(p.panel), plugin.ManifestName) {
+		dst := filepath.Join(dir, name)
+		if err := refuseSymlink(dst); err != nil {
+			return nil, err
+		}
+		ops = append(ops, packOp{name: "plugin", module: PackModulePlugins, strategy: packStrategyAdditive, src: filepath.Join(filepath.Dir(p.src), name), dst: dst})
 	}
 	return ops, nil
 }
@@ -182,6 +249,8 @@ func planPlugin(store plugin.Store, installed []plugin.Plugin, p packPlugin) (Pl
 		Path:        filepath.Join(dstDir, plugin.ManifestName),
 		Bar:         p.manifest.Bar,
 		Settings:    p.manifest.Settings,
+		Panel:       p.manifest.Panel,
+		PanelFiles:  p.panel,
 	}
 	if err := errors.Join(refuseSymlink(store.Dir), refuseSymlink(dstDir), refuseSymlink(plan.Path)); err != nil {
 		return PluginPlan{}, err
@@ -273,8 +342,21 @@ func (s *Service) exportPluginEntries() []packExportEntry {
 	}
 	var entries []packExportEntry
 	for _, p := range installed {
-		if p.State != plugin.StateInvalid {
-			entries = appendIfFileExists(entries, packPluginsDir+"/"+p.Name+"/"+plugin.ManifestName, p.Manifest)
+		if p.State == plugin.StateInvalid {
+			continue
+		}
+		entries = appendIfFileExists(entries, packPluginsDir+"/"+p.Name+"/"+plugin.ManifestName, p.Manifest)
+		if p.Panel == nil {
+			continue
+		}
+		files, err := os.ReadDir(p.Dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range files {
+			if e.Type().IsRegular() && plugin.ValidPanelFile(e.Name()) {
+				entries = appendIfFileExists(entries, packPluginsDir+"/"+p.Name+"/"+e.Name(), filepath.Join(p.Dir, e.Name()))
+			}
 		}
 	}
 	return entries

@@ -70,7 +70,7 @@ func (s *Service) offPluginLines() [][]string {
 	var lines [][]string
 	for _, name := range names {
 		if plugin.ValidName(name) {
-			lines = append(lines, []string{"plugin", "run", name})
+			lines = append(lines, []string{"plugin", "run", name}, []string{"ui", "plugin:" + name})
 		}
 	}
 	return lines

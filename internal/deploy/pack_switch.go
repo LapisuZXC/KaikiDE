@@ -268,7 +268,7 @@ func (s *Service) planPluginSwitch(sw *packSwitch) error {
 }
 
 func (sw *packSwitch) addPlugin(f *receipt.File, name string, isOff bool) {
-	if (sw.on && f.Off && isOff) || (!sw.on && !isOff) {
+	if ((sw.on && f.Off && isOff) || (!sw.on && !isOff)) && !slices.Contains(sw.plugins, name) {
 		sw.plugins = append(sw.plugins, name)
 	}
 	f.Off = !sw.on && (f.Off || !isOff)

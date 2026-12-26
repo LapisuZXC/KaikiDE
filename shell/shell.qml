@@ -142,146 +142,50 @@ ShellRoot {
             }
         }
 
-        Rectangle {
-            id: card
+        PanelFrame {
             anchors.fill: parent
-            radius: kaiki.uiRadius
-            color: kaiki.bg1
-            border.width: kaiki.uiBorderWidth
-            border.color: Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.accent1.r, kaiki.accent1.g, kaiki.accent1.b, 0.35))
-            clip: true
+            kaiki: root.kaikiClient
+            title: win.meta.title
+            mark: win.meta.mark || ""
+            onMoveRequested: win.startSystemMove()
+            onCloseRequested: root.activePanel = ""
 
-            ColumnLayout {
-                anchors.fill: parent
-                // Clear of a wide border and of the corner's curve, which
-                // cuts 0.3 of the radius off a square corner.
-                anchors.margins: Math.max(16, Math.ceil(kaiki.uiBorderWidth + 0.3 * kaiki.uiRadius) + 4)
-                spacing: 12
-
-                Item {
-                    Layout.fillWidth: true
-                    implicitHeight: headerRow.implicitHeight
-
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.SizeAllCursor
-                        onPressed: win.startSystemMove()
-                    }
-
-                    RowLayout {
-                        id: headerRow
-                        anchors.fill: parent
-                        spacing: 10
-
-                        StyleMark {
-                            kaiki: root.kaikiClient
-                            word: win.meta.mark || ""
-                            font.pixelSize: 18
-                        }
-
-                        Text {
-                            text: win.meta.title
-                            color: kaiki.fg0
-                            font.family: kaiki.fontUI
-                            font.pixelSize: 16
-                            font.bold: true
-                            Layout.fillWidth: true
-                        }
-
-                        Rectangle {
-                            visible: kaiki.themeShort !== ""
-                            color: kaiki.bg2
-                            border.width: 1
-                            border.color: kaiki.borderIn
-                            radius: kaiki.corner(8)
-                            implicitWidth: themeBadgeTxt.implicitWidth + 16
-                            implicitHeight: 26
-
-                            Text {
-                                id: themeBadgeTxt
-                                anchors.centerIn: parent
-                                textFormat: Text.PlainText
-                                text: (kaiki.themeGlyph ? kaiki.themeGlyph + " " : "") + kaiki.themeLabel
-                                color: kaiki.accent1
-                                font.family: kaiki.fontUI
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
-                        }
-
-                        Rectangle {
-                            width: 28
-                            height: 28
-                            radius: kaiki.corner(8)
-                            color: closeMouse.containsMouse ? kaiki.err : kaiki.bg2
-                            Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
-                            border.width: 1
-                            border.color: kaiki.borderIn
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "✕"
-                                color: closeMouse.containsMouse ? kaiki.accent1Fg : kaiki.fg1
-                                Behavior on color { ColorAnimation { duration: kaiki.hoverMs } }
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
-
-                            MouseArea {
-                                id: closeMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.activePanel = ""
-                            }
-                        }
+            Loader {
+                id: panelLoader
+                focus: true
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                active: root.activePanel !== ""
+                // Initial properties reach the panel at creation, so its bindings never
+                // see `kaiki` as null and need no hardcoded fallbacks.
+                readonly property string panelSource: win.meta.source
+                // True when a panel replaces another in the open window.
+                property bool swapping: false
+                property string lastSource: ""
+                onPanelSourceChanged: {
+                    swapping = lastSource !== "" && panelSource !== "";
+                    lastSource = panelSource;
+                    // Clearing on close keeps a reopen from first rebuilding the last panel.
+                    if (panelSource) setSource(panelSource, { kaiki: kaiki, shellRoot: root });
+                    else setSource("");
+                }
+                onLoaded: {
+                    if (item) {
+                        Qt.callLater(function() { item.forceActiveFocus(); });
+                        // Hyprland animates the window opening; only a
+                        // swap inside an open window is ours to move.
+                        if (panelLoader.swapping) panelIn.restart();
                     }
                 }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: kaiki.borderIn
-                }
-
-                Loader {
-                    id: panelLoader
-                    focus: true
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    active: root.activePanel !== ""
-                    // Initial properties reach the panel at creation, so its bindings never
-                    // see `kaiki` as null and need no hardcoded fallbacks.
-                    readonly property string panelSource: win.meta.source
-                    // True when a panel replaces another in the open window.
-                    property bool swapping: false
-                    property string lastSource: ""
-                    onPanelSourceChanged: {
-                        swapping = lastSource !== "" && panelSource !== "";
-                        lastSource = panelSource;
-                        // Clearing on close keeps a reopen from first rebuilding the last panel.
-                        if (panelSource) setSource(panelSource, { kaiki: kaiki, shellRoot: root });
-                        else setSource("");
-                    }
-                    onLoaded: {
-                        if (item) {
-                            Qt.callLater(function() { item.forceActiveFocus(); });
-                            // Hyprland animates the window opening; only a
-                            // swap inside an open window is ours to move.
-                            if (panelLoader.swapping) panelIn.restart();
-                        }
-                    }
-
-                    // A panel that replaces another fades and rises into the card.
-                    transform: Translate { id: panelShift }
-                    // Fade the panel as one picture, not each item through the next.
-                    layer.enabled: panelIn.running
-                    ParallelAnimation {
-                        id: panelIn
-                        NumberAnimation { target: panelLoader; property: "opacity"; from: 0; to: 1; duration: kaiki.ms(220); easing.type: Easing.OutCubic }
-                        NumberAnimation { target: panelShift; property: "y"; from: 10; to: 0; duration: kaiki.ms(260); easing.type: Easing.OutCubic }
-                    }
+                // A panel that replaces another fades and rises into the card.
+                transform: Translate { id: panelShift }
+                // Fade the panel as one picture, not each item through the next.
+                layer.enabled: panelIn.running
+                ParallelAnimation {
+                    id: panelIn
+                    NumberAnimation { target: panelLoader; property: "opacity"; from: 0; to: 1; duration: kaiki.ms(220); easing.type: Easing.OutCubic }
+                    NumberAnimation { target: panelShift; property: "y"; from: 10; to: 0; duration: kaiki.ms(260); easing.type: Easing.OutCubic }
                 }
             }
         }

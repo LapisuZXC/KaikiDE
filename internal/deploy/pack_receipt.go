@@ -455,8 +455,8 @@ type InstalledPack struct {
 func receiptPlugins(r receipt.Receipt) []string {
 	var names []string
 	for _, f := range r.Files {
-		if f.Module == PackModulePlugins {
-			names = append(names, filepath.Base(filepath.Dir(f.Path)))
+		if name := filepath.Base(filepath.Dir(f.Path)); f.Module == PackModulePlugins && !slices.Contains(names, name) {
+			names = append(names, name)
 		}
 	}
 	return names

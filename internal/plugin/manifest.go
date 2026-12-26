@@ -65,6 +65,7 @@ type Manifest struct {
 	Bar         []Button `json:"bar,omitempty"`
 	// Settings are the rows the settings hub draws for the plugin (api 2).
 	Settings []Setting `json:"settings,omitempty"`
+	Panel    *Panel    `json:"panel,omitempty"`
 }
 
 // ValidName reports whether name can be a plugin folder or a button id: one
@@ -136,6 +137,12 @@ func validateManifest(m Manifest) error {
 	}
 	if m.API < 2 && m.Settings != nil {
 		return fmt.Errorf("%w: \"settings\" needs api 2", ErrInvalid)
+	}
+	if m.API < 2 && m.Panel != nil {
+		return fmt.Errorf("%w: \"panel\" needs api 2", ErrInvalid)
+	}
+	if err := validatePanel(m.Panel); err != nil {
+		return err
 	}
 	return validateSettings(m.Settings)
 }
