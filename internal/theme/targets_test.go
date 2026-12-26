@@ -1064,7 +1064,7 @@ func TestThemeFontsPropagationAcrossTargetsAndNvimCompletion(t *testing.T) {
 		{"swayimg/init.lua", `swayimg.text.font = "Iosevka Nerd Font"`},
 		{"swaync/style.css", `"IBM Plex Sans", "Noto Sans CJK SC"`},
 		{"rofi/config.rasi", `font: "IBM Plex Sans 11";`},
-		{"waybar/theme.css", `font-family: "IBM Plex Sans", "Iosevka Nerd Font", "Noto Sans CJK SC", sans-serif;`},
+		{"waybar/theme.css", `font-family: "IBM Plex Sans", "Iosevka Nerd Font", "JetBrainsMono Nerd Font", "Symbols Nerd Font", "Noto Sans CJK SC", sans-serif;`},
 		{"fontconfig/conf.d/99-kaiki-theme.conf", "<string>IBM Plex Sans</string>"},
 		{"fontconfig/conf.d/99-kaiki-theme.conf", "<string>Iosevka Nerd Font</string>"},
 		{"fontconfig/conf.d/99-kaiki-theme.conf", "<string>Noto Sans CJK SC</string>"},

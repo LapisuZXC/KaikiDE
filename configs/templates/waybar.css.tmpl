@@ -16,5 +16,7 @@
 
 window#waybar,
 window#waybar * {
-    font-family: "{{ .Fonts.UI }}", "{{ .Fonts.Mono }}", "{{ .Fonts.CJK }}", sans-serif;
+    /* The bar's icons are Nerd Font glyphs. When the theme's own fonts have
+       none, any font that uses the same private code would draw them. */
+    font-family: "{{ .Fonts.UI }}", "{{ .Fonts.Mono }}", "JetBrainsMono Nerd Font", "Symbols Nerd Font", "{{ .Fonts.CJK }}", sans-serif;
 }
