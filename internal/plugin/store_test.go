@@ -159,7 +159,7 @@ func TestBrokenSettingsFileIsNeverOverwritten(t *testing.T) {
 	if err := store.SetEnabled("jp-ocr", true); err == nil {
 		t.Error("SetEnabled overwrote a broken plugins.json")
 	}
-	if _, err := store.Command("jp-ocr", "ocr"); err == nil {
+	if _, err := command(store, "jp-ocr", "ocr"); err == nil {
 		t.Error("Command ran with a broken plugins.json")
 	}
 	if _, err := store.SyncBar(); err == nil {
@@ -180,7 +180,7 @@ func TestCommandReturnsOnlyWhatAnEnabledValidPluginDeclares(t *testing.T) {
 	if err := store.SetEnabled("off", false); err != nil {
 		t.Fatal(err)
 	}
-	argv, err := store.Command("jp-ocr", "ocr")
+	argv, err := command(store, "jp-ocr", "ocr")
 	if err != nil || strings.Join(argv, "|") != "kaiki-ocr|--region" {
 		t.Fatalf("Command = (%q, %v)", argv, err)
 	}
@@ -195,7 +195,7 @@ func TestCommandReturnsOnlyWhatAnEnabledValidPluginDeclares(t *testing.T) {
 		{"off", "ocr", plugin.ErrDisabled},
 		{"broken", "ocr", plugin.ErrInvalid},
 	} {
-		if argv, err := store.Command(tc.name, tc.id); !errors.Is(err, tc.want) || argv != nil {
+		if argv, err := command(store, tc.name, tc.id); !errors.Is(err, tc.want) || argv != nil {
 			t.Errorf("Command(%q, %q) = (%q, %v), want %v", tc.name, tc.id, argv, err, tc.want)
 		}
 	}
@@ -303,14 +303,14 @@ func TestSettingsFileThatIsNotTheDisabledSetIsRefused(t *testing.T) {
 	for _, body := range []string{`null`, `[]`, `{"disable": ["jp-ocr"]}`, `{"disabled": ["jp-ocr"]} {}`, `{"disabled": "jp-ocr"}`, ``} {
 		store, kaiki := newStore(t, map[string]string{"jp-ocr": ocrManifest})
 		writeFile(t, filepath.Join(kaiki, "plugins.json"), body)
-		if _, err := store.Command("jp-ocr", "ocr"); err == nil {
+		if _, err := command(store, "jp-ocr", "ocr"); err == nil {
 			t.Errorf("plugins.json %q: a command ran", body)
 		}
 	}
 	for _, body := range []string{`{}`, `{"disabled": []}`, `{"disabled": null}`, "{\"disabled\": [\"other\"]}\n"} {
 		store, kaiki := newStore(t, map[string]string{"jp-ocr": ocrManifest})
 		writeFile(t, filepath.Join(kaiki, "plugins.json"), body)
-		if _, err := store.Command("jp-ocr", "ocr"); err != nil {
+		if _, err := command(store, "jp-ocr", "ocr"); err != nil {
 			t.Errorf("plugins.json %q: %v", body, err)
 		}
 	}
@@ -346,5 +346,28 @@ func TestBarIncluded(t *testing.T) {
 		if got := plugin.BarIncluded(path); got != want {
 			t.Errorf("BarIncluded(%s) = %v, want %v", filepath.Base(path), got, want)
 		}
+	}
+}
+
+func command(s plugin.Store, name, id string) ([]string, error) {
+	_, b, err := s.Cell(name, id)
+	return b.Run, err
+}
+
+// A live cell reaches the bar as two names, like a click; what it shows comes
+// through kaiki.
+func TestRenderBarOfALiveCell(t *testing.T) {
+	t.Parallel()
+	out := string(plugin.RenderBar([]plugin.Plugin{{
+		Name: "ocr", Title: "OCR", State: plugin.StateEnabled,
+		Bar: []plugin.Button{{ID: "last", Icon: "x", Stream: []string{"kaiki-ocr", "$(reboot)"}}},
+	}}))
+	for _, want := range []string{`"exec": "kaiki plugin stream ocr last"`, `"return-type": "json"`, `"format": "{}"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %s in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "on-click") || strings.Contains(out, "reboot") {
+		t.Errorf("the cell has no click and its program is named:\n%s", out)
 	}
 }

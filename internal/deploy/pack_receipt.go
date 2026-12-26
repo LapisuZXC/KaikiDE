@@ -440,6 +440,8 @@ type InstalledPack struct {
 	Enabled bool   `json:"enabled"`
 	// Files is how many files the pack owns.
 	Files int `json:"files"`
+	// Plugins are the folders of plugins the pack installed.
+	Plugins []string `json:"plugins,omitempty"`
 	// LostTo are the packs that took files of this one over.
 	LostTo []string `json:"lost_to,omitempty"`
 	// Loaded are files of a disabled pack that are in use all the same, and
@@ -448,6 +450,16 @@ type InstalledPack struct {
 	Loaded      []string `json:"loaded,omitempty"`
 	SwitchedOff []string `json:"switched_off,omitempty"`
 	Error       string   `json:"error,omitempty"`
+}
+
+func receiptPlugins(r receipt.Receipt) []string {
+	var names []string
+	for _, f := range r.Files {
+		if f.Module == PackModulePlugins {
+			names = append(names, filepath.Base(filepath.Dir(f.Path)))
+		}
+	}
+	return names
 }
 
 // InstalledPacks lists the packs that have a receipt, sorted by name.
@@ -471,7 +483,7 @@ func (s *Service) InstalledPacks() ([]InstalledPack, error) {
 		}
 		packs = append(packs, InstalledPack{
 			Name: r.Name, PackVersion: r.PackVersion, Source: r.Source, Pack: r.Pack,
-			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files), LostTo: r.LostTo,
+			Status: r.Status, Enabled: r.Enabled, Files: len(r.Files), Plugins: receiptPlugins(r), LostTo: r.LostTo,
 			Loaded: loaded, SwitchedOff: off,
 		})
 	}

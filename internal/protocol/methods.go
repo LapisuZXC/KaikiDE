@@ -113,8 +113,10 @@ const (
 	MethodAppsClose   = "v1/apps.close"
 	MethodAppsSwitch  = "v1/apps.workspace"
 
-	// Pack plugins: every plugin folder with its state and bar buttons.
+	// Pack plugins: every plugin folder with its state, bar cells and settings,
+	// and switching one or changing its settings.
 	MethodPluginsList = "v1/plugins.list"
+	MethodPluginsSet  = "v1/plugins.set"
 
 	// A call to an IpcHandler of the shell, passed on as an event.
 	MethodShellCall = "v1/shell.call"

@@ -32,8 +32,9 @@ type PluginPlan struct {
 	Replaces bool `json:"replaces,omitempty"`
 	// Disabled says the plugin is off, by the user's choice or with its pack, and
 	// stays so.
-	Disabled bool            `json:"disabled,omitempty"`
-	Bar      []plugin.Button `json:"bar,omitempty"`
+	Disabled bool             `json:"disabled,omitempty"`
+	Bar      []plugin.Button  `json:"bar,omitempty"`
+	Settings []plugin.Setting `json:"settings,omitempty"`
 }
 
 // packPlugin is one validated plugins/<name> of a pack.
@@ -180,6 +181,7 @@ func planPlugin(store plugin.Store, installed []plugin.Plugin, p packPlugin) (Pl
 		Description: p.manifest.Description,
 		Path:        filepath.Join(dstDir, plugin.ManifestName),
 		Bar:         p.manifest.Bar,
+		Settings:    p.manifest.Settings,
 	}
 	if err := errors.Join(refuseSymlink(store.Dir), refuseSymlink(dstDir), refuseSymlink(plan.Path)); err != nil {
 		return PluginPlan{}, err

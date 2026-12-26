@@ -23,6 +23,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
@@ -281,13 +282,13 @@ func mapDomainRPCError(err error) *protocol.RPCError {
 	switch {
 	case errorsIsAny(err, lang.ErrUnavailable, feature.ErrOff):
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrNotFound, feature.ErrUnknown, assets.ErrNotFound, lang.ErrUnknownEntry, calendar.ErrInvalidVault, os.ErrNotExist):
+	case errorsIsAny(err, theme.ErrNotFound, feature.ErrUnknown, assets.ErrNotFound, lang.ErrUnknownEntry, plugin.ErrNotFound, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
-	case errorsIsAny(err, theme.ErrInvalidTheme, feature.ErrInvalidFile, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore, theme.ErrInvalidTarget,
+	case errorsIsAny(err, theme.ErrInvalidTheme, feature.ErrInvalidFile, plugin.ErrInvalid, theme.ErrCyclicInheritance, theme.ErrAlreadyExists, anim.ErrInvalidConfig, calendar.ErrInvalidState, calendar.ErrNoteChanged, overlay.ErrInvalidState, theme.ErrInvalidFontsStore, theme.ErrInvalidUIStore, theme.ErrInvalidTarget,
 		desktop.ErrInvalidFile, desktop.ErrUserManaged):
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	case errorsIsAny(err,
-		theme.ErrInvalidFont, theme.ErrInvalidBundle, theme.ErrInvalidUI, desktop.ErrInvalidValue,
+		theme.ErrInvalidFont, theme.ErrInvalidBundle, theme.ErrInvalidUI, desktop.ErrInvalidValue, plugin.ErrValue,
 		assets.ErrInvalidArgument, assets.ErrInvalidAsset, assets.ErrTooLarge,
 		menu.ErrInvalidAction, menu.ErrInvalidEntry,
 		calendar.ErrInvalidDate, calendar.ErrInvalidTime, calendar.ErrInvalidLine, calendar.ErrInvalidPreset, calendar.ErrInvalidSetting, calendar.ErrUnsafePath,

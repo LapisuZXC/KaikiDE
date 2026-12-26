@@ -284,7 +284,10 @@ func (d *daemonRuntime) settingsFileChanged(path string) {
 	case featureStore().Path:
 		d.applyFeatures()
 	case pluginStore().Settings:
-		d.syncPluginBar()
+		if err := syncPlugins(context.Background()); err != nil {
+			_, _ = fmt.Fprintf(d.stderr, "kaikid: plugins: %v\n", err)
+		}
+		d.publishPacksChanged(context.Background())
 	case filepath.Join(filepath.Dir(notifyPath), "desktop.json"):
 		// Only the style: the other settings are read when used.
 		d.announceStyle()

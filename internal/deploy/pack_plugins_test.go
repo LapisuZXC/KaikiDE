@@ -120,7 +120,7 @@ func TestPackPluginRefusals(t *testing.T) {
 		want  string
 	}{
 		"invalid manifest":   {map[string]string{"plugins/a/plugin.json": `{"api": 1}`}, `plugins/a: "name" is required`},
-		"newer api":          {map[string]string{"plugins/a/plugin.json": `{"api": 2, "name": "n"}`}, "plugins/a: needs api 2"},
+		"newer api":          {map[string]string{"plugins/a/plugin.json": `{"api": 3, "name": "n"}`}, "plugins/a: needs api 3"},
 		"hub tab":            {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "hub_tab": {"title": "T", "qml": "Tab.qml"}}`}, "hub_tab"},
 		"shell in a name":    {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "bar": [{"id": "x;reboot", "icon": "x", "run": ["p"]}]}`}, "bar button id"},
 		"escape sequence":    {map[string]string{"plugins/a/plugin.json": `{"api": 1, "name": "n", "bar": [{"id": "x", "icon": "x", "run": ["p", "\u001b[2K"]}]}`}, "run"},
