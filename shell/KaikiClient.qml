@@ -6,6 +6,9 @@ Scope {
     id: client
 
     property bool connected: sock.connected
+    // The window of a plugin follows the look and the plugins only. It must not
+    // take the calls meant for the shell, which goes on in another process.
+    property bool guest: false
     property string sockPath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/kaiki.sock"
 
     // Reactive theme palette (defaults match kage dark until v1/theme.current loads)
@@ -258,6 +261,12 @@ Scope {
     }
 
     function refreshAll() {
+        if (guest) {
+            refreshTheme();
+            refreshAnim();
+            refreshDesktop();
+            return;
+        }
         refreshTheme();
         refreshThemes();
         refreshPomodoro();
@@ -477,6 +486,13 @@ Scope {
 
         onConnectionStateChanged: {
             if (sock.connected) {
+                if (client.guest) {
+                    client.call("v1/subscribe", { topics: ["theme", "anim", "desktop"] }, function() {
+                        if (sock.connected) client.refreshAll();
+                    });
+                    client.call("v1/subscribe", { topics: ["packs"] });
+                    return;
+                }
                 client.call("v1/subscribe", {
                     topics: ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop"]
                 }, function() {

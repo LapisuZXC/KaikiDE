@@ -1,8 +1,8 @@
-# Plugins: bar cells and settings from config packs (`internal/plugin`)
+# Plugins: bar cells, settings and panels from config packs (`internal/plugin`)
 
 **A plugin is not sandboxed.** A bar button starts a program with your rights each time you click it, and a live cell runs one as long as the bar is up, exactly like a line in your own Waybar config. KaikiDE does not confine that program; what it does is show you every command before a pack installs it, refuse manifests that could show one thing and run another, and let you switch a plugin off.
 
-A plugin lets an add-on pack put a button on the bar without replacing your `waybar/config.jsonc`. It is a folder with one file:
+A plugin lets an add-on pack put a button on the bar without replacing your `waybar/config.jsonc`. It is a folder with a manifest, and with the files of its window if it has one:
 
 ```text
 ~/.config/kaiki/plugins/<name>/plugin.json
@@ -19,7 +19,7 @@ A plugin lets an add-on pack put a button on the bar without replacing your `way
 }
 ```
 
-A plugin adds bar buttons, live bar cells and settings. It brings no code into the shell: a manifest with `hub_tab` is refused.
+A plugin adds bar buttons, live bar cells, settings and a panel. It brings no code into the shell: its panel is a process of its own, and a manifest with `hub_tab` is refused.
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
 
 | Field | Required | Rules |
 | --- | --- | --- |
-| `api` | yes | `1`, or `2` for `stream` and `settings`. A higher number is listed as `cannot be loaded: needs api N` and skipped. **`api: 2` is experimental:** it may change in a minor release until two real plugins use it. |
+| `api` | yes | `1`, or `2` for `stream`, `settings` and `panel`. A higher number is listed as `cannot be loaded: needs api N` and skipped. **`api: 2` is experimental:** it may change in a minor release until two real plugins use it. |
 | `name` | yes | Shown to people; up to 64 bytes, one line, no padding. |
 | `description` | no | Up to 200 bytes, one line, no padding. |
 | `bar` | no | Up to 8 buttons. |
@@ -45,6 +45,7 @@ flowchart LR
 | `bar[].run` | yes, unless there is a `stream` | The program and its arguments as a list of 1 to 16 strings, each up to 256 bytes. The program is a bare name (looked up in `PATH`) or a clean absolute path. |
 | `bar[].stream` | no, `api: 2` | A program that keeps running and prints what the cell shows; the same rules as `run`. |
 | `settings` | no, `api: 2` | Up to 16 rows, see [Settings](#settings). |
+| `panel` | no, `api: 2` | `{"file": "Panel.qml", "width": 640, "height": 440}`, see [Panel](#panel). `width` (200 to 1600) and `height` (200 to 1200) may be left out. |
 
 The folder name follows the rule `--pack` uses: `^[a-z0-9][a-z0-9-]*$`.
 
@@ -71,10 +72,10 @@ Apply this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/
 
 - **The command is printed so that it cannot be misread.** An argument that is not plain ASCII letters, digits and `_@%+=:,./-` is quoted, so `sh -c "a b"` never looks like `sh -c a b`, and anything outside ASCII is written as an escape (`"k\u0430iki-ocr"`), so a look-alike letter in a program name shows.
 - **Consent is the pack's question.** A plugin is installed switched on. Outside a terminal the pack is refused unless you pass `--yes`, as for every pack.
-- **A plugin folder holds `plugin.json` and nothing else.** A script or a QML file beside it makes the pack invalid: it would be installed without the plan saying what it is for. So do a symlink anywhere under `plugins/`, a folder name that is not a plugin name, a manifest over 64 KiB and more than 16 plugins in one pack.
+- **A plugin folder holds `plugin.json` and, for a plugin with a panel, its `.qml` and `.js` files:** up to 16, each up to 256 KiB, none in a subfolder, all named in the plan. Anything else, or a QML file without a panel, makes the pack invalid: it would be installed without the plan saying what it is for. So do a symlink anywhere under `plugins/`, a folder name that is not a plugin name, a manifest over 64 KiB and more than 16 plugins in one pack.
 - **One invalid plugin makes the whole pack invalid.** Nothing of the pack is applied, so you never agree to a plan that left part out.
 - **Re-applying** replaces the manifest (`It replaces the installed plugin …`), and shows the commands again. A plugin you switched off stays off; a pack never writes `plugins.json`.
-- **Never through a symlink.** If `~/.config/kaiki/plugins`, the plugin's folder or its `plugin.json` is a symlink on your machine, the pack stops.
+- **Never through a symlink.** If `~/.config/kaiki/plugins`, the plugin's folder or a file the pack puts there is a symlink on your machine, the pack stops.
 - **Undo.** The snapshot covers the manifest and the bar file, so `kaiki deploy rollback` removes the plugin and its buttons.
 - `kaiki pack list` shows a pack's plugins (`[plugins: jp-ocr]`), and `kaiki pack export` writes yours back into `plugins/`; such an export is a version 2 pack.
 
@@ -120,6 +121,44 @@ language=$(jq -r .language <<<"$KAIKI_PLUGIN_SETTINGS")
 
 What you change is kept in `~/.config/kaiki/plugin-settings/<name>.json`, only what differs from the default. A value the manifest no longer takes counts as the default and stays in the file. A file that cannot be read counts as empty; `kaiki plugin reset <name>` or **Defaults** removes it. The file is not part of the pack: it stays when the pack is removed, and is there again if you install it once more.
 
+## Panel
+
+`kaiki ui plugin:<name>` opens the plugin's window, and closes it when it is open. Put it on a key in the pack's `user.d` file, or on the click of a bar button: `"run": ["kaiki", "ui", "plugin:screen-ocr"]`. The settings hub has a button for it on the plugin's page.
+
+```qml
+import QtQuick
+
+Item {
+    required property var kaiki
+
+    Text {
+        text: "Deck: " + kaiki.settings.deck
+        color: kaiki.fg0
+        font.family: kaiki.fontUI
+    }
+}
+```
+
+The file's root is an `Item`. KaikiDE draws the card, the title and the close button around it and stretches it to the size left. It gets one property, `kaiki`:
+
+| Name | What it is |
+|---|---|
+| `bg0`, `bg1`, `bg2`, `borderIn`, `fg0`, `fg1`, `noteColor`, `accent1`, `accent1Fg`, `accent2`, `ok`, `warn`, `err` | The theme's colors; they change with it. `noteColor` is for small text, `accent1Fg` for text on `accent1`. |
+| `fontUI`, `fontMono`, `fontCJK` | Font families of the theme. |
+| `corner(max)`, `ms(base)` | The theme's corner radius up to `max`; a duration under the user's animation settings. |
+| `settings` | The plugin's settings with their values; they change at once when the user changes them. |
+| `pluginDir` | The plugin's folder. |
+| `call(method, params, cb)`, `connected` | A call to kaikid ([`protocol.md`](protocol.md)), `cb(result, error)`, and whether it is there. |
+| `shortcutKey(event)` | The key of a letter in any keyboard layout, as `Qt.Key_J`. |
+| `close()` | Closes the window. |
+
+- **A process of its own.** A crash or an endless loop stops this window only. The second `kaiki ui plugin:<name>` ends one that does not answer, after two seconds the hard way.
+- **Drawn without the graphics card,** which keeps it at about 60 MB of its own memory instead of 190. `ShaderEffect` and `MultiEffect` draw nothing.
+- **It closes with its plugin:** when that is switched off or removed. What the panel started with `Process` ends with the window; a program started with `Quickshell.execDetached` goes on.
+- **`Esc` closes it.** An item that wants the key, such as a text field, accepts `Keys.onShortcutOverride` first.
+- **A file that does not load** shows its error in the window. `console.log` goes to the terminal `kaiki ui` runs in.
+- **To write one,** edit the file in `~/.config/kaiki/plugins/<name>/` and open the panel again.
+
 ## The bar
 
 kaiki writes `~/.config/kaiki/generated/waybar-plugins.jsonc`: the group `group/kaiki-plugins` and one `custom/<plugin>_<id>` module per button of every enabled plugin. The module holds the icon, the tooltip and
@@ -158,12 +197,12 @@ kaiki plugin stream <name> <button>   # what the bar runs for a live cell
 ```
 
 - **`list`** shows every folder with its state (`enabled`, `disabled`, `invalid`), each button with its command, and a note when the bar does not include the buttons. It reads the disk and needs neither kaikid nor the shell.
-- **`disable`** takes the plugin's cells off the bar, frees the keys that run `kaiki plugin run <name> …` and makes that command refuse; `enable` brings it back. The set of disabled plugins is `~/.config/kaiki/plugins.json` (`{"disabled": ["jp-ocr"]}`). A `plugins.json` that is not exactly that object (it does not parse, is `null`, or has another key, say a misspelt `disable`) is reported and left alone, and until it is fixed no plugin command runs: treating it as empty would switch disabled plugins on.
+- **`disable`** takes the plugin's cells off the bar, closes its panel, frees the keys that run `kaiki plugin run <name> …` or `kaiki ui plugin:<name>` and makes the first refuse and the second do nothing; `enable` brings it back. The set of disabled plugins is `~/.config/kaiki/plugins.json` (`{"disabled": ["jp-ocr"]}`). A `plugins.json` that is not exactly that object (it does not parse, is `null`, or has another key, say a misspelt `disable`) is reported and left alone, and until it is fixed no plugin command runs: treating it as empty would switch disabled plugins on.
 - **`kaiki pack disable`** puts the plugins of a pack into that set, and `kaiki pack enable` takes out those it put there, so a plugin you had switched off yourself stays off.
 - After editing a `plugin.json` by hand, run `kaiki plugin enable <name>` to rewrite the bar file. A changed `run` needs nothing: it is read at each click.
 - To remove a plugin, delete its folder, or roll back the pack that brought it.
 
-`v1/plugins.list` on `kaiki.sock` returns the same list as `kaiki plugin --json list`: `{ plugins: [{ name, title, description, state, dir, manifest, error, bar: [{ id, icon, tooltip, run, stream }], settings, values, changed, settings_error, programs }], bar }` ([`protocol.md`](protocol.md#plugins)), where `bar` is `ready`, `not-included` or `no-config`.
+`v1/plugins.list` on `kaiki.sock` returns the same list as `kaiki plugin --json list`: `{ plugins: [{ name, title, description, state, dir, manifest, error, bar: [{ id, icon, tooltip, run, stream }], settings, panel, values, changed, settings_error, programs }], bar }` ([`protocol.md`](protocol.md#plugins)), where `bar` is `ready`, `not-included` or `no-config`.
 
 ## Versioning
 
@@ -176,9 +215,10 @@ kaiki plugin stream <name> <button>   # what the bar runs for a live cell
 | A pack installs a button that runs something you did not see | Every `run` is in the plan before `[y/N]`; without a terminal nothing is installed unless `--yes`. |
 | Text that hides or disguises the command (escape sequences, right-to-left override, look-alike letters, an argument with spaces) | Refused by validation, or printed quoted and escaped. |
 | Pack text injected into a shell line or a Waybar format | The shell line is `kaiki plugin run` or `stream` plus two names of `[a-z0-9-]`; `run` never passes through a shell; `{}<>&` are refused in what Waybar formats; the file is written with a JSON encoder. |
-| A pack reaches outside its plugin folder (`..`, symlinks, extra files) | Names are one path segment; any symlink and any file but `plugin.json` make the pack invalid; a symlink at the destination stops the apply. |
+| A pack reaches outside its plugin folder (`..`, symlinks, extra files) | Names are one path segment; any symlink and any file but `plugin.json` and the panel's own make the pack invalid; a symlink at the destination stops the apply. |
 | Another pack module overwrites an installed plugin | No other module writes under `~/.config/kaiki/plugins`; the `config` module refuses `kaiki`. |
 | A live cell prints markup, control characters, long or endless lines | Escaped, dropped, cut; at most ten changes a second reach the bar. |
+| A panel hangs or crashes | It is a separate process: shell and bar go on, and `kaiki ui plugin:<name>` ends it. It is not a sandbox: a panel can do what you can. |
 | A plugin misbehaves | `kaiki plugin disable <name>` works without kaikid and the shell; `kaiki deploy rollback` removes it. |
 | The program a button runs is malicious | **Not prevented.** It runs as you. Read the plan. |
 | Someone who can already write your files edits `plugin.json` | **Not prevented.** That is the trust level of `hypr/user.lua` and of your Waybar config. |

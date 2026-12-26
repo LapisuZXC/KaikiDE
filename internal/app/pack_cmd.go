@@ -230,6 +230,9 @@ func formatPackExport(w io.Writer, rep deploy.PackExportReport) {
 		kind = "archive"
 	}
 	_, _ = fmt.Fprintf(w, "Exported pack %s (%s -> %s, modules=%s, files=%d)\n", rep.Name, kind, rep.Output, strings.Join(rep.Modules, ","), rep.Files)
+	for _, note := range rep.Notes {
+		_, _ = fmt.Fprintf(w, "Note: %s\n", note)
+	}
 }
 
 func printPackUsage(w io.Writer) {

@@ -53,6 +53,7 @@ type Plugin struct {
 	Bar         []Button `json:"bar,omitempty"`
 	// Settings are the rows of the manifest; Store.Values has their values.
 	Settings []Setting `json:"settings,omitempty"`
+	Panel    *Panel    `json:"panel,omitempty"`
 }
 
 // Store is the plugins of one user.
@@ -134,11 +135,14 @@ func (s Store) read(e fs.DirEntry, disabled []string) Plugin {
 	dir := filepath.Join(s.Dir, e.Name())
 	p := Plugin{Name: e.Name(), State: StateInvalid, Dir: dir, Manifest: filepath.Join(dir, ManifestName)}
 	m, err := readManifest(e, p.Manifest)
+	if err == nil {
+		err = checkPanelFile(dir, m.Panel)
+	}
 	if err != nil {
 		p.Error = strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		return p
 	}
-	p.Title, p.Description, p.Bar, p.Settings = m.Name, m.Description, m.Bar, m.Settings
+	p.Title, p.Description, p.Bar, p.Settings, p.Panel = m.Name, m.Description, m.Bar, m.Settings, m.Panel
 	p.State = StateEnabled
 	if slices.Contains(disabled, p.Name) {
 		p.State = StateDisabled

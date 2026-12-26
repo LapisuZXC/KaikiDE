@@ -2,8 +2,10 @@ package deploy
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
@@ -29,13 +31,27 @@ func (c *packClaim) leftOut(rep *PackReport) func(module, path string) bool {
 	}
 }
 
+// stays reports a file the pack had and still has after this run.
+func (c *packClaim) stays(f receipt.File, leftOut func(module, path string) bool) bool {
+	return c.written[f.Path] != "" || leftOut(f.Module, f.Path) || c.servesKeptPlugin(f)
+}
+
+// servesKeptPlugin reports a file of a plugin whose manifest stays as the user
+// edited it: that one may name the file, and without it nothing of the plugin
+// would load. It goes once the pack's manifest is taken.
+func (c *packClaim) servesKeptPlugin(f receipt.File) bool {
+	return f.Module == PackModulePlugins && slices.ContainsFunc(c.ops, func(op packOp) bool {
+		return op.keep && op.dst == filepath.Join(filepath.Dir(f.Path), plugin.ManifestName)
+	})
+}
+
 func isBelow(path, dir string) bool {
 	return len(path) > len(dir) && path[:len(dir)] == dir && os.IsPathSeparator(path[len(dir)])
 }
 
 func (s *Service) planDropped(claim *packClaim, old receipt.Receipt, opts PackOptions, rep *PackReport) error {
 	leftOut := claim.leftOut(rep)
-	goes := func(f receipt.File) bool { return claim.written[f.Path] == "" && !leftOut(f.Module, f.Path) }
+	goes := func(f receipt.File) bool { return !claim.stays(f, leftOut) }
 	rem := claim.dropped
 	rem.rec = receipt.Receipt{Name: old.Name, Status: old.Status, Enabled: old.Enabled, CreatedDirs: old.CreatedDirs, ConfigDirs: old.ConfigDirs, ListsRecorded: true}
 	if old.Name == "" {

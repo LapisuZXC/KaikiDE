@@ -140,6 +140,9 @@ func formatPluginRow(w io.Writer, p plugin.Plugin, width int) {
 			_, _ = fmt.Fprintf(w, "%*s  %s: %s\n", width, "", c.what, plugin.CommandLine(c.argv))
 		}
 	}
+	if p.Panel != nil {
+		_, _ = fmt.Fprintf(w, "%*s  panel: %s (%s)\n", width, "", p.Panel.File, panelCommand(p.Name))
+	}
 	if len(p.Settings) > 0 {
 		_, _ = fmt.Fprintf(w, "%*s  settings: %s (kaiki plugin settings %s)\n", width, "", settingTitles(p.Settings), p.Name)
 	}
@@ -362,6 +365,9 @@ func formatPackPlugins(w io.Writer, rep deploy.PackReport) {
 		formatPackPlugin(w, p, install, adds, rep.Disabled)
 		live = live || slices.ContainsFunc(p.Bar, func(b plugin.Button) bool { return b.Stream != nil })
 	}
+	if slices.ContainsFunc(rep.Plugins, func(p deploy.PluginPlan) bool { return p.Panel != nil }) {
+		_, _ = fmt.Fprintln(w, "A panel is code that runs as you, with no sandbox, while its window is open.")
+	}
 	if live {
 		_, _ = fmt.Fprintln(w, "A live bar cell runs its program as you, with no sandbox, all the time the bar is up.")
 	}
@@ -381,6 +387,9 @@ func formatPackPlugin(w io.Writer, p deploy.PluginPlan, install, adds string, pa
 	}
 	for _, row := range p.Settings {
 		_, _ = fmt.Fprintf(w, "  %s setting %s\n", adds, describeSetting(row))
+	}
+	if p.Panel != nil {
+		_, _ = fmt.Fprintf(w, "  %s a panel, running: %s (opened with: %s)\n", adds, plugin.CommandLine(p.PanelFiles), panelCommand(p.Name))
 	}
 	if len(p.Bar) == 0 {
 		_, _ = fmt.Fprintf(w, "  %s nothing to the bar\n", adds)

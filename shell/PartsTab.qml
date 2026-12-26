@@ -453,6 +453,7 @@ SettingsSection {
         kaiki: root.kaiki
         plugin: root.pluginNamed(root.openPlugin)
         onClosed: root.closePlugin()
+        onPanelRequested: Quickshell.execDetached(["kaiki", "ui", "plugin:" + root.openPlugin])
         onTurned: function(on) { root.setPlugin({ enabled: on }, (plugin.title || plugin.name) + (on ? " is on" : " is off")); }
         onChanged: function(values) { root.setPlugin({ values: values }, "Saved"); }
     }

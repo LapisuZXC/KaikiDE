@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 )
 
 // uiRequest is a parsed `kaiki ui` call. Section is set only for the settings hub.
@@ -33,6 +34,13 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if uiPartOff(req, stderr) {
 		// Not a failure: a keybind or a bar cell may still call the panel.
 		return 0
+	}
+	return showUI(ctx, req, stdout, stderr)
+}
+
+func showUI(ctx context.Context, req uiRequest, stdout, stderr io.Writer) int {
+	if name, ok := strings.CutPrefix(req.panel, pluginPanelPrefix); ok {
+		return runUIPluginPanel(ctx, name, req.mode, stderr)
 	}
 	switch req.panel {
 	case "lang":
@@ -80,12 +88,20 @@ func parseUIArgs(args []string, stderr io.Writer) (uiRequest, bool) {
 		printUIUsage(stderr)
 		return uiRequest{}, false
 	}
+	if isPluginPanel(req) {
+		return req, true
+	}
 	if !isValidUIPanel(req.panel) {
 		_, _ = fmt.Fprintf(stderr, "kaiki ui: unknown panel %q\n", req.panel)
 		printUIUsage(stderr)
 		return uiRequest{}, false
 	}
 	return resolveSettingsSection(req, stderr)
+}
+
+func isPluginPanel(req uiRequest) bool {
+	name, ok := strings.CutPrefix(req.panel, pluginPanelPrefix)
+	return ok && req.section == "" && plugin.ValidName(name)
 }
 
 // isValidUIPanel accepts the windows of the parts, the two overlays and the
@@ -129,7 +145,7 @@ func findQuickshellBin() (string, error) {
 }
 
 func printUIUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|settings [section]|theme|keybinds|clip|lang|apps>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|settings [section]|theme|keybinds|clip|lang|apps|plugin:<name>>")
 	_, _ = fmt.Fprintf(w, "Settings sections: %s. `kaiki ui wallpaper` is `kaiki ui settings wallpapers`.\n", strings.Join(uiSettingsSectionIDs(), ", "))
 }
 
