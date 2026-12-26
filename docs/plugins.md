@@ -2,7 +2,7 @@
 
 **A plugin is not sandboxed.** A bar button starts a program with your rights each time you click it, and a live cell runs one as long as the bar is up, exactly like a line in your own Waybar config. KaikiDE does not confine that program; what it does is show you every command before a pack installs it, refuse manifests that could show one thing and run another, and let you switch a plugin off.
 
-A plugin lets an add-on pack put a button on the bar without replacing your `waybar/config.jsonc`. It is a folder with one file:
+A plugin lets an add-on pack put a button on the bar without replacing your `waybar/config.jsonc`. It is a folder with a manifest, and with the files of its window if it has one:
 
 ```text
 ~/.config/kaiki/plugins/<name>/plugin.json
@@ -35,7 +35,7 @@ flowchart LR
 
 | Field | Required | Rules |
 | --- | --- | --- |
-| `api` | yes | `1`, or `2` for `stream` and `settings`. A higher number is listed as `cannot be loaded: needs api N` and skipped. **`api: 2` is experimental:** it may change in a minor release until two real plugins use it. |
+| `api` | yes | `1`, or `2` for `stream`, `settings` and `panel`. A higher number is listed as `cannot be loaded: needs api N` and skipped. **`api: 2` is experimental:** it may change in a minor release until two real plugins use it. |
 | `name` | yes | Shown to people; up to 64 bytes, one line, no padding. |
 | `description` | no | Up to 200 bytes, one line, no padding. |
 | `bar` | no | Up to 8 buttons. |
@@ -75,7 +75,7 @@ Apply this pack? A snapshot is taken first; undo with kaiki deploy rollback. [y/
 - **A plugin folder holds `plugin.json` and, for a plugin with a panel, its `.qml` and `.js` files:** up to 16, each up to 256 KiB, none in a subfolder, all named in the plan. Anything else, or a QML file without a panel, makes the pack invalid: it would be installed without the plan saying what it is for. So do a symlink anywhere under `plugins/`, a folder name that is not a plugin name, a manifest over 64 KiB and more than 16 plugins in one pack.
 - **One invalid plugin makes the whole pack invalid.** Nothing of the pack is applied, so you never agree to a plan that left part out.
 - **Re-applying** replaces the manifest (`It replaces the installed plugin …`), and shows the commands again. A plugin you switched off stays off; a pack never writes `plugins.json`.
-- **Never through a symlink.** If `~/.config/kaiki/plugins`, the plugin's folder or its `plugin.json` is a symlink on your machine, the pack stops.
+- **Never through a symlink.** If `~/.config/kaiki/plugins`, the plugin's folder or a file the pack puts there is a symlink on your machine, the pack stops.
 - **Undo.** The snapshot covers the manifest and the bar file, so `kaiki deploy rollback` removes the plugin and its buttons.
 - `kaiki pack list` shows a pack's plugins (`[plugins: jp-ocr]`), and `kaiki pack export` writes yours back into `plugins/`; such an export is a version 2 pack.
 
@@ -154,7 +154,7 @@ The file's root is an `Item`. KaikiDE draws the card, the title and the close bu
 
 - **A process of its own.** A crash or an endless loop stops this window only. The second `kaiki ui plugin:<name>` ends one that does not answer, after two seconds the hard way.
 - **Drawn without the graphics card,** which keeps it at about 60 MB of its own memory instead of 190. `ShaderEffect` and `MultiEffect` draw nothing.
-- **It closes with its plugin:** when that is switched off or removed. What the panel started ends with the window.
+- **It closes with its plugin:** when that is switched off or removed. What the panel started with `Process` ends with the window; a program started with `Quickshell.execDetached` goes on.
 - **`Esc` closes it.** An item that wants the key, such as a text field, accepts `Keys.onShortcutOverride` first.
 - **A file that does not load** shows its error in the window. `console.log` goes to the terminal `kaiki ui` runs in.
 - **To write one,** edit the file in `~/.config/kaiki/plugins/<name>/` and open the panel again.

@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -56,20 +58,16 @@ func runUIPluginPanel(ctx context.Context, name, mode string, stderr io.Writer) 
 		_, _ = fmt.Fprintln(stderr, "kaiki ui: the panel of a plugin has no terminal version")
 		return 1
 	}
-	p, err := findPanel(pluginStore(), name)
-	if errors.Is(err, plugin.ErrDisabled) {
-		// Not a failure: a keybind may still call the panel.
-		_, _ = fmt.Fprintf(stderr, "kaiki ui: %v\n", err)
+	err := togglePanel(ctx, name, stderr)
+	if err == nil {
 		return 0
 	}
-	if err == nil {
-		err = togglePanel(ctx, p, stderr)
+	_, _ = fmt.Fprintf(stderr, "kaiki ui: %v\n", err)
+	if errors.Is(err, plugin.ErrDisabled) {
+		// Not a failure: a keybind may still call the panel.
+		return 0
 	}
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "kaiki ui: %v\n", err)
-		return 1
-	}
-	return 0
+	return 1
 }
 
 func findPanel(store plugin.Store, name string) (plugin.Plugin, error) {
@@ -87,12 +85,14 @@ func findPanel(store plugin.Store, name string) (plugin.Plugin, error) {
 	return p, nil
 }
 
-func togglePanel(ctx context.Context, p plugin.Plugin, stderr io.Writer) error {
+// togglePanel looks for an open panel first: it can be closed whatever has
+// become of its plugin.
+func togglePanel(ctx context.Context, name string, stderr io.Writer) error {
 	dir := os.Getenv("XDG_RUNTIME_DIR")
 	if dir == "" {
 		return errNoRuntimeDir
 	}
-	path := filepath.Join(dir, "kaiki-panel-"+p.Name+".lock")
+	path := filepath.Join(dir, "kaiki-panel-"+name+".lock")
 	lock, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // G304: the user's runtime directory and a validated name.
 	if err != nil {
 		return err
@@ -106,6 +106,10 @@ func togglePanel(ctx context.Context, p plugin.Plugin, stderr io.Writer) error {
 		return err
 	}
 	if err := lock.Truncate(0); err != nil {
+		return err
+	}
+	p, err := findPanel(pluginStore(), name)
+	if err != nil {
 		return err
 	}
 	if _, err := lock.WriteAt([]byte(strconv.Itoa(os.Getpid())), 0); err != nil {
@@ -185,8 +189,7 @@ func showPanel(ctx context.Context, p plugin.Plugin, stderr io.Writer) error {
 // closeWithPlugin calls stop once the plugin is off, gone or without a panel.
 func closeWithPlugin(ctx context.Context, store plugin.Store, name string, stop func()) {
 	check := func() {
-		_, err := findPanel(store, name)
-		if errors.Is(err, plugin.ErrDisabled) || errors.Is(err, plugin.ErrNotFound) || errors.Is(err, errNoPanel) {
+		if panelEnds(store, name) {
 			stop()
 		}
 	}
@@ -204,6 +207,24 @@ func closeWithPlugin(ctx context.Context, store plugin.Store, name string, stop 
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// panelEnds is false for a manifest or a plugins.json that cannot be read now:
+// an editor may be halfway through saving it.
+func panelEnds(store plugin.Store, name string) bool {
+	p, err := findPanel(store, name)
+	if errors.Is(err, plugin.ErrDisabled) || errors.Is(err, plugin.ErrNotFound) || errors.Is(err, errNoPanel) {
+		return true
+	}
+	if !errors.Is(err, plugin.ErrInvalid) {
+		return false
+	}
+	// What a removed pack leaves behind, a file of the user's, is no plugin.
+	if _, err := os.Stat(p.Manifest); errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	disabled, err := store.Disabled()
+	return err == nil && slices.Contains(disabled, name)
 }
 
 // pluginHost finds the host file in the folder qs -c kaiki takes the shell from.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -360,4 +361,26 @@ func (s *Service) exportPluginEntries() []packExportEntry {
 		}
 	}
 	return entries
+}
+
+// strangePluginFiles names what an earlier export, or the user, left in the
+// folder of an exported plugin: whoever installs the pack would get it too.
+func strangePluginFiles(out string, exported []string) []string {
+	var notes []string
+	for _, manifest := range exported {
+		dir := path.Dir(manifest)
+		if path.Dir(dir) != packPluginsDir || path.Base(manifest) != plugin.ManifestName {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(out, filepath.FromSlash(dir)))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if rel := path.Join(dir, e.Name()); !slices.Contains(exported, rel) {
+				notes = append(notes, fmt.Sprintf("%s was there before and is not part of the plugin; delete it before you share the pack", rel))
+			}
+		}
+	}
+	return notes
 }

@@ -73,7 +73,16 @@ func buildPackExportReport(absOut, name string, archive bool, modules []string, 
 		paths[i] = e.relPath
 	}
 	slices.Sort(paths)
+	var notes []string
+	if !archive {
+		// What stands in the folder beside the export is the user's to delete.
+		if _, err := packPlugins(absOut); err != nil {
+			notes = append(notes, fmt.Sprintf("the pack does not apply as it is: %v", err))
+		}
+		notes = append(notes, strangePluginFiles(absOut, paths)...)
+	}
 	return PackExportReport{
+		Notes:   notes,
 		Output:  absOut,
 		Name:    name,
 		Archive: archive,

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
@@ -455,8 +456,8 @@ type InstalledPack struct {
 func receiptPlugins(r receipt.Receipt) []string {
 	var names []string
 	for _, f := range r.Files {
-		if name := filepath.Base(filepath.Dir(f.Path)); f.Module == PackModulePlugins && !slices.Contains(names, name) {
-			names = append(names, name)
+		if f.Module == PackModulePlugins && filepath.Base(f.Path) == plugin.ManifestName {
+			names = append(names, filepath.Base(filepath.Dir(f.Path)))
 		}
 	}
 	return names

@@ -79,7 +79,17 @@ func TestPluginPanelGetsItsRequestAndEndsWithItsWindow(t *testing.T) {
 // Whatever happens to a plugin, its window goes, and so does what it started.
 func TestPluginPanelClosesWithItsPlugin(t *testing.T) {
 	for name, end := range map[string]func(t *testing.T, cfg string){
-		"off":  func(t *testing.T, _ string) { t.Helper(); _, _, _ = runPluginCLI(t, "disable", "ocr") },
+		"off": func(t *testing.T, _ string) { t.Helper(); _, _, _ = runPluginCLI(t, "disable", "ocr") },
+		"left over": func(t *testing.T, cfg string) {
+			t.Helper()
+			mustWriteAppFile(t, filepath.Join(cfg, "plugins", "ocr", "Panel.qml~"), "mine")
+			_ = os.Remove(filepath.Join(cfg, "plugins", "ocr", "plugin.json"))
+		},
+		"off and broken": func(t *testing.T, cfg string) {
+			t.Helper()
+			mustWriteAppFile(t, filepath.Join(cfg, "plugins", "ocr", "plugin.json"), "{")
+			_, _, _ = runPluginCLI(t, "disable", "ocr")
+		},
 		"gone": func(t *testing.T, cfg string) { t.Helper(); _ = os.RemoveAll(filepath.Join(cfg, "plugins")) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -135,9 +145,9 @@ func TestPluginPanelRefusals(t *testing.T) {
 }
 
 // The second call comes from another process, as from a key. It closes a panel
-// that does not answer too.
+// that does not answer too, even while its manifest cannot be read.
 func TestPluginPanelSecondCallCloses(t *testing.T) {
-	panelHome(t, `trap '' TERM; echo up > "$XDG_RUNTIME_DIR/up"; while :; do sleep 0.1; done`)
+	cfg := panelHome(t, `trap '' TERM; echo up > "$XDG_RUNTIME_DIR/up"; while :; do sleep 0.1; done`)
 	first := panelProcess(t)
 	run := os.Getenv("XDG_RUNTIME_DIR")
 	if err := first.Start(); err != nil {
@@ -145,6 +155,7 @@ func TestPluginPanelSecondCallCloses(t *testing.T) {
 	}
 	up := filepath.Join(run, "up")
 	eventually(t, "the panel", func() bool { _, err := os.Stat(up); return err == nil }) //nolint:gosec // G703: the test's own folder.
+	mustWriteAppFile(t, filepath.Join(cfg, "plugins", "ocr", "plugin.json"), "{")
 	if code := app.RunCLI(context.Background(), []string{"ui", "plugin:ocr"}, &lineBuffer{}, os.Stderr); code != 0 {
 		t.Errorf("the second call: %d", code)
 	}

@@ -52,6 +52,7 @@ Rectangle {
                 }
 
                 Text {
+                    textFormat: Text.PlainText
                     text: card.title
                     color: card.kaiki.fg0
                     font.family: card.kaiki.fontUI

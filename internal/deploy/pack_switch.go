@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
 
@@ -242,9 +243,11 @@ func isHyprUserFile(path string) bool {
 	return filepath.Ext(path) == ".lua" && filepath.Base(filepath.Dir(path)) == hyprUserDir
 }
 
-// pluginOf is the plugin a file of the plugins module belongs to.
+// pluginOf is the plugin whose manifest the file is. A plugin goes with that one
+// file: when another pack takes it over, a panel file only the first pack had
+// stays with the first, which then has no say in whether the plugin is on.
 func (s *Service) pluginOf(f receipt.File) string {
-	if f.Module != PackModulePlugins {
+	if f.Module != PackModulePlugins || filepath.Base(f.Path) != plugin.ManifestName {
 		return ""
 	}
 	return filepath.Base(filepath.Dir(f.Path))
@@ -268,7 +271,7 @@ func (s *Service) planPluginSwitch(sw *packSwitch) error {
 }
 
 func (sw *packSwitch) addPlugin(f *receipt.File, name string, isOff bool) {
-	if ((sw.on && f.Off && isOff) || (!sw.on && !isOff)) && !slices.Contains(sw.plugins, name) {
+	if (sw.on && f.Off && isOff) || (!sw.on && !isOff) {
 		sw.plugins = append(sw.plugins, name)
 	}
 	f.Off = !sw.on && (f.Off || !isOff)

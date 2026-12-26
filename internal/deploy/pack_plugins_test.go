@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 )
 
 const ocrPlugin = `{"api": 1, "name": "Japanese OCR", "description": "Screen OCR to clipboard",
@@ -457,4 +458,120 @@ func TestPackPluginWithAPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMissing(t, dir)
+}
+
+const panelPlugin = `{"api": 2, "name": "OCR", "panel": {"file": "Panel.qml"}}`
+
+func ocrState(t *testing.T, cfg string) string {
+	t.Helper()
+	p, err := plugin.NewStore(filepath.Join(cfg, "kaiki")).Find("ocr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(p.State) + p.Error
+}
+
+// The user's manifest stays, and with it the file it names.
+func TestUpgradeKeepsThePanelOfAnEditedManifest(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	dir := filepath.Join(cfg, "kaiki", "plugins", "ocr")
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "jp", map[string]string{"plugins/ocr/plugin.json": panelPlugin, "plugins/ocr/Panel.qml": "one"})})
+	mustWriteFile(t, filepath.Join(dir, "plugin.json"), `{"api": 2, "name": "Mine", "panel": {"file": "Panel.qml", "width": 900}}`)
+	next := v2Pack(t, "jp", map[string]string{"plugins/ocr/plugin.json": `{"api": 2, "name": "OCR", "panel": {"file": "Main.qml"}}`, "plugins/ocr/Main.qml": "two"})
+	applyPack(t, svc, deploy.PackOptions{Path: next})
+	if got := ocrState(t, cfg); got != "enabled" {
+		t.Errorf("with the user's manifest: %s", got)
+	}
+	applyPack(t, svc, deploy.PackOptions{Path: next, ReplaceEdited: []string{deploy.ReplaceAllEdited}})
+	if got := ocrState(t, cfg); got != "enabled" {
+		t.Errorf("with the pack's manifest: %s", got)
+	}
+	assertMissing(t, filepath.Join(dir, "Panel.qml"))
+}
+
+// A pack that lost a plugin to another keeps the files only it had, and no say
+// in whether the plugin is on.
+func TestPackThatLostAPluginDoesNotSwitchIt(t *testing.T) {
+	t.Parallel()
+	first := map[string]string{"plugins/ocr/plugin.json": panelPlugin, "plugins/ocr/Panel.qml": "a", "plugins/ocr/Helper.qml": "a"}
+	second := map[string]string{"plugins/ocr/plugin.json": panelPlugin, "plugins/ocr/Panel.qml": "b"}
+	sw := func(t *testing.T, svc *deploy.Service, on bool) {
+		t.Helper()
+		if _, err := svc.SwitchPack(t.Context(), deploy.SwitchOptions{Name: "pa", On: on}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("disable", func(t *testing.T) {
+		t.Parallel()
+		svc, cfg := packV2Home(t)
+		applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pa", first)})
+		applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pb", second), TakeOver: true})
+		sw(t, svc, false)
+		if got := ocrState(t, cfg); got != "enabled" {
+			t.Errorf("the other pack's plugin is %s", got)
+		}
+	})
+	for _, how := range []string{"enable", "remove"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			svc, cfg := packV2Home(t)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pa", first)})
+			sw(t, svc, false)
+			applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "pb", second), TakeOver: true})
+			if err := plugin.NewStore(filepath.Join(cfg, "kaiki")).Switch(nil, []string{"ocr"}); err != nil {
+				t.Fatal(err)
+			}
+			if how == "enable" {
+				sw(t, svc, true)
+			} else if _, err := svc.RemovePack(t.Context(), deploy.RemoveOptions{Name: "pa"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := ocrState(t, cfg); got != "disabled" {
+				t.Errorf("the plugin the user switched off is %s", got)
+			}
+		})
+	}
+}
+
+func TestExportNamesWhatAnEarlierOneLeft(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	dir, out := filepath.Join(cfg, "kaiki", "plugins", "ocr"), filepath.Join(t.TempDir(), "mine")
+	mustWriteFile(t, filepath.Join(dir, "plugin.json"), panelPlugin)
+	mustWriteFile(t, filepath.Join(dir, "Panel.qml"), "Item {}")
+	mustWriteFile(t, filepath.Join(out, "plugins", "ocr", "Helper.qml"), "old")
+	rep, err := svc.ExportPack(t.Context(), deploy.PackExportOptions{Output: out})
+	if err != nil || len(rep.Notes) != 1 || !strings.Contains(rep.Notes[0], "plugins/ocr/Helper.qml") {
+		t.Errorf("notes = %q, %v", rep.Notes, err)
+	}
+	mustWriteFile(t, filepath.Join(dir, "plugin.json"), ocrPlugin)
+	rep, err = svc.ExportPack(t.Context(), deploy.PackExportOptions{Output: out})
+	if err != nil || len(rep.Notes) != 3 || !strings.Contains(rep.Notes[0], "does not apply") {
+		t.Errorf("notes = %q, %v", rep.Notes, err)
+	}
+}
+
+func TestRollbackOfAPluginWithAPanel(t *testing.T) {
+	t.Parallel()
+	svc, cfg := packV2Home(t)
+	files := map[string]string{"plugins/ocr/plugin.json": panelPlugin, "plugins/ocr/Panel.qml": "one", "plugins/ocr/Aside.qml": "one"}
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "jp", files)})
+	dir := filepath.Join(cfg, "kaiki", "plugins", "ocr")
+	applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "jp", map[string]string{
+		"plugins/ocr/plugin.json": `{"api": 2, "name": "OCR", "panel": {"file": "Main.qml"}}`, "plugins/ocr/Main.qml": "two",
+	})})
+	assertMissing(t, filepath.Join(dir, "Panel.qml"))
+	if _, err := svc.Rollback(t.Context(), deploy.RollbackOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ocrState(t, cfg); got != "enabled" {
+		t.Errorf("after the rollback: %s", got)
+	}
+	for _, name := range []string{"Panel.qml", "Aside.qml"} {
+		if got := readStr(t, filepath.Join(dir, name)); got != "one" {
+			t.Errorf("%s = %q", name, got)
+		}
+	}
+	assertMissing(t, filepath.Join(dir, "Main.qml"))
 }

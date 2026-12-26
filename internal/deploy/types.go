@@ -310,6 +310,7 @@ type PackExportReport struct {
 	Modules []string `json:"modules"`
 	Files   int      `json:"files"`
 	Paths   []string `json:"paths,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
 }
 
 // PackModuleSpec configures one module inside pack.json.
