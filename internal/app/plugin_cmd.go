@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
@@ -20,11 +22,16 @@ import (
 
 const pluginUsage = `Usage: kaiki plugin [--json] list
        kaiki plugin enable|disable [--dry-run] <name>
+       kaiki plugin [--json] settings <name>
+       kaiki plugin set [--dry-run] <name> <setting>=<value>...
+       kaiki plugin reset [--dry-run] <name> [<setting>...]
        kaiki plugin run <name> <button>
+       kaiki plugin stream <name> <button>
 
 A plugin is a folder of ~/.config/kaiki/plugins that a config pack installed
 (kaiki pack apply); it adds buttons to the bar. run is what a button's click
-calls: it starts the program the plugin's manifest names, without a shell.`
+calls: it starts the program the plugin's manifest names, without a shell.
+stream is what the bar runs for a live cell.`
 
 func pluginStore() plugin.Store {
 	return plugin.NewStore(kaikiDirs().Config)
@@ -38,14 +45,15 @@ func waybarConfigPath() string {
 // returns: every plugin folder with its state, and whether the bar shows
 // their buttons.
 type pluginListing struct {
-	Plugins []plugin.Plugin `json:"plugins"`
+	Plugins []pluginView `json:"plugins"`
 	// Bar is "ready", "not-included" (the Waybar config lacks the include
 	// or the group) or "no-config".
 	Bar string `json:"bar"`
 }
 
 func listPlugins() (pluginListing, error) {
-	plugins, err := pluginStore().List()
+	store := pluginStore()
+	plugins, err := store.List()
 	if err != nil {
 		return pluginListing{}, err
 	}
@@ -57,7 +65,7 @@ func listPlugins() (pluginListing, error) {
 		bar = "not-included"
 	case plugin.BarNoConfig:
 	}
-	return pluginListing{Plugins: plugins, Bar: bar}, nil
+	return pluginListing{Plugins: viewPlugins(store, plugins), Bar: bar}, nil
 }
 
 func runPlugin(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -70,7 +78,13 @@ func runPlugin(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	case "list":
 		return runPluginList(args[1:], asJSON, stdout, stderr)
 	case "enable", "disable":
-		return runPluginSwitch(args[0] == "enable", args[1:], stdout, stderr)
+		return runPluginSwitch(ctx, args[0] == "enable", args[1:], stdout, stderr)
+	case "settings":
+		return runPluginSettings(args[1:], asJSON, stdout, stderr)
+	case "set", "reset":
+		return runPluginSet(ctx, args[0] == "reset", args[1:], stdout, stderr)
+	case "stream":
+		return runPluginStream(ctx, args[1:], stdout, stderr)
 	case "run":
 		return runPluginRun(ctx, args[1:], stdout, stderr)
 	default:
@@ -101,17 +115,7 @@ func formatPluginList(w io.Writer, listing pluginListing) {
 	}
 	buttons := 0
 	for _, p := range listing.Plugins {
-		about := p.Title
-		if p.Description != "" {
-			about += ": " + p.Description
-		}
-		if p.State == plugin.StateInvalid {
-			about = "cannot be loaded: " + p.Error
-		}
-		_, _ = fmt.Fprintf(w, "%-*s  %-8s  %s\n", width, p.Name, p.State, about)
-		for _, b := range p.Bar {
-			_, _ = fmt.Fprintf(w, "%*s  bar button %s: %s\n", width, "", describeButton(b), plugin.CommandLine(b.Run))
-		}
+		formatPluginRow(w, p.Plugin, width)
 		if p.State == plugin.StateEnabled {
 			buttons += len(p.Bar)
 		}
@@ -119,6 +123,25 @@ func formatPluginList(w io.Writer, listing pluginListing) {
 	if listing.Bar == "not-included" && buttons > 0 {
 		_, _ = fmt.Fprintf(w, "Note: %s does not show plugin buttons: add \"include\": [\"~/.config/kaiki/generated/%s\"] and \"%s\" to a modules list (docs/plugins.md)\n",
 			waybarConfigPath(), plugin.BarFileName, plugin.BarGroup)
+	}
+}
+
+func formatPluginRow(w io.Writer, p plugin.Plugin, width int) {
+	about := p.Title
+	if p.Description != "" {
+		about += ": " + p.Description
+	}
+	if p.State == plugin.StateInvalid {
+		about = "cannot be loaded: " + p.Error
+	}
+	_, _ = fmt.Fprintf(w, "%-*s  %-8s  %s\n", width, p.Name, p.State, about)
+	for _, b := range p.Bar {
+		for _, c := range cellPrograms(b) {
+			_, _ = fmt.Fprintf(w, "%*s  %s: %s\n", width, "", c.what, plugin.CommandLine(c.argv))
+		}
+	}
+	if len(p.Settings) > 0 {
+		_, _ = fmt.Fprintf(w, "%*s  settings: %s (kaiki plugin settings %s)\n", width, "", settingTitles(p.Settings), p.Name)
 	}
 }
 
@@ -132,7 +155,35 @@ func describeButton(b plugin.Button) string {
 	return fmt.Sprintf("%s %q [%s]", b.ID, b.Tooltip, b.Icon)
 }
 
-func runPluginSwitch(on bool, args []string, stdout, stderr io.Writer) int {
+// cellProgram is one program of a bar cell and what starts it.
+type cellProgram struct {
+	what string
+	argv []string
+}
+
+// cellPrograms are the programs of a bar cell, the live one first: it needs no
+// click. The two of one cell stay two lines, so neither hides the other.
+func cellPrograms(b plugin.Button) []cellProgram {
+	name := describeButton(b)
+	if b.Stream == nil {
+		return []cellProgram{{"bar button " + name, b.Run}}
+	}
+	programs := []cellProgram{{"live bar cell " + name, b.Stream}}
+	if b.Run != nil {
+		programs = append(programs, cellProgram{"a click on " + b.ID, b.Run})
+	}
+	return programs
+}
+
+func settingTitles(rows []plugin.Setting) string {
+	titles := make([]string, 0, len(rows))
+	for _, row := range rows {
+		titles = append(titles, strconv.Quote(row.Title))
+	}
+	return strings.Join(titles, ", ")
+}
+
+func runPluginSwitch(ctx context.Context, on bool, args []string, stdout, stderr io.Writer) int {
 	verb, state := "disable", "disabled"
 	if on {
 		verb, state = "enable", "enabled"
@@ -147,18 +198,15 @@ func runPluginSwitch(on bool, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "Usage: kaiki plugin %s [--dry-run] <name>\n", verb)
 		return 2
 	}
-	name, store := fs.Arg(0), pluginStore()
+	name := fs.Arg(0)
 	if *dryRun {
-		if _, err := store.Find(name); err != nil {
+		if _, err := pluginStore().Find(name); err != nil {
 			return pluginError(stderr, err)
 		}
 		_, _ = fmt.Fprintf(stdout, "Dry-run: %s would be %s\n", name, state)
 		return 0
 	}
-	if err := store.SetEnabled(name, on); err != nil {
-		return pluginError(stderr, err)
-	}
-	if err := syncPluginBar(); err != nil {
+	if err := switchPlugin(ctx, name, on); err != nil {
 		return pluginError(stderr, err)
 	}
 	_, _ = fmt.Fprintf(stdout, "%s is %s\n", name, state)
@@ -175,11 +223,16 @@ func runPluginRun(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		_, _ = fmt.Fprintln(stderr, "Usage: kaiki plugin run <name> <button>")
 		return 2
 	}
-	argv, err := pluginStore().Command(args[0], args[1])
+	store := pluginStore()
+	p, cell, err := store.Cell(args[0], args[1])
+	if err == nil && cell.Run == nil {
+		err = fmt.Errorf("%w: bar cell %q of %s does nothing on a click", plugin.ErrNotFound, args[1], args[0])
+	}
 	if err != nil {
 		return pluginError(stderr, err)
 	}
-	if err := startPluginProgram(ctx, argv, stdout, stderr); err != nil {
+	argv := cell.Run
+	if err := startPluginProgram(ctx, argv, pluginEnviron(store, p, stderr), stdout, stderr); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki plugin: %s: %v\n", plugin.CommandLine(argv), err)
 		return 1
 	}
@@ -193,10 +246,11 @@ func runPluginRun(ctx context.Context, args []string, stdout, stderr io.Writer) 
 // So the program gets a session of its own, is not tied to this process's
 // context (the same SIGTERM cancels it) and is not waited for. It starts in
 // the home directory: the bar's own directory depends on how it was started.
-func startPluginProgram(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
+func startPluginProgram(ctx context.Context, argv, env []string, stdout, stderr io.Writer) error {
 	//nolint:gosec // G204: this is the feature. The argument list is the one the user agreed to in the plan of kaiki pack apply, validated by plugin.Parse, and no shell reads it.
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Env = env
 	if home, err := os.UserHomeDir(); err == nil {
 		cmd.Dir = home
 	}
@@ -282,24 +336,38 @@ func formatPackPlugins(w io.Writer, rep deploy.PackReport) {
 	if rep.DryRun {
 		install, adds = "Would install", "adds"
 	}
+	live := false
 	for _, p := range rep.Plugins {
-		line := fmt.Sprintf("%s plugin %s %q", install, p.Name, p.Title)
-		if p.Description != "" {
-			line += ": " + p.Description
-		}
-		_, _ = fmt.Fprintln(w, line)
-		for _, b := range p.Bar {
-			_, _ = fmt.Fprintf(w, "  %s bar button %s, running: %s\n", adds, describeButton(b), plugin.CommandLine(b.Run))
-		}
-		if len(p.Bar) == 0 {
-			_, _ = fmt.Fprintf(w, "  %s nothing to the bar\n", adds)
-		}
-		if p.Replaces {
-			_, _ = fmt.Fprintf(w, "  It replaces the installed plugin %s.\n", p.Name)
-		}
-		if p.Disabled {
-			_, _ = fmt.Fprintln(w, "  "+pluginStaysOff(p.Name, rep.Disabled))
-		}
+		formatPackPlugin(w, p, install, adds, rep.Disabled)
+		live = live || slices.ContainsFunc(p.Bar, func(b plugin.Button) bool { return b.Stream != nil })
+	}
+	if live {
+		_, _ = fmt.Fprintln(w, "A live bar cell runs its program as you, with no sandbox, all the time the bar is up.")
 	}
 	_, _ = fmt.Fprintln(w, "A bar button runs its program as you, with no sandbox, each time you click it. Switch a plugin off with: kaiki plugin disable <name>")
+}
+
+func formatPackPlugin(w io.Writer, p deploy.PluginPlan, install, adds string, packOff bool) {
+	line := fmt.Sprintf("%s plugin %s %q", install, p.Name, p.Title)
+	if p.Description != "" {
+		line += ": " + p.Description
+	}
+	_, _ = fmt.Fprintln(w, line)
+	for _, b := range p.Bar {
+		for _, c := range cellPrograms(b) {
+			_, _ = fmt.Fprintf(w, "  %s %s, running: %s\n", adds, c.what, plugin.CommandLine(c.argv))
+		}
+	}
+	if len(p.Settings) > 0 {
+		_, _ = fmt.Fprintf(w, "  %s settings: %s\n", adds, settingTitles(p.Settings))
+	}
+	if len(p.Bar) == 0 {
+		_, _ = fmt.Fprintf(w, "  %s nothing to the bar\n", adds)
+	}
+	if p.Replaces {
+		_, _ = fmt.Fprintf(w, "  It replaces the installed plugin %s.\n", p.Name)
+	}
+	if p.Disabled {
+		_, _ = fmt.Fprintln(w, "  "+pluginStaysOff(p.Name, packOff))
+	}
 }

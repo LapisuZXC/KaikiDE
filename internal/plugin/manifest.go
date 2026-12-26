@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	// API is the manifest contract this KaikiDE reads.
-	API = 1
+	// API is the newest manifest contract this KaikiDE reads; it reads every
+	// one from 1 up to it. 2 is experimental: live cells and settings.
+	API = 2
 	// ManifestName is the one file a plugin folder must hold.
 	ManifestName = "plugin.json"
 	// MaxManifestBytes bounds what is read into memory from a plugin folder.
@@ -48,8 +49,12 @@ type Button struct {
 	ID      string `json:"id"`
 	Icon    string `json:"icon"`
 	Tooltip string `json:"tooltip,omitempty"`
-	// Run is an argument list, started without a shell.
-	Run []string `json:"run"`
+	// Run is what a click starts: an argument list, without a shell. A live
+	// cell may have none.
+	Run []string `json:"run,omitempty"`
+	// Stream is a program that runs as long as the bar does and prints what
+	// the cell shows, one line per change (api 2).
+	Stream []string `json:"stream,omitempty"`
 }
 
 // Manifest is a validated plugin.json.
@@ -58,6 +63,8 @@ type Manifest struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
 	Bar         []Button `json:"bar,omitempty"`
+	// Settings are the rows the settings hub draws for the plugin (api 2).
+	Settings []Setting `json:"settings,omitempty"`
 }
 
 // ValidName reports whether name can be a plugin folder or a button id: one
@@ -102,11 +109,11 @@ func Parse(raw []byte) (Manifest, error) {
 	m := wire.Manifest
 	switch {
 	case m.API < 1:
-		return Manifest{}, fmt.Errorf("%w: \"api\" is required (this KaikiDE reads api %d)", ErrInvalid, API)
-	case m.API != API:
-		return Manifest{}, fmt.Errorf("%w: needs api %d; this KaikiDE reads api %d", ErrInvalid, m.API, API)
+		return Manifest{}, fmt.Errorf("%w: \"api\" is required (this KaikiDE reads api 1 to %d)", ErrInvalid, API)
+	case m.API > API:
+		return Manifest{}, fmt.Errorf("%w: needs api %d; this KaikiDE reads api 1 to %d", ErrInvalid, m.API, API)
 	case wire.HubTab != nil:
-		return Manifest{}, fmt.Errorf("%w: \"hub_tab\" is not supported by this KaikiDE: a plugin adds bar buttons only", ErrInvalid)
+		return Manifest{}, fmt.Errorf("%w: \"hub_tab\" is not supported by this KaikiDE: a plugin adds bar cells, and settings as data", ErrInvalid)
 	}
 	if err := validateManifest(m); err != nil {
 		return Manifest{}, err
@@ -124,6 +131,16 @@ func validateManifest(m Manifest) error {
 	if err := checkLabel("description", m.Description, maxDescLen, ""); err != nil {
 		return err
 	}
+	if err := validateBar(m); err != nil {
+		return err
+	}
+	if m.API < 2 && m.Settings != nil {
+		return fmt.Errorf("%w: \"settings\" needs api 2", ErrInvalid)
+	}
+	return validateSettings(m.Settings)
+}
+
+func validateBar(m Manifest) error {
 	if len(m.Bar) > maxButtons {
 		return fmt.Errorf("%w: more than %d bar buttons", ErrInvalid, maxButtons)
 	}
@@ -131,6 +148,9 @@ func validateManifest(m Manifest) error {
 	for _, b := range m.Bar {
 		if err := validateButton(b); err != nil {
 			return err
+		}
+		if m.API < 2 && b.Stream != nil {
+			return fmt.Errorf("%w: bar button %s: \"stream\" needs api 2", ErrInvalid, b.ID)
 		}
 		if seen[b.ID] {
 			return fmt.Errorf("%w: bar button id %q is used twice", ErrInvalid, b.ID)
@@ -150,6 +170,11 @@ func validateButton(b Button) error {
 	}
 	if err := checkLabel(where+"tooltip", b.Tooltip, maxTooltipLen, waybarSpecial); err != nil {
 		return err
+	}
+	if b.Stream != nil {
+		if err := checkRun(where+"stream", b.Stream); err != nil || b.Run == nil {
+			return err
+		}
 	}
 	return checkRun(where+"run", b.Run)
 }

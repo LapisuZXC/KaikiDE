@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 )
 
 func (s *Service) hyprGeneratedPath() string {
@@ -26,7 +27,7 @@ func (s *Service) featureStore() feature.Store {
 // features.json that does not parse leaves the last choice in force.
 func (s *Service) renderHypr() []byte {
 	off, _ := s.featureStore().InForce()
-	return []byte(renderHyprKaikiLua(off))
+	return []byte(renderHyprKaikiLua(append(offLines(off), s.offPluginLines()...)))
 }
 
 // SyncHypr brings the generated Hyprland file in line with the parts that are
@@ -47,23 +48,46 @@ func (s *Service) SyncHypr() (bool, error) {
 	return true, writeAtomic(s.hyprGeneratedPath(), want, 0o644)
 }
 
-// renderBindFilter is the Lua that skips the binds of the parts in off. The
+// offLines are the commands of the parts in off.
+func offLines(off []feature.ID) [][]string {
+	var lines [][]string
+	for _, part := range feature.All() {
+		if slices.Contains(off, part.ID) {
+			lines = append(lines, part.CommandLines()...)
+		}
+	}
+	return lines
+}
+
+// offPluginLines are the clicks of the plugins that are switched off: a pack
+// may put the same on a key. A plugins.json that does not parse takes no bind;
+// the command itself refuses then.
+func (s *Service) offPluginLines() [][]string {
+	names, err := s.pluginStore().Disabled()
+	if err != nil {
+		return nil
+	}
+	var lines [][]string
+	for _, name := range names {
+		if plugin.ValidName(name) {
+			lines = append(lines, []string{"plugin", "run", name})
+		}
+	}
+	return lines
+}
+
+// renderBindFilter is the Lua that skips the binds that run a command in off. The
 // file loads before every bind file, so a bind is skipped wherever it stands
 // and whatever key it was moved to, and no file of the user's changes. A bind
 // that runs a Lua function is not recognised and stays.
-func renderBindFilter(off []feature.ID) string {
+func renderBindFilter(off [][]string) string {
 	var lines []string
-	for _, part := range feature.All() {
-		if !slices.Contains(off, part.ID) {
-			continue
+	for _, args := range off {
+		quoted := make([]string, 0, len(args))
+		for _, arg := range args {
+			quoted = append(quoted, strconv.Quote(arg))
 		}
-		for _, args := range part.CommandLines() {
-			quoted := make([]string, 0, len(args))
-			for _, arg := range args {
-				quoted = append(quoted, strconv.Quote(arg))
-			}
-			lines = append(lines, "\t{ "+strings.Join(quoted, ", ")+" },\n")
-		}
+		lines = append(lines, "\t{ "+strings.Join(quoted, ", ")+" },\n")
 	}
 	return fmt.Sprintf(bindFilterLua, strings.Join(lines, ""))
 }
@@ -71,7 +95,7 @@ func renderBindFilter(off []feature.ID) string {
 // bindFilterLua follows feature.Part.Runs. It puts the real functions back
 // first, so a Lua state that outlives a reload never filters twice.
 const bindFilterLua = `
--- The parts of KaikiDE that are switched off (kaiki feature list): a bind that
+-- The parts and plugins that are switched off (kaiki feature list, kaiki plugin list): a bind that
 -- only runs one of these commands is skipped, and its key stays free.
 local kaiki_off = {
 %s}

@@ -227,6 +227,10 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 
 Only what is off is listed, so a part that is new in a later version starts on. Names and keys KaikiDE does not know are kept. kaikid follows the file; while it does not parse, the last choice that could be read stays in force (kept in `~/.local/state/kaiki/features.json`), over a restart too, and `kaiki feature list` says why.
 
+## `plugins.json` and `plugin-settings/`
+
+`plugins.json` lists the plugins that are off (`kaiki plugin enable|disable <name>`), and `plugin-settings/<name>.json` holds what you changed in the settings of one plugin (`kaiki plugin set|reset <name>`). The settings hub writes both, under **Parts**. See [`plugins.md`](plugins.md#settings).
+
 ## `targets.json`
 
 Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)). Edited by hand, but for `font_apps` and the switches `learnharness` and `telegram-restart`, which the settings hub sets too; [`examples/targets.json`](examples/targets.json) is a complete file.

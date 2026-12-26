@@ -149,6 +149,18 @@ What `kaiki pack list`, `enable`, `disable` and `remove` do ([`deploy.md`](deplo
 - **A run takes its time and is not cut short** when its client goes. It waits for another `kaiki` command that changes packs, and rebuilds the font cache when fonts changed (30 seconds at most; after that a note in the report says how to finish it). Neither holds up any other call: a theme switch or a write of a theme's settings waits only while the files change. Calls on one connection are answered in order, so use one of its own for these two.
 - **A theme switched to while a run waited** can be one the run removes. That was not in the plan, so the answer is `-32004`.
 
+## Plugins
+
+```json
+{"jsonrpc":"2.0","id":16,"method":"v1/plugins.list"}
+{"jsonrpc":"2.0","id":17,"method":"v1/plugins.set","params":{"name":"screen-ocr","values":{"language":"eng","history":null}}}
+{"jsonrpc":"2.0","id":18,"method":"v1/plugins.set","params":{"name":"screen-ocr","enabled":false}}
+```
+
+- **`v1/plugins.list`** takes no parameters and returns `{plugins: [...], bar}` ([`plugins.md`](plugins.md)). Beside the fields of the manifest a plugin has `state`; `values`, every setting with the value its programs get; `changed`, the settings that are not at their default; `settings_error`, when the user's values cannot be read and the defaults are in force; and `programs`, a printable line for each program it runs. `v1/packs.get` names the plugins a pack brought in `plugins`.
+- **`v1/plugins.set`** takes `name` with `enabled`, `values` or both, and returns what `v1/plugins.list` does. `values` is a patch: `null` takes a setting back to its default, and one value that does not fit refuses all of them. It publishes `packs` / `changed`.
+- **Errors:** `-32001` for a plugin that is not installed, `-32002` for one that cannot be loaded, `-32602` for a setting or a value it does not have.
+
 ## Built-in parts
 
 ```json

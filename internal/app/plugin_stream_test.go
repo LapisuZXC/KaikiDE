@@ -1,0 +1,201 @@
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/LapisuZXC/KaikiDE/internal/app"
+)
+
+// lineBuffer is a bar that reads: what a stream wrote so far.
+type lineBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lineBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lineBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// livePlugin installs a plugin whose live cell runs script, with one setting,
+// in an empty config, and returns the config folder of kaiki.
+func livePlugin(t *testing.T, script string) string {
+	t.Helper()
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	bin := filepath.Join(t.TempDir(), "feed")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+script), 0o700); err != nil { //nolint:gosec // G306: the test runs it.
+		t.Fatal(err)
+	}
+	mustWriteAppFile(t, filepath.Join(cfg, "kaiki", "plugins", "ocr", "plugin.json"), `{"api": 2, "name": "OCR",
+ "bar": [{"id": "last", "icon": "X", "stream": ["`+bin+`"]}, {"id": "click", "icon": "C", "run": ["true"]}],
+ "settings": [{"key": "language", "type": "choice", "title": "Language", "default": "jpn",
+   "options": [{"value": "jpn", "title": "Japanese"}, {"value": "eng", "title": "English"}]}]}`)
+	return filepath.Join(cfg, "kaiki")
+}
+
+// startStream runs the live cell and returns what the bar reads, and how to
+// end it as Waybar does.
+func startStream(t *testing.T) (out *lineBuffer, errOut *lineBuffer, stop func() int) {
+	t.Helper()
+	out, errOut = &lineBuffer{}, &lineBuffer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() { done <- app.RunCLI(ctx, []string{"plugin", "stream", "ocr", "last"}, out, errOut) }()
+	ended := false
+	stop = func() int {
+		ended = true
+		cancel()
+		select {
+		case code := <-done:
+			return code
+		case <-time.After(10 * time.Second):
+			t.Fatal("the stream did not end")
+			return -1
+		}
+	}
+	t.Cleanup(func() {
+		if !ended {
+			_ = stop()
+		}
+	})
+	return out, errOut, stop
+}
+
+func TestPluginStreamPassesOnCheckedLinesWithTheIcon(t *testing.T) {
+	livePlugin(t, `echo '{"text": "<b>", "class": "new"}'; echo junk; sleep 0.3; echo '{"text": "two"}'; exec sleep 60`)
+	out, errOut, stop := startStream(t)
+	eventually(t, "the second line", func() bool { return strings.Contains(out.String(), `"text":"X two"`) })
+	if code := stop(); code != 0 {
+		t.Errorf("code = %d", code)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 || !strings.Contains(lines[0], `"text":"X"`) || strings.Contains(lines[1], "<b>") || !strings.Contains(lines[1], `"class":"new"`) {
+		t.Errorf("lines = %q", lines)
+	}
+	if !strings.Contains(errOut.String(), "not shown") {
+		t.Errorf("nobody learns of the bad line: %q", errOut.String())
+	}
+}
+
+// The word a click changed is in the environment at once: a plugin's author
+// follows no file.
+func TestPluginStreamStartsAgainWithNewSettings(t *testing.T) {
+	livePlugin(t, `echo "{\"text\": \"$(echo "$KAIKI_PLUGIN_SETTINGS" | tr -dc 'a-z')\"}"; exec sleep 60`)
+	out, _, _ := startStream(t)
+	eventually(t, "the default", func() bool { return strings.Contains(out.String(), "X languagejpn") })
+	if code, _, stderr := runPluginCLI(t, "set", "ocr", "language=eng"); code != 0 {
+		t.Fatalf("set: %d %s", code, stderr)
+	}
+	eventually(t, "the new value", func() bool { return strings.Contains(out.String(), "X languageeng") })
+}
+
+// Nothing a program started outlives its cell, also when it does not listen
+// to SIGTERM or left a child behind.
+func TestPluginStreamLeavesNoProcess(t *testing.T) {
+	dir := t.TempDir()
+	livePlugin(t, `trap '' TERM; sleep 300 & echo $! > `+dir+`/child; echo $$ > `+dir+`/self; echo '{"text": "up"}'; while :; do sleep 0.1; done`)
+	out, _, stop := startStream(t)
+	eventually(t, "the program", func() bool { return strings.Contains(out.String(), "X up") })
+	_ = stop()
+	for _, name := range []string{"self", "child"} {
+		pid := readPID(t, filepath.Join(dir, name))
+		eventually(t, name+" to be gone", func() bool { return !running(pid) })
+	}
+}
+
+func readPID(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own file.
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+// running is false for a zombie: its parent, the test, may not collect it.
+func running(pid string) bool {
+	raw, err := os.ReadFile(filepath.Join("/proc", pid, "stat")) //nolint:gosec // G304: a process of the test.
+	return err == nil && !strings.Contains(string(raw), ") Z ")
+}
+
+func TestPluginStreamSaysThatItsProgramStopped(t *testing.T) {
+	livePlugin(t, `echo '{"text": "old"}'; exit 3`)
+	out, errOut, _ := startStream(t)
+	eventually(t, "the stopped cell", func() bool { return strings.Contains(out.String(), `"class":"stopped"`) })
+	last := out.String()[strings.LastIndex(strings.TrimSpace(out.String()), "\n")+1:]
+	if strings.Contains(last, "old") {
+		t.Errorf("the old text stays: %s", last)
+	}
+	eventually(t, "a second start", func() bool { return strings.Count(out.String(), "X old") >= 2 })
+	if !strings.Contains(errOut.String(), "exit status 3") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+}
+
+// A removed plugin ends its cell even where no bar reloads.
+func TestPluginStreamEndsWhenThePluginGoes(t *testing.T) {
+	cfg := livePlugin(t, `echo '{"text": "up"}'; exec sleep 60`)
+	out, errOut := &lineBuffer{}, &lineBuffer{}
+	done := make(chan int, 1)
+	go func() {
+		done <- app.RunCLI(context.Background(), []string{"plugin", "stream", "ocr", "last"}, out, errOut)
+	}()
+	eventually(t, "the program", func() bool { return strings.Contains(out.String(), "X up") })
+	if err := os.RemoveAll(filepath.Join(cfg, "plugins", "ocr")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-done:
+		if code == 0 {
+			t.Errorf("code = 0, stderr = %q", errOut.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cell of a removed plugin keeps running")
+	}
+}
+
+type closedBar struct{}
+
+func (closedBar) Write([]byte) (int, error) { return 0, syscall.EPIPE }
+
+func TestPluginStreamEndsWithTheBar(t *testing.T) {
+	livePlugin(t, `while :; do echo '{"text": "up"}'; sleep 0.05; done`)
+	done := make(chan int, 1)
+	go func() {
+		done <- app.RunCLI(context.Background(), []string{"plugin", "stream", "ocr", "last"}, closedBar{}, &lineBuffer{})
+	}()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("code = %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the stream outlives the bar")
+	}
+}
+
+func TestPluginStreamKeepsAFastProgramFromFloodingTheBar(t *testing.T) {
+	livePlugin(t, `i=0; while [ $i -lt 3000 ]; do i=$((i+1)); echo "{\"text\": \"n$i\"}"; done; exec sleep 60`)
+	out, _, _ := startStream(t)
+	eventually(t, "the last line", func() bool { return strings.Contains(out.String(), "X n3000") })
+	if n := strings.Count(out.String(), "\n"); n > 60 {
+		t.Errorf("%d lines reached the bar", n)
+	}
+}

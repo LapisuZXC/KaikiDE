@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
+	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 )
 
 // calendarCommands says which commands of a config file only call the
@@ -214,5 +215,36 @@ if on == nil or type(on) == "table" then error("the bind of the rest was not") e
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "config ok") {
 		t.Errorf("Hyprland --verify-config: %v\n%s", err, out)
+	}
+}
+
+// A pack may put the click of its plugin on a key too. The key is free while
+// the plugin is off, and other plugins keep theirs.
+func TestBindsOfAnOffPluginAreSkipped(t *testing.T) {
+	t.Parallel()
+	svc, _, path := hyprFor(t)
+	plugins := plugin.NewStore(filepath.Dir(filepath.Dir(path)))
+	binds := `
+hl.bind("A", hl.dsp.exec_cmd("kaiki plugin run ocr last"))
+hl.bind("B", hl.dsp.exec_cmd("kaiki plugin run ocr-two last"))
+for _, b in ipairs(bound) do print(b) end
+`
+	if err := plugins.Switch(nil, []string{"ocr"}); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := svc.SyncHypr(); err != nil || !changed {
+		t.Fatalf("SyncHypr = %v, %v", changed, err)
+	}
+	if out := runLua(t, fakeHL+readStr(t, path)+binds); strings.Contains(out, "A=") || !strings.Contains(out, "B=") {
+		t.Errorf("off: bound\n%s", out)
+	}
+	if err := plugins.Switch([]string{"ocr"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := svc.SyncHypr(); err != nil || !changed {
+		t.Fatalf("SyncHypr = %v, %v", changed, err)
+	}
+	if out := runLua(t, fakeHL+readStr(t, path)+binds); !strings.Contains(out, "A=") {
+		t.Errorf("on again: bound\n%s", out)
 	}
 }

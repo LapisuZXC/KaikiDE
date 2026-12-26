@@ -46,7 +46,7 @@ func TestParseRefusesWhatCouldMisleadOrBreakOut(t *testing.T) {
 		"unknown key":          {`{"api": 1, "name": "n", "exec": "x"}`, "unknown field"},
 		"unknown button key":   {`{"api": 1, "name": "n", "bar": [{"id": "a", "icon": "x", "run": ["p"], "on-click": "x"}]}`, "unknown field"},
 		"no api":               {`{"name": "n"}`, "api"},
-		"newer api":            {`{"api": 2, "name": "n"}`, "needs api 2"},
+		"newer api":            {`{"api": 3, "name": "n"}`, "needs api 3"},
 		"hub tab":              {`{"api": 1, "name": "n", "hub_tab": {"title": "T", "qml": "Tab.qml"}}`, "hub_tab"},
 		"no name":              {`{"api": 1}`, "name"},
 		"name control char":    {`{"api": 1, "name": "a\u001b[2Kb"}`, "name"},

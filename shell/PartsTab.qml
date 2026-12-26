@@ -13,11 +13,14 @@ SettingsSection {
 
     sectionId: "parts"
     title: "Parts"
-    hint: root.openName !== "" ? "↑↓/jk move · Enter choose" + (planList.activeFocus && planList.count > 0 ? " · Y copy path" : "")
-        : "↑↓/jk move · " + ({ part: "Enter switch · ", pack: "Enter what it would do · Del remove · " }[root.currentKind] || "") + "R reload"
+    capturesKeys: pluginPage.typing
+    hint: pluginPage.typing ? "Enter keep the text"
+        : root.openPlugin !== "" ? "↑↓/jk move · Enter choose · ←→ step · R reset one"
+        : root.openName !== "" ? "↑↓/jk move · Enter choose" + (planList.activeFocus && planList.count > 0 ? " · Y copy path" : "")
+        : "↑↓/jk move · " + ({ part: "Enter switch · ", pack: "Enter what it would do · Del remove · ", plugin: "Enter open · " }[root.currentKind] || "") + "R reload"
     // The plan takes Escape, to go back to the list.
-    listOpen: openName !== ""
-    entryItem: openName !== "" ? backButton : partList
+    listOpen: openName !== "" || openPlugin !== ""
+    entryItem: openName !== "" ? backButton : openPlugin !== "" ? pluginPage.backButton : partList
 
     // The rows of both groups, in the form PartsRow takes.
     readonly property var rows: {
@@ -32,7 +35,18 @@ SettingsSection {
         if (parts.length === 0) parts.push(note(kaiki.connected ? "The kaikid that runs is older than this shell and has no switches. Restart it: systemctl --user restart kaikid" : "Known once kaikid runs."));
         if (kaiki.featuresProblem !== "") parts.push(note(kaiki.featuresProblem + ". The last choice that could be read is in force.", true));
         group("Built in", parts);
-        group("Packs", root.packs.length > 0 ? rowsOf("pack", root.packs) : [root.problem !== "" ? note(root.problem, true)
+        var packs = [], shown = {};
+        root.packs.forEach(function(p) {
+            packs.push(Object.assign({}, p, { kind: "pack" }));
+            (p.plugins || []).forEach(function(name) {
+                var plugin = root.pluginNamed(name);
+                if (plugin) packs.push(Object.assign({}, plugin, { kind: "plugin", nested: true }));
+                shown[name] = true;
+            });
+        });
+        // A folder the user made: no pack brought it.
+        packs = packs.concat(rowsOf("plugin", root.plugins.filter(function(p) { return !shown[p.name]; })));
+        group("Packs", packs.length > 0 ? packs : [root.problem !== "" ? note(root.problem, true)
             : note(!root.loaded ? "Reading the packs..." : "None yet. A pack adds keybinds, app settings, themes or plugins, and can be taken off again. One that was applied before KaikiDE kept records shows here after you apply it again.")]);
         return out;
     }
@@ -40,6 +54,9 @@ SettingsSection {
 
     // v1/packs.get, or why there is none.
     property var packs: []
+    // v1/plugins.list, and the plugin whose page is open, "" for none.
+    property var plugins: []
+    property string openPlugin: ""
     property bool loaded: false
     property string problem: ""
 
@@ -63,6 +80,31 @@ SettingsSection {
     readonly property var openPack: root.packNamed(openName)
     readonly property var verbs: ({ enable: "Turn on", disable: "Turn off", remove: "Remove" })
     readonly property string command: "kaiki pack " + action + " " + openName
+
+    function pluginNamed(name) {
+        return root.plugins.filter(function(p) { return p.name === name; })[0] || null;
+    }
+
+    function takePlugins(res) {
+        root.plugins = res.plugins;
+        if (root.openPlugin !== "" && !root.pluginNamed(root.openPlugin)) root.closePlugin();
+    }
+
+    function closePlugin() {
+        root.openPlugin = "";
+        root.focusOn(partList);
+    }
+
+    // Changes one plugin; the answer is the list as it is then.
+    function setPlugin(change, said) {
+        var name = root.openPlugin;
+        kaiki.call("v1/plugins.set", Object.assign({ name: name }, change), function(res, err) {
+            if (res) root.takePlugins(res);
+            // The rows show what is saved, not what was asked for.
+            else root.plugins = root.plugins.slice();
+            root.statusMessage(err ? root.failure(err) : said, !!err);
+        });
+    }
 
     function packNamed(name) {
         return root.packs.filter(function(p) { return p.name === name; })[0] || null;
@@ -96,6 +138,9 @@ SettingsSection {
     }
 
     function load() {
+        kaiki.call("v1/plugins.list", null, function(res) {
+            if (res) root.takePlugins(res);
+        });
         kaiki.call("v1/packs.get", null, function(res, err) {
             root.loaded = true;
             root.problem = err ? root.failure(err) : "";
@@ -117,11 +162,16 @@ SettingsSection {
     function pick(row) {
         if (row.kind === "pack") root.open(row, "");
         else if (row.kind === "part") root.turn(row);
+        else if (row.kind === "plugin") {
+            root.openPlugin = row.name;
+            root.focusOn(pluginPage.backButton);
+        }
     }
 
     function askRemove(row) {
         if (row.kind === "pack") root.open(row, "remove");
         else if (row.kind === "part") root.statusMessage(row.title + " is built in: it can be turned off, not removed", false);
+        else if (row.kind === "plugin") root.statusMessage(row.nested ? "A plugin goes with its pack: remove that one" : "Delete its folder to remove it: " + row.dir, false);
     }
 
     // Switches a built-in part. Its answer comes once the part has stopped.
@@ -282,6 +332,16 @@ SettingsSection {
     }
 
     function handleKey(event) {
+        if (root.openPlugin !== "") {
+            if (event.key === Qt.Key_Escape) {
+                root.closePlugin();
+                return true;
+            }
+            if (event.key !== Qt.Key_R) return false;
+            if (root.focusKey === "" || !pluginPage.isChanged(root.focusKey)) root.statusMessage("R takes a setting you changed back to its default", false);
+            else pluginPage.send(root.focusKey, null);
+            return true;
+        }
         if (root.openName !== "") {
             if (event.key === Qt.Key_Escape) {
                 root.close();
@@ -306,7 +366,7 @@ SettingsSection {
     // The window closes on an Escape shortcut, which wins over a key handler
     // unless the item with the keyboard claims the key first.
     Keys.onShortcutOverride: function(event) {
-        event.accepted = event.key === Qt.Key_Escape && root.openName !== "";
+        event.accepted = event.key === Qt.Key_Escape && (root.openName !== "" || root.openPlugin !== "");
     }
 
     // Packs change behind the hub's back: a terminal, an edit of a file.
@@ -335,7 +395,7 @@ SettingsSection {
 
     ColumnLayout {
         anchors.fill: parent
-        visible: root.openName === ""
+        visible: root.openName === "" && root.openPlugin === ""
         spacing: 8
 
         Text {
@@ -381,6 +441,17 @@ SettingsSection {
             font.pixelSize: 11
             wrapMode: Text.Wrap
         }
+    }
+
+    PluginPage {
+        id: pluginPage
+        anchors.fill: parent
+        visible: root.openPlugin !== ""
+        kaiki: root.kaiki
+        plugin: root.pluginNamed(root.openPlugin)
+        onClosed: root.closePlugin()
+        onTurned: function(on) { root.setPlugin({ enabled: on }, (plugin.title || plugin.name) + (on ? " is on" : " is off")); }
+        onChanged: function(values) { root.setPlugin({ values: values }, "Saved"); }
     }
 
     ColumnLayout {
