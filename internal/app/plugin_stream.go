@@ -96,15 +96,16 @@ func (k *cellKeeper) round(ctx context.Context) error {
 	if k.blank {
 		s.show(plugin.Cell{})
 	}
+	if s.outErr != nil {
+		return errBarGone
+	}
 	changed, stopWatch := watchPlugin(ctx, k.store, p)
 	defer stopWatch()
 	started := time.Now()
 	restart, err := s.run(ctx, pluginEnviron(k.store, p, k.errOut), changed)
-	if restart || time.Since(started) > streamMaxBackoff {
-		k.backoff = streamFirstBackoff
-	}
-	k.blank = err != nil && !restart
-	if k.blank && ctx.Err() == nil {
+	k.settle(restart, time.Since(started))
+	k.blank = err != nil && !restart && ctx.Err() == nil
+	if k.blank {
 		_, _ = fmt.Fprintf(k.errOut, "kaiki plugin: %s: %v (starting it again in %s)\n", plugin.CommandLine(cell.Stream), err, k.backoff)
 		s.showStopped()
 	}
@@ -115,6 +116,13 @@ func (k *cellKeeper) round(ctx context.Context) error {
 		k.wait(ctx, changed)
 	}
 	return nil
+}
+
+// settle starts the pauses over after a change, and after a run that lasted.
+func (k *cellKeeper) settle(restart bool, ran time.Duration) {
+	if restart || ran > streamMaxBackoff {
+		k.backoff = streamFirstBackoff
+	}
 }
 
 func (k *cellKeeper) liveCell() (plugin.Plugin, plugin.Button, error) {

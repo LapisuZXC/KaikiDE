@@ -171,23 +171,32 @@ func TestPluginStreamEndsWhenThePluginGoes(t *testing.T) {
 	}
 }
 
-type closedBar struct{}
+// closingBar takes some lines and is gone then.
+type closingBar struct{ left int }
 
-func (closedBar) Write([]byte) (int, error) { return 0, syscall.EPIPE }
+func (b *closingBar) Write(p []byte) (int, error) {
+	if b.left == 0 {
+		return 0, syscall.EPIPE
+	}
+	b.left--
+	return len(p), nil
+}
 
 func TestPluginStreamEndsWithTheBar(t *testing.T) {
 	livePlugin(t, `while :; do echo '{"text": "up"}'; sleep 0.05; done`)
-	done := make(chan int, 1)
-	go func() {
-		done <- app.RunCLI(context.Background(), []string{"plugin", "stream", "ocr", "last"}, closedBar{}, &lineBuffer{})
-	}()
-	select {
-	case code := <-done:
-		if code != 0 {
-			t.Errorf("code = %d", code)
+	for _, lines := range []int{0, 1, 3} {
+		done := make(chan int, 1)
+		go func() {
+			done <- app.RunCLI(context.Background(), []string{"plugin", "stream", "ocr", "last"}, &closingBar{left: lines}, &lineBuffer{})
+		}()
+		select {
+		case code := <-done:
+			if code != 0 {
+				t.Errorf("after %d lines: code = %d", lines, code)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the stream outlives a bar that read %d lines", lines)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the stream outlives the bar")
 	}
 }
 
