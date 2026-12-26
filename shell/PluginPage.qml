@@ -91,10 +91,10 @@ Item {
                     note: page.plugin && page.plugin.settings_error ? page.plugin.settings_error : ""
                     warn: note !== ""
                     resetLabel: "Defaults"
-                    resettable: !!page.plugin && (page.plugin.changed || []).length > 0
+                    resettable: !!page.plugin && ((page.plugin.changed || []).length > 0 || !!page.plugin.settings_error)
                     onResetRequested: {
                         var values = {};
-                        page.plugin.changed.forEach(function(k) { values[k] = null; });
+                        page.rows.forEach(function(r) { values[r.key] = null; });
                         page.changed(values);
                     }
                 }

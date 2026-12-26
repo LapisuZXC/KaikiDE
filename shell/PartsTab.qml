@@ -91,6 +91,9 @@ SettingsSection {
     }
 
     function closePlugin() {
+        // A click on Back leaves the keyboard in a text row: taking it away
+        // saves the text while the plugin is still the open one.
+        if (pluginPage.typing) pluginPage.forceActiveFocus();
         root.openPlugin = "";
         root.focusOn(partList);
     }

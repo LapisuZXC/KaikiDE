@@ -82,6 +82,13 @@ func TestRunCLIPluginSettingsSetAndReset(t *testing.T) {
 	if _, err := os.Stat(file); err == nil {
 		t.Error("a reset leaves the file")
 	}
+	mustWriteAppFile(t, file, `{"language": `)
+	if code, _, _ := runPluginCLI(t, "set", "ocr", "language=eng"); code != 1 {
+		t.Error("a change writes over a file that cannot be read")
+	}
+	if code, _, stderr := runPluginCLI(t, "reset", "ocr"); code != 0 {
+		t.Errorf("a reset does not repair the file: %s", stderr)
+	}
 }
 
 // What runs all the time is said first and in its own words.
@@ -94,14 +101,16 @@ func TestRunCLIPackApplyNamesTheLiveProgramAndTheSettings(t *testing.T) {
 	mustWriteAppFile(t, filepath.Join(pack, "pack.json"), `{"version": 2, "name": "jp"}`)
 	mustWriteAppFile(t, filepath.Join(pack, "plugins", "ocr", "plugin.json"), `{"api": 2, "name": "OCR",
  "bar": [{"id": "last", "icon": "X", "stream": ["feed", "a b"], "run": ["ocr", "--region"]}],
- "settings": [{"key": "v", "type": "switch", "title": "Vertical text", "default": false}]}`)
+ "settings": [{"key": "v", "type": "switch", "title": "Vertical text", "default": false},
+  {"key": "cmd", "type": "text", "title": "Command", "default": "rm -rf x"},
+  {"key": "l", "type": "choice", "title": "Lang", "default": "jpn", "options": [{"value": "jpn", "title": "J"}, {"value": "e n", "title": "E"}]}]}`)
 	var stdout, stderr bytes.Buffer
 	if code := app.RunCLI(context.Background(), []string{"pack", "apply", "--dry-run", pack}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d: %s", code, stderr.String())
 	}
 	for _, want := range []string{
 		`adds live bar cell last [X], running: feed "a b"`, `adds a click on last, running: ocr --region`,
-		`adds settings: "Vertical text"`, "all the time the bar is up",
+		`adds setting v "Vertical text" = false`, `adds setting cmd "Command" = "rm -rf x"`, `adds setting l "Lang" = jpn, one of: jpn "e n"`, "all the time the bar is up",
 	} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("no %q in\n%s", want, stdout.String())

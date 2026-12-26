@@ -90,11 +90,11 @@ The bar runs `kaiki plugin stream <plugin> <id>`, which runs the program and rea
 {"text": "日本", "tooltip": "日本 · Japan", "class": "new"}
 ```
 
-- **What is shown.** The icon, then `text` (up to 60 characters, the rest is cut). `tooltip` may have several lines, up to 1000 characters; without one the cell keeps the manifest's. `class` is a CSS class of lowercase letters, digits and `-`. Other keys are ignored. Markup is shown as text, and characters that draw nothing are dropped. A line that is not such an object is skipped and reported once in the bar's log.
+- **What is shown.** The icon, then `text` (up to 60 characters, the rest is cut). `tooltip` may have several lines, up to 1000 characters; without one the cell keeps the manifest's. `class` is a CSS class of lowercase letters, digits and `-`. Other keys are ignored. Markup is shown as text, and characters that draw nothing are dropped. A line that is not such an object, or is longer than 64 KiB, is skipped and reported once in the bar's log.
 - **Not faster than ten changes a second.** Of a burst the last line is shown.
-- **It runs as long as the bar.** The program and everything it started end with the bar, when the plugin is switched off or removed: `SIGTERM`, and two seconds later `SIGKILL`.
+- **It runs as long as the bar.** The program and everything it started end with the bar, when the plugin is switched off or removed: `SIGTERM`, and two seconds later `SIGKILL`. What a program that ended by itself left running is killed at once.
 - **A program that ends is started again,** after one second, then two, up to a minute. After a failure the old text goes and the cell has the class `stopped`; after exit code 0 the text stays, so a script that prints once and exits is run about once a minute.
-- **A changed manifest or setting** starts the program again at once, with the new values.
+- **A changed manifest or setting** starts the program again at once, with the new values. While the manifest cannot be read the cell has the class `stopped`, and the program is back once the file is whole.
 
 ## Settings
 
@@ -108,7 +108,7 @@ The bar runs `kaiki plugin stream <plugin> <id>`, which runs the program and rea
 ]
 ```
 
-They are data: the settings hub draws a row for each, on the plugin's page under **Parts**. `key` is a letter, then lowercase letters, digits and `_`, up to 32. `title` and `default` are required, `note` and, for a number, `step` and `unit` are not. A choice has 2 to 12 options, a number is whole, a text is one line of up to 256 bytes.
+They are data: the settings hub draws a row for each, on the plugin's page under **Parts**. `key` is a letter, then lowercase letters, digits and `_`, up to 32. `title` and `default` are required, `note` and, for a number, `step` and `unit` are not. A choice has 2 to 12 options, a number is whole, a text is one line of up to 256 characters. The plan of `kaiki pack apply` shows the default of each and the values of a choice, because the programs read them.
 
 **The programs get the values in `KAIKI_PLUGIN_SETTINGS`,** one JSON object with every key, defaults filled in:
 
@@ -118,7 +118,7 @@ language=$(jq -r .language <<<"$KAIKI_PLUGIN_SETTINGS")
 
 `run` and `stream` programs both have it. A program started another way, from a keybind of its own, asks `kaiki plugin --json settings <name>`; a keybind that runs `kaiki plugin run <name> <id>` needs neither and goes away while the plugin is off.
 
-What you change is kept in `~/.config/kaiki/plugin-settings/<name>.json`, only what differs from the default. A value the manifest no longer takes counts as the default and stays in the file. The file is not part of the pack: it stays when the pack is removed, and is there again if you install it once more.
+What you change is kept in `~/.config/kaiki/plugin-settings/<name>.json`, only what differs from the default. A value the manifest no longer takes counts as the default and stays in the file. A file that cannot be read counts as empty; `kaiki plugin reset <name>` or **Defaults** removes it. The file is not part of the pack: it stays when the pack is removed, and is there again if you install it once more.
 
 ## The bar
 

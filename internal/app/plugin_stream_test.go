@@ -1,9 +1,11 @@
 package app_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -207,4 +209,67 @@ func TestPluginStreamKeepsAFastProgramFromFloodingTheBar(t *testing.T) {
 	if n := strings.Count(out.String(), "\n"); n > 60 {
 		t.Errorf("%d lines reached the bar", n)
 	}
+}
+
+func TestPluginStreamSkipsALineTooLongAndStaysAlive(t *testing.T) {
+	livePlugin(t, `head -c 200000 /dev/zero | tr '\\0' x; echo; echo "{\"text\": \"$KAIKI_PLUGIN_SETTINGS\"}" | tr -d '{}"' | sed 's/^text: \(.*\)$/{"text": "\1"}/'; exec sleep 60`)
+	out, errOut, _ := startStream(t)
+	eventually(t, "the line after it", func() bool { return strings.Contains(out.String(), "X language:jpn") })
+	if !strings.Contains(errOut.String(), "longer than 64 KiB") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+	if code, _, stderr := runPluginCLI(t, "set", "ocr", "language=eng"); code != 0 {
+		t.Fatal(stderr)
+	}
+	eventually(t, "the new value", func() bool { return strings.Contains(out.String(), "X language:eng") })
+}
+
+func TestPluginStreamOutlivesAHalfSavedManifest(t *testing.T) {
+	cfg := livePlugin(t, `echo '{"text": "up"}'; exec sleep 60`)
+	manifest := filepath.Join(cfg, "plugins", "ocr", "plugin.json")
+	whole, err := os.ReadFile(manifest) //nolint:gosec // G304: the test's own file.
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, _ := startStream(t)
+	eventually(t, "the program", func() bool { return strings.Contains(out.String(), "X up") })
+	mustWriteAppFile(t, manifest, `{"api": 2,`)
+	eventually(t, "the class stopped", func() bool { return strings.Contains(out.String(), "stopped") })
+	mustWriteAppFile(t, manifest, string(whole))
+	eventually(t, "the program again", func() bool { return strings.Count(out.String(), "X up") == 2 })
+}
+
+const streamChildEnv = "KAIKI_TEST_STREAM"
+
+// The bar may close the pipe before it sends a signal. Only a real standard
+// output shows it: there the write raises SIGPIPE, so the command runs in a
+// process of its own.
+func TestPluginStreamLeavesNoProcessBehindAClosedPipe(t *testing.T) {
+	if os.Getenv(streamChildEnv) != "" {
+		t.Setenv("XDG_CONFIG_HOME", os.Getenv(streamChildEnv))
+		os.Exit(app.RunCLI(context.Background(), []string{"plugin", "stream", "ocr", "last"}, os.Stdout, os.Stderr))
+	}
+	dir := t.TempDir()
+	livePlugin(t, `sleep 300 & echo $! > `+dir+`/child; while :; do echo '{"text": "up"}'; sleep 0.05; done`)
+	// TestMain sets the environment anew in the child.
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$") //nolint:gosec // G204: this test binary.
+	cmd.Env = append(os.Environ(), streamChildEnv+"="+os.Getenv("XDG_CONFIG_HOME"))
+	bar, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bufio.NewReader(bar).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(dir, "child")
+	eventually(t, "the program", func() bool { _, err := os.Stat(child); return err == nil })
+	pid := readPID(t, child)
+	_ = bar.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("the stream ended with %v", err)
+	}
+	eventually(t, "the child to be gone", func() bool { return !running(pid) })
 }

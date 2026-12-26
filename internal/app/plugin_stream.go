@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -60,6 +61,11 @@ func runPluginStream(ctx context.Context, args []string, stdout, stderr io.Write
 	// that one stays with this function.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	// Asked for, a write to a bar that is gone is an error. Otherwise it kills
+	// this process at once, and what the program started outlives it.
+	pipe := make(chan os.Signal, 1)
+	signal.Notify(pipe, syscall.SIGPIPE)
+	defer signal.Stop(pipe)
 
 	k := &cellKeeper{store: pluginStore(), name: args[0], id: args[1], out: stdout, errOut: stderr, blank: true, backoff: streamFirstBackoff}
 	for ctx.Err() == nil {
@@ -83,6 +89,9 @@ type cellKeeper struct {
 	// start: what a program showed before it ended well stays.
 	blank   bool
 	backoff time.Duration
+	// last is the cell as it was read last, and trouble why it cannot be now.
+	last    *cellStream
+	trouble string
 }
 
 // round runs the program once and waits as long as the next start is off. It
@@ -90,9 +99,10 @@ type cellKeeper struct {
 func (k *cellKeeper) round(ctx context.Context) error {
 	p, cell, err := k.liveCell()
 	if err != nil {
-		return err
+		return k.unreadable(ctx, err)
 	}
 	s := &cellStream{plugin: p, button: cell, out: k.out, errOut: k.errOut}
+	k.last, k.trouble = s, ""
 	if k.blank {
 		s.show(plugin.Cell{})
 	}
@@ -115,6 +125,31 @@ func (k *cellKeeper) round(ctx context.Context) error {
 	if !restart {
 		k.wait(ctx, changed)
 	}
+	return nil
+}
+
+// unreadable waits for a manifest or a plugins.json that cannot be read now:
+// an editor may be halfway through saving it, and nothing but a reload of the
+// bar would start this command again. It fails for a plugin that is off or gone.
+func (k *cellKeeper) unreadable(ctx context.Context, err error) error {
+	if errors.Is(err, plugin.ErrDisabled) || errors.Is(err, plugin.ErrNotFound) {
+		return err
+	}
+	if k.trouble != err.Error() {
+		k.trouble = err.Error()
+		_, _ = fmt.Fprintf(k.errOut, "kaiki plugin: %v (waiting for a change)\n", err)
+		if k.last != nil {
+			k.last.showStopped()
+		}
+	}
+	if k.last != nil && k.last.outErr != nil {
+		return errBarGone
+	}
+	k.blank = true
+	dir := filepath.Join(k.store.Dir, k.name)
+	changed, stopWatch := watchPlugin(ctx, k.store, plugin.Plugin{Name: k.name, Dir: dir, Manifest: filepath.Join(dir, plugin.ManifestName)})
+	defer stopWatch()
+	k.wait(ctx, changed)
 	return nil
 }
 
@@ -198,8 +233,8 @@ func (s *cellStream) run(ctx context.Context, env []string, changed <-chan struc
 	if err := cmd.Start(); err != nil {
 		return false, err
 	}
-	lines, readErr := make(chan plugin.Cell), make(chan error, 1)
-	go func() { readErr <- s.read(ctx, pr, lines) }()
+	lines := make(chan plugin.Cell)
+	go s.read(ctx, pr, lines)
 	ended := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()
@@ -210,11 +245,7 @@ func (s *cellStream) run(ctx context.Context, env []string, changed <-chan struc
 	}()
 
 	restart = s.pass(lines, changed)
-	err = <-ended
-	if e := <-readErr; e != nil {
-		err = e
-	}
-	return restart, err
+	return restart, <-ended
 }
 
 func (s *cellStream) command(ctx context.Context, env []string) *exec.Cmd {
@@ -236,15 +267,24 @@ func (s *cellStream) command(ctx context.Context, env []string) *exec.Cmd {
 	return cmd
 }
 
-// read turns the program's lines into cells. A line that is none is reported
-// once per run and skipped.
-func (s *cellStream) read(ctx context.Context, from *io.PipeReader, to chan<- plugin.Cell) error {
+var errLongLine = fmt.Errorf("longer than %d KiB", streamMaxLine>>10)
+
+// read turns the program's lines into cells until the program and all that
+// holds its output have ended. A line that is no cell is reported once per run
+// and skipped.
+func (s *cellStream) read(ctx context.Context, from *io.PipeReader, to chan<- plugin.Cell) {
 	defer close(to)
-	sc := bufio.NewScanner(from)
-	sc.Buffer(make([]byte, 0, 4096), streamMaxLine)
+	r := bufio.NewReaderSize(from, streamMaxLine)
 	told := false
-	for sc.Scan() {
-		cell, err := plugin.ParseCell(sc.Bytes())
+	for {
+		line, err := readLine(r)
+		if err != nil && !errors.Is(err, errLongLine) {
+			return
+		}
+		var cell plugin.Cell
+		if err == nil {
+			cell, err = plugin.ParseCell(line)
+		}
 		if err != nil {
 			if !told {
 				_, _ = fmt.Fprintf(s.errOut, "kaiki plugin: %s printed a line that is not shown: %v\n", plugin.CommandLine(s.button.Stream), err)
@@ -255,14 +295,27 @@ func (s *cellStream) read(ctx context.Context, from *io.PipeReader, to chan<- pl
 		select {
 		case to <- cell:
 		case <-ctx.Done():
+			// The program's next write fails instead of waiting for a reader.
 			_ = from.Close()
-			return nil
+			return
 		}
 	}
-	err := sc.Err()
-	// The program's next write fails instead of waiting for a reader.
-	_ = from.CloseWithError(errors.Join(err, io.ErrClosedPipe))
-	return err
+}
+
+// readLine returns the next line, also a last one without a line break. Of a
+// line that does not fit the buffer nothing is kept, and errLongLine says so.
+func readLine(r *bufio.Reader) ([]byte, error) {
+	line, err := r.ReadSlice('\n')
+	if errors.Is(err, bufio.ErrBufferFull) {
+		for errors.Is(err, bufio.ErrBufferFull) {
+			_, err = r.ReadSlice('\n')
+		}
+		return nil, errLongLine
+	}
+	if err != nil && len(line) == 0 {
+		return nil, err
+	}
+	return line, nil
 }
 
 // pass shows cells until there are no more, at most one per streamGap and

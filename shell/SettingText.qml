@@ -13,10 +13,18 @@ SettingRow {
 
     signal edited(string text)
 
+    // Moving the focus ends the typing too: only the first of the two counts.
+    property bool finishing: false
+
     function finish(keep) {
+        if (field.finishing) return;
+        field.finishing = true;
         var text = input.text;
-        field.forceActiveFocus();
+        if (input.activeFocus) field.forceActiveFocus();
         input.text = Qt.binding(function() { return field.value; });
+        // Coming back to the section does not start the typing again.
+        input.focus = false;
+        field.finishing = false;
         if (keep && text !== field.value) field.edited(text);
     }
 
@@ -54,7 +62,7 @@ SettingRow {
             Keys.onReturnPressed: field.finish(true)
             Keys.onEnterPressed: field.finish(true)
             // Left with the mouse: what was typed is not lost in silence.
-            onActiveFocusChanged: if (!activeFocus && text !== field.value) field.finish(true)
+            onActiveFocusChanged: if (!activeFocus) field.finish(true)
 
             Text {
                 anchors.fill: parent

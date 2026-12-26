@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // The kinds of a setting: the hub has a control for each, and no other.
@@ -191,8 +192,8 @@ func (row Setting) checkChoice(value any) error {
 
 func checkTextValue(value any) error {
 	text, ok := value.(string)
-	if !ok || len(text) > maxTextValue || textProblem(text) != "" {
-		return fmt.Errorf("%w: want one line of up to %d bytes", ErrValue, maxTextValue)
+	if !ok || utf8.RuneCountInString(text) > maxTextValue || textProblem(text) != "" {
+		return fmt.Errorf("%w: want one line of up to %d characters", ErrValue, maxTextValue)
 	}
 	return nil
 }
@@ -249,7 +250,7 @@ func (s Store) readValues(name string) (map[string]any, error) {
 	}
 	var own map[string]any
 	if err := json.Unmarshal(bytes.TrimSpace(raw), &own); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, fmt.Errorf("%w: %s: %w", errValuesFile, path, err)
 	}
 	if own == nil {
 		return nil, fmt.Errorf("%w: %s: want one object", errValuesFile, path)
@@ -269,6 +270,10 @@ func (s Store) SetValues(name string, patch map[string]any) error {
 		return err
 	}
 	own, err := s.readValues(name)
+	if errors.Is(err, errValuesFile) && resetsAll(p, patch) {
+		// Nothing of the file is in force, and the user asked for the defaults.
+		own, err = map[string]any{}, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -280,6 +285,15 @@ func (s Store) SetValues(name string, patch map[string]any) error {
 		}
 	}
 	return s.writeValues(name, own)
+}
+
+func resetsAll(p Plugin, patch map[string]any) bool {
+	for _, row := range p.Settings {
+		if value, ok := patch[row.Key]; !ok || value != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // CheckValues says why SetValues would refuse the patch.

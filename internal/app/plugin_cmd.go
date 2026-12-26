@@ -175,6 +175,27 @@ func cellPrograms(b plugin.Button) []cellProgram {
 	return programs
 }
 
+// describeSetting names a setting with every value the pack brings for it: the
+// programs of the plugin read them, so they are part of what will run.
+func describeSetting(row plugin.Setting) string {
+	about := fmt.Sprintf("%s %q = %s", row.Key, row.Title, plainValue(row.Default))
+	if len(row.Options) == 0 {
+		return about
+	}
+	values := make([]string, 0, len(row.Options))
+	for _, o := range row.Options {
+		values = append(values, plainValue(o.Value))
+	}
+	return about + ", one of: " + strings.Join(values, " ")
+}
+
+func plainValue(value any) string {
+	if n, ok := value.(float64); ok {
+		return strconv.FormatFloat(n, 'f', -1, 64)
+	}
+	return plugin.CommandLine([]string{fmt.Sprint(value)})
+}
+
 func settingTitles(rows []plugin.Setting) string {
 	titles := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -358,8 +379,8 @@ func formatPackPlugin(w io.Writer, p deploy.PluginPlan, install, adds string, pa
 			_, _ = fmt.Fprintf(w, "  %s %s, running: %s\n", adds, c.what, plugin.CommandLine(c.argv))
 		}
 	}
-	if len(p.Settings) > 0 {
-		_, _ = fmt.Fprintf(w, "  %s settings: %s\n", adds, settingTitles(p.Settings))
+	for _, row := range p.Settings {
+		_, _ = fmt.Fprintf(w, "  %s setting %s\n", adds, describeSetting(row))
 	}
 	if len(p.Bar) == 0 {
 		_, _ = fmt.Fprintf(w, "  %s nothing to the bar\n", adds)
