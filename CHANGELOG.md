@@ -15,6 +15,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The theme's font in more apps.** Add a program (Pritunl, for one) in the settings hub under Fonts → Other apps, or under `font_apps` in `targets.json`, and it gets the theme's fonts in place of those it names. LearnHarness gets a plugin that follows the theme's font, and Telegram can be restarted when the font changes; both are off until you switch them on.
 - **`kaiki deploy rollback` keeps an Oh My Bash you have added to.** It used to delete the whole directory a deploy had cloned, with your themes and plugins in it; only `--all` looked first.
 - **Clipboard history** shows a small preview of every copied picture.
+- **The memory icon on the bar** is drawn right in a theme whose font has no icons, such as a pixel font. Switch to the theme once more to get it.
 
 ### Performance
 
