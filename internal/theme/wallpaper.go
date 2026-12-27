@@ -156,6 +156,25 @@ func (s *Service) listThemeWallpapers(themeID string) ([]string, error) {
 	return out, nil
 }
 
+// wallpaperFor returns the chosen wallpaper, else the theme's own file of that
+// name (a package or an import may have moved it), else the theme's first one.
+func (s *Service) wallpaperFor(t ResolvedTheme, chosen string) string {
+	if chosen == "" {
+		return s.firstWallpaper(t)
+	}
+	if pathExists(chosen) {
+		return chosen
+	}
+	wps, err := s.listThemeWallpapers(t.ID)
+	if err != nil {
+		return ""
+	}
+	if i := slices.IndexFunc(wps, func(p string) bool { return filepath.Base(p) == filepath.Base(chosen) }); i >= 0 {
+		return wps[i]
+	}
+	return s.firstWallpaper(t)
+}
+
 // firstWallpaper returns the theme's own default wallpaper, else its first
 // one, else "".
 func (s *Service) firstWallpaper(t ResolvedTheme) string {

@@ -46,6 +46,8 @@ type ApplyReport struct {
 	// Backups lists the copies kept of user configs that targets replaced, and
 	// of a damaged state.json.
 	Backups []string `json:"backups,omitempty"`
+	// Warnings lists what went wrong without stopping the switch.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type targetEnv struct {
@@ -102,13 +104,10 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 	}
 
 	_, op = trace.Start(ctx, "theme", "save-state")
-	backup, err := s.persistAppliedState(resolved.ID, env.wallpaper)
+	err = s.saveSwitch(&rep, env.wallpaper)
 	op.End(err)
 	if err != nil {
 		return rep, err
-	}
-	if backup != "" {
-		rep.Backups = append(rep.Backups, backup)
 	}
 	if env.waylandLive && !opts.NoNotify && s.deps.Runner != nil {
 		s.sendThemeNotification(ctx, resolved, env)
@@ -116,12 +115,26 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 	return rep, nil
 }
 
+// saveSwitch records the switch rep describes.
+func (s *Service) saveSwitch(rep *ApplyReport, wallpaper string) error {
+	// The state is about to stop naming the theme in use until now. Without the
+	// copy that theme needs an import, which is no reason to leave the desktop
+	// half switched.
+	if _, err := s.AdoptMoved(); err != nil {
+		rep.Warnings = append(rep.Warnings, err.Error())
+	}
+	backup, err := s.persistAppliedState(rep.ThemeID, wallpaper)
+	if err != nil {
+		return err
+	}
+	if backup != "" {
+		rep.Backups = append(rep.Backups, backup)
+	}
+	return nil
+}
+
 // persistAppliedState returns the copy kept of a damaged state.json, if any.
 func (s *Service) persistAppliedState(themeID, wallpaper string) (backup string, err error) {
-	// The state is about to stop naming the theme in use until now.
-	if _, err := s.AdoptMoved(); err != nil {
-		return "", err
-	}
 	return s.updateState(func(st *State) {
 		st.Theme = themeID
 		if wallpaper != "" {
@@ -131,15 +144,7 @@ func (s *Service) persistAppliedState(themeID, wallpaper string) (backup string,
 }
 
 func (s *Service) buildTargetEnv(t ResolvedTheme, st State) targetEnv {
-	wp := st.Wallpapers[t.ID]
-	if wp != "" {
-		if _, err := os.Stat(wp); err != nil {
-			wp = ""
-		}
-	}
-	if wp == "" {
-		wp = s.firstWallpaper(t)
-	}
+	wp := s.wallpaperFor(t, st.Wallpapers[t.ID])
 	ids, _ := s.DiscoverIDs()
 	return targetEnv{
 		deps:        s.deps,

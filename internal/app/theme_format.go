@@ -86,6 +86,9 @@ func formatApplyReport(w io.Writer, rep theme.ApplyReport) {
 	for _, backup := range rep.Backups {
 		_, _ = fmt.Fprintf(w, "Kept your previous %s as %s\n", backupBase(backup), backup)
 	}
+	for _, warning := range rep.Warnings {
+		_, _ = fmt.Fprintf(w, "Warning: %s\n", warning)
+	}
 }
 
 // backupBase is the file a backup was taken of: foo.kaiki-backup and

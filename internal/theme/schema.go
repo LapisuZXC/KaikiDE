@@ -172,6 +172,9 @@ type ValidationResult struct {
 type State struct {
 	Theme      string            `json:"theme"`
 	Wallpapers map[string]string `json:"wallpapers,omitempty"`
+	// MovedTold lists the themes that left the core and whose new home the user
+	// was told about.
+	MovedTold []string `json:"moved_told,omitempty"`
 }
 
 // Settings holds the user-edited theme settings (~/.config/kaiki/theme.json).

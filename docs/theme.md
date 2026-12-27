@@ -137,7 +137,7 @@ kaiki theme [--json] wallpaper [next|prev] [--no-notify]
 kaiki theme [--json] fonts <list|set|import|delete> [args...]
 kaiki theme [--json] ui <status|set|reset> [args...]
 kaiki theme [--json] export [theme-id] [out.tar.gz] [--raw]
-kaiki theme [--json] import <archive|dir|git-url> [--force] [--as=<new-id>] [--dry-run]
+kaiki theme [--json] import <archive|dir|git-url> [--force|--keep] [--as=<new-id>] [--dry-run]
 kaiki theme [--json] delete <theme-id> [--dry-run] [--no-backup] [--keep-wallpapers]
 kaiki diag [--json] validate
 ```
@@ -150,6 +150,8 @@ kaiki diag [--json] validate
 
 `configs/moved/` holds the definitions and logos of `yomi` and `shiro`, which were built in up to 0.4. They are not listed as themes. When one is in use and not installed (it is the active theme, the `default_theme`, or a user's theme extends it), it loads as before, and `kaikid` at its start or the next theme switch writes it to `~/.config/kaiki/themes/` with its logo. From then on it is an ordinary user theme. No network is needed.
 
-Its packaged wallpapers are gone after the upgrade. `kaikid` then shows `kage`'s instead of a black screen, without recording that as a choice, and says once how to get them: `kaiki theme import https://github.com/LapisuZXC/kaiki-theme-base`. That import finds the same theme, adds the wallpapers and shows one.
+Its packaged wallpapers are gone after the upgrade. When the chosen one is, `kaikid` looks for the same file among the theme's own wallpapers and records it. Otherwise it shows another one of the theme's, or `kage`'s, without recording that as a choice, and says once how to get them: `kaiki theme import https://github.com/LapisuZXC/kaiki-theme-base --keep`. That import adds the wallpapers and shows the chosen one. `--keep` leaves a theme you have edited as it is and adds only the wallpapers to it; without it, the import of an edited theme is refused.
 
-A switch to a moved theme that is not installed fails with the same command in the message.
+If the copy cannot be written, for example because the themes directory is read-only, a theme switch goes on and reports a warning. The old theme then needs the import.
+
+`kaiki theme delete` refuses a moved theme while it is the `default_theme` or another theme extends it, because it would come back. A switch to a moved theme that is not installed fails with the import command in the message.

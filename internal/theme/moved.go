@@ -3,8 +3,10 @@ package theme
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -62,14 +64,16 @@ func (s *Service) AdoptMoved() ([]string, error) {
 		return nil, err
 	}
 	var ids []string
+	var failed []error
 	for id, t := range moved {
 		if err := s.adopt(id, t); err != nil {
-			return ids, fmt.Errorf("keep theme %s: %w", id, err)
+			failed = append(failed, fmt.Errorf("keep theme %s: %w", id, err))
+			continue
 		}
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	return ids, nil
+	return ids, errors.Join(failed...)
 }
 
 func (s *Service) adopt(id string, t RawTheme) error {
@@ -108,39 +112,58 @@ func (s *Service) adoptLogo(id string, t RawTheme) error {
 	return s.saveBundleManifest(m)
 }
 
-// CoverMissingWallpaper shows the built-in theme's wallpaper when the active
-// theme moved out and has none left: its own went with the package that shipped
-// it, and the wallpaper daemon would come up black. The user's choice is not
-// touched, so an import of the theme can bring the right one back.
-func (s *Service) CoverMissingWallpaper(ctx context.Context) error {
+// CoverMissingWallpaper keeps the screen of an active theme that moved out from
+// coming up black when the chosen wallpaper went with the package that shipped
+// it. The same picture among the theme's own is recorded as the choice again.
+// Any other one only stands in, and the theme's id is returned: the choice stays
+// recorded, so that an import can bring the right picture back.
+func (s *Service) CoverMissingWallpaper(ctx context.Context) (string, error) {
 	id, err := s.CurrentID()
-	if err != nil || !isMovedTheme(id) || s.hasWallpaper(id) {
-		return err
+	if err != nil || !isMovedTheme(id) || !s.lacksWallpaper(id) {
+		return "", err
 	}
 	resolved, err := s.Load(id)
 	if err != nil {
-		return err
+		return "", err
 	}
-	fallback, err := s.Load(builtinTheme)
-	if err != nil {
-		return err
-	}
-	path := s.firstWallpaper(fallback)
+	chosen := s.LoadState().Wallpapers[id]
+	path := s.wallpaperFor(resolved, chosen)
+	found := path != "" && filepath.Base(path) == filepath.Base(chosen)
 	if path == "" {
-		return nil
+		path = s.builtinWallpaper()
+	}
+	if path == "" {
+		return id, nil
 	}
 	s.syncWallpaperTargets(ctx, resolved, path)
-	return s.applyLiveWallpaper(ctx, resolved, WallpaperResult{ThemeID: id, Path: path}, 1, true)
+	err = s.applyLiveWallpaper(ctx, resolved, WallpaperResult{ThemeID: id, Path: path}, 1, true)
+	if !found {
+		return id, err
+	}
+	if err != nil {
+		return "", err
+	}
+	// Only now: a recorded choice would end the caller's retries.
+	_, err = s.persistAppliedState(id, path)
+	return "", err
 }
 
-// showFirstWallpaper puts up a wallpaper that an import brought to an active
-// theme that had none.
-func (s *Service) showFirstWallpaper(ctx context.Context, id string) error {
+func (s *Service) builtinWallpaper() string {
+	t, err := s.Load(builtinTheme)
+	if err != nil {
+		return ""
+	}
+	return s.firstWallpaper(t)
+}
+
+// showImportedWallpaper puts up a wallpaper after an import into an active theme
+// that lacked one.
+func (s *Service) showImportedWallpaper(ctx context.Context, id string) error {
 	resolved, err := s.Load(id)
 	if err != nil {
 		return err
 	}
-	path := s.firstWallpaper(resolved)
+	path := s.wallpaperFor(resolved, s.LoadState().Wallpapers[id])
 	if path == "" {
 		return nil
 	}
@@ -148,14 +171,50 @@ func (s *Service) showFirstWallpaper(ctx context.Context, id string) error {
 	return err
 }
 
-// hasWallpaper reports whether the theme has a wallpaper to show: the chosen
-// one or any of its own.
-func (s *Service) hasWallpaper(id string) bool {
-	if chosen := s.LoadState().Wallpapers[id]; chosen != "" && pathExists(chosen) {
-		return true
+// lacksWallpaper reports whether id is the active theme and has nothing to show
+// as chosen: the chosen file is gone, or none was chosen and the theme has none.
+func (s *Service) lacksWallpaper(id string) bool {
+	if cur, err := s.CurrentID(); err != nil || cur != id {
+		return false
+	}
+	if chosen := s.LoadState().Wallpapers[id]; chosen != "" {
+		return !pathExists(chosen)
 	}
 	own, err := s.listThemeWallpapers(id)
-	return err == nil && len(own) > 0
+	return err != nil || len(own) == 0
+}
+
+// UntoldMoved returns those of ids the user was not told about yet.
+func (s *Service) UntoldMoved(ids []string) []string {
+	told := s.LoadState().MovedTold
+	return slices.DeleteFunc(union(ids, nil), func(id string) bool { return slices.Contains(told, id) })
+}
+
+// MarkMovedTold records that the user was told where the files of ids are.
+func (s *Service) MarkMovedTold(ids []string) error {
+	_, err := s.updateState(func(st *State) { st.MovedTold = union(st.MovedTold, ids) })
+	return err
+}
+
+// movedStillNeeded refuses to delete a moved theme that this machine names: it
+// would load from the core again, and the next kaikid would write it back.
+func (s *Service) movedStillNeeded(id string) error {
+	if !isMovedTheme(id) {
+		return nil
+	}
+	if s.LoadSettings().DefaultTheme == id {
+		return fmt.Errorf("%w: %q is the default_theme in %s; change that first", ErrInvalidTheme, id, s.deps.SettingsFile)
+	}
+	own, err := s.loadOwnRaw()
+	if err != nil {
+		return err
+	}
+	for _, child := range slices.Sorted(maps.Keys(own.themes)) {
+		if child != id && own.themes[child].Extends == id {
+			return fmt.Errorf("%w: theme %q extends %q; delete that one first", ErrInvalidTheme, child, id)
+		}
+	}
+	return nil
 }
 
 func isMovedTheme(id string) bool {

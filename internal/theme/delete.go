@@ -71,6 +71,10 @@ func (s *Service) Delete(id string, opts DeleteOptions) (DeleteReport, error) {
 		return DeleteReport{}, fmt.Errorf("%w: cannot delete built-in theme %q", ErrInvalidTheme, id)
 	}
 
+	if err := s.movedStillNeeded(id); err != nil {
+		return DeleteReport{}, err
+	}
+
 	plan, err := s.buildDeletePlan(id, opts, restore)
 	if err != nil {
 		return DeleteReport{}, err

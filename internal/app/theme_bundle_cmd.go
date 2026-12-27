@@ -157,6 +157,7 @@ func importThemeBundle(ctx context.Context, svc *theme.Service, path string, opt
 	used, err := tryDaemonCall(ctx, protocol.MethodThemeImport, themeImportParams{
 		Path:   path,
 		Force:  opts.Force,
+		Keep:   opts.Keep,
 		As:     opts.AsID,
 		DryRun: opts.DryRun,
 	}, &rep)
@@ -200,6 +201,8 @@ func parseThemeImportArgs(args []string, stderr io.Writer) (string, theme.Import
 		switch {
 		case arg == "--force":
 			opts.Force = true
+		case arg == "--keep":
+			opts.Keep = true
 		case arg == "--dry-run":
 			opts.DryRun = true
 		case strings.HasPrefix(arg, "--as="):
@@ -211,8 +214,8 @@ func parseThemeImportArgs(args []string, stderr io.Writer) (string, theme.Import
 			pos = append(pos, arg)
 		}
 	}
-	if len(pos) != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] import <archive|dir|git-url> [--force] [--as=<new-id>] [--dry-run]")
+	if len(pos) != 1 || (opts.Force && opts.Keep) {
+		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] import <archive|dir|git-url> [--force|--keep] [--as=<new-id>] [--dry-run]")
 		return "", theme.ImportOptions{}, false
 	}
 	return pos[0], opts, true

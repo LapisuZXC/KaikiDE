@@ -188,7 +188,7 @@ func TestAMovedThemeWithoutItsWallpaperIsNotBlack(t *testing.T) {
 	if _, err := u.svc.AdoptMoved(); err != nil {
 		t.Fatal(err)
 	}
-	if err := u.svc.CoverMissingWallpaper(context.Background()); err != nil {
+	if _, err := u.svc.CoverMissingWallpaper(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	moon := filepath.Join(u.system, "wallpapers", "kage", "moon.jpg")
@@ -212,10 +212,156 @@ func TestAMovedThemeWithoutItsWallpaperIsNotBlack(t *testing.T) {
 	if !u.runner.ran("awww img "+pines) || u.svc.LoadState().Wallpapers["shiro"] != pines {
 		t.Errorf("commands = %v, state = %v; want %s shown and chosen", u.runner.commands(), u.svc.LoadState(), pines)
 	}
-	if err := u.svc.CoverMissingWallpaper(context.Background()); err != nil {
+	if _, err := u.svc.CoverMissingWallpaper(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if last := u.runner.commands(); strings.Contains(last[len(last)-1], moon) {
 		t.Errorf("a theme with wallpapers was covered: %v", last)
+	}
+}
+
+const goneDusk = "/usr/share/kaiki/wallpapers/yomi/dusk.jpg"
+
+func upgradedYomi(t *testing.T) upgradedHome {
+	t.Helper()
+	return newUpgradedHome(t, `{"theme": "yomi", "wallpapers": {"yomi": "`+goneDusk+`"}}`, "")
+}
+
+func (u upgradedHome) cover(t *testing.T) string {
+	t.Helper()
+	id, err := u.svc.CoverMissingWallpaper(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// A theme can have wallpapers and still lack the chosen one.
+func TestAnotherWallpaperStandsInForTheChosenOne(t *testing.T) {
+	t.Parallel()
+	u := upgradedYomi(t)
+	own := filepath.Join(u.data, "wallpapers", "yomi")
+	writeUnder(t, filepath.Join(own, "katana.png"), "katana")
+	if id := u.cover(t); id != "yomi" || !u.runner.ran("awww img "+filepath.Join(own, "katana.png")) {
+		t.Errorf("covered = %q, commands = %v; want katana.png to stand in", id, u.runner.commands())
+	}
+	if got := u.svc.LoadState().Wallpapers["yomi"]; got != goneDusk {
+		t.Errorf("choice = %q, want it untouched", got)
+	}
+	writeUnder(t, filepath.Join(own, "dusk.jpg"), "dusk")
+	if id := u.cover(t); id != "" || u.svc.LoadState().Wallpapers["yomi"] != filepath.Join(own, "dusk.jpg") {
+		t.Errorf("covered = %q, state = %v; want the same picture chosen again", id, u.svc.LoadState())
+	}
+}
+
+func TestASwitchFindsTheChosenWallpaperAgain(t *testing.T) {
+	t.Parallel()
+	u := upgradedYomi(t)
+	own := filepath.Join(u.data, "wallpapers", "yomi")
+	writeUnder(t, filepath.Join(own, "katana.png"), "katana")
+	writeUnder(t, filepath.Join(own, "dusk.jpg"), "dusk")
+	if _, err := u.svc.Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := u.svc.LoadState().Wallpapers["yomi"]; got != filepath.Join(own, "dusk.jpg") {
+		t.Errorf("choice = %q, want dusk.jpg", got)
+	}
+}
+
+// The import may run before the new kaikid has adopted the theme.
+func TestAnImportBeforeAdoptionShowsTheChosenWallpaper(t *testing.T) {
+	t.Parallel()
+	u := upgradedYomi(t)
+	bundle := filepath.Join(t.TempDir(), "yomi")
+	writeBundle(t, bundle, `{"id": "yomi", "extends": "kage", "label": "Yomi"}`,
+		map[string]string{"wallpapers/a.jpg": "a", "wallpapers/dusk.jpg": "dusk"})
+	if _, err := u.svc.Import(context.Background(), bundle, theme.ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	dusk := filepath.Join(u.data, "wallpapers", "yomi", "dusk.jpg")
+	if !u.runner.ran("awww img "+dusk) || u.svc.LoadState().Wallpapers["yomi"] != dusk {
+		t.Errorf("commands = %v, state = %v; want %s shown and chosen", u.runner.commands(), u.svc.LoadState(), dusk)
+	}
+}
+
+func TestASwitchGoesOnWhenTheOldThemeCannotBeKept(t *testing.T) {
+	t.Parallel()
+	u := upgradedYomi(t)
+	// A file where the logo's directory belongs stops the copy, for root too.
+	writeUnder(t, filepath.Join(u.data, "logos"), "")
+	rep, err := u.svc.Apply(context.Background(), "kage", theme.ApplyOptions{NoNotify: true})
+	if err != nil || u.svc.LoadState().Theme != "kage" {
+		t.Fatalf("err = %v, state = %v; want kage active", err, u.svc.LoadState())
+	}
+	if len(rep.Warnings) != 1 || !strings.Contains(rep.Warnings[0], "yomi") {
+		t.Errorf("warnings = %v, want one about yomi", rep.Warnings)
+	}
+}
+
+func TestKeepAddsWallpapersToAnEditedTheme(t *testing.T) {
+	t.Parallel()
+	u := upgradedYomi(t)
+	const mine = `{"id": "yomi", "extends": "kage", "label": "My Yomi"}`
+	writeUnder(t, u.userTheme("yomi"), mine)
+	if id := u.cover(t); id != "yomi" {
+		t.Errorf("covered = %q, want yomi, so that its user is told", id)
+	}
+	bundle := filepath.Join(t.TempDir(), "yomi")
+	writeBundle(t, bundle, `{"id": "yomi", "extends": "kage", "label": "Yomi"}`, map[string]string{"wallpapers/dusk.jpg": "dusk"})
+	if _, err := u.svc.Import(context.Background(), bundle, theme.ImportOptions{}); err == nil || !strings.Contains(err.Error(), "--keep") {
+		t.Fatalf("err = %v, want a refusal that names --keep", err)
+	}
+	rep, err := u.svc.Import(context.Background(), bundle, theme.ImportOptions{Keep: true})
+	if err != nil || !rep.Kept || rep.Wallpapers != 1 {
+		t.Fatalf("Import = %+v, %v; want one wallpaper added", rep, err)
+	}
+	if got, err := os.ReadFile(u.userTheme("yomi")); err != nil || string(got) != mine {
+		t.Errorf("theme = %s, %v; want the user's", got, err)
+	}
+	if got := u.svc.LoadState().Wallpapers["yomi"]; got != filepath.Join(u.data, "wallpapers", "yomi", "dusk.jpg") {
+		t.Errorf("choice = %q, want the imported dusk.jpg", got)
+	}
+}
+
+func TestTheUserIsToldOnceAboutAMovedTheme(t *testing.T) {
+	t.Parallel()
+	u := upgradedYomi(t)
+	if got := u.svc.UntoldMoved([]string{"yomi", "yomi"}); !slices.Equal(got, []string{"yomi"}) {
+		t.Errorf("untold = %v, want yomi once", got)
+	}
+	if err := u.svc.MarkMovedTold([]string{"yomi"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := u.svc.UntoldMoved([]string{"yomi", "shiro"}); !slices.Equal(got, []string{"shiro"}) {
+		t.Errorf("untold = %v, want shiro", got)
+	}
+	if st := u.svc.LoadState(); st.Theme != "yomi" || st.Wallpapers["yomi"] != goneDusk {
+		t.Errorf("state = %v, want the rest untouched", st)
+	}
+}
+
+func TestAMovedThemeThatWouldComeBackIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ settings, child, want string }{
+		"default":  {settings: `{"default_theme": "yomi"}`, want: "default_theme"},
+		"extended": {child: `{"extends": "yomi", "label": "Mine"}`, want: "mine"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			u := newUpgradedHome(t, "", tc.settings)
+			if tc.child != "" {
+				writeUnder(t, u.userTheme("mine"), tc.child)
+			}
+			if _, err := u.svc.AdoptMoved(); err != nil {
+				t.Fatal(err)
+			}
+			_, err := u.svc.Delete("yomi", theme.DeleteOptions{NoBackup: true})
+			if !errors.Is(err, theme.ErrInvalidTheme) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want a refusal that names %s", err, tc.want)
+			}
+			if _, err := os.Stat(u.userTheme("yomi")); err != nil {
+				t.Errorf("a refused delete removed the file: %v", err)
+			}
+		})
 	}
 }
