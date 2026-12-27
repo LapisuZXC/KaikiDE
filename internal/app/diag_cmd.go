@@ -71,6 +71,7 @@ func runDiagHealth(ctx context.Context, svc *diag.Service, args []string, asJSON
 		return diagError(stderr, err)
 	}
 	rep.KaikiVersion = Version
+	rep.WineProblem = wineProblem(buildWineService().Status())
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatHealth(w, rep) })
 }
 

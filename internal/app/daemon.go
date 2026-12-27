@@ -195,6 +195,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runSystemWatch,
 		d.runDeviceWatch,
 		d.runPowerWatch,
+		d.runWineDPI,
 		d.runMetrics,
 		d.runTraceExport,
 	} {
