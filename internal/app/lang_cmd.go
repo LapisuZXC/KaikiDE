@@ -12,7 +12,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 )
 
-const langUsage = "Usage: kaiki lang [--json] [list | current | set [--dry-run] <id> | next [--dry-run] | prev [--dry-run]]"
+const langUsage = "Usage: kaiki lang [--json] [list | current | set [--dry-run] <id> | next [--dry-run] | prev [--dry-run] | order [--dry-run] [<id>... | reset]]"
 
 // langArgs is a parsed `kaiki lang` call.
 type langArgs struct {
@@ -20,6 +20,7 @@ type langArgs struct {
 	cmd    string
 	id     string
 	dryRun bool
+	order  []string
 }
 
 func runLang(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -27,6 +28,7 @@ func runLang(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, langUsage)
 		_, _ = fmt.Fprintln(stdout, "\nLists and switches input languages: Hyprland's xkb layouts, plus the input")
 		_, _ = fmt.Fprintln(stdout, "methods of fcitx5's current group when fcitx5 runs. Ids come from 'kaiki lang'.")
+		_, _ = fmt.Fprintln(stdout, "'order' sets the order of the list, which the key, the bar and the menu share.")
 		return 0
 	}
 	a, ok := parseLangArgs(args)
@@ -36,7 +38,16 @@ func runLang(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	svc, closeSvc := buildLangService()
 	defer closeSvc()
-	if err := execLang(ctx, svc, a, stdout); err != nil {
+	var err error
+	if strings.HasPrefix(a.cmd, "order") {
+		err = execLangOrder(ctx, svc, a, stdout, stderr)
+	} else {
+		if _, broken := loadLangOrder(); broken != nil {
+			_, _ = fmt.Fprintf(stderr, "kaiki lang: %v\n", broken)
+		}
+		err = execLang(ctx, svc, a, stdout)
+	}
+	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki lang: %v\n", err)
 		return 1
 	}
@@ -58,15 +69,23 @@ func parseLangArgs(args []string) (langArgs, bool) {
 		return a, len(args) == 0 && !a.dryRun
 	case "next", "prev":
 		return a, len(args) == 0
+	case "order":
+		return parseLangOrder(a, args)
 	case "set":
-		if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
-			return a, false
-		}
-		a.id = args[0]
-		return a, true
+		a.id = strings.Join(args, " ")
+		return a, len(args) == 1 && strings.TrimSpace(a.id) != ""
 	default:
 		return a, false
 	}
+}
+
+func parseLangOrder(a langArgs, args []string) (langArgs, bool) {
+	if len(args) == 1 && args[0] == "reset" {
+		a.cmd = "order-reset"
+		return a, true
+	}
+	a.order = args
+	return a, len(args) > 0 || !a.dryRun
 }
 
 func execLang(ctx context.Context, svc *lang.Service, a langArgs, stdout io.Writer) error {
@@ -169,7 +188,7 @@ func buildLangService() (*lang.Service, func()) {
 }
 
 func newLangService(hypr *hypripc.Client, bus *dbus.Client) *lang.Service {
-	deps := lang.Deps{LayoutNames: readLayoutNames()}
+	deps := lang.Deps{LayoutNames: readLayoutNames(), Order: langOrder}
 	// Typed nil pointers would make non-nil interfaces, so only set real clients.
 	if hypr != nil {
 		deps.XKB = hypr
