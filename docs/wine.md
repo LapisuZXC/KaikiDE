@@ -2,14 +2,18 @@
 
 `kaiki wine` prepares [Wine](https://www.winehq.org/), so that an `.exe` or `.msi` opens with a double click and without setup dialogs.
 
+`install.sh` does this by default; `--skip-wine` declines it, and `update.sh` never adds it ([ADR-0015](adr/0015-wine-by-default.md)). By hand:
+
 ```sh
-sudo pacman -S --needed wine wine-mono wine-gecko
+sudo pacman -S --needed wine wine-mono wine-gecko winetricks gamescope
 kaiki wine setup --dry-run   # the plan
 kaiki wine setup             # creates ~/.wine: some 20 seconds, about 450 MB
 kaiki wine status
 kaiki wine driver x11        # when a program misbehaves on Wayland; `driver wayland` goes back
 kaiki wine reset             # moves ~/.wine aside to start over; deletes nothing
 ```
+
+**A kernel from outside Arch's repositories:** `wine` depends on `NTSYNC-MODULE`, which Arch's own kernels provide. Without it `pacman` would install the `linux` package beside your kernel, so `install.sh` skips Wine and tells you. Read what `pacman` lists before you run the command above.
 
 **Wine is not a sandbox.** A Windows program can read and change every file you can. Run only programs you trust.
 

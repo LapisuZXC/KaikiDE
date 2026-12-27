@@ -60,6 +60,11 @@ optdepends=(
   'pipewire: plays event and notification sounds (pw-play; paplay also works)'
   'upower: charger and battery sounds'
   'mission-center: graphical system monitor on click of the Waybar CPU, memory and temperature cells (htop without it)'
+  'wine: Windows programs (kaiki wine setup)'
+  'wine-mono: .NET programs in Wine; kaiki wine setup needs it'
+  'wine-gecko: programs that embed a browser in Wine; kaiki wine setup needs it'
+  'winetricks: extra Windows components for single programs'
+  'gamescope: runs a program that misbehaves in fullscreen in a screen of its own'
 )
 makedepends=('go')
 _srcname="KaikiDE-${pkgver}"
