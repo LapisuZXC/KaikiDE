@@ -53,9 +53,11 @@ type ClientInfo struct {
 	Size      [2]int    `json:"size"`
 	Workspace Workspace `json:"workspace"`
 	Floating  bool      `json:"floating"`
-	PID       int       `json:"pid"`
-	Class     string    `json:"class"`
-	Title     string    `json:"title"`
+	// Fullscreen is 0, WindowMaximized or WindowFullscreen.
+	Fullscreen int    `json:"fullscreen"`
+	PID        int    `json:"pid"`
+	Class      string `json:"class"`
+	Title      string `json:"title"`
 }
 
 // LayerSurface describes a normalized wlr-layer-shell surface from `j/layers`.

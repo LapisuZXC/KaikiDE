@@ -40,6 +40,9 @@ type Popup struct {
 	LowMS    int `json:"low_ms"`
 	NormalMS int `json:"normal_ms"`
 	Max      int `json:"max"`
+	// Fullscreen shows popups over a fullscreen window too. Off, they wait in
+	// the hub; a critical one shows either way.
+	Fullscreen bool `json:"fullscreen"`
 }
 
 // Settings is what notifications.json holds beside the per-app rules.
@@ -121,11 +124,12 @@ func (s Settings) Sources(file string) origin.Sources {
 		return origin.Source{Layer: origin.Default}
 	}
 	return origin.Sources{
-		"layout":          src(s.LayoutChoice != def.LayoutChoice),
-		"history":         src(s.History != def.History),
-		"popup.low_ms":    src(s.Popup.LowMS != def.Popup.LowMS),
-		"popup.normal_ms": src(s.Popup.NormalMS != def.Popup.NormalMS),
-		"popup.max":       src(s.Popup.Max != def.Popup.Max),
+		"layout":           src(s.LayoutChoice != def.LayoutChoice),
+		"history":          src(s.History != def.History),
+		"popup.low_ms":     src(s.Popup.LowMS != def.Popup.LowMS),
+		"popup.normal_ms":  src(s.Popup.NormalMS != def.Popup.NormalMS),
+		"popup.max":        src(s.Popup.Max != def.Popup.Max),
+		"popup.fullscreen": src(s.Popup.Fullscreen != def.Popup.Fullscreen),
 	}
 }
 
@@ -146,9 +150,10 @@ func StatusOf(s Settings, followed string) SettingsStatus {
 
 // PopupPatch names the popup settings to change; nil fields stay.
 type PopupPatch struct {
-	LowMS    *int `json:"low_ms,omitempty"`
-	NormalMS *int `json:"normal_ms,omitempty"`
-	Max      *int `json:"max,omitempty"`
+	LowMS      *int  `json:"low_ms,omitempty"`
+	NormalMS   *int  `json:"normal_ms,omitempty"`
+	Max        *int  `json:"max,omitempty"`
+	Fullscreen *bool `json:"fullscreen,omitempty"`
 }
 
 // SettingsPatch names the settings to change; nil fields stay as they are.
@@ -197,10 +202,10 @@ func (r Reset) drop(keys, popup map[string]json.RawMessage) error {
 		switch f {
 		case "layout", "history":
 			delete(keys, f)
-		case "popup.low_ms", "popup.normal_ms", "popup.max":
+		case "popup.low_ms", "popup.normal_ms", "popup.max", "popup.fullscreen":
 			delete(popup, strings.TrimPrefix(f, "popup."))
 		default:
-			return fmt.Errorf("%w: unknown field %q (one of layout, history, popup.low_ms, popup.normal_ms, popup.max)", ErrBadSettings, f)
+			return fmt.Errorf("%w: unknown field %q (one of layout, history, popup.low_ms, popup.normal_ms, popup.max, popup.fullscreen)", ErrBadSettings, f)
 		}
 	}
 	return nil
@@ -215,7 +220,7 @@ func (p SettingsPatch) Empty() bool {
 // layout there the default one is in force; Following applies a style. A layout
 // or history value it does not know is the default, as it was before the
 // popup settings; popup numbers past their range are clamped; a "popup" that
-// is not an object of whole numbers is an error.
+// has another shape is an error.
 func ParseSettings(keys map[string]json.RawMessage) (Settings, error) {
 	s := DefaultSettings()
 	if choice := ChosenLayout(keys); choice != LayoutFollow {
@@ -231,9 +236,10 @@ func ParseSettings(keys map[string]json.RawMessage) (Settings, error) {
 			return Settings{}, fmt.Errorf("%w: popup: %w", ErrBadSettings, err)
 		}
 		s.Popup = Popup{
-			LowMS:    clampOr(p.LowMS, s.Popup.LowMS, popupMinMS, popupMaxMS),
-			NormalMS: clampOr(p.NormalMS, s.Popup.NormalMS, popupMinMS, popupMaxMS),
-			Max:      clampOr(p.Max, s.Popup.Max, popupMinCount, popupMaxCount),
+			LowMS:      clampOr(p.LowMS, s.Popup.LowMS, popupMinMS, popupMaxMS),
+			NormalMS:   clampOr(p.NormalMS, s.Popup.NormalMS, popupMinMS, popupMaxMS),
+			Max:        clampOr(p.Max, s.Popup.Max, popupMinCount, popupMaxCount),
+			Fullscreen: p.Fullscreen != nil && *p.Fullscreen,
 		}
 	}
 	return s, nil
@@ -316,6 +322,9 @@ func (p SettingsPatch) applyPopup(keys map[string]json.RawMessage) error {
 func (p *PopupPatch) merge(fields map[string]json.RawMessage) error {
 	if p == nil {
 		return nil
+	}
+	if p.Fullscreen != nil {
+		fields["fullscreen"], _ = json.Marshal(*p.Fullscreen)
 	}
 	return errors.Join(
 		setPopupField(fields, "low_ms", p.LowMS, popupMinMS, popupMaxMS),

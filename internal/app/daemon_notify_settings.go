@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
@@ -66,6 +67,21 @@ func (d *daemonRuntime) announceNotifySettings(st notify.Settings) {
 	}
 	d.notifySettingsSent = st
 	d.publishEvent(protocol.TopicNotify, "settings", notifySettingsStatus(st))
+}
+
+// holdPopups reports whether popups wait in the hub: a fullscreen window is in
+// view and the user has not asked for popups over it. Hyprland is asked each
+// time rather than followed, so the answer cannot go stale. When it does not
+// answer, a popup too many is better than a notification nobody saw.
+func (d *daemonRuntime) holdPopups(hypr *hypripc.Client) bool {
+	d.notifySettingsMu.Lock()
+	over := d.notifySettingsSent.Popup.Fullscreen
+	d.notifySettingsMu.Unlock()
+	if over || hypr == nil {
+		return false
+	}
+	full, err := hypr.FullscreenInView(context.Background())
+	return err == nil && full
 }
 
 // notifyDNDPath holds Do Not Disturb between kaikid's runs. It is state, not

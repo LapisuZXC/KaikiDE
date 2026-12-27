@@ -38,11 +38,13 @@ KaikiDE uses `~/.wine` and not a directory of its own, because that is the prefi
 
 Wine tries X11 first by default. Over XWayland it asks for fullscreen before the window is shown, and Hyprland 0.57 reads such requests only afterwards: a program that opens fullscreen gets tiled, with gaps and a border. With Wine's Wayland driver the same programs fill the screen, and a program that asks for a lower resolution gets it. X11 stays second in the order, and a program with trouble on Wayland may do better with `kaiki wine driver x11`.
 
+While a fullscreen window is in view, popups wait in the hub ([`notifications.md`](notifications.md)) and the screen does not lock. This holds for every program, not only Windows ones.
+
 `tools/winprobe` is the test program behind this. Built for Windows it fills the screen with a frame of known colors; built for Linux it checks a screenshot of that:
 
 ```sh
 GOOS=windows GOARCH=386 go build -o winprobe.exe ./tools/winprobe
-wine winprobe.exe -seconds 10            # -late, or -width 1280 -height 720
+wine winprobe.exe -seconds 10            # -late, -hide-cursor, or -width 1280 -height 720
 go run ./tools/winprobe screenshot.png
 ```
 

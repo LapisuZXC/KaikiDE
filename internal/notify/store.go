@@ -106,7 +106,7 @@ func (s *Store) Notify(in Incoming) Arrival {
 	if n.Urgency == "" {
 		n.Urgency = UrgencyNormal
 	}
-	arr := s.arrival(&n)
+	arr := s.arrival(&n, in.NoPopup)
 
 	at := 0 // where a kept notification goes: the front, or where it was
 	if in.ReplacesID != 0 {
@@ -174,9 +174,9 @@ func (s *Store) bump() {
 	s.seq++
 }
 
-// arrival applies Do Not Disturb, the open hub and the app's rule. A
+// arrival applies Do Not Disturb, the open hub, held popups and the app's rule. A
 // critical notification breaks through all of them but keeps its sound.
-func (s *Store) arrival(n *Notification) Arrival {
+func (s *Store) arrival(n *Notification, noPopup bool) Arrival {
 	rule, critical := s.ruleFor(n.App), n.Urgency == UrgencyCritical
 	if critical {
 		rule = Rule{Popup: true, Sound: rule.Sound}
@@ -185,7 +185,7 @@ func (s *Store) arrival(n *Notification) Arrival {
 		n.Muted, n.Read = true, true
 		return Arrival{}
 	}
-	arr := Arrival{Popup: rule.Popup && !s.hubOpen && (!s.dnd || critical)}
+	arr := Arrival{Popup: rule.Popup && !s.hubOpen && (critical || !s.dnd && !noPopup)}
 	if !s.dnd || critical {
 		arr.Ring, arr.Sound = true, rule.Sound
 	}
