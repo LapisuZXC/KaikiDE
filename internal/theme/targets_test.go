@@ -298,6 +298,9 @@ func assertWMAndTermOutputs(t *testing.T, home string) {
 	if !strings.Contains(hyprLua, "rounding = 4,") || !strings.Contains(hyprLua, "border_size = 1,") {
 		t.Errorf("hypr/theme.lua missing style-bundle rounding/border_size:\n%s", hyprLua)
 	}
+	if !strings.Contains(hyprLua, `idle_inhibit = "fullscreen"`) || !strings.Contains(hyprLua, "fullscreen_state_internal = 2") {
+		t.Errorf("hypr/theme.lua does not keep the screen on for a fullscreen window:\n%s", hyprLua)
+	}
 	if !strings.Contains(hyprLua, `name = "float-kaiki-shell"`) || !strings.Contains(hyprLua, "float = true") {
 		t.Errorf("hypr/theme.lua missing float-kaiki-shell window_rule:\n%s", hyprLua)
 	}

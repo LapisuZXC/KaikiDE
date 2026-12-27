@@ -134,8 +134,8 @@ func TestSettingsStatusCarriesDefaultsAndRanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"layout":"stacks","history":false,"popup":{"low_ms":2000,"normal_ms":9000,"max":2},"layout_choice":"stacks",` +
-		`"defaults":{"layout":"talismans","history":true,"popup":{"low_ms":4000,"normal_ms":7000,"max":4}},` +
+	want := `{"layout":"stacks","history":false,"popup":{"low_ms":2000,"normal_ms":9000,"max":2,"fullscreen":false},"layout_choice":"stacks",` +
+		`"defaults":{"layout":"talismans","history":true,"popup":{"low_ms":4000,"normal_ms":7000,"max":4,"fullscreen":false}},` +
 		`"layouts":["follow","talismans","stacks"],` +
 		`"ranges":{"popup_ms":{"min":1000,"max":60000},"popup_max":{"min":1,"max":6}}}`
 	if string(got) != want {
@@ -151,7 +151,7 @@ func TestSettingsSourcesMarkWhatDiffersFromTheDefaults(t *testing.T) {
 	mine := origin.Source{Layer: origin.User, File: "/c/notifications.json"}
 	want := origin.Sources{
 		"layout": def, "history": mine,
-		"popup.low_ms": def, "popup.normal_ms": def, "popup.max": mine,
+		"popup.low_ms": def, "popup.normal_ms": def, "popup.max": mine, "popup.fullscreen": def,
 	}
 	if got := s.Sources("/c/notifications.json"); !reflect.DeepEqual(got, want) {
 		t.Errorf("Sources = %+v, want %+v", got, want)
@@ -175,5 +175,22 @@ func TestALayoutThatIsNotChosenFollows(t *testing.T) {
 	}
 	if _, there := keys["layout"]; there || len(keys) != 1 {
 		t.Errorf("after choosing follow the file holds %v, want the rules alone", keys)
+	}
+}
+
+func TestPopupsOverFullscreenSetting(t *testing.T) {
+	keys := settingsKeys(t, `{}`)
+	on := true
+	if err := (notify.SettingsPatch{Popup: &notify.PopupPatch{Fullscreen: &on}}).Apply(keys); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := notify.ParseSettings(keys); err != nil || !st.Popup.Fullscreen || st.Popup.Max != 4 {
+		t.Errorf("settings = %+v, %v, want fullscreen on and the rest at the defaults", st, err)
+	}
+	if err := (notify.SettingsPatch{Reset: notify.Reset{Fields: []string{"popup.fullscreen"}}}).Apply(keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, left := keys["popup"]; left {
+		t.Errorf("keys after the reset = %s, want no popup", keys["popup"])
 	}
 }

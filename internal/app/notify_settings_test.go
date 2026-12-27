@@ -208,7 +208,7 @@ func TestRunCLINotifySettingsWithoutKaikid(t *testing.T) {
 	path := notifySettingsFile(sockPath)
 
 	out, errOut, code := runNotifyCLI(t, "settings")
-	want := "layout        talismans (follows the style)\nhistory       on\npopup low     4000 ms\npopup normal  7000 ms\npopup max     4\n"
+	want := "layout        talismans (follows the style)\nhistory       on\npopup low     4000 ms\npopup normal  7000 ms\npopup max     4\nfullscreen    popups wait in the hub\n"
 	if code != 0 || out != want {
 		t.Fatalf("settings: code=%d out=%q err=%q", code, out, errOut)
 	}
@@ -279,11 +279,12 @@ func TestNotifySettingsCLICoversEveryPatchField(t *testing.T) {
 		arg  string
 		want func(notify.Settings) bool
 	}{
-		"layout":          {"--layout=stacks", func(s notify.Settings) bool { return s.Layout == "stacks" }},
-		"history":         {"--history=false", func(s notify.Settings) bool { return !s.History }},
-		"popup.low_ms":    {"--popup-low=1500", func(s notify.Settings) bool { return s.Popup.LowMS == 1500 }},
-		"popup.normal_ms": {"--popup-normal=20000", func(s notify.Settings) bool { return s.Popup.NormalMS == 20000 }},
-		"popup.max":       {"--popup-max=6", func(s notify.Settings) bool { return s.Popup.Max == 6 }},
+		"layout":           {"--layout=stacks", func(s notify.Settings) bool { return s.Layout == "stacks" }},
+		"history":          {"--history=false", func(s notify.Settings) bool { return !s.History }},
+		"popup.low_ms":     {"--popup-low=1500", func(s notify.Settings) bool { return s.Popup.LowMS == 1500 }},
+		"popup.normal_ms":  {"--popup-normal=20000", func(s notify.Settings) bool { return s.Popup.NormalMS == 20000 }},
+		"popup.max":        {"--popup-max=6", func(s notify.Settings) bool { return s.Popup.Max == 6 }},
+		"popup.fullscreen": {"--popup-fullscreen=true", func(s notify.Settings) bool { return s.Popup.Fullscreen }},
 		"reset": {"--reset", func(s notify.Settings) bool {
 			return s.Layout == "talismans" && s.History && s.Popup == notify.DefaultSettings().Popup
 		}},

@@ -257,6 +257,14 @@ SettingsSection {
                 onMoved: function(v) { tab.send({ popup: { max: v } }, "popups at once: " + v); }
                 onResetRequested: tab.resetSetting(sourceKey)
             }
+            SettingToggle {
+                kaiki: tab.kaiki
+                title: "Show over fullscreen windows"
+                checked: tab.st.popup.fullscreen
+                sourceKey: "notify.popup.fullscreen"
+                overridden: tab.overridden(sourceKey)
+                onToggled: function(checked) { tab.send({ popup: { fullscreen: checked } }, "popups over fullscreen: " + (checked ? "on" : "off")); }
+            }
 
             SettingHeading {
                 sub: true

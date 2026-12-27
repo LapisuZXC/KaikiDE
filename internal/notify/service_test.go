@@ -216,3 +216,21 @@ func TestServiceWithoutPortsStillWorks(t *testing.T) {
 		t.Error("a service without a bus or publisher must still keep state")
 	}
 }
+
+func TestServiceHoldsPopupsButNotCriticalOnes(t *testing.T) {
+	pub := &fakePub{}
+	held := true
+	svc := notify.NewService(notify.NewStore(nil), notify.ServiceDeps{Publisher: pub, HoldPopups: func() bool { return held }})
+
+	svc.Notify(notify.Incoming{AppName: "chat", Summary: "waits"})
+	critical := svc.Notify(notify.Incoming{AppName: "battery", Summary: "shows", Urgency: notify.UrgencyCritical})
+	held = false
+	after := svc.Notify(notify.Incoming{AppName: "chat", Summary: "shows again"})
+
+	if want := []uint32{critical, after}; !slices.Equal(pub.popups, want) {
+		t.Errorf("popups = %v, want %v", pub.popups, want)
+	}
+	if pub.last.Unread != 3 {
+		t.Errorf("unread = %d, want all 3 in the hub", pub.last.Unread)
+	}
+}
