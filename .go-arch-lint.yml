@@ -121,6 +121,10 @@ components:
   login:
     in: login
 
+  # The Wine prefix for Windows programs: creates it once, reads its settings.
+  wine:
+    in: wine
+
   # Failed systemd units and .pacnew files for the hub's System tab (runs systemctl through a seam): leaf package.
   syshealth:
     in: syshealth
@@ -231,6 +235,7 @@ deps:
       - notify
       - syshealth
       - login
+      - wine
       - power
       - osd
       - sound
@@ -243,6 +248,9 @@ deps:
       - plugin
       - feature
       - origin
+  wine:
+    mayDependOn:
+      - platformAtomicFile
   diag:
     mayDependOn:
       - platformHyprIPC

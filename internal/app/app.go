@@ -104,6 +104,7 @@ func cliCommands(in Input) []cliCommand {
 		{"assets", "List and import bundled art with its license", runAssets},
 		{"deploy", "Install the desktop configs, check status, roll back", deploy},
 		{"login", "Graphical login screen (SDDM) in the active theme: enable, disable, status", login},
+		{"wine", "Windows programs through Wine: set up, status, display driver", runWine},
 		{"pack", "Export or apply a config pack: a directory, archive or git URL", pack},
 		{"plugin", "Bar buttons installed by config packs: list, enable, disable", runPlugin},
 		{"feature", "Built-in parts of KaikiDE: list, switch on or off", runFeature},
