@@ -2,6 +2,10 @@
 
 All notable changes are recorded here. `0.1.0` is the first tagged release; the pre-release history below covers development before it.
 
+## Unreleased
+
+- **The order of input languages can be set:** `kaiki lang order xkb:ru xkb:us im:mozc` is the order of `SHIFT + ALT`, the bar's button and its menu. `kaiki lang order reset` goes back to the order of `kb_layout`.
+
 ## 0.5.0
 
 ### Upgrading from 0.4

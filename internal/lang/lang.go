@@ -72,6 +72,9 @@ type Deps struct {
 	XKB         XKB
 	IM          InputMethods
 	LayoutNames map[string]string
+	// Order returns the user's order; nil means none. It is asked on every read,
+	// so a change needs no restart.
+	Order func() Order
 }
 
 // Service reads and switches the input language.

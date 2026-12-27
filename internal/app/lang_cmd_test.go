@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,5 +90,46 @@ func TestDaemonLangRPCs(t *testing.T) {
 	cancel()
 	if code := <-done; code != 0 {
 		t.Errorf("daemon exit = %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestLangOrder(t *testing.T) {
+	isolateInputSources(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
+	file := filepath.Join(home, "cfg", "kaiki", "lang.json")
+	run := func(want int, args ...string) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		if code := app.RunCLI(context.Background(), append([]string{"lang"}, args...), &out, &errOut); code != want {
+			t.Fatalf("lang %v = %d, want %d: %s", args, code, want, errOut.String())
+		}
+		return out.String() + errOut.String()
+	}
+
+	run(0, "order", "--dry-run", "xkb:ru", "xkb:us")
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a dry run wrote the file: %v", err)
+	}
+	run(0, "order", "xkb:ru", "xkb:us")
+	if got := run(0, "order"); !strings.Contains(got, "xkb:ru, xkb:us") {
+		t.Errorf("order = %q", got)
+	}
+	run(1, "order", "ru")
+	if got := run(0, "--json", "order"); !strings.Contains(got, `["xkb:ru","xkb:us"]`) {
+		t.Errorf("a refused order changed the file: %q", got)
+	}
+	run(0, "order", "reset")
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("reset left the file: %v", err)
+	}
+	run(2, "order", "--dry-run")
+
+	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(1, "list"); !strings.Contains(got, "lang.json") {
+		t.Errorf("a broken file was not reported: %q", got)
 	}
 }
