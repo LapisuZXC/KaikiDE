@@ -118,6 +118,10 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 
 // persistAppliedState returns the copy kept of a damaged state.json, if any.
 func (s *Service) persistAppliedState(themeID, wallpaper string) (backup string, err error) {
+	// The state is about to stop naming the theme in use until now.
+	if _, err := s.AdoptMoved(); err != nil {
+		return "", err
+	}
 	return s.updateState(func(st *State) {
 		st.Theme = themeID
 		if wallpaper != "" {

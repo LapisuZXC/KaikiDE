@@ -67,7 +67,7 @@ func (s *Service) ResolveTargetID(target string) (string, error) {
 		return "", err
 	}
 	if _, ok := all.themes[target]; !ok {
-		return "", fmt.Errorf("%w: %q", ErrNotFound, target)
+		return "", notInstalledError(target)
 	}
 	return target, nil
 }

@@ -185,6 +185,7 @@ func TestPackApplyIsQuietWithoutASession(t *testing.T) {
 func TestRollbackAfterAThemeSwitch(t *testing.T) {
 	for _, all := range []bool{false, true} {
 		home := isolateThemeHome(t)
+		addBaseThemes(t)
 		cfg := filepath.Join(home, ".config")
 		run := func(args ...string) string {
 			t.Helper()

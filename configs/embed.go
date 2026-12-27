@@ -23,3 +23,9 @@ var Defaults embed.FS
 //
 //go:embed logos/*.png
 var Logos embed.FS
+
+// Moved holds the themes that left the binary for kaiki-theme-base, with their
+// logos. They are not offered; a machine that used one keeps it.
+//
+//go:embed moved/themes/*.json moved/logos/*.png
+var Moved embed.FS

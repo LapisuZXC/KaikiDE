@@ -26,6 +26,7 @@ func TestRunCLIThemeListValidateAndCurrent(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	addBaseThemes(t)
 
 	var stdout, stderr bytes.Buffer
 	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "list"}, &stdout, &stderr); code != 0 {
@@ -60,6 +61,7 @@ func TestRunCLIThemeListAndValidateShowABrokenTheme(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	addBaseThemes(t)
 	dir := filepath.Join(tmp, "config", "kaiki", "themes")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
@@ -93,6 +95,7 @@ func TestRunCLIThemeSwitchFlagOrdersAndDiagValidate(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", tmp+"/run")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	addBaseThemes(t)
 
 	for _, args := range [][]string{
 		{"theme", "--json", "switch", "--dry-run", "yomi"},
@@ -192,13 +195,13 @@ func themeBaseRepo(t *testing.T) string {
 		t.Skip("git not installed")
 	}
 	repo := filepath.Join(t.TempDir(), "kaiki-theme-base")
-	wp := filepath.Join(repo, "yomi", "wallpapers")
+	wp := filepath.Join(repo, "kage", "wallpapers")
 	if err := os.MkdirAll(wp, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
 		filepath.Join(repo, "README.md"):         "theme repo\n",
-		filepath.Join(repo, "yomi", "pack.json"): `{"theme": "yomi", "default": "katana.png"}`,
+		filepath.Join(repo, "kage", "pack.json"): `{"theme": "kage", "default": "katana.png"}`,
 		filepath.Join(wp, "katana.png"):          "png",
 	}
 	for path, body := range files {
@@ -247,11 +250,11 @@ func TestRunCLIThemeImportFromGitURL(t *testing.T) {
 	if code := app.RunCLI(context.Background(), []string{"theme", "import", "file://" + repo}, &stdout, &stderr); code != 0 {
 		t.Fatalf("import: code=%d stderr=%q", code, stderr.String())
 	}
-	want := filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "yomi", "katana.png")
+	want := filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "kage", "katana.png")
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("pack wallpaper not installed: %v", err)
 	}
-	if out := stdout.String(); !strings.Contains(out, "wallpaper pack for yomi") || !strings.Contains(out, "katana.png") {
+	if out := stdout.String(); !strings.Contains(out, "wallpaper pack for kage") || !strings.Contains(out, "katana.png") {
 		t.Errorf("output does not report the pack and its default:\n%s", out)
 	}
 }
@@ -265,7 +268,7 @@ func TestRunCLIThemeImportFromCheckoutDir(t *testing.T) {
 	if code := app.RunCLI(context.Background(), []string{"theme", "import", "--dry-run", repo}, &stdout, &stderr); code != 0 {
 		t.Fatalf("import: code=%d stderr=%q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "Dry-run import wallpaper pack for yomi") {
+	if !strings.Contains(stdout.String(), "Dry-run import wallpaper pack for kage") {
 		t.Errorf("unexpected output:\n%s", stdout.String())
 	}
 }
@@ -330,6 +333,7 @@ func TestRunCLIThemeImportBadGitURL(t *testing.T) {
 // The switch says where it kept a config it replaced, so the user can find it.
 func TestRunCLIThemeSwitchReportsKeptUserConfig(t *testing.T) {
 	home := isolateThemeHome(t)
+	addBaseThemes(t)
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "starship"), []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // test stub must be executable
 		t.Fatal(err)
@@ -356,6 +360,7 @@ func TestRunCLIThemeSwitchReportsKeptUserConfig(t *testing.T) {
 // is a setting and not a missing app.
 func TestRunCLIThemeSwitchNamesTargetsThatAreOff(t *testing.T) {
 	isolateThemeHome(t)
+	addBaseThemes(t)
 	t.Setenv("PATH", t.TempDir()) // no app is installed, whatever the host has
 
 	var stdout, stderr bytes.Buffer
@@ -387,7 +392,7 @@ func TestRunCLIThemeDeleteOfAUserCopyAppliesTheBuiltin(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "yomi.json"), []byte(`{"label":"Mine","colors":{"bg0":"#11131a","accent1":"#5ce1e6"}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "kage.json"), []byte(`{"label":"Mine","colors":{"bg0":"#11131a","accent1":"#5ce1e6"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	starship := filepath.Join(home, ".config", "starship.toml")
@@ -399,11 +404,11 @@ func TestRunCLIThemeDeleteOfAUserCopyAppliesTheBuiltin(t *testing.T) {
 		}
 		return stdout.String()
 	}
-	run("theme", "switch", "yomi")
+	run("theme", "switch", "kage")
 	if raw, err := os.ReadFile(starship); err != nil || !strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path
 		t.Fatalf("starship.toml lacks the copy's accent (err %v)", err)
 	}
-	if out := run("theme", "delete", "yomi"); !strings.Contains(out, "The built-in theme yomi is in effect again") {
+	if out := run("theme", "delete", "kage"); !strings.Contains(out, "The built-in theme kage is in effect again") {
 		t.Errorf("delete output = %q", out)
 	}
 	if raw, err := os.ReadFile(starship); err != nil || strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path

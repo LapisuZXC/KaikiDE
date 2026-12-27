@@ -224,6 +224,7 @@ func goldenParams(t *testing.T, name, wantMethod string) json.RawMessage {
 
 func TestDaemonToggledOffClockSurvivesThemeSwitch(t *testing.T) {
 	client, _ := settingsDaemon(t)
+	addBaseThemes(t)
 
 	var cfg overlay.Config
 	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}, nil)
@@ -372,6 +373,7 @@ func TestThemeSwitchReportsSettingsItCouldNotSync(t *testing.T) {
 		sockPath := setupTestDaemonSocket(t)
 		cfgDir := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "config", "kaiki")
 		breakFiles(t, cfgDir)
+		addBaseThemes(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		var stdout, daemonLog bytes.Buffer
 		done := make(chan int, 1)
@@ -389,6 +391,7 @@ func TestThemeSwitchReportsSettingsItCouldNotSync(t *testing.T) {
 
 	t.Run("fallback", func(t *testing.T) {
 		breakFiles(t, filepath.Join(setupIsolatedEnv(t), "config", "kaiki"))
+		addBaseThemes(t)
 		var stdout, stderr bytes.Buffer
 		if code := app.RunCLI(context.Background(), []string{"theme", "switch", "yomi", "--no-notify"}, &stdout, &stderr); code != 0 {
 			t.Fatalf("theme switch code=%d err=%q", code, stderr.String())

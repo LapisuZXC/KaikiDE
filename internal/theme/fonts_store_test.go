@@ -18,7 +18,7 @@ func TestBrokenFontsStoreIsAnErrorAndIsNotOverwritten(t *testing.T) {
 
 	home := t.TempDir()
 	cfgDir := filepath.Join(home, ".config")
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
@@ -75,7 +75,7 @@ func TestSavedChangeWithABrokenTargetSaysItIsSaved(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	mustWriteThemeFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"), `{"builtin":{"btop":false}}`)
-	svc := theme.New(theme.Deps{HomeDir: home, ProcDir: t.TempDir()})
+	svc := newWithBaseThemes(t, theme.Deps{HomeDir: home, ProcDir: t.TempDir()})
 	ctx := context.Background()
 
 	radius := 3

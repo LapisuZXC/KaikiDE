@@ -14,7 +14,7 @@ import (
 func TestBuiltinThemesDiscoverLoadAndValidate(t *testing.T) {
 	t.Parallel()
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		StateFile: filepath.Join(t.TempDir(), "state.json"),
 	})
 
@@ -23,7 +23,7 @@ func TestBuiltinThemesDiscoverLoadAndValidate(t *testing.T) {
 		t.Fatalf("List failed: %v", err)
 	}
 	if len(list) != 3 {
-		t.Fatalf("List len = %d, want 3 built-in themes", len(list))
+		t.Fatalf("List len = %d, want 3 themes", len(list))
 	}
 	wantOrder := []string{"kage", "yomi", "shiro"}
 	for i, wantID := range wantOrder {
@@ -41,7 +41,7 @@ func TestBuiltinThemesDiscoverLoadAndValidate(t *testing.T) {
 	}
 	for _, r := range results {
 		if !r.Valid || len(r.Errors) > 0 || len(r.Warnings) > 0 {
-			t.Errorf("built-in theme %s has validation issues: errors=%v warnings=%v", r.ID, r.Errors, r.Warnings)
+			t.Errorf("theme %s has validation issues: errors=%v warnings=%v", r.ID, r.Errors, r.Warnings)
 		}
 	}
 }
@@ -53,7 +53,7 @@ func TestMinimalThemeDerivationDarkAndLight(t *testing.T) {
 	writeJSONFile(t, filepath.Join(userDir, "minimal-dark.json"), `{"label":"Minimal Dark","colors":{"bg0":"#11131a","accent1":"#5ce1e6"}}`)
 	writeJSONFile(t, filepath.Join(userDir, "minimal-light.json"), `{"label":"Minimal Light","colors":{"bg0":"#f5f6fa","accent1":"#2a5bd7"}}`)
 
-	svc := theme.New(theme.Deps{UserThemesDir: userDir})
+	svc := newWithBaseThemes(t, theme.Deps{UserThemesDir: userDir})
 
 	assertMinimalTheme(t, svc, "minimal-dark", "dark")
 	assertMinimalTheme(t, svc, "minimal-light", "light")
@@ -97,7 +97,7 @@ func TestThemeInheritanceVariantFlipAndCycleDetection(t *testing.T) {
 	writeJSONFile(t, filepath.Join(userDir, "cyc-a.json"), `{"extends":"cyc-b","colors":{"bg0":"#101114"}}`)
 	writeJSONFile(t, filepath.Join(userDir, "cyc-b.json"), `{"extends":"cyc-a","colors":{"bg0":"#101114"}}`)
 
-	svc := theme.New(theme.Deps{UserThemesDir: userDir})
+	svc := newWithBaseThemes(t, theme.Deps{UserThemesDir: userDir})
 
 	child, err := svc.Load("flipped-light")
 	if err != nil {
@@ -141,7 +141,7 @@ func TestValidateDetectsLowWCAGContrastAndBadFields(t *testing.T) {
 			"accent1_fg": "#1e2026"
 		}
 	}`)
-	svc := theme.New(theme.Deps{UserThemesDir: userDir})
+	svc := newWithBaseThemes(t, theme.Deps{UserThemesDir: userDir})
 	resolved, err := svc.Load("bad-contrast")
 	if err != nil {
 		t.Fatalf("Load bad-contrast: %v", err)
@@ -196,7 +196,7 @@ func TestLoaderRejectsABrokenThemeFileWithoutBlockingTheOthers(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			writeJSONFile(t, filepath.Join(dir, tc.filename), tc.content)
-			svc := theme.New(theme.Deps{UserThemesDir: dir})
+			svc := newWithBaseThemes(t, theme.Deps{UserThemesDir: dir})
 
 			id := strings.TrimSuffix(tc.filename, ".json")
 			if _, err := svc.Load(id); !errors.Is(err, theme.ErrInvalidTheme) {
@@ -249,7 +249,7 @@ func TestBrokenThemeFailsOnlyForItselfAndItsChildren(t *testing.T) {
 	writeJSONFile(t, filepath.Join(dir, "child.json"), `{"extends":"wip","label":"Child"}`)
 	// A broken user copy of a built-in theme must not fall back to the built-in in silence.
 	writeJSONFile(t, filepath.Join(dir, "yomi.json"), `{broken`)
-	svc := theme.New(theme.Deps{HomeDir: home})
+	svc := newWithBaseThemes(t, theme.Deps{HomeDir: home})
 
 	for _, id := range []string{"wip", "child", "yomi"} {
 		if _, err := svc.Apply(t.Context(), id, theme.ApplyOptions{DryRun: true}); !errors.Is(err, theme.ErrInvalidTheme) || !strings.Contains(err.Error(), ".json") {
@@ -286,7 +286,7 @@ func TestThemeStateCurrentNextPrev(t *testing.T) {
 	t.Parallel()
 
 	statePath := filepath.Join(t.TempDir(), "state.json")
-	svc := theme.New(theme.Deps{StateFile: statePath})
+	svc := newWithBaseThemes(t, theme.Deps{StateFile: statePath})
 
 	cur, err := svc.CurrentID()
 	if err != nil || cur != "kage" {
@@ -305,7 +305,7 @@ func TestThemeStateCurrentNextPrev(t *testing.T) {
 func TestDeriveANSIForegroundContrastOnBG0(t *testing.T) {
 	t.Parallel()
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		StateFile: filepath.Join(t.TempDir(), "state.json"),
 	})
 	for _, id := range []string{"kage", "yomi", "shiro"} {
@@ -359,7 +359,7 @@ func TestFontsDefaultsAndInheritance(t *testing.T) {
 		}
 	}`)
 
-	svc := theme.New(theme.Deps{UserThemesDir: userDir})
+	svc := newWithBaseThemes(t, theme.Deps{UserThemesDir: userDir})
 
 	def, err := svc.Load("no-fonts")
 	if err != nil {

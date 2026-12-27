@@ -17,8 +17,8 @@ import (
 // One imported wallpaper must not hide the wallpapers the package installed.
 func TestThemeWallpapersMergeUserAndSystemFiles(t *testing.T) {
 	t.Parallel()
-	env := newPackEnv(t, `{"theme": "yomi"}`, map[string]string{"b.png": "user", "c.png": "user"})
-	sysDir := filepath.Join(env.home, "system", "wallpapers", "yomi")
+	env := newPackEnv(t, `{"theme": "kage"}`, map[string]string{"b.png": "user", "c.png": "user"})
+	sysDir := filepath.Join(env.home, "system", "wallpapers", "kage")
 	if err := os.MkdirAll(sysDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -30,12 +30,12 @@ func TestThemeWallpapersMergeUserAndSystemFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := env.svc.Apply(ctx, "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
+	if _, err := env.svc.Apply(ctx, "kage", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatal(err)
 	}
-	userDir := filepath.Join(env.dataDir, "wallpapers", "yomi")
+	userDir := filepath.Join(env.dataDir, "wallpapers", "kage")
 	want := []string{filepath.Join(sysDir, "a.png"), filepath.Join(userDir, "b.png"), filepath.Join(userDir, "c.png")}
-	if got := env.svc.LoadState().Wallpapers["yomi"]; got != want[0] {
+	if got := env.svc.LoadState().Wallpapers["kage"]; got != want[0] {
 		t.Errorf("wallpaper after the first switch = %q, want %q", got, want[0])
 	}
 	for _, next := range []string{want[1], want[2], want[0]} {
@@ -45,8 +45,8 @@ func TestThemeWallpapersMergeUserAndSystemFiles(t *testing.T) {
 		}
 	}
 
-	out := filepath.Join(t.TempDir(), "yomi.tar.gz")
-	rep, err := env.svc.Export(ctx, "yomi", out, theme.ExportOptions{})
+	out := filepath.Join(t.TempDir(), "kage.tar.gz")
+	rep, err := env.svc.Export(ctx, "kage", out, theme.ExportOptions{})
 	if err != nil || rep.Wallpapers != 3 {
 		t.Fatalf("Export = (%+v, %v), want 3 wallpapers", rep, err)
 	}

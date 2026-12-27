@@ -16,7 +16,7 @@ func (r *rawThemes) inherit(id string, seen map[string]bool) (RawTheme, error) {
 	}
 	child, ok := r.themes[id]
 	if !ok {
-		return RawTheme{}, fmt.Errorf("%w: %q", ErrNotFound, id)
+		return RawTheme{}, notInstalledError(id)
 	}
 	if child.Extends == "" {
 		return child, nil

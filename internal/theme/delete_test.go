@@ -29,7 +29,7 @@ func TestDeleteUserThemeBacksUpAndCleansWallpapersAndState(t *testing.T) {
 	writeJSONFile(t, themePath, `{"label":"Custom","colors":{"bg0":"#111114","accent1":"#dcdcde"}}`)
 	writeJSONFile(t, wpPath, "png-bytes")
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:       home,
 		DataDir:       dataDir,
 		UserThemesDir: userThemes,
@@ -87,7 +87,7 @@ func TestDeleteOrphanedLegacyThemeWallpapersAndState(t *testing.T) {
 	wpPath := filepath.Join(wpDir, "01-orchid.png")
 	writeJSONFile(t, wpPath, "png-bytes")
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		DataDir:   dataDir,
 		StateFile: stateFile,
@@ -136,7 +136,7 @@ func TestDeleteDryRunKeepWallpapersAndEdgeErrors(t *testing.T) {
 	writeJSONFile(t, themePath, `{"label":"Custom","colors":{"bg0":"#111114","accent1":"#dcdcde"}}`)
 	writeJSONFile(t, wpPath, "png-bytes")
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:       home,
 		DataDir:       dataDir,
 		UserThemesDir: userThemes,

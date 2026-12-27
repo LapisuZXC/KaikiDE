@@ -25,7 +25,7 @@ func newGuardEnv(t *testing.T) guardEnv {
 	if err := os.MkdirAll(cfg, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		ProcDir:  t.TempDir(),
 		Runner:   &fakeRunner{},

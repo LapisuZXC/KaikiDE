@@ -27,6 +27,21 @@ type rawThemes struct {
 }
 
 func (s *Service) loadAllRaw() (rawThemes, error) {
+	all, err := s.loadOwnRaw()
+	if err != nil {
+		return rawThemes{}, err
+	}
+	// Before kaikid has written them out, themes in use work from the binary.
+	moved, err := s.movedInUse(all)
+	if err != nil {
+		return rawThemes{}, err
+	}
+	maps.Copy(all.themes, moved)
+	return all, nil
+}
+
+// loadOwnRaw reads the built-in themes and the user's files.
+func (s *Service) loadOwnRaw() (rawThemes, error) {
 	all := rawThemes{themes: make(map[string]RawTheme), broken: make(map[string]error)}
 	if err := all.addBuiltin(); err != nil {
 		return rawThemes{}, err

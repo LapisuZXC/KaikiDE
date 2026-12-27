@@ -410,6 +410,7 @@ func TestPacksRunRefusesToTakeAThemeSwitchedToMeanwhile(t *testing.T) {
 
 func TestThemeSwitchesRaceWithPackRuns(t *testing.T) {
 	client, _, hypr := packsDaemon(t)
+	addBaseThemes(t)
 	sock := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "kaiki.sock")
 	stop := make(chan struct{})
 	var wg sync.WaitGroup

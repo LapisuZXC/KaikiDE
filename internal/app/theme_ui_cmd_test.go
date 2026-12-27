@@ -22,6 +22,7 @@ import (
 // away and back.
 func TestDaemonThemeUISetTakesPartialPatches(t *testing.T) {
 	client, cfgDir := settingsDaemon(t)
+	addBaseThemes(t)
 	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}, nil)
 	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicTheme)
 

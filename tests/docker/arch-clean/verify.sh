@@ -348,6 +348,12 @@ kaiki login enable --yes
 [[ "$(basename "$(readlink /etc/systemd/system/display-manager.service)")" == sddm.service ]]
 grep -q '^Current=kaiki$' /etc/sddm.conf.d/kaiki.conf
 grep -q 'theme (kage' /var/lib/kaiki/login/theme.conf
+# shiro is not built in: a bundle of it from the checkout, so no network is needed.
+SHIRO_BUNDLE="$(mktemp -d)/shiro"
+mkdir -p "$SHIRO_BUNDLE/wallpapers"
+cp "$SRC_COPY/configs/moved/themes/shiro.json" "$SHIRO_BUNDLE/theme.json"
+cp "$SRC_COPY"/configs/wallpapers/kage/*.jpg "$SHIRO_BUNDLE/wallpapers/01-tohaku-pine-trees.jpg"
+kaiki theme import "$SHIRO_BUNDLE"
 kaiki theme switch shiro >/dev/null
 # Through the packaged symlink and as the greeter's own user.
 sudo -u sddm grep -q 'theme (shiro' /usr/share/sddm/themes/kaiki/theme.conf.user

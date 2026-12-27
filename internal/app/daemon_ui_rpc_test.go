@@ -30,6 +30,7 @@ func TestDaemonUIRPCsOverSocket(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+	addBaseThemes(t)
 
 	sock := filepath.Join(tmp, "kaiki-ui-rpc.sock")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -236,8 +237,8 @@ func TestDaemonUIRPCsOverSocket(t *testing.T) {
 	}
 	foundClone := false
 	for _, s := range summaries {
-		if s.ID == "yomi" && !s.Builtin {
-			t.Errorf("built-in yomi marked Builtin=false")
+		if s.ID == "kage" && !s.Builtin {
+			t.Errorf("built-in kage marked Builtin=false")
 		}
 		if s.ID == "rpc-clone" {
 			foundClone = true

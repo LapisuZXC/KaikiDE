@@ -15,7 +15,7 @@ func TestLoginTargetFollowsThemeWallpaperAndFonts(t *testing.T) {
 	loginDir := filepath.Join(home, "login")
 	dataDir := filepath.Join(home, ".local", "share", "kaiki")
 	active := ""
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir: home, ConfigDir: filepath.Join(home, ".config"), StateDir: filepath.Join(home, "state"), DataDir: dataDir,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 		LoginDir: func() string { return active },

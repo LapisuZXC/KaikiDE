@@ -40,7 +40,7 @@ func newUIEnv(t *testing.T) uiEnv {
 		}
 	}
 	hypr := &fakeHypr{}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		ConfigDir:      cfgDir,
 		CacheDir:       filepath.Join(home, ".cache", "kaiki"),

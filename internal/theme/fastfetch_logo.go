@@ -75,6 +75,10 @@ func readThemeLogo(dataDir, name string) ([]byte, error) {
 	}
 	raw, err := fs.ReadFile(configs.Logos, "logos/"+name)
 	if err != nil {
+		// A user's theme may name the logo of a theme that moved out.
+		raw, err = fs.ReadFile(configs.Moved, movedLogos+name)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%w: fastfetch logo %q in %s or the built-in logos", ErrNotFound, name, filepath.Join(dataDir, "logos"))
 	}
 	return raw, nil

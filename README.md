@@ -24,6 +24,8 @@ A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired
 | `yomi` | Twilight violet dusk, pale lavender & rose accents |
 | `shiro` | Sumi-e warm washi paper, slate charcoal & cinnabar (light) |
 
+`kage` is built in. The installer brings the other two from [kaiki-theme-base](https://github.com/LapisuZXC/kaiki-theme-base).
+
 More themes: `kaiki theme import https://github.com/LapisuZXC/kaiki-theme-extra` (fan themes). Add-on packs, such as Japanese input with screen OCR or a Neovim config: `kaiki pack list https://github.com/LapisuZXC/kaiki-extra`.
 
 ## Install

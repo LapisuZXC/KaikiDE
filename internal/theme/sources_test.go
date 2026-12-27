@@ -15,7 +15,7 @@ func newSourcesService(t *testing.T) (*theme.Service, string) {
 	t.Helper()
 	home := t.TempDir()
 	cfgDir := filepath.Join(home, ".config")
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
