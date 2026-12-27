@@ -2,6 +2,11 @@
 
 All notable changes are recorded here. `0.1.0` is the first tagged release; the pre-release history below covers development before it.
 
+## Unreleased
+
+- **The app launcher shows your theme's sprite,** the one fastfetch shows, in place of the wallpaper. A theme without one keeps the wallpaper there.
+- **The launcher's button for running a command** has its icon in new installs. To add it to yours, set `display-run` in `~/.config/rofi/config.rasi`.
+
 ## 0.5.0
 
 ### Upgrading from 0.4

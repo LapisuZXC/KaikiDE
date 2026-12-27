@@ -213,7 +213,12 @@ func (s *Service) syncWallpaperTargets(ctx context.Context, resolved ResolvedThe
 	st := State{Theme: resolved.ID, Wallpapers: map[string]string{resolved.ID: wallpaperPath}}
 	env := s.buildTargetEnv(resolved, st)
 	file, _ := readTargetsFile(env)
-	for _, tgt := range switchBuiltins(file, []target{rofiTarget{}, hyprlockTarget{}, loginTarget{}}) {
+	targets := []target{hyprlockTarget{}, loginTarget{}}
+	// The launcher of a theme with a sprite does not show the wallpaper.
+	if resolved.Fastfetch.Logo == "" || s.checkFastfetchLogo(resolved) != nil {
+		targets = append(targets, rofiTarget{})
+	}
+	for _, tgt := range switchBuiltins(file, targets) {
 		if tgt.Available(env) {
 			_ = tgt.Apply(ctx, resolved, env)
 		}

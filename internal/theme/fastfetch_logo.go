@@ -100,10 +100,8 @@ func fastfetchLogoBytes(t ResolvedTheme, dataDir string) ([]byte, error) {
 	return out, nil
 }
 
-// tintPNG keeps only the image's alpha and paints it in one color. Built-in logos are
-// line masks, so one file follows the palette, including edits to accent1 and themes
-// that extend a built-in one.
-func tintPNG(raw []byte, hex string) ([]byte, error) {
+// decodeLogo refuses a picture that is too large before it takes the memory.
+func decodeLogo(raw []byte) (image.Image, error) {
 	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("decode png: %w", err)
@@ -114,6 +112,17 @@ func tintPNG(raw []byte, hex string) ([]byte, error) {
 	src, err := png.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("decode png: %w", err)
+	}
+	return src, nil
+}
+
+// tintPNG keeps only the image's alpha and paints it in one color. Built-in logos are
+// line masks, so one file follows the palette, including edits to accent1 and themes
+// that extend a built-in one.
+func tintPNG(raw []byte, hex string) ([]byte, error) {
+	src, err := decodeLogo(raw)
+	if err != nil {
+		return nil, err
 	}
 	c, err := wcag.ParseHex(hex)
 	if err != nil {
