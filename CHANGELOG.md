@@ -7,6 +7,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The app launcher shows your theme's sprite,** the one fastfetch shows, in place of the wallpaper. A theme without one keeps the wallpaper there.
 - **The launcher's button for running a command** has its icon in new installs. To add it to yours, set `display-run` in `~/.config/rofi/config.rasi`.
 - **The order of input languages can be set:** `kaiki lang order xkb:ru xkb:us im:mozc` is the order of `SHIFT + ALT`, the bar's button and its menu. `kaiki lang order reset` goes back to the order of `kb_layout`.
+- **Yomi and Shiro have no delete button in the theme panel,** as before 0.5.0; `kaiki theme delete` still removes them. The button on the active theme's row is readable again.
 
 ## 0.5.0
 
