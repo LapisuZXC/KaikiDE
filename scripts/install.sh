@@ -19,8 +19,9 @@ PKG_LIST=""
 # CONTRIBUTING.md). kaiki-theme-base (shiro, yomi) belongs to a clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
 THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
 # Opt-in steps: ask (prompt), yes (--with-*), no (--skip-*). Without a prompt
-# (--yes) hyprimate is built and the two steps that edit rc files are left out.
+# (--yes) hyprimate is built, Wine is installed and the two steps that edit rc files are left out.
 HYPRIMATE="ask"
+WINE="ask"
 SHELL_SETUP="ask"
 AUTOSTART="ask"
 
@@ -53,6 +54,8 @@ Options:
   --skip-autostart    Leave ~/.bash_profile alone; start Hyprland yourself
   --with-hyprimate    Build hyprimate physics animations without asking
   --skip-hyprimate    Do not build hyprimate (native Hyprland animations are used)
+  --with-wine         Install Wine and prepare ~/.wine for Windows programs without asking
+  --skip-wine         Do not install Wine
   -h, --help          Show this help
 EOF
 }
@@ -73,6 +76,8 @@ while [[ $# -gt 0 ]]; do
         --skip-autostart) AUTOSTART="no" ;;
         --with-hyprimate) HYPRIMATE="yes" ;;
         --skip-hyprimate) HYPRIMATE="no" ;;
+        --with-wine)    WINE="yes" ;;
+        --skip-wine)    WINE="no" ;;
         --profile=*)    PROFILE="${1#*=}" ;;
         --profile)      shift; [[ $# -gt 0 ]] || { usage >&2; exit 2; }; PROFILE="$1" ;;
         -h|--help)      usage; exit 0 ;;
@@ -306,6 +311,29 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
     DEPLOY_ARGS+=(--dry-run)
 fi
 
+# wine_step <kaiki>: Wine ships by default (ADR-0015) but stays an extra. It is
+# not a dependency of the package, so it can be removed, and a failure here
+# never fails the install.
+WINE_PKGS=(wine wine-mono wine-gecko winetricks gamescope)
+# Arch's wine depends on NTSYNC-MODULE, which its own kernels provide. On another
+# kernel pacman would satisfy that with a second one and rebuild the initramfs,
+# which KaikiDE never does (ADR-0008).
+wine_brings_kernel() {
+    local plan
+    plan="$(pacman -Sp --needed --print-format '%n' "${WINE_PKGS[@]}" 2>/dev/null || true)"
+    grep -qE '^linux(-(lts|zen|hardened|rt|rt-lts))?$' <<<"$plan"
+}
+wine_step() {
+    local by_hand="sudo pacman -S --needed ${WINE_PKGS[*]} && kaiki wine setup"
+    if ! want "$WINE" "Install Wine to run Windows programs? Downloads ~200-360 MB, uses ~1.5 GB. Wine is not a sandbox: such a program can read and change your files."; then
+        echo "kaiki-install: Wine skipped; install it any time with: $by_hand"
+    elif wine_brings_kernel; then
+        echo "kaiki-install: Wine skipped: your kernel does not provide NTSYNC-MODULE, so pacman would install another kernel with it. If you want that, run: $by_hand" >&2
+    elif ! run_cmd sudo pacman -S "${PACMAN_FLAGS[@]}" "${WINE_PKGS[@]}" || ! run_cmd "$1" wine setup; then
+        echo "kaiki-install: Wine is not ready; retry later with: $by_hand" >&2
+    fi
+}
+
 KAIKI_BIN="$(command -v kaiki || true)"
 if [[ -z "$KAIKI_BIN" ]]; then
     if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -313,6 +341,7 @@ if [[ -z "$KAIKI_BIN" ]]; then
         for repo in "${THEME_REPOS[@]}"; do
             printf '[dry-run] kaiki theme import %s\n' "$repo"
         done
+        wine_step kaiki
         if [[ "$HYPRIMATE" != "no" ]]; then
             printf '[dry-run] kaiki anim build-hyprimate && kaiki anim apply --quiet\n'
         fi
@@ -333,6 +362,9 @@ for repo in "${THEME_REPOS[@]}"; do
         echo "kaiki-install: could not import all of $repo; retry later with: kaiki theme import $repo" >&2
     fi
 done
+
+# Before hyprimate: its build takes minutes, and sudo would ask for the password again.
+wine_step "$KAIKI_BIN"
 
 # hyprimate is KaikiDE's signature animation engine (ADR-0003). It is built in user space,
 # so a skipped or failed build only leaves native animations and never fails the install.
