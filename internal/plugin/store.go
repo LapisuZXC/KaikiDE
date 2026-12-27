@@ -202,6 +202,11 @@ func (s Store) SetEnabled(name string, on bool) error {
 	if _, err := s.Find(name); err != nil {
 		return err
 	}
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	disabled, err := s.readDisabled()
 	if err != nil {
 		return err
@@ -221,6 +226,11 @@ func (s Store) Disabled() ([]string, error) { return s.readDisabled() }
 // installed or not: a pack is switched while its files come and go. A set that
 // ends up empty needs no file.
 func (s Store) Switch(on, off []string) error {
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	was, err := s.readDisabled()
 	if err != nil {
 		return err
@@ -280,6 +290,11 @@ func (s Store) Cell(name, id string) (Plugin, Button, error) {
 // whether it changed. It writes the file even with no plugins, as an empty
 // group, so the include in the bar config always finds it.
 func (s Store) SyncBar() (bool, error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	list, err := s.List()
 	if err != nil {
 		return false, err
