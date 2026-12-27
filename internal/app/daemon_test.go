@@ -23,6 +23,7 @@ import (
 
 func TestDaemonEndToEndCLIWatcherAndShutdown(t *testing.T) {
 	sockPath := setupTestDaemonSocket(t)
+	addBaseThemes(t)
 	tmp := filepath.Dir(filepath.Dir(sockPath))
 
 	cancelDaemon, doneCh := startTestDaemon(t, sockPath)
@@ -165,6 +166,7 @@ func TestWaybarPomodoroStreamAndReconnect(t *testing.T) {
 
 func TestWaybarThemeStreamReceivesSwitchEvent(t *testing.T) {
 	sockPath := setupTestDaemonSocket(t)
+	addBaseThemes(t)
 	cancelD, doneD := startTestDaemon(t, sockPath)
 	defer func() {
 		cancelD()
@@ -189,6 +191,7 @@ func TestWaybarThemeStreamReceivesSwitchEvent(t *testing.T) {
 
 func TestDaemonThemeSwitchAppliesPerThemeAnimations(t *testing.T) {
 	sockPath := setupTestDaemonSocket(t)
+	addBaseThemes(t)
 	cancelD, doneD := startTestDaemon(t, sockPath)
 	defer func() {
 		cancelD()

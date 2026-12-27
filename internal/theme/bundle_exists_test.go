@@ -12,7 +12,7 @@ import (
 )
 
 // A bundle's file name need not match the theme inside it: an export of the
-// built-in Yomi saved as "picked.tar.gz" still carries id "yomi". The refusal
+// built-in Kage saved as "picked.tar.gz" still carries id "kage". The refusal
 // must lead with that id and say where the existing copy lives, because the
 // theme panel shows the message on one line and users read only its start.
 func TestImportCollisionNamesThemeAndExistingCopy(t *testing.T) {
@@ -27,8 +27,8 @@ func TestImportCollisionNamesThemeAndExistingCopy(t *testing.T) {
 	}{
 		{
 			name:       "built-in theme",
-			bundleID:   "yomi",
-			wantPrefix: `theme "yomi" already exists`,
+			bundleID:   "kage",
+			wantPrefix: `theme "kage" already exists`,
 			wantWhere:  func(string) string { return "built-in" },
 		},
 		{
@@ -51,7 +51,7 @@ func TestImportCollisionNamesThemeAndExistingCopy(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.userTheme {
-				writeJSONFile(t, filepath.Join(themesDir, "mine.json"), `{"extends": "yomi", "label": "Mine"}`)
+				writeJSONFile(t, filepath.Join(themesDir, "mine.json"), `{"extends": "kage", "label": "Mine"}`)
 			}
 			bundle := filepath.Join(t.TempDir(), "picked")
 			if err := os.MkdirAll(bundle, 0o750); err != nil {
@@ -59,7 +59,7 @@ func TestImportCollisionNamesThemeAndExistingCopy(t *testing.T) {
 			}
 			writeJSONFile(t, filepath.Join(bundle, "theme.json"), `{"id": "`+tc.bundleID+`", "label": "Picked", "colors": {"bg0": "#101114", "accent1": "#5ce1e6"}}`)
 
-			svc := theme.New(theme.Deps{
+			svc := newWithBaseThemes(t, theme.Deps{
 				HomeDir:  home,
 				LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 			})

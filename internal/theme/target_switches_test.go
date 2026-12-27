@@ -10,8 +10,9 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
-func newAllAppsService(home string) *theme.Service {
-	return theme.New(theme.Deps{
+func newAllAppsService(t *testing.T, home string) *theme.Service {
+	t.Helper()
+	return newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		ProcDir:        filepath.Join(home, "proc"),
 		WaylandDisplay: "wayland-1",
@@ -47,7 +48,7 @@ func TestOptInAppTargetsAreOffWithoutTargetsFile(t *testing.T) {
 	apPath := filepath.Join(vaultDir, ".obsidian", "appearance.json")
 	writeJSONFile(t, apPath, appearance)
 
-	rep, err := newAllAppsService(home).Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
+	rep, err := newAllAppsService(t, home).Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
@@ -86,7 +87,7 @@ func TestBuiltinSwitchesTurnTargetsOnAndOff(t *testing.T) {
 	writeJSONFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"),
 		`{"builtin": {"telegram": true, "obsidian": false, "waybar": false, "kitty": true}}`)
 
-	rep, err := newAllAppsService(home).Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
+	rep, err := newAllAppsService(t, home).Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
@@ -121,7 +122,7 @@ func TestBuiltinSwitchOnStillSkipsAbsentApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeJSONFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"), `{"builtin": {"obsidian": true}}`)
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	})
@@ -142,7 +143,7 @@ func TestBuiltinSwitchUnknownNameIsReported(t *testing.T) {
 	writeJSONFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"),
 		`{"builtin": {"obsidan": true, "telegram": true, "zed": false}}`)
 
-	rep, err := newAllAppsService(home).Apply(context.Background(), "yomi", theme.ApplyOptions{DryRun: true, NoNotify: true})
+	rep, err := newAllAppsService(t, home).Apply(context.Background(), "yomi", theme.ApplyOptions{DryRun: true, NoNotify: true})
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
@@ -171,7 +172,7 @@ func TestApplyFontsLeavesObsidianAloneWhileItIsOff(t *testing.T) {
 	if err := os.Remove(filepath.Join(home, ".config", "kaiki", "targets.json")); err != nil {
 		t.Fatalf("remove seeded targets.json: %v", err)
 	}
-	svc := newAllAppsService(home)
+	svc := newAllAppsService(t, home)
 	if _, err := svc.Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
@@ -201,7 +202,7 @@ func TestExampleTargetsFileLoads(t *testing.T) {
 	}
 	writeJSONFile(t, filepath.Join(home, ".config", "kaiki", "templates", "btop.theme.tmpl"), "theme[main_bg]=\"{{ .Colors.BG0 }}\"\n")
 
-	rep, err := newAllAppsService(home).Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
+	rep, err := newAllAppsService(t, home).Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true})
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}

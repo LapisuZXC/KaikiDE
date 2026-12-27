@@ -201,14 +201,14 @@ func TestLoadBuiltinAssetManifest(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{"wallpaper", "logo"} {
-		for _, id := range []string{"kage", "yomi", "shiro"} {
+		for _, id := range []string{"kage"} {
 			if !seen[kind+"/"+id] {
 				t.Errorf("manifest missing %s for built-in theme %q", kind, id)
 			}
 		}
 	}
-	if len(entries) != 6 {
-		t.Errorf("manifest len = %d, want 6", len(entries))
+	if len(entries) != 2 {
+		t.Errorf("manifest len = %d, want 2", len(entries))
 	}
 }
 

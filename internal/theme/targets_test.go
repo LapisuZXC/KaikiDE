@@ -118,7 +118,7 @@ func TestApplyGracefulSkipOnCleanArchAndDryRun(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	})
@@ -148,7 +148,7 @@ func TestApplyAll18TargetsAndRuntimeInvariants(t *testing.T) {
 	runner := &fakeRunner{}
 	sig := &fakeSignaler{}
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		WaylandDisplay: "wayland-1",
 		Hypr:           hypr,
@@ -431,7 +431,7 @@ func TestQtTargetPreservesUnrelatedINISections(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		ConfigDir: cfgDir,
 		HomeDir:   home,
 		CacheDir:  filepath.Join(home, ".cache"),
@@ -495,7 +495,7 @@ func TestCycleWallpaper(t *testing.T) {
 
 	stateFile := filepath.Join(dataDir, "state.json")
 	runner := &fakeRunner{}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		DataDir:        dataDir,
 		StateFile:      stateFile,
@@ -581,7 +581,7 @@ func TestCycleWallpaperFallsBackToSystemWallpapersDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:       home,
 		DataDir:       dataDir,
 		SystemDataDir: sysDataDir,
@@ -624,7 +624,7 @@ func TestUserTemplateOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -667,7 +667,7 @@ func TestInvalidUserTemplateReturnsError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -720,7 +720,7 @@ func TestRofiTargetEntrypointSync(t *testing.T) {
 	writeJSONFile(t, cfgPath, customCfg)
 	writeJSONFile(t, dmenuPath, customCfg)
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -753,7 +753,7 @@ func TestRofiThemeMapsBuiltinPalette(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfgDir, "rofi"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -833,7 +833,7 @@ func TestWallpaperSwitchUpdatesRofiBanner(t *testing.T) {
 	writeJSONFile(t, w1, "png-1")
 	writeJSONFile(t, w2, "png-2")
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -879,7 +879,7 @@ func TestSwayncStyleAndNeovimPluginsKeepUserFiles(t *testing.T) {
 	userPlugin := filepath.Join(pluginsDir, "z_user.lua")
 	writeJSONFile(t, userPlugin, "-- user custom plugin\nreturn {}\n")
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -913,7 +913,7 @@ func TestQtTargetDolphinRepaintAndKDEAccent(t *testing.T) {
 	runner := &fakeRunner{
 		qdbusOut: "org.kde.kded6\norg.kde.dolphin-4242\n",
 	}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		ConfigDir:      cfgDir,
 		CacheDir:       filepath.Join(home, ".cache"),
@@ -952,7 +952,7 @@ func TestHyprlockTargetDarkLightAndWallpaperSync(t *testing.T) {
 	writeJSONFile(t, w1, "png-1")
 	writeJSONFile(t, w2, "png-2")
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),
@@ -1033,7 +1033,7 @@ func TestThemeFontsPropagationAcrossTargetsAndNvimCompletion(t *testing.T) {
 	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.json"), `{"builtin": {"obsidian": true}}`)
 
 	runner := &fakeRunner{}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		ConfigDir:      cfgDir,
 		DataDir:        filepath.Join(home, ".local", "share", "kaiki"),
@@ -1107,7 +1107,7 @@ func TestDeclarativeTargetsApplySkipAndReload(t *testing.T) {
 ]}`)
 
 	runner := &fakeRunner{}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		ConfigDir:      cfgDir,
 		DataDir:        filepath.Join(home, ".local", "share", "kaiki"),
@@ -1175,7 +1175,7 @@ func TestDeclarativeTargetsSecurityAndValidation(t *testing.T) {
   {"name": "kitty", "template": "kitty.conf.tmpl", "output": "~/.config/foo/kitty.conf"}
 ]}`)
 
-		svc := theme.New(theme.Deps{
+		svc := newWithBaseThemes(t, theme.Deps{
 			HomeDir:   home,
 			ConfigDir: cfgDir,
 			StateFile: filepath.Join(home, ".cache", "kaiki", "state.json"),
@@ -1199,7 +1199,7 @@ func TestDeclarativeTargetsSecurityAndValidation(t *testing.T) {
 		}
 		writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "targets.json"), `{"targets": [broken`)
 
-		svc := theme.New(theme.Deps{
+		svc := newWithBaseThemes(t, theme.Deps{
 			HomeDir:   home,
 			ConfigDir: cfgDir,
 			StateFile: filepath.Join(home, ".cache", "kaiki", "state.json"),
@@ -1255,7 +1255,7 @@ func TestFirefoxPywalfoxContrastAcrossAllThemesAndEdgePalettes(t *testing.T) {
   }
 }`)
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		DataDir:   filepath.Join(home, ".local", "share", "kaiki"),

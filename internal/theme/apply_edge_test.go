@@ -24,7 +24,7 @@ func TestApplyPartialFailurePreservesSiblingsAndCorruptObsidian(t *testing.T) {
 	apPath := filepath.Join(vaultDir, ".obsidian", "appearance.json")
 	writeJSONFile(t, apPath, corruptContent)
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:        home,
 		WaylandDisplay: "wayland-1",
 		Hypr:           &fakeHypr{err: errFakeHyprReload},
@@ -60,7 +60,7 @@ func TestApplyRejectsInvalidWCAGBeforeWritingAnyFiles(t *testing.T) {
 		"colors": {"bg0": "#101114", "fg0": "#181a1f", "accent1": "#14161b"}
 	}`)
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
 	})
@@ -80,7 +80,7 @@ func TestApplyPersistsStateAndCyclesNextPrev(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	})

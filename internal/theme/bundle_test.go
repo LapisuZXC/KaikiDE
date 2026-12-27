@@ -56,7 +56,7 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 			"BundleSans.ttf": "Bundle Sans\t0\n",
 		},
 	}
-	srcSvc := theme.New(theme.Deps{
+	srcSvc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  srcHome,
 		LookPath: func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
 		Runner:   runner,
@@ -96,7 +96,7 @@ func TestThemeBundleExportImportRoundTripAndApply(t *testing.T) {
 	// Import into an empty destination home under --as=clone-test.
 	dstHome := t.TempDir()
 	dstRunner := &fakeFontRunner{}
-	dstSvc := theme.New(theme.Deps{
+	dstSvc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  dstHome,
 		LookPath: func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
 		Runner:   dstRunner,
@@ -151,7 +151,7 @@ func TestThemeBundleRawExportCollisionDryRunAndForce(t *testing.T) {
 		"colors": {"bg0": "#0e0d12", "accent1": "#a6e3a1"}
 	}`)
 
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	})
@@ -204,7 +204,7 @@ func TestThemeBundleSecurityRejectsUnsafeArchivesAndBadThemes(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	})
@@ -395,7 +395,7 @@ func verifyImportApplyDeleteIsolation(t *testing.T, noBackup bool) {
 	}`)
 
 	runner := &fakeFontRunner{}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		LookPath: func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
 		Runner:   runner,
@@ -539,7 +539,7 @@ func TestImportTakesAGitArchive(t *testing.T) {
 	arc := filepath.Join(t.TempDir(), "mytheme.tar.gz")
 	writeRawFile(t, arc, buf.Bytes())
 
-	svc := theme.New(theme.Deps{HomeDir: t.TempDir()})
+	svc := newWithBaseThemes(t, theme.Deps{HomeDir: t.TempDir()})
 	rep, err := svc.Import(context.Background(), arc, theme.ImportOptions{})
 	if err != nil || rep.ThemeID != "from-git" {
 		t.Errorf("Import = (%+v, %v), want from-git", rep, err)
@@ -553,7 +553,7 @@ func TestRetiredThemeFieldsStillLoad(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	dataDir := filepath.Join(home, ".local", "share", "kaiki")
-	svc := theme.New(theme.Deps{HomeDir: home})
+	svc := newWithBaseThemes(t, theme.Deps{HomeDir: home})
 	ctx := context.Background()
 	arc := writeSyntheticTarGz(t, []tarEntrySpec{
 		{name: "theme.json", body: `{"id":"old","wallpaper_dir":"wallpapers/shared","emblem":"moon.svg","colors":{"bg0":"#0a0d16","accent1":"#4ff0e5"}}`},

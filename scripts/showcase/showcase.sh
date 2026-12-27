@@ -393,6 +393,10 @@ for repo in "${THEME_REPOS[@]}"; do
     "${base_env[@]}" kaiki theme import "$repo" >>"$H/.deploy.log" 2>&1 \
         || { echo "showcase: import of $repo failed:" >&2; tail -n 5 "$H/.deploy.log" >&2; exit 1; }
 done
+for id in "${THEMES[@]}"; do
+    "${base_env[@]}" kaiki theme list | grep -qw "$id" \
+        || { echo "showcase: theme $id is not there; see $H/.deploy.log" >&2; exit 1; }
+done
 
 # A plain Neovim with the generated colorscheme, not anyone's personal setup.
 cat >"$H/.config/nvim/init.lua" <<'LUA'

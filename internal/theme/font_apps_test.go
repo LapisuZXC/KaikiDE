@@ -46,7 +46,7 @@ func appFontsConf(home string) string {
 func TestFontAppsGetTheThemesFont(t *testing.T) {
 	t.Parallel()
 	home := appFontsHome(t, `{"font_apps":[{"program":"Pritunl"},{"program":"A & B","ui":["Motiva <Sans>"],"mono":["Fira"]}]}`)
-	svc := newAllAppsService(home)
+	svc := newAllAppsService(t, home)
 	if rep := applyYomi(t, svc); rep.Failed != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
@@ -79,7 +79,7 @@ func TestFontAppsGetTheThemesFont(t *testing.T) {
 func TestWithoutFontAppsNoFileIsWritten(t *testing.T) {
 	t.Parallel()
 	home := appFontsHome(t, `{}`)
-	applyYomi(t, newAllAppsService(home))
+	applyYomi(t, newAllAppsService(t, home))
 	if _, err := os.Stat(appFontsConf(home)); !os.IsNotExist(err) {
 		t.Errorf("stat = %v, want no file", err)
 	}
@@ -89,7 +89,7 @@ func TestBadFontAppIsReported(t *testing.T) {
 	t.Parallel()
 	for _, entry := range []string{`{"program":""}`, `{"program":"a\nb"}`, `{"program":"/usr/bin/x"}`, `{"program":"x","ui":[""]}`} {
 		home := appFontsHome(t, `{"font_apps":[`+entry+`]}`)
-		r := resultByName(t, applyYomi(t, newAllAppsService(home)), "fontconfig")
+		r := resultByName(t, applyYomi(t, newAllAppsService(t, home)), "fontconfig")
 		if r.Status != "failed" || !strings.Contains(r.Error, "font_apps") {
 			t.Errorf("%s: %+v, want a failure that names font_apps", entry, r)
 		}
@@ -103,7 +103,7 @@ func TestBadFontAppIsReported(t *testing.T) {
 func TestLearnHarnessPluginFollowsTheFont(t *testing.T) {
 	t.Parallel()
 	home := appFontsHome(t, `{"builtin":{"learnharness":true}}`)
-	svc := newAllAppsService(home)
+	svc := newAllAppsService(t, home)
 	applyYomi(t, svc)
 	dist := filepath.Join(home, ".config", "LearnHarness", "data", "plugins", "kaiki-font", "dist")
 	for _, name := range []string{"manifest.json", "main.js", "backend.cjs"} {
@@ -119,7 +119,7 @@ func TestLearnHarnessPluginFollowsTheFont(t *testing.T) {
 	}
 
 	off := appFontsHome(t, `{}`)
-	if r := resultByName(t, applyYomi(t, newAllAppsService(off)), "learnharness"); r.Status != "skipped" {
+	if r := resultByName(t, applyYomi(t, newAllAppsService(t, off)), "learnharness"); r.Status != "skipped" {
 		t.Errorf("without the switch: %+v, want skipped", r)
 	}
 }
@@ -166,8 +166,9 @@ func (d *telegramDesk) launch(t *testing.T) {
 	}
 }
 
-func (d *telegramDesk) service(home string) *theme.Service {
-	return theme.New(theme.Deps{
+func (d *telegramDesk) service(t *testing.T, home string) *theme.Service {
+	t.Helper()
+	return newWithBaseThemes(t, theme.Deps{
 		HomeDir: home, ProcDir: d.proc, WaylandDisplay: "wayland-1", Hypr: d, Runner: d,
 		LookPath: func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
 	})
@@ -178,7 +179,7 @@ func TestTelegramRestartsOnlyForANewFont(t *testing.T) {
 	home := appFontsHome(t, `{"builtin":{"telegram-restart":true}}`)
 	d := &telegramDesk{proc: t.TempDir()}
 	d.launch(t)
-	svc := d.service(home)
+	svc := d.service(t, home)
 	setFont := func(family string) {
 		t.Helper()
 		if _, err := svc.ApplyFonts(context.Background(), "", theme.FontConfig{UI: family}, theme.FontsReset{}); err != nil {
@@ -221,7 +222,7 @@ func TestTelegramComesBackWhereItsWindowWas(t *testing.T) {
 			{PID: 4242, Workspace: ws},
 		}}
 		d.launch(t)
-		applyYomi(t, d.service(appFontsHome(t, `{"builtin":{"telegram-restart":true}}`)))
+		applyYomi(t, d.service(t, appFontsHome(t, `{"builtin":{"telegram-restart":true}}`)))
 		if !slices.Equal(d.started, []string{want}) {
 			t.Errorf("started %v, want %q", d.started, want)
 		}
@@ -232,7 +233,7 @@ func TestTelegramIsLeftAloneByDefault(t *testing.T) {
 	t.Parallel()
 	d := &telegramDesk{proc: t.TempDir()}
 	d.launch(t)
-	applyYomi(t, d.service(appFontsHome(t, `{}`)))
+	applyYomi(t, d.service(t, appFontsHome(t, `{}`)))
 	if len(d.started) != 0 || d.hasCall("Telegram") {
 		t.Errorf("Telegram was touched: started %v", d.started)
 	}

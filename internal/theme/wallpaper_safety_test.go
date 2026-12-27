@@ -25,7 +25,7 @@ func newToolsEnv(t *testing.T, packJSON string, wallpapers map[string]string) pa
 	if err := os.MkdirAll(filepath.Join(env.home, ".config", "kaiki"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	env.svc = theme.New(theme.Deps{
+	env.svc = newWithBaseThemes(t, theme.Deps{
 		HomeDir:  env.home,
 		CacheDir: filepath.Join(env.home, ".cache", "kaiki"),
 		DataDir:  env.dataDir,
@@ -37,7 +37,7 @@ func newToolsEnv(t *testing.T, packJSON string, wallpapers map[string]string) pa
 func TestImportRefusesControlCharactersInFileNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{hostileWallpaper, "a\rb.png", "a\x1b[2Jb.png"} {
-		env := newPackEnv(t, `{"theme": "yomi"}`, map[string]string{name: "png-bytes"})
+		env := newPackEnv(t, `{"theme": "kage"}`, map[string]string{name: "png-bytes"})
 		if _, err := env.svc.Import(context.Background(), env.pack, theme.ImportOptions{}); !errors.Is(err, theme.ErrInvalidBundle) {
 			t.Errorf("Import with a wallpaper named %q: err = %v, want ErrInvalidBundle", name, err)
 		}
@@ -47,7 +47,7 @@ func TestImportRefusesControlCharactersInFileNames(t *testing.T) {
 func TestWallpaperWithControlCharactersIsNeverSelected(t *testing.T) {
 	t.Parallel()
 	env := newToolsEnv(t, "", nil)
-	dir := filepath.Join(env.dataDir, "wallpapers", "yomi")
+	dir := filepath.Join(env.dataDir, "wallpapers", "kage")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestWallpaperWithControlCharactersIsNeverSelected(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	if _, err := env.svc.Apply(ctx, "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
+	if _, err := env.svc.Apply(ctx, "kage", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.svc.SetWallpaper(ctx, filepath.Join(dir, hostileWallpaper), true); !errors.Is(err, theme.ErrInvalidTheme) {
@@ -81,9 +81,9 @@ func TestWallpaperWithControlCharactersIsNeverSelected(t *testing.T) {
 // "#" starts a comment in hyprlang and is written "##".
 func TestHyprlockEscapesHashInWallpaperPath(t *testing.T) {
 	t.Parallel()
-	env := newToolsEnv(t, `{"theme": "yomi", "default": "sunset #2.png"}`, map[string]string{"sunset #2.png": "png-bytes"})
+	env := newToolsEnv(t, `{"theme": "kage", "default": "sunset #2.png"}`, map[string]string{"sunset #2.png": "png-bytes"})
 	ctx := context.Background()
-	if _, err := env.svc.Apply(ctx, "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
+	if _, err := env.svc.Apply(ctx, "kage", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.svc.Import(ctx, env.pack, theme.ImportOptions{}); err != nil {
@@ -97,18 +97,18 @@ func TestHyprlockEscapesHashInWallpaperPath(t *testing.T) {
 
 func TestSetWallpaperLeavesSwitchedOffTargetsAlone(t *testing.T) {
 	t.Parallel()
-	env := newToolsEnv(t, `{"theme": "yomi"}`, map[string]string{"a.png": "a"})
+	env := newToolsEnv(t, `{"theme": "kage"}`, map[string]string{"a.png": "a"})
 	writeJSONFile(t, filepath.Join(env.home, ".config", "kaiki", "targets.json"), `{"builtin":{"hyprlock":false,"rofi":false}}`)
 	lock := filepath.Join(env.home, ".config", "hypr", "hyprlock.conf")
 	writeJSONFile(t, lock, "# mine\n")
 	ctx := context.Background()
-	if _, err := env.svc.Apply(ctx, "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
+	if _, err := env.svc.Apply(ctx, "kage", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.svc.Import(ctx, env.pack, theme.ImportOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.svc.SetWallpaper(ctx, filepath.Join(env.dataDir, "wallpapers", "yomi", "a.png"), true); err != nil {
+	if _, err := env.svc.SetWallpaper(ctx, filepath.Join(env.dataDir, "wallpapers", "kage", "a.png"), true); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFileStr(t, lock); got != "# mine\n" {

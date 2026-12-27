@@ -31,7 +31,7 @@ func TestTemplateQuoteKeepsNerdGlyphsRaw(t *testing.T) {
 		"label": "Say \"boo\" \\ now",
 		"icon_glyph": "`+glyph+`"
 	}`)
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:       home,
 		ConfigDir:     cfgDir,
 		DataDir:       filepath.Join(home, ".local", "share", "kaiki"),

@@ -129,7 +129,7 @@ func TestRunCLIPackAndThemeImportRefuseEachOthersPack(t *testing.T) {
 	themeRepo := themeBaseRepo(t)
 	isolateThemeHome(t)
 
-	code, _, stderr := runPackCLI(t, "", false, "apply", "--dry-run", filepath.Join(themeRepo, "yomi"))
+	code, _, stderr := runPackCLI(t, "", false, "apply", "--dry-run", filepath.Join(themeRepo, "kage"))
 	if code != 2 || !strings.Contains(stderr, "kaiki theme import") {
 		t.Errorf("pack apply of a wallpaper pack = (%d, %q), want exit 2 naming kaiki theme import", code, stderr)
 	}

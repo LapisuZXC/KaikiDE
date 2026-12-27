@@ -18,7 +18,7 @@ func TestStateLivesInXDGStateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Starship is the one installed app, so the write guard records one file in its ledger.
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:  home,
 		ProcDir:  t.TempDir(),
 		Runner:   &fakeRunner{},
@@ -76,7 +76,7 @@ func TestCurrentIDFallsBackToDefaultTheme(t *testing.T) {
 			if tt.state != "" {
 				writeJSONFile(t, filepath.Join(stateDir, "state.json"), tt.state)
 			}
-			svc := theme.New(theme.Deps{HomeDir: home})
+			svc := newWithBaseThemes(t, theme.Deps{HomeDir: home})
 			got, err := svc.CurrentID()
 			if err != nil || got != tt.want {
 				t.Errorf("CurrentID() = (%q, %v), want %q", got, err, tt.want)
@@ -109,7 +109,7 @@ func TestDamagedStateIsKeptAside(t *testing.T) {
 			state := filepath.Join(home, ".local", "state", "kaiki", "state.json")
 			mustWriteThemeFile(t, state, damaged)
 			mustWriteThemeFile(t, filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "kage", "a.png"), "png")
-			svc := theme.New(theme.Deps{HomeDir: home, ProcDir: t.TempDir()})
+			svc := newWithBaseThemes(t, theme.Deps{HomeDir: home, ProcDir: t.TempDir()})
 			// A dry run changes nothing.
 			if _, err := svc.Apply(context.Background(), "kage", theme.ApplyOptions{DryRun: true}); err != nil {
 				t.Fatal(err)
@@ -136,7 +136,7 @@ func TestApplyKeepsStateWrittenMeanwhile(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	hypr := &stateWritingHypr{}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir: home, ProcDir: t.TempDir(), WaylandDisplay: "wayland-test", Hypr: hypr,
 		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
 	})

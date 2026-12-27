@@ -519,6 +519,7 @@ func TestDaemonFollowsSoundSettingsFiles(t *testing.T) {
 // A theme switch through kaikid makes its sound.
 func TestDaemonThemeSwitchPlaysItsSound(t *testing.T) {
 	env := setupSoundEnv(t)
+	addBaseThemes(t)
 	c := startSoundDaemon(t, env)
 	if err := c.Call(context.Background(), protocol.MethodThemeSwitch, map[string]any{"target": "yomi", "no_notify": true, "dry_run": true}, nil); err != nil {
 		t.Fatalf("dry run: %v", err)

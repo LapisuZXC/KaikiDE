@@ -22,6 +22,7 @@ type themeExportParams struct {
 type themeImportParams struct {
 	Path   string `json:"path"`
 	Force  bool   `json:"force,omitempty"`
+	Keep   bool   `json:"keep,omitempty"`
 	As     string `json:"as,omitempty"`
 	DryRun bool   `json:"dry_run,omitempty"`
 }
@@ -73,6 +74,7 @@ func (d *daemonRuntime) rpcThemeImport(ctx context.Context, raw json.RawMessage)
 
 	rep, err := d.themeSvc.Import(ctx, p.Path, theme.ImportOptions{
 		Force:  p.Force,
+		Keep:   p.Keep,
 		AsID:   strings.TrimSpace(p.As),
 		DryRun: p.DryRun,
 	})

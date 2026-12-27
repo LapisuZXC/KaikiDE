@@ -44,7 +44,7 @@ func newLogoEnv(t *testing.T) logoEnv {
 			t.Fatal(err)
 		}
 	}
-	e.svc = theme.New(theme.Deps{
+	e.svc = newWithBaseThemes(t, theme.Deps{
 		HomeDir:       home,
 		ConfigDir:     e.cfgDir,
 		DataDir:       e.dataDir,

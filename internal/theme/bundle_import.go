@@ -79,7 +79,12 @@ func (s *Service) commitImportedBundle(
 	existing := s.existingThemeCopy(targetID)
 	exists := existing != ""
 	if exists && !opts.Force {
-		if s.isInstalledTheme(targetID, raw) {
+		same := s.isInstalledTheme(targetID, raw)
+		if !same {
+			// Of a theme the user has changed, only the wallpapers fit.
+			assets = stagedBundleAssets{wallpapers: assets.wallpapers}
+		}
+		if same || opts.Keep {
 			return s.addToInstalledTheme(ctx, stageRoot, newImportReport(targetID, cleanSrc, assets, opts), assets)
 		}
 		return ImportReport{}, &themeExistsError{id: targetID, existing: existing, bundle: filepath.Base(cleanSrc)}
@@ -94,10 +99,15 @@ func (s *Service) commitImportedBundle(
 		return rep, err
 	}
 	rep.BackupPath = backupPath
-	if err := s.installStagedBundle(ctx, stageRoot, targetID, raw, assets); err != nil {
-		return rep, err
+	return rep, s.installAndShow(ctx, stageRoot, targetID, raw, assets)
+}
+
+func (s *Service) installAndShow(ctx context.Context, stageRoot, id string, raw RawTheme, assets stagedBundleAssets) error {
+	bare := s.lacksWallpaper(id)
+	if err := s.installStagedBundle(ctx, stageRoot, id, raw, assets); err != nil || !bare {
+		return err
 	}
-	return rep, nil
+	return s.showImportedWallpaper(ctx, id)
 }
 
 func newImportReport(id, src string, assets stagedBundleAssets, opts ImportOptions) ImportReport {

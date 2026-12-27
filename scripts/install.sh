@@ -13,10 +13,10 @@ ONLY_PACKAGES=0
 SKIP_USER_PKGS=0
 PROFILE="base"
 PKG_LIST=""
-# Theme repositories imported after deploy. Their art cannot ship in KaikiDE
-# itself (see "Assets and licenses" in CONTRIBUTING.md), so it lives in its own
-# repositories, as HyDE keeps its theme galleries. kaiki-theme-base belongs to a
-# clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
+# Theme repositories imported after deploy, as HyDE keeps its theme galleries.
+# KaikiDE itself has kage alone, so that a machine without a network has a theme;
+# some of the other art cannot ship in it at all (see "Assets and licenses" in
+# CONTRIBUTING.md). kaiki-theme-base (shiro, yomi) belongs to a clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
 THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
 # Opt-in steps: ask (prompt), yes (--with-*), no (--skip-*). Without a prompt
 # (--yes) hyprimate is built, Wine is installed and the two steps that edit rc files are left out.
@@ -45,7 +45,7 @@ Options:
   --skip-aur          Skip installing AUR packages from the package lists
   --only-packages     Install the package lists and stop: no build, no deploy
   --skip-user-packages  Do not install the package lists (update.sh passes this)
-  --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Yomi's wallpaper)
+  --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Shiro and Yomi)
   --theme-repo=URL    Also import this theme repository, e.g.
                       https://github.com/LapisuZXC/kaiki-theme-extra (fan themes)
   --with-shell        Set up bash with oh-my-bash and Starship (edits ~/.bashrc) without asking

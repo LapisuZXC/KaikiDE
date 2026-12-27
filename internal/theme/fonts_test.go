@@ -71,7 +71,7 @@ func TestPerThemeFontPersistenceSwitchAndReset(t *testing.T) {
 	runner := &fakeFontRunner{
 		fcList: "Inter\t0\t/usr/share/fonts/Inter.ttf\nIosevka Nerd Font\t100\t/usr/share/fonts/Iosevka.ttf\n",
 	}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
 		CacheDir:  filepath.Join(home, ".cache", "kaiki"),
@@ -166,7 +166,7 @@ func TestFontImportListAndDeleteCleanup(t *testing.T) {
 			"CustomMono.otf": "Custom Mono\t100\n",
 		},
 	}
-	svc := theme.New(theme.Deps{
+	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: filepath.Join(home, ".config"),
 		CacheDir:  filepath.Join(home, ".cache", "kaiki"),

@@ -42,7 +42,7 @@ func TestDeleteKeepsAFontAnotherThemeUses(t *testing.T) {
 			if tt.system {
 				runner.fcList += "Foo Sans\t0\t/usr/share/fonts/FooSans.otf\n"
 			}
-			svc := theme.New(theme.Deps{
+			svc := newWithBaseThemes(t, theme.Deps{
 				HomeDir:  home,
 				LookPath: func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
 				Runner:   runner,

@@ -24,7 +24,7 @@ func (e *themeExistsError) Error() string {
 		where = "at " + e.existing
 	}
 	return fmt.Sprintf(
-		"theme %q already exists %s (bundle %s carries that id); import it under a new id with --as=<id>, or replace it with --force",
+		"theme %q already exists %s (bundle %s carries that id); import it under a new id with --as=<id>, add only its wallpapers to yours with --keep, or replace it with --force",
 		e.id, where, e.bundle,
 	)
 }

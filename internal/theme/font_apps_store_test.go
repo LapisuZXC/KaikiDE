@@ -36,7 +36,7 @@ func TestSetFontAppsKeepsTheRestOfTheFile(t *testing.T) {
 	home := appFontsHome(t, `{"mine":"a & b","builtin":{"obsidian":true},
 		"targets":[{"name":"x","template":"x.tmpl","output":"~/x","extra":1}],
 		"font_apps":[{"program":"Old","ui":["Its <Sans>"],"why":"note"}]}`)
-	svc := newAllAppsService(home)
+	svc := newAllAppsService(t, home)
 
 	st := setFontApps(t, svc, theme.FontAppsPatch{Add: "Pritunl"})
 	if got := programs(st); !slices.Equal(got, []string{"Old", "Pritunl"}) {
@@ -74,7 +74,7 @@ func TestSetFontAppsKeepsTheRestOfTheFile(t *testing.T) {
 func TestSetFontAppsRefusesWhatItCannotSave(t *testing.T) {
 	t.Parallel()
 	home := appFontsHome(t, `{`)
-	svc := newAllAppsService(home)
+	svc := newAllAppsService(t, home)
 	if _, err := svc.SetFontApps(context.Background(), theme.FontAppsPatch{Add: "x"}); !errors.Is(err, theme.ErrInvalidTarget) {
 		t.Errorf("a broken file: err = %v", err)
 	}
@@ -96,7 +96,7 @@ func TestSetFontAppsWithoutAFile(t *testing.T) {
 	if err := os.Remove(filepath.Join(home, ".config", "kaiki", "targets.json")); err != nil {
 		t.Fatal(err)
 	}
-	if st := setFontApps(t, newAllAppsService(home), theme.FontAppsPatch{Add: "x"}); len(st.Apps) != 1 {
+	if st := setFontApps(t, newAllAppsService(t, home), theme.FontAppsPatch{Add: "x"}); len(st.Apps) != 1 {
 		t.Errorf("status = %+v", st)
 	}
 }
@@ -107,7 +107,7 @@ func TestSwitchingTheRestartOnLeavesTelegramAlone(t *testing.T) {
 	d := &telegramDesk{proc: t.TempDir()}
 	d.launch(t)
 	on := true
-	st := setFontApps(t, d.service(appFontsHome(t, `{}`)), theme.FontAppsPatch{TelegramRestart: &on})
+	st := setFontApps(t, d.service(t, appFontsHome(t, `{}`)), theme.FontAppsPatch{TelegramRestart: &on})
 	if !st.TelegramRestart.On || len(d.started) != 0 || d.hasCall("Telegram") {
 		t.Errorf("status = %+v, started %v", st, d.started)
 	}
@@ -132,7 +132,7 @@ func TestFontAppsOffersTheOpenPrograms(t *testing.T) {
 		}
 		d.windows = append(d.windows, hypripc.ClientInfo{PID: pid, Class: w.class}, hypripc.ClientInfo{PID: pid, Class: w.class})
 	}
-	st := d.service(appFontsHome(t, `{"font_apps":[{"program":"Pritunl"}]}`)).FontApps(context.Background())
+	st := d.service(t, appFontsHome(t, `{"font_apps":[{"program":"Pritunl"}]}`)).FontApps(context.Background())
 	if len(st.Open) != 2 || st.Open[0].Program != "electron" || !slices.Equal(st.Open[0].Windows, []string{"code", "obsidian"}) || st.Open[1].Program != "steam" {
 		t.Errorf("open = %+v, want electron with both its apps, and steam", st.Open)
 	}

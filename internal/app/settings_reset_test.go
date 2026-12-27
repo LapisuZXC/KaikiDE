@@ -65,6 +65,7 @@ func TestDaemonAnimSetResetsSingleFields(t *testing.T) {
 // the click an override of the new theme.
 func TestDaemonSettingsWritesNameTheirTheme(t *testing.T) {
 	client, _ := settingsDaemon(t)
+	addBaseThemes(t)
 	switchTheme(t, client, "kage")
 	switchTheme(t, client, "yomi")
 	var before anim.StatusReport

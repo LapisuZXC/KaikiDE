@@ -44,7 +44,10 @@ type ExportReport struct {
 
 // ImportOptions configures portable theme bundle import.
 type ImportOptions struct {
-	Force  bool
+	Force bool
+	// Keep adds only the bundle's wallpapers to a theme that exists already and
+	// leaves the user's version of it alone.
+	Keep   bool
 	AsID   string
 	DryRun bool
 }

@@ -20,6 +20,7 @@ import (
 
 func TestDaemonRPCCoverageAndValidationEdgeCases(t *testing.T) {
 	sockPath := setupTestDaemonSocket(t)
+	addBaseThemes(t)
 	cancelD, doneD := startTestDaemon(t, sockPath)
 	defer func() {
 		cancelD()

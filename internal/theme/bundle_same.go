@@ -45,6 +45,7 @@ func (s *Service) addToInstalledTheme(ctx context.Context, stageRoot string, rep
 	if rep.DryRun {
 		return rep, nil
 	}
+	bare := s.lacksWallpaper(rep.ThemeID)
 	before := s.loadBundleManifest(rep.ThemeID)
 	if err := s.installAllAssetsAndManifest(ctx, stageRoot, rep.ThemeID, assets); err != nil {
 		return rep, err
@@ -56,7 +57,10 @@ func (s *Service) addToInstalledTheme(ctx context.Context, stageRoot string, rep
 	after.Logos = union(before.Logos, after.Logos)
 	after.Fonts = union(before.Fonts, after.Fonts)
 	after.Cursors = union(before.Cursors, after.Cursors)
-	return rep, s.saveBundleManifest(after)
+	if err := s.saveBundleManifest(after); err != nil || !bare {
+		return rep, err
+	}
+	return rep, s.showImportedWallpaper(ctx, rep.ThemeID)
 }
 
 func union(a, b []string) []string {
