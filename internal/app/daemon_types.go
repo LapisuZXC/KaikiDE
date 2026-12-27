@@ -22,6 +22,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -280,7 +281,7 @@ func decodeRequiredParams(raw json.RawMessage, dst any) *protocol.RPCError {
 
 func mapDomainRPCError(err error) *protocol.RPCError {
 	switch {
-	case errorsIsAny(err, lang.ErrUnavailable, feature.ErrOff):
+	case errorsIsAny(err, lang.ErrUnavailable, hypripc.ErrUnavailable, feature.ErrOff):
 		return &protocol.RPCError{Code: protocol.CodeUnavailable, Message: err.Error()}
 	case errorsIsAny(err, theme.ErrNotFound, feature.ErrUnknown, assets.ErrNotFound, lang.ErrUnknownEntry, plugin.ErrNotFound, calendar.ErrInvalidVault, os.ErrNotExist):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}

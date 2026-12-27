@@ -33,7 +33,7 @@ func editNotifySettings(patch notify.SettingsPatch, dryRun bool) (notify.Setting
 			return notify.Settings{}, false, err
 		}
 	}
-	unlock, err := lockNotifySettings(path, true)
+	unlock, err := lockSettingsFile(path, true)
 	if err != nil {
 		return notify.Settings{}, false, err
 	}

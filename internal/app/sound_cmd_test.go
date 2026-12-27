@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/app"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
@@ -559,5 +562,46 @@ func TestOSDVolumeKeyPlaysTheTick(t *testing.T) {
 	env.waitForPlay(t, "screen-capture.wav")
 	if n := strings.Count(strings.Join(env.plays(t), " "), "audio-volume-change.wav"); n != 1 {
 		t.Errorf("the tick played %d times, want once (not while muted)", n)
+	}
+}
+
+// Commands and kaikid each write the whole file, so without a lock the slower of
+// two puts back what the other changed.
+func TestSoundEditsAtTheSameTimeAreAllKept(t *testing.T) {
+	env := setupSoundEnv(t)
+	path := filepath.Join(env.tmp, "config", "kaiki", "sounds.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, path, `{"volume": 40, "from_a_newer_version": {"a": 1}}`)
+	events := sound.Events()
+	codes := make([]int, len(events))
+	var wg sync.WaitGroup
+	for i, ev := range events {
+		wg.Go(func() {
+			// The other way than its default, which the file does not name.
+			to := "on"
+			if ev.Default {
+				to = "off"
+			}
+			codes[i] = app.RunCLI(context.Background(), []string{"sound", "event", ev.ID, to}, io.Discard, io.Discard)
+		})
+	}
+	wg.Wait()
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := sound.ParseConfig(raw)
+	if err != nil || cfg.Volume != 40 {
+		t.Fatalf("config = %+v (%v)", cfg, err)
+	}
+	for i, ev := range events {
+		if on := cfg.Events[ev.ID].Enabled; codes[i] != 0 || on == nil || *on == ev.Default {
+			t.Errorf("%s: code %d, and the change is lost", ev.ID, codes[i])
+		}
+	}
+	if !strings.Contains(string(raw), `"from_a_newer_version"`) {
+		t.Errorf("a key this version does not know was lost: %s", raw)
 	}
 }

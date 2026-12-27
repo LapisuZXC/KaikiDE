@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/trace"
@@ -284,6 +285,26 @@ func (c *Client) expectOK(ctx context.Context, cmd string) error {
 	return nil
 }
 
+// dialRetry is how soon a full socket is tried again.
+const dialRetry = 5 * time.Millisecond
+
+// dial connects to Hyprland. It answers one client at a time and queues few: a
+// full queue refuses the next one at once, which only means "in a moment".
+func (c *Client) dial(ctx context.Context) (net.Conn, error) {
+	var dialer net.Dialer
+	for {
+		conn, err := dialer.DialContext(ctx, "unix", c.socketPath)
+		if !errors.Is(err, syscall.EAGAIN) {
+			return conn, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(dialRetry):
+		}
+	}
+}
+
 func (c *Client) send(ctx context.Context, cmd string) (_ []byte, err error) {
 	ctx, op := trace.Start(ctx, "hyprland", verb(cmd))
 	defer func() { op.End(err) }()
@@ -297,8 +318,7 @@ func (c *Client) send(ctx context.Context, cmd string) (_ []byte, err error) {
 	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(reqCtx, "unix", c.socketPath)
+	conn, err := c.dial(reqCtx)
 	if err != nil {
 		if reqCtx.Err() != nil {
 			return nil, reqCtx.Err()

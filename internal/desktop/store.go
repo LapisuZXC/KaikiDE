@@ -20,6 +20,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 // Range is the inclusive range of a setting.
@@ -88,10 +89,23 @@ func (s *Service) load() (Patch, error) {
 	return p, nil
 }
 
-func (s *Service) save(p Patch) error {
-	raw, err := json.MarshalIndent(p, "", "  ")
+// save replaces cur, which the file holds now, with next. Keys of the file that
+// Patch does not have stay.
+func (s *Service) save(cur, next Patch) error {
+	was, err := os.ReadFile(filepath.Clean(s.file()))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read desktop settings: %w", err)
+	}
+	known, err := json.Marshal(cur)
 	if err != nil {
 		return fmt.Errorf("marshal desktop settings: %w", err)
+	}
+	raw, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal desktop settings: %w", err)
+	}
+	if raw, err = jsonkeep.Merge(was, known, raw); err != nil {
+		return err
 	}
 	return atomicfile.Write(s.file(), append(raw, '\n'), 0o600)
 }
@@ -249,7 +263,7 @@ func (s *Service) apply(patch Patch, reset []string) (backup string, wroteHyprid
 			return "", false, err
 		}
 	}
-	if err := s.save(next); err != nil {
+	if err := s.save(cur, next); err != nil {
 		return "", false, err
 	}
 	if conf == nil {

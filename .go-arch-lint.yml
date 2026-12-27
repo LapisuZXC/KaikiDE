@@ -24,6 +24,10 @@ components:
   platformImgScale:
     in: platform/imgscale
 
+  # Settings files keep the keys this version does not know: leaf package.
+  platformJSONKeep:
+    in: platform/jsonkeep
+
   # WCAG 2.1 contrast math, hex parsing, and palette transforms: leaf package.
   platformWCAG:
     in: platform/wcag
@@ -216,6 +220,7 @@ deps:
   app:
     mayDependOn:
       - hyprBinds
+      - platformJSONKeep
       - metrics
       - traceOTLP
       - platformAtomicFile
@@ -319,6 +324,7 @@ deps:
   desktop:
     mayDependOn:
       - platformAtomicFile
+      - platformJSONKeep
       - platformHypridle
       - origin
   deploy:

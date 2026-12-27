@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
 
@@ -88,11 +89,21 @@ func parseUnlessFailed[T any](raw []byte, readErr error, parse func([]byte) (T, 
 
 // editSoundSettings applies one change to sounds.json, or to local.json for
 // a machine-local file, and returns the new settings and the file it wrote
-// (or would write).
+// (or would write). It holds the lock of that file: kaikid and any number of
+// `kaiki sound` commands each write the whole file.
 func editSoundSettings(ch sound.Change, dryRun bool) (sound.Settings, string, error) {
 	if err := checkSoundChange(ch); err != nil {
 		return sound.Settings{}, "", err
 	}
+	path := soundConfigPath()
+	if ch.Local {
+		path = soundLocalPath()
+	}
+	unlock, err := lockSettingsFile(path, !dryRun)
+	if err != nil {
+		return sound.Settings{}, "", err
+	}
+	defer unlock()
 	settings, errConfig, errLocal := loadSoundFiles()
 	// Only the file this edit writes has to be sound: a broken local.json
 	// must not keep `kaiki sound off` from writing sounds.json.
@@ -108,6 +119,10 @@ func editSoundSettings(ch sound.Change, dryRun bool) (sound.Settings, string, er
 	if ch.Local {
 		return editSoundLocal(settings, ch, dryRun)
 	}
+	return editSoundConfig(settings, ch, dryRun)
+}
+
+func editSoundConfig(settings sound.Settings, ch sound.Change, dryRun bool) (sound.Settings, string, error) {
 	path := soundConfigPath()
 	before, err := json.MarshalIndent(settings.Config, "", "  ")
 	if err != nil {
@@ -118,6 +133,13 @@ func editSoundSettings(ch sound.Change, dryRun bool) (sound.Settings, string, er
 	// The value already in effect writes nothing: no file appears for a
 	// default, and the user's own formatting stays.
 	if err != nil || dryRun || bytes.Equal(before, out) {
+		return settings, path, err
+	}
+	was, err := readIfExists(path)
+	if err != nil {
+		return settings, path, err
+	}
+	if out, err = jsonkeep.Merge(was, before, out); err != nil {
 		return settings, path, err
 	}
 	return settings, path, writeConfigFile(path, append(out, '\n'))

@@ -429,12 +429,18 @@ func TestConfigEditOverrideCopiesTheBuiltinTemplateOnce(t *testing.T) {
 
 	// A second run opens the user's file as it is; it is never overwritten.
 	writeListedFile(t, override, "# mine\n")
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
 	if code := runCLI(t, &stdout, &stderr, "config", "edit", "--override", "templates/hyprlock.conf.tmpl"); code != 0 {
 		t.Fatalf("second override: code=%d err=%q", code, stderr.String())
 	}
 	if raw, _ := os.ReadFile(filepath.Clean(override)); string(raw) != "# mine\n" {
 		t.Errorf("the override was overwritten: %q", raw)
 	}
+	// The program outlives the command and writes into the test's folder, which
+	// must not be removed under it.
+	waitForLaunch(t, log)
 }
 
 func TestDaemonConfigFilesAndOpen(t *testing.T) {

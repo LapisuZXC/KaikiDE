@@ -7,7 +7,7 @@ flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
         Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · desktop · apps · sound · plugin · receipt · feature"]
-        Platform["internal/platform\nhypripc · kittyipc · imgmeta · imgscale · xcursor\ndbus · uevent · ipc · config · logging"]
+        Platform["internal/platform\nhypripc · kittyipc · imgmeta · imgscale · jsonkeep · xcursor\ndbus · uevent · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
 

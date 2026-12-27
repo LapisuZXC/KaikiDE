@@ -33,6 +33,7 @@ kaiki desktop --json status
 ## Rules
 
 - **The file holds only what you changed.** A value equal to the default is not stored, so a default that changes in a later release still reaches you. A change is a patch: `v1/desktop.set` names the fields it changes and `kaikid` merges them ([`protocol.md`](protocol.md#settings-writes-are-patches)). Every writer, `kaiki desktop set` without kaikid included, takes one lock (on `~/.config/kaiki/`, as for `notifications.json`) for its read-change-write of `desktop.json` and `hypridle.conf`, so two changes made at once both land.
+- **Unknown keys stay.** A change keeps what the file holds beside the settings of this version (`platform/jsonkeep`); `sounds.json` does the same.
 - **A broken file is an error, never overwritten.** If `desktop.json` does not parse or holds a value out of range, the desktop runs on the defaults, `kaiki desktop status` and the hub show the reason, and every change is refused until the file is fixed. The volume key keeps working at the default step and `kaiki osd` says why on stderr.
 - **The file is read on every use.** A hand edit shows the next time the hub opens; `kaiki osd` reads the steps at each key press.
 
