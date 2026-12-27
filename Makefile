@@ -27,7 +27,7 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 QSB ?= /usr/lib/qt6/bin/qsb
 
-.PHONY: shaders shell-parts sounds install-sounds script-test showcase-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
+.PHONY: shaders shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -181,7 +181,3 @@ tools:
 ## clean: remove local build artifacts
 clean:
 	rm -rf bin coverage.out coverage.tmp govulncheck.json
-
-## showcase-test: test the OBS client used to record README media (Python stdlib)
-showcase-test:
-	python3 -I scripts/showcase/test_obsws.py

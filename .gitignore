@@ -25,6 +25,3 @@ packaging/pkg/
 packaging/*.pkg.tar.*
 packaging/*.tar.gz
 dist/
-
-# Python bytecode (scripts/showcase)
-__pycache__/
