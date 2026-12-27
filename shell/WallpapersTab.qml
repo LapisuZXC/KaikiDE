@@ -7,7 +7,6 @@ SettingsSection {
     id: tab
 
     sectionId: "wallpapers"
-    title: "Wallpapers"
     hint: "←↑↓→/hjkl move · Enter apply · I import · [ ] previous, next"
 
     property var wallpapers: []

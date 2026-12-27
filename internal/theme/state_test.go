@@ -167,6 +167,8 @@ func (*stateWritingHypr) Exec(context.Context, string) error { return nil }
 
 func (*stateWritingHypr) ExecOn(context.Context, string, string) error { return nil }
 
+func (*stateWritingHypr) Monitors(context.Context) ([]hypripc.Monitor, error) { return nil, nil }
+
 func (*stateWritingHypr) Clients(context.Context) ([]hypripc.ClientInfo, error) { return nil, nil }
 
 func (h *stateWritingHypr) Reload(context.Context) error {

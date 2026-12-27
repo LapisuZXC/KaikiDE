@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -45,7 +46,8 @@ func (s *Service) ImportWallpaper(themeID, srcPath string, opts ImportOptions) (
 		return WallpaperEntry{}, err
 	}
 	for _, it := range existing {
-		if it.SHA256 == digest {
+		if sameContent(it.Path, data) {
+			it.SHA256 = digest
 			return it, nil
 		}
 	}
@@ -158,4 +160,14 @@ func sanitizeStem(raw string) string {
 		}
 	}
 	return strings.Trim(b.String(), "_.-")
+}
+
+// sameContent compares sizes first, so few wallpapers are read whole.
+func sameContent(path string, data []byte) bool {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() != int64(len(data)) {
+		return false
+	}
+	have, err := os.ReadFile(path) //nolint:gosec // a file of the wallpaper collection
+	return err == nil && bytes.Equal(have, data)
 }

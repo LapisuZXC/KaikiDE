@@ -12,7 +12,6 @@ FocusScope {
     required property var hub
     // The stable name of the tab; the hub selects tabs by it.
     property string sectionId: ""
-    property string title: ""
     // The tab's keys, shown in the hub's status line.
     property string hint: ""
     // A text field has the keyboard: the hub keeps Tab and the digits off.

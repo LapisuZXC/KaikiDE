@@ -10,7 +10,6 @@ SettingsSection {
     id: tab
 
     sectionId: "notifications"
-    title: "Notifications"
     hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓←→/hjkl move · Enter pick · R reset this setting"
     entryItem: layoutChoice
     // notifications.json's fields are "notify.<field>" here: its "layout" is

@@ -6,7 +6,6 @@ SettingsSection {
     id: tab
 
     sectionId: "animations"
-    title: "Animations"
     hint: "←↑↓→/hjkl move · Enter pick · R reset this setting"
     entryItem: engineChoice
     sources: kaiki.animSources

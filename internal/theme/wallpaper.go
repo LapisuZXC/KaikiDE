@@ -235,7 +235,7 @@ func (s *Service) applyLiveWallpaper(ctx context.Context, resolved ResolvedTheme
 			angle = "210"
 		}
 		_, stderr, runErr := s.deps.Runner.Run(
-			ctx, "awww", "img", res.Path,
+			ctx, "awww", "img", wallpaperToShow(ctx, s.deps, res.Path),
 			"--transition-type", "wave",
 			"--transition-angle", angle,
 			"--transition-duration", "0.8",

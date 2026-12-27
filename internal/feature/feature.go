@@ -57,7 +57,10 @@ type Panel struct {
 // Section is a section of the settings hub.
 type Section struct {
 	// ID is the sectionId of its file in shell/, which is Source.
-	ID     string `json:"id"`
+	ID string `json:"id"`
+	// Title is the section's name in the hub's column, which shows it before
+	// the file is loaded.
+	Title  string `json:"title"`
 	Source string `json:"source"`
 	// Terminal lists the commands that change what the section shows, for
 	// where the hub cannot open.

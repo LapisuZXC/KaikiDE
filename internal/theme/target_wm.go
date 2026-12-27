@@ -121,7 +121,7 @@ func (wallpaperTarget) Available(env targetEnv) bool {
 
 func (wallpaperTarget) Apply(ctx context.Context, _ ResolvedTheme, env targetEnv) error {
 	_, stderr, err := env.deps.Runner.Run(
-		ctx, "awww", "img", env.wallpaper,
+		ctx, "awww", "img", wallpaperToShow(ctx, env.deps, env.wallpaper),
 		"--transition-type", "grow",
 		"--transition-pos", "top-right",
 		"--transition-duration", "0.85",

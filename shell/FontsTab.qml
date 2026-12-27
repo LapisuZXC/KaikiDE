@@ -9,7 +9,6 @@ SettingsSection {
     id: root
 
     sectionId: "fonts"
-    title: "Fonts"
     hint: onApps ? "←↑↓→ move · Enter add or change · / type a name · Del remove" : "←↑↓→ move · Enter apply · / search · I import · R reset this font · Del remove"
     capturesKeys: filterInput.activeFocus || appsPane.typing
     entryItem: onApps ? appsPane : roleRow

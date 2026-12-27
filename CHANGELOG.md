@@ -4,6 +4,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **The settings hub opens three to four times faster.** It builds a section when you first go to it, not all ten at once.
+- **Large wallpapers change as fast as small ones.** `kaikid` keeps a screen-sized copy of each large PNG or JPEG wallpaper in `~/.cache/kaiki/wallpapers`; your files are not changed, and the folder can be deleted at any time. The first change to a new wallpaper still reads the whole file.
+- **`kaiki assets list --json` no longer has `sha256`:** computing it read every wallpaper whole each time the hub showed them.
 - **The app launcher shows your theme's sprite,** the one fastfetch shows, in place of the wallpaper. A theme without one keeps the wallpaper there.
 - **The launcher's button for running a command** has its icon in new installs. To add it to yours, set `display-run` in `~/.config/rofi/config.rasi`.
 - **The order of input languages can be set:** `kaiki lang order xkb:ru xkb:us im:mozc` is the order of `SHIFT + ALT`, the bar's button and its menu. `kaiki lang order reset` goes back to the order of `kb_layout`.

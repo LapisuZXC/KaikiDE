@@ -21,16 +21,16 @@ func themesPart() Part {
 		ID: "themes", Fixed: true, Title: "Themes",
 		Panels: []Panel{{Name: "theme", Title: "Theme Selector", Width: 480, Height: 440, Source: "ThemePanel.qml"}},
 		Sections: []Section{
-			{ID: "wallpapers", Source: "WallpapersTab.qml", Terminal: []string{"kaiki theme wallpaper [next|prev]"}},
-			{ID: "animations", Source: "AnimationsTab.qml", Terminal: []string{
+			{ID: "wallpapers", Title: "Wallpapers", Source: "WallpapersTab.qml", Terminal: []string{"kaiki theme wallpaper [next|prev]"}},
+			{ID: "animations", Title: "Animations", Source: "AnimationsTab.qml", Terminal: []string{
 				"kaiki anim status",
 				"kaiki anim set [--engine=...] [--style=...] [--intensity=...] [--speed=...] [--drag=true|false] [--blur=true|false]",
 			}},
-			{ID: "clock", Source: "ClockTab.qml", Terminal: []string{
+			{ID: "clock", Title: "Clock & Overlay", Source: "ClockTab.qml", Terminal: []string{
 				"kaiki overlay status",
 				"kaiki overlay clock [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]",
 			}},
-			{ID: "fonts", Source: "FontsTab.qml", Terminal: []string{
+			{ID: "fonts", Title: "Fonts", Source: "FontsTab.qml", Terminal: []string{
 				"kaiki theme fonts list",
 				"kaiki theme fonts set [--ui=<family>] [--mono=<family>] [--cjk=<family>] [--size=<n>] [--reset]",
 				"kaiki theme fonts import <font-file>...",
@@ -45,7 +45,7 @@ func desktopPart() Part {
 	return Part{
 		ID: "desktop", Fixed: true, Title: "Desktop",
 		Sections: []Section{
-			{ID: "desktop", Source: "DesktopTab.qml", Terminal: []string{
+			{ID: "desktop", Title: "Desktop", Source: "DesktopTab.qml", Terminal: []string{
 				"kaiki theme ui status",
 				"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--cursor=<name>] [--cursor-size=<n>]",
 				"kaiki theme ui reset [field...]",
@@ -61,7 +61,7 @@ func notificationsPart() Part {
 	return Part{
 		ID: "notifications", Fixed: true, Title: "Notifications",
 		Sections: []Section{
-			{ID: "notifications", Source: "NotificationsTab.qml", Terminal: []string{
+			{ID: "notifications", Title: "Notifications", Source: "NotificationsTab.qml", Terminal: []string{
 				"kaiki notify settings [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",
 				"kaiki theme ui set [--layout=glass|ledger|shrine]  (the card shape of the stacks layout, per theme)",
 				"kaiki theme ui reset layout",
@@ -77,7 +77,7 @@ func soundsPart() Part {
 	return Part{
 		ID: "sounds", Fixed: true, Title: "Sounds",
 		Sections: []Section{
-			{ID: "sounds", Source: "SoundsTab.qml", Terminal: []string{
+			{ID: "sounds", Title: "Sounds", Source: "SoundsTab.qml", Terminal: []string{
 				"kaiki sound status",
 				"kaiki sound on|off",
 				"kaiki sound volume <0-100>",
@@ -100,7 +100,7 @@ func calendarPart() Part {
 		Panels:   []Panel{{Name: "calendar", Title: "Calendar & Pomodoro", Width: 840, Height: 520, Source: "CalendarPanel.qml"}},
 		TUI:      []string{"calendar", "pomodoro"},
 		Sections: []Section{
-			{ID: "calendar", Source: "CalendarTab.qml", Terminal: []string{
+			{ID: "calendar", Title: "Calendar", Source: "CalendarTab.qml", Terminal: []string{
 				"kaiki calendar vaults",
 				"kaiki calendar set-vault <name>",
 				"kaiki calendar settings [--dry-run] [--reminder-lead=<0-120|default>]",
@@ -131,12 +131,12 @@ func settingsPart() Part {
 		ID: "settings", Fixed: true, Title: "Settings hub",
 		Panels: []Panel{{Name: "settings", Title: "Settings", Mark: "設定", Width: 900, Height: 620, Source: "SettingsHub.qml"}},
 		Sections: []Section{
-			{ID: "files", Source: "FilesTab.qml", Terminal: []string{
+			{ID: "files", Title: "Files", Source: "FilesTab.qml", Terminal: []string{
 				"kaiki config files",
 				"kaiki config edit <id>",
 				"kaiki config explain [domain[.field]]",
 			}},
-			{ID: "parts", Source: "PartsTab.qml", Terminal: []string{
+			{ID: "parts", Title: "Parts", Source: "PartsTab.qml", Terminal: []string{
 				"kaiki feature list",
 				"kaiki feature on|off [--dry-run] <part>",
 				"kaiki pack list",

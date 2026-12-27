@@ -1,11 +1,8 @@
 package assets
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
@@ -20,7 +17,9 @@ type WallpaperEntry struct {
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
 	Mode   string `json:"mode"`
-	SHA256 string `json:"sha256"`
+	// SHA256 is set for an imported file only: a list would have to read every
+	// wallpaper whole.
+	SHA256 string `json:"sha256,omitempty"`
 	Source string `json:"source"`
 }
 
@@ -107,30 +106,12 @@ func loadWallpaperEntry(file wallpapers.File, source string) (WallpaperEntry, bo
 	if err != nil {
 		return WallpaperEntry{}, false
 	}
-	// A root keeps a symlink from leading the read out of the collection.
-	root, err := os.OpenRoot(filepath.Dir(file.Path))
-	if err != nil {
-		return WallpaperEntry{}, false
-	}
-	defer func() { _ = root.Close() }()
-	f, err := root.Open(file.Name)
-	if err != nil {
-		return WallpaperEntry{}, false
-	}
-	defer func() { _ = f.Close() }()
-
-	// Stream SHA-256 to avoid buffering 4K/8K wallpapers in memory.
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return WallpaperEntry{}, false
-	}
 	return WallpaperEntry{
 		Name:   file.Name,
 		Path:   file.Path,
 		Width:  info.Width,
 		Height: info.Height,
 		Mode:   info.Mode,
-		SHA256: hex.EncodeToString(h.Sum(nil)),
 		Source: source,
 	}, true
 }

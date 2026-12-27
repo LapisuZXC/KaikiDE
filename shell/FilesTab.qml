@@ -10,7 +10,6 @@ SettingsSection {
     id: root
 
     sectionId: "files"
-    title: "Files"
     hint: "↑↓/jk move · " + (!root.currentRow ? "" : root.currentRow.fold ? (root.currentRow.open ? "Enter fold · " : "Enter unfold · ") : "Enter open · Y copy path · " + (root.currentRow.section ? "G its section · " : "")) + "R reload"
     entryItem: fileList
 

@@ -26,7 +26,10 @@ type fakeHypr struct {
 	cursor   string
 	curSize  int
 	err      error
+	monitors []hypripc.Monitor
 }
+
+func (f *fakeHypr) Monitors(context.Context) ([]hypripc.Monitor, error) { return f.monitors, nil }
 
 func (f *fakeHypr) Reload(context.Context) error {
 	f.mu.Lock()
