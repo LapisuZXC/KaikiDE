@@ -40,12 +40,4 @@ Wine tries X11 first by default. Over XWayland it asks for fullscreen before the
 
 While a fullscreen window is in view, popups wait in the hub ([`notifications.md`](notifications.md)) and the screen does not lock. This holds for every program, not only Windows ones.
 
-`tools/winprobe` is the test program behind this. Built for Windows it fills the screen with a frame of known colors; built for Linux it checks a screenshot of that:
-
-```sh
-GOOS=windows GOARCH=386 go build -o winprobe.exe ./tools/winprobe
-wine winprobe.exe -seconds 10            # -late, -hide-cursor, or -width 1280 -height 720
-go run ./tools/winprobe screenshot.png
-```
-
 32-bit programs need no `multilib`: Arch builds Wine in its WoW64 mode.

@@ -45,14 +45,3 @@ The [`release`](../.github/workflows/release.yml) workflow then:
 3. builds the tarball and `SHA256SUMS`;
 4. builds the package from that tarball, with its real checksum, in a clean `archlinux:base-devel` container;
 5. publishes the release with the tarball and `SHA256SUMS`.
-
-## README screenshots
-
-`scripts/showcase/showcase.sh` records the media in an isolated, nested session, so nothing of the running desktop gets into a frame. It deploys KaikiDE into a throwaway `HOME`, starts its own Hyprland as a fullscreen window on an empty workspace (`--workspace N`) with its own runtime dir, D-Bus session, kaikid, Quickshell (with its notification hub) and Waybar, and runs in its own user, PID and mount namespaces so kaiki's reload signals stay inside. Only the built-in theme and those of `kaiki-theme-base`, imported from GitHub, exist there, and the only notifications are the ones the script sends. Run `make build` first; output goes to `~/.cache/kaiki/showcase/` (`--out DIR`).
-
-- `shots`: three 1280×720 screenshots for each of `kage`, `yomi` and `shiro`: windows (Neovim, `kaiki help`, fastfetch without the `user@host` line), the settings hub with the notification center, and the theme selector.
-- `gif`: OBS recordings of theme switches and of a tour of the panels (WebSocket server on, a screen capture scene; password from `--password-file` or `$OBS_WS_PASSWORD`). `make showcase-test` tests its OBS client.
-- `page`: a demo page (`page/index.html`) with WebP copies of everything in the output dir.
-- `hold`: starts the session and waits, writing its environment to `session.env`, for debugging the scene.
-
-The README uses `yomi`, `kage-hub` and `shiro-themes`; convert them before committing, for example `magick yomi.png -strip -quality 88 docs/media/yomi.webp`.
