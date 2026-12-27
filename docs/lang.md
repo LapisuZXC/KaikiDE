@@ -3,7 +3,7 @@
 Waybar's language button shows the current input language and opens a dropdown of all of them on click.
 
 - **The button** (`custom/lang`) shows a short label: `EN`, `RU`, `JP`. Scroll switches to the next or previous language.
-- **The key** `SUPER + Space` switches to the next language (`kaiki lang next`), through the same list as the button. fcitx5's own `Ctrl + Space` keeps working, but only moves between fcitx5's methods.
+- **The key** `SHIFT + ALT`, in either order, switches to the next language (`kaiki lang next`), through the same list as the button. It also works on the lock screen, where a password may need the other layout, and apps still see `Alt + Shift` shortcuts. It is the only one: the Japanese pack turns fcitx5's own `Ctrl + Space` off, and `kb_options` should not have an xkb switch such as `grp:alt_shift_toggle` next to it, or one press switches twice.
 - **The dropdown** (`shell/LangMenu.qml`) opens under the cursor, just below the bar. It is keyboard-navigable: `↑`/`↓` (or `k`/`j`, `Tab`) move, `Enter` or `Space` picks, `1`–`9` pick a row directly, `Esc` or a click outside closes it.
 
 ```text
