@@ -2,6 +2,7 @@ package desktop_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -487,5 +488,30 @@ func TestStyleChosenOverDerivedOverDefault(t *testing.T) {
 	write(t, file, `{"style": "grid"}`)
 	if st := svc.Status(); st.Values.Style != "kaiki" || st.FileError == "" || svc.ChosenStyle() != "" {
 		t.Errorf("a broken file: %+v, want the default style and the error", st)
+	}
+}
+
+// A newer KaikiDE, or the user, put them there.
+func TestSetKeepsTheKeysItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	if err := os.MkdirAll(filepath.Dir(e.file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.file, []byte(`{"new": [1, 2], "osd": {"volume_step": 3, "colour": "red"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Set(context.Background(), desktop.Patch{OSD: desktop.OSDPatch{VolumeStep: intPtr(7)}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		New []int
+		OSD map[string]any
+	}
+	if err := json.Unmarshal([]byte(read(t, e.file)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.New) != 2 || got.OSD["colour"] != "red" || got.OSD["volume_step"] != 7.0 {
+		t.Errorf("desktop.json = %s", read(t, e.file))
 	}
 }

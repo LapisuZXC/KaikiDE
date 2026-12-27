@@ -54,7 +54,15 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stdout, strings.TrimSpace("would call "+method+" "+string(raw)))
 		return 0
 	}
-	reached, err := tryDaemonCall(ctx, method, params, nil)
+	if slices.Equal(fs.Args(), []string{"dnd"}) && isTerminalWriter(stdout) {
+		return showDND(ctx, stdout, stderr)
+	}
+	return callNotify(ctx, method, params, nil, stderr)
+}
+
+// callNotify makes one call to kaikid and says what went wrong.
+func callNotify(ctx context.Context, method string, params, result any, stderr io.Writer) int {
+	reached, err := tryDaemonCall(ctx, method, params, result)
 	if !reached {
 		_, _ = fmt.Fprintln(stderr, "kaiki notify: kaikid is not running; start it with: systemctl --user start kaikid")
 		return 1
@@ -63,6 +71,21 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintf(stderr, "kaiki notify: %v\n", err)
 		return 1
 	}
+	return 0
+}
+
+// showDND answers a bare "dnd" in a terminal, where it reads as a question. From
+// a bar or a keybind it still switches: people's Waybar configs call it so.
+func showDND(ctx context.Context, stdout, stderr io.Writer) int {
+	var st notify.State
+	if code := callNotify(ctx, protocol.MethodNotifyState, nil, &st, stderr); code != 0 {
+		return code
+	}
+	now := "off"
+	if st.DND {
+		now = "on"
+	}
+	_, _ = fmt.Fprintf(stdout, "Do Not Disturb is %s. Change it with: kaiki notify dnd <on|off|toggle>\n", now)
 	return 0
 }
 
@@ -217,7 +240,7 @@ func setNotifyLayout(path, layout string) error {
 			return err
 		}
 	}
-	unlock, err := lockNotifySettings(path, true)
+	unlock, err := lockSettingsFile(path, true)
 	if err != nil {
 		return err
 	}
@@ -231,14 +254,14 @@ func setNotifyLayout(path, layout string) error {
 	return writeNotifySettings(path, settings)
 }
 
-// lockNotifySettings holds the one lock every writer of notifications.json
+// lockSettingsFile holds the one lock every writer of notifications.json
 // takes for its read-change-write: kaikid for the two hubs, and the commands
 // that write the file themselves (`layout`, `rule`, and `settings` without
 // kaikid). Without it the slower of two writers puts back the file it read
 // and the other's change is lost. The lock is on the directory, so no lock
 // file is left beside the settings. An editor does not take it. A call that
 // only reads (a dry run) passes write false and takes none.
-func lockNotifySettings(path string, write bool) (func(), error) {
+func lockSettingsFile(path string, write bool) (func(), error) {
 	if !write {
 		return func() {}, nil
 	}

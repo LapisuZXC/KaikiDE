@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -458,5 +460,51 @@ func TestPluginListNullAndCommandError(t *testing.T) {
 	}
 	if err := c.PluginUnload(context.Background(), "/tmp/hyprimate.so"); !errors.Is(err, hypripc.ErrCommandFailed) {
 		t.Errorf("PluginUnload error = %v, want ErrCommandFailed", err)
+	}
+}
+
+// A burst of clients fills the queue of Hyprland's socket, and the kernel then
+// refuses the next one at once.
+func TestAFullSocketIsTriedAgain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.sock")
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}), syscall.Listen(fd, 0)); err != nil {
+		t.Fatal(err)
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer func() { _ = f.Close() }()
+	ln, err := net.FileListener(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+
+	const clients = 24
+	var wg sync.WaitGroup
+	errs := make([]error, clients)
+	for i := range clients {
+		wg.Go(func() {
+			errs[i] = hypripc.NewClient(path).Reload(context.Background())
+		})
+	}
+	time.Sleep(50 * time.Millisecond) // all are waiting: two at most fit the queue
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			buf := make([]byte, 64)
+			_, _ = c.Read(buf)
+			_, _ = c.Write([]byte("ok"))
+			_ = c.Close()
+		}
+	}()
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Errorf("clients were refused: %v", err)
 	}
 }

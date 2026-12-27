@@ -451,3 +451,19 @@ func TestDaemonFontsSetAnnouncesSavedFontsWhenATargetFails(t *testing.T) {
 	}
 	assertNextEvent(t, sub, protocol.TopicTheme, "fonts_updated")
 }
+
+// Without a direction the command tells, and changes nothing.
+func TestRunCLIThemeWallpaperAloneShowsTheCurrentOne(t *testing.T) {
+	client, cfgDir := settingsDaemon(t)
+	walls := filepath.Join(filepath.Dir(filepath.Dir(cfgDir)), "data", "kaiki", "wallpapers", "kage")
+	for _, name := range []string{"a.png", "b.png"} {
+		mustWriteAppFile(t, filepath.Join(walls, name), "png")
+	}
+	mustCall(t, client, protocol.MethodThemeSwitch, map[string]any{"target": "kage", "no_notify": true}, nil)
+	for range 2 {
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), []string{"theme", "wallpaper"}, &stdout, &stderr); code != 0 || stdout.String() != "kage: a.png (1/2)\n" {
+			t.Fatalf("wallpaper: code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+		}
+	}
+}

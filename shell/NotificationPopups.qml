@@ -42,6 +42,17 @@ Scope {
         return -1;
     }
 
+    function list(nid) {
+        shown.insert(0, { nid: nid, turn: 0 });
+        trim();
+    }
+
+    // One that was leaving when its replacement came starts anew.
+    function relist(nid) {
+        unlist(nid);
+        list(nid);
+    }
+
     function unlist(nid) {
         const i = indexOf(nid);
         if (i >= 0) shown.remove(i);
@@ -58,14 +69,21 @@ Scope {
         target: popups.center
 
         function onArrived(entry) {
-            popups.unlist(entry.nid);
             // An open hub shows everything, so nothing pops up over it.
             if (popups.center.hubOpen) {
+                popups.unlist(entry.nid);
                 popups.center.release(entry.nid);
                 return;
             }
-            shown.insert(0, { nid: entry.nid });
-            popups.trim();
+            // A replacement (a download's progress) keeps its popup: making a
+            // new one many times a second took half a core.
+            const at = popups.indexOf(entry.nid);
+            if (at >= 0) {
+                shown.move(at, 0, 1);
+                shown.setProperty(0, "turn", shown.get(0).turn + 1);
+                return;
+            }
+            popups.list(entry.nid);
         }
 
         function onRetracted(nid) {
@@ -118,6 +136,16 @@ Scope {
                 Item {
                     id: toast
                     required property int nid
+                    // Grows with each replacement.
+                    required property int turn
+                    onTurnChanged: {
+                        if (burning) {
+                            Qt.callLater(popups.relist, nid);
+                            return;
+                        }
+                        refresh();
+                        life.renew();
+                    }
 
                     // Holds its entry through the leave animation, and follows
                     // a replacement (same id).
@@ -194,6 +222,13 @@ Scope {
                                 left = Math.max(1, left - (Date.now() - since));
                                 since = 0;
                             }
+                        }
+                        // The whole time again, for a replacement.
+                        function renew() {
+                            left = popups.timeoutFor(toast.entry);
+                            if (!running) return;
+                            since = Date.now();
+                            restart();
                         }
                         Component.onCompleted: if (running) since = Date.now()
                         onTriggered: if (shape.item) shape.item.burn()

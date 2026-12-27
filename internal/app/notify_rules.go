@@ -60,7 +60,7 @@ func editNotifyRule(ch notifyRuleChange, dryRun bool) (notify.Rules, error) {
 		}
 	}
 	path := notifySettingsPath()
-	unlock, err := lockNotifySettings(path, !dryRun)
+	unlock, err := lockSettingsFile(path, !dryRun)
 	if err != nil {
 		return nil, err
 	}

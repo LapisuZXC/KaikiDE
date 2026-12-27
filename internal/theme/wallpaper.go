@@ -21,6 +21,24 @@ type WallpaperResult struct {
 	Total   int    `json:"total"`
 }
 
+// CurrentWallpaper is the wallpaper of the theme in use.
+func (s *Service) CurrentWallpaper() (WallpaperResult, error) {
+	id, err := s.CurrentID()
+	if err != nil {
+		return WallpaperResult{}, err
+	}
+	t, err := s.Load(id)
+	if err != nil {
+		return WallpaperResult{}, err
+	}
+	path := s.wallpaperFor(t, s.LoadState().Wallpapers[id])
+	if path == "" {
+		return WallpaperResult{}, fmt.Errorf("%w: no wallpapers for theme %q", ErrNotFound, id)
+	}
+	idx, total := s.resolveWallpaperPosition(id, path)
+	return WallpaperResult{ThemeID: id, Path: path, Name: filepath.Base(path), Index: idx, Total: total}, nil
+}
+
 // CycleWallpaper selects the next or previous wallpaper for the active theme, persists state, and updates awww.
 func (s *Service) CycleWallpaper(ctx context.Context, direction string, noNotify bool) (WallpaperResult, error) {
 	step, err := parseWallpaperDirection(direction)

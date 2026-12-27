@@ -212,6 +212,13 @@ func runThemeWallpaper(ctx context.Context, svc *theme.Service, args []string, a
 	if !ok {
 		return 2
 	}
+	if dir == "" {
+		res, err := svc.CurrentWallpaper()
+		if err != nil {
+			return themeError(stderr, err)
+		}
+		return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) { formatWallpaperResult(w, res) })
+	}
 	// Through kaikid when it runs: the bar starts one process per scroll notch,
 	// and a change must neither race a theme switch nor go unheard by the shell.
 	var res theme.WallpaperResult
