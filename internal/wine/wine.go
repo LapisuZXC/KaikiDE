@@ -90,11 +90,15 @@ type Status struct {
 	State     string   `json:"state"`
 	Driver    string   `json:"driver,omitempty"` // Wine's order of display drivers
 	DPI       int      `json:"dpi,omitempty"`
-	NTSync    bool     `json:"ntsync"`
+	// DPIPending says that the DPI has not been matched to a monitor yet.
+	DPIPending bool `json:"dpi_pending,omitempty"`
+	NTSync     bool `json:"ntsync"`
 }
 
 type marker struct {
 	State string `json:"state"`
+	// DPI is the value KaikiDE set last; another one in the registry is the user's.
+	DPI int `json:"dpi,omitempty"`
 }
 
 // Status reads the state from the disk; it starts no Wine process.
@@ -105,14 +109,13 @@ func (s *Service) Status() Status {
 		st.NTSync = true
 	}
 	st.Driver, st.DPI = s.settings()
+	st.DPIPending = st.State == StateReady && s.marker().DPI == 0
 	return st
 }
 
 func (s *Service) state() string {
-	raw, err := os.ReadFile(filepath.Join(s.deps.Prefix, markerName))
-	if err == nil {
-		var m marker
-		if json.Unmarshal(raw, &m) == nil && m.State == StateReady {
+	if _, err := os.Stat(filepath.Join(s.deps.Prefix, markerName)); err == nil {
+		if s.marker().State == StateReady {
 			return StateReady
 		}
 		return StatePending
@@ -126,6 +129,16 @@ func (s *Service) state() string {
 		return StateNone
 	}
 	return StateForeign
+}
+
+// marker is empty when there is none or it cannot be read.
+func (s *Service) marker() marker {
+	var m marker
+	raw, err := os.ReadFile(filepath.Join(s.deps.Prefix, markerName))
+	if err != nil || json.Unmarshal(raw, &m) != nil {
+		return marker{}
+	}
+	return m
 }
 
 func (s *Service) missing() []string {
@@ -165,6 +178,7 @@ func (s *Service) Setup(ctx context.Context, dryRun bool) (Report, error) {
 		{Summary: "Create " + s.deps.Prefix, run: func(context.Context) error { return s.begin() }},
 		s.wine("Fill it with Wine's files (about 450 MB)", "wineboot", "-u"),
 		s.driverStep("wayland,x11"),
+		s.fontStep(),
 		s.saveStep(),
 		{Summary: "Mark it as ready", run: func(context.Context) error { return s.finish() }},
 	}
@@ -232,7 +246,7 @@ func (s *Service) begin() error {
 	if err := os.MkdirAll(s.deps.Prefix, 0o750); err != nil {
 		return err
 	}
-	return s.mark(StatePending)
+	return s.mark(marker{State: StatePending})
 }
 
 // finish checks for the registry files, because wineboot can report success
@@ -243,11 +257,11 @@ func (s *Service) finish() error {
 			return err
 		}
 	}
-	return s.mark(StateReady)
+	return s.mark(marker{State: StateReady})
 }
 
-func (s *Service) mark(state string) error {
-	raw, err := json.Marshal(marker{State: state})
+func (s *Service) mark(m marker) error {
+	raw, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}

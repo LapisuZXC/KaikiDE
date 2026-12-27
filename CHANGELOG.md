@@ -12,7 +12,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The border shimmer is off by default.** It redrew the screen 60 times a second even on an idle desktop, which kept Hyprland at 12–16% of a CPU core instead of about 2%. Whoever has changed an animation setting before has it saved as on, for each theme: turn it off in Settings → Animations → Border shimmer.
 
 ### Windows programs
-- **Windows programs through Wine, out of the box.** `install.sh` installs Wine and prepares `~/.wine`, so that an `.exe` opens with a double click, fullscreen included. It asks first; `--yes` counts as a yes and `--skip-wine` declines. An update never adds it: run `./scripts/install.sh --with-wine` for that. A `~/.wine` you already have is left alone. `kaiki wine driver` switches between Wayland and X11, and `kaiki wine reset` starts over without deleting anything.
+- **Windows programs through Wine, out of the box.** `install.sh` installs Wine and prepares `~/.wine`, so that an `.exe` opens with a double click, fullscreen included. It asks first; `--yes` counts as a yes and `--skip-wine` declines. An update never adds it: run `./scripts/install.sh --with-wine` for that. A `~/.wine` you already have is left alone. Windows are as large as your monitor's scale asks for, and Japanese text shows. On a kernel that is not from the Arch repositories the installer leaves Wine out and says why. `kaiki wine driver` switches between Wayland and X11, and `kaiki wine reset` starts over without deleting anything.
 
 ### Packs
 - **KaikiDE knows which packs are installed.** `kaiki pack list` without a source shows them. A pack that would overwrite another pack's file is refused unless you pass `--take-over`, `kaiki deploy rollback` keeps pack files you edited since (a theme switch is no edit), and Hyprland reloads after a pack or a rollback changed its binds. Apply a pack you already have once more to record it. If you applied it with 0.4 and switched themes since, a rollback keeps its `anim.json` and `overlay.json`: 0.4 left no record that tells the switch from an edit.
@@ -40,6 +40,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The memory icon on the bar** is drawn right in a theme whose font has no icons, such as a pixel font. Switch to the theme once more to get it.
 
 ### Fixed
+- **`kaikid` lets a sound end** also when it is stopped while it is still starting.
 - **`kaiki deploy rollback` keeps an Oh My Bash you have added to.** It used to delete the whole directory a deploy had cloned, with your themes and plugins in it; only `--all` looked first.
 
 ### Performance
