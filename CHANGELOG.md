@@ -4,6 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **`SHIFT + ALT` switches the input language,** through all of them: layouts and fcitx5 methods. It replaces `SUPER + Space` in the default keybinds and works on the lock screen too. If your `kb_options` has `grp:alt_shift_toggle`, remove it. The keybind board shows such a pair of modifiers as one row.
 - **`kaiki theme import` can be repeated.** A theme you already have unchanged no longer stops the import: its wallpapers, logos, fonts and cursors are added and your settings for it stay. In a repository with several themes, one that cannot be imported no longer keeps the others out.
 - **Windows programs through Wine.** `kaiki wine setup` prepares `~/.wine`, so that an `.exe` opens with a double click, fullscreen included; a `~/.wine` you already have is left alone. `kaiki wine driver` switches between Wayland and X11, and `kaiki wine reset` starts over without deleting anything.
 - **Plugins can have a window.** A plugin with `"api": 2` may bring a panel in QML. `kaiki ui plugin:<name>` opens and closes it, from a key, a bar button or the plugin's page in the settings hub. It has the look of the theme and follows the plugin's settings. It runs in a process of its own, so a panel that hangs or crashes leaves the shell and the bar alone; it is not a sandbox, and the plan of `kaiki pack apply` names every file of it ([`docs/plugins.md`](docs/plugins.md#panel)).
