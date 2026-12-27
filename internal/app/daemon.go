@@ -127,6 +127,12 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	defer closeDBus()
 
 	d := newDaemonRuntime(sockPath, dbusClient, stderr)
+	// On every way out, also when kaikid is stopped while it starts: a client can
+	// connect and play a sound before this goroutine sees that the socket is
+	// ready. A player kaikid left behind would be cut off by whatever ends the
+	// session next. Each one ends within the sound service's own time limit, so
+	// this cannot hang.
+	defer d.soundSvc.Wait()
 	d.hardware = hw
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
@@ -176,10 +182,6 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// The socket and the bus name are gone by now, so this write has every
 	// change a client or a sender made.
 	d.saveNotifyHistory()
-	// Last, once nothing can start a sound any more: a player kaikid left
-	// behind would be cut off by whatever ends the session next. Each one
-	// ends within the sound service's own time limit, so this cannot hang.
-	d.soundSvc.Wait()
 	d.flushTraces()
 	return exitCode
 }
