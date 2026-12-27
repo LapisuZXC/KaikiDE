@@ -4,6 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **The graphical login screen is part of KaikiDE.** `sddm` comes with the package and a new install turns the screen on, after asking; `--skip-login` keeps the text login, and a login screen you already have is left alone. An update installs `sddm` but changes nothing: turn the screen on with `kaiki login enable`.
 - **A popup that is updated stays in place** and only its text changes, for example a download's progress. It was made anew each time, which could not be read at many updates a second and took half a core; now it takes a tenth of that.
 - **Sound settings changed at the same moment are all kept,** also when several commands and the settings hub write at once.
 - **`desktop.json` and `sounds.json` keep keys KaikiDE does not know,** such as those of a newer version.

@@ -19,7 +19,7 @@ Two guarantees are never traded away:
   - Every command that deploys, applies or removes something, or that changes notes or a settings file under `~/.config/kaiki`, supports `--dry-run`. `kaiki theme fonts`, `theme ui`, `theme wallpaper` and `assets import` do not have it yet. A momentary action, seen at once and taken back by the opposite one (the Pomodoro timer, caffeine, showing or hiding the clock, Wi-Fi, dismissing a notification), needs none.
   - Shell rc files and session autostart change only when the user asks for that step; `--yes` is not such a request.
   - The bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
-  - A feature that changes the system outside the home directory is its own command: it shows its plan first, no installer runs it, and one command undoes it.
+  - A feature that changes the system outside the home directory is its own command: it shows its plan first, no installer runs it, and one command undoes it. The login screen is the one exception: the installer turns it on ([ADR-0008](docs/adr/0008-de-inspired-by-hyde.md)).
   - KaikiDE never sets up a session that opens without a password.
 - **Responsive.** Interactive surfaces open without visible delay. Memory and CPU stay under measured ceilings.
 

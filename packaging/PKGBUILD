@@ -10,6 +10,7 @@ provides=('kaiki-de')
 options=('!debug')
 # Everything the starter configs start or bind is required, so a fresh install never
 # references a missing program. Optional packages only enable extra theme targets or tools.
+# sddm is the login screen, and qt6-imageformats shows WebP wallpapers on it.
 depends=(
   'hyprland'
   'uwsm'
@@ -42,10 +43,10 @@ depends=(
   'noto-fonts-emoji'
   'ttf-nerd-fonts-symbols'
   'noto-fonts-cjk'
+  'sddm'
+  'qt6-imageformats'
 )
 optdepends=(
-  'sddm: graphical login screen (kaiki login enable)'
-  'qt6-imageformats: WebP wallpapers on the login screen'
   'networkmanager: Wi-Fi menu behind the Waybar network module (nmcli)'
   'bibata-cursor-theme: cursor theme used by the built-in themes (AUR; the default cursor is used without it)'
   'cmake: build the hyprimate physics animation plugin (kaiki anim build-hyprimate)'

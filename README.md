@@ -13,7 +13,7 @@ A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired
 ## Why KaikiDE
 
 - **Physics animations out of the box.** Each theme picks its [`hyprimate`](https://github.com/JustinBacher/hyprimate) style; if a Hyprland update breaks the plugin, native animations take over.
-- **Safe to try.** Only packages change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` puts back the files the install wrote. The bootloader, initramfs and `pacman.conf` are never edited; a login screen in your theme is a separate, reversible command ([`kaiki login`](docs/login.md)).
+- **Safe to try.** Only packages and the login screen change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` puts back the files the install wrote. The bootloader, initramfs and `pacman.conf` are never edited; the login screen is undone by one command ([`kaiki login disable`](docs/login.md)), and one you already have is left alone.
 - **One set of panels, not a pile of scripts:** themes, wallpapers, animations, fonts, keybinds and clipboard history. One theme switch recolors the whole desktop and [your apps](docs/theme.md), and a theme or a whole setup travels as one archive.
 
 ## Themes
@@ -39,9 +39,9 @@ cd KaikiDE
 ./scripts/install.sh             # install; optional steps are asked first
 ```
 
-`sudo` is used only for `pacman`; everything else stays in your home directory. The installer asks before setting up your shell, starting Hyprland on TTY1 login building `hyprimate` (about 130 MB, several minutes) and installing Wine for Windows programs (up to 360 MB; `--skip-wine` leaves it out). With `--yes` it asks nothing and leaves your shell and TTY1 login alone unless you add `--with-shell` and `--with-autostart`. Details: [`docs/deploy.md`](docs/deploy.md).
+`sudo` is used only for `pacman` and the login screen; everything else stays in your home directory. The installer asks before turning on the graphical login screen (`--skip-login` keeps the text login, and it then offers to start Hyprland on TTY1 login), setting up your shell, building `hyprimate` (about 130 MB, several minutes) and installing Wine for Windows programs (up to 360 MB; `--skip-wine` leaves it out). With `--yes` it asks nothing, turns the login screen on and leaves your shell files alone unless you add `--with-shell` and `--with-autostart`. Details: [`docs/deploy.md`](docs/deploy.md).
 
-Then log in on TTY1 (with autostart) or run `uwsm start hyprland-uwsm.desktop`. `SUPER + /` lists every keybind (edit them in `~/.config/hypr/keybinds/`), and `kaiki help` every command.
+Then reboot and log in on the login screen (session "Hyprland (uwsm-managed)"). With the text login, log in on TTY1 and run `uwsm start hyprland-uwsm.desktop` unless you chose autostart. `SUPER + /` lists every keybind (edit them in `~/.config/hypr/keybinds/`), and `kaiki help` every command.
 
 ## Update
 
@@ -56,7 +56,7 @@ Your configs and install-time choices are kept.
 ## Uninstall
 
 ```sh
-kaiki login disable                 # only if you enabled the login screen
+kaiki login disable                 # back to the text login
 kaiki deploy rollback --all         # undo every install, update and pack; files you changed are kept and listed
 systemctl --user disable kaikid.service kaiki-shell.service hypridle.service
 sudo pacman -R kaiki-de

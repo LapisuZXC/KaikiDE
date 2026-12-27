@@ -19,11 +19,13 @@ PKG_LIST=""
 # CONTRIBUTING.md). kaiki-theme-base (shiro, yomi) belongs to a clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
 THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
 # Opt-in steps: ask (prompt), yes (--with-*), no (--skip-*). Without a prompt
-# (--yes) hyprimate is built, Wine is installed and the two steps that edit rc files are left out.
+# (--yes) the login screen is turned on, hyprimate is built, Wine is installed and
+# the two steps that edit rc files are left out.
 HYPRIMATE="ask"
 WINE="ask"
 SHELL_SETUP="ask"
 AUTOSTART="ask"
+LOGIN="ask"
 
 usage() {
     cat <<'EOF'
@@ -52,6 +54,8 @@ Options:
   --skip-shell        Leave ~/.bashrc and ~/.oh-my-bash alone
   --with-autostart    Start Hyprland on TTY1 login (edits ~/.bash_profile) without asking
   --skip-autostart    Leave ~/.bash_profile alone; start Hyprland yourself
+  --with-login        Turn on the graphical login screen (SDDM) without asking
+  --skip-login        Keep the text login
   --with-hyprimate    Build hyprimate physics animations without asking
   --skip-hyprimate    Do not build hyprimate (native Hyprland animations are used)
   --with-wine         Install Wine and prepare ~/.wine for Windows programs without asking
@@ -74,6 +78,8 @@ while [[ $# -gt 0 ]]; do
         --skip-shell)   SHELL_SETUP="no" ;;
         --with-autostart) AUTOSTART="yes" ;;
         --skip-autostart) AUTOSTART="no" ;;
+        --with-login)   LOGIN="yes" ;;
+        --skip-login)   LOGIN="no" ;;
         --with-hyprimate) HYPRIMATE="yes" ;;
         --skip-hyprimate) HYPRIMATE="no" ;;
         --with-wine)    WINE="yes" ;;
@@ -281,6 +287,20 @@ want() {
     [[ ! "$ans" =~ ^[Nn] ]]
 }
 
+# The login screen is part of KaikiDE (ADR-0008). It is asked for here because it
+# replaces the TTY1 autostart, and set up after deploy, which it takes its look from.
+login_note=""
+if [[ "$LOGIN" == "ask" ]] && systemctl is-enabled --quiet display-manager.service 2>/dev/null; then
+    LOGIN="no"
+    login_note="a login screen is already on, left as it is; see: kaiki login status"
+fi
+if want "$LOGIN" "Turn on the graphical login screen in your theme from the next boot? (uses sudo; undo with: kaiki login disable)"; then
+    LOGIN="yes"
+    [[ "$AUTOSTART" != "ask" ]] || AUTOSTART="no"
+else
+    LOGIN="no"
+fi
+
 DEPLOY_ARGS=(deploy apply "--profile=$PROFILE")
 # Shell rc files and session autostart change only with consent (ADR-0008), and
 # --yes is not that consent: whoever passes it never saw the question.
@@ -310,6 +330,17 @@ fi
 if [[ "$DRY_RUN" -eq 1 ]]; then
     DEPLOY_ARGS+=(--dry-run)
 fi
+
+# login_step <kaiki>: a failure leaves the text login and never fails the install.
+login_step() {
+    if [[ "$LOGIN" != "yes" ]]; then
+        echo "kaiki-install: ${login_note:-text login kept; for a graphical one in your theme: kaiki login enable}"
+    elif run_cmd "$1" login enable --yes; then
+        echo "kaiki-install: the login screen starts at the next boot; undo with: kaiki login disable"
+    else
+        echo "kaiki-install: the text login stays; log in on TTY1 and run: uwsm start hyprland-uwsm.desktop. Retry with: kaiki login enable" >&2
+    fi
+}
 
 # wine_step <kaiki>: Wine ships by default (ADR-0015) but stays an extra. It is
 # not a dependency of the package, so it can be removed, and a failure here
@@ -341,6 +372,7 @@ if [[ -z "$KAIKI_BIN" ]]; then
         for repo in "${THEME_REPOS[@]}"; do
             printf '[dry-run] kaiki theme import %s\n' "$repo"
         done
+        login_step kaiki
         wine_step kaiki
         if [[ "$HYPRIMATE" != "no" ]]; then
             printf '[dry-run] kaiki anim build-hyprimate && kaiki anim apply --quiet\n'
@@ -364,6 +396,7 @@ for repo in "${THEME_REPOS[@]}"; do
 done
 
 # Before hyprimate: its build takes minutes, and sudo would ask for the password again.
+login_step "$KAIKI_BIN"
 wine_step "$KAIKI_BIN"
 
 # hyprimate is KaikiDE's signature animation engine (ADR-0003). It is built in user space,
@@ -389,6 +422,3 @@ if want "$HYPRIMATE" "Build hyprimate physics animations? Downloads ~130 MB, use
 else
     echo "kaiki-install: hyprimate skipped; build it any time with: kaiki anim build-hyprimate"
 fi
-
-# Never run from here, whatever the flags: it changes how the system starts.
-echo "kaiki-install: optional: a graphical login screen in your theme instead of the text login: kaiki login enable --dry-run"
