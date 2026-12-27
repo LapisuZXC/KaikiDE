@@ -11,6 +11,8 @@ kaiki lang [--json]                       # list: * marks the active entry
 kaiki lang [--json] current
 kaiki lang [--json] set [--dry-run] <id>  # ids from the list: xkb:ru, im:mozc
 kaiki lang [--json] next|prev [--dry-run]
+kaiki lang [--json] order                 # shows the order; 'order reset' removes it
+kaiki lang order [--dry-run] <id>...      # sets it, e.g. xkb:ru xkb:us im:mozc
 kaiki waybar lang                         # the streaming button
 kaiki ui lang                             # the dropdown; what the click runs
 ```
@@ -30,6 +32,8 @@ Picking a row switches what it needs, method first:
 - **An xkb row** (`xkb:ru`) leaves an engine for a keyboard method (the matching one, or the group's first), then switches the layout.
 
 The active row is the fcitx5 method when it is an engine row; otherwise it is the active xkb layout.
+
+**The order** is Hyprland's layouts as `kb_layout` names them, then the engines. `kaiki lang order` sets another one, in `~/.config/kaiki/lang.json` (`{"order": ["xkb:ru", "xkb:us", "im:mozc"]}`), for the key, the button and the dropdown alike. A language the file does not name goes after the named ones, and one that is not there now is skipped. A broken file means the usual order, and `kaiki lang` says so. Reordering `kb_layout` would do too, but its first layout is also the one every session starts with.
 
 ## How it works
 

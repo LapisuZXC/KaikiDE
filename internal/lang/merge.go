@@ -54,6 +54,9 @@ func (s *Service) read(ctx context.Context) (snapshot, error) {
 		entries = append(entries, methodEntries(layouts, *group)...)
 	}
 	markActive(entries, snap)
+	if s.deps.Order != nil {
+		s.deps.Order().sort(entries)
+	}
 	snap.state.Entries = entries
 	return snap, nil
 }
