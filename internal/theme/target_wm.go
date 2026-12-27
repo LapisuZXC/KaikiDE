@@ -97,6 +97,11 @@ func (rofiTarget) Available(env targetEnv) bool {
 func (rofiTarget) Apply(_ context.Context, t ResolvedTheme, env targetEnv) error {
 	rofiDir := filepath.Join(env.deps.ConfigDir, "rofi")
 	data := newTemplateData(t, env)
+	// A sprite that cannot be read leaves the wallpaper there; theme validate
+	// says what is wrong with it.
+	if sprite, err := rofiSprite(t, env); err == nil && sprite != "" {
+		data.RofiBanner = fmt.Sprintf(`url(%q, width)`, sprite)
+	}
 	if err := renderAndWrite(env, "rofi.rasi.tmpl", filepath.Join(rofiDir, "theme.rasi"), data); err != nil {
 		return err
 	}

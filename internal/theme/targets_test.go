@@ -821,7 +821,7 @@ func TestWallpaperSwitchUpdatesRofiBanner(t *testing.T) {
 	home := t.TempDir()
 	cfgDir := filepath.Join(home, ".config")
 	rofiDir := filepath.Join(cfgDir, "rofi")
-	wpDir := filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "yomi")
+	wpDir := filepath.Join(home, ".local", "share", "kaiki", "wallpapers", "plain")
 	if err := os.MkdirAll(rofiDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -833,6 +833,12 @@ func TestWallpaperSwitchUpdatesRofiBanner(t *testing.T) {
 	writeJSONFile(t, w1, "png-1")
 	writeJSONFile(t, w2, "png-2")
 
+	// A theme with a sprite shows that instead.
+	if err := os.MkdirAll(filepath.Join(cfgDir, "kaiki", "themes"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "themes", "plain.json"), `{"id":"plain","extends":"kage","label":"Plain","fastfetch":{"logo":""}}`)
+
 	svc := newWithBaseThemes(t, theme.Deps{
 		HomeDir:   home,
 		ConfigDir: cfgDir,
@@ -840,7 +846,7 @@ func TestWallpaperSwitchUpdatesRofiBanner(t *testing.T) {
 		StateFile: filepath.Join(home, ".cache", "kaiki", "state.json"),
 		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
 	})
-	if err := svc.SaveState(theme.State{Theme: "yomi", Wallpapers: map[string]string{}}); err != nil {
+	if err := svc.SaveState(theme.State{Theme: "plain", Wallpapers: map[string]string{}}); err != nil {
 		t.Fatal(err)
 	}
 
