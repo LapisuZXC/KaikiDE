@@ -102,7 +102,7 @@ func mergeKeybinds(curated []KeybindEntry, live []hypripc.Bind, placeOf BindPlac
 		entry.AlsoBound = bindKey(b) != "" && presses[pressOf(b)] > 1
 		out = append(out, entry)
 	}
-	return foldArrows(gatherGroups(out), names)
+	return foldSides(foldArrows(gatherGroups(out), names))
 }
 
 // distinctBinds drops hidden binds and exact repeats.
