@@ -330,7 +330,7 @@ for repo in "${THEME_REPOS[@]}"; do
     if [[ "$DRY_RUN" -eq 1 ]]; then
         printf '[dry-run] %s theme import %s\n' "$KAIKI_BIN" "$repo"
     elif ! "$KAIKI_BIN" theme import "$repo"; then
-        echo "kaiki-install: could not import $repo; retry later with: kaiki theme import $repo" >&2
+        echo "kaiki-install: could not import all of $repo; retry later with: kaiki theme import $repo" >&2
     fi
 done
 

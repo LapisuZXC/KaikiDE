@@ -169,7 +169,12 @@ func TestThemeBundleRawExportCollisionDryRunAndForce(t *testing.T) {
 		t.Errorf("raw export Extends = %q, want yomi", parsed.Extends)
 	}
 
-	// Collision without Force fails with ErrAlreadyExists.
+	// Collision with a theme edited since fails without Force.
+	writeJSONFile(t, filepath.Join(cfgDir, "kaiki", "themes", "raw-child.json"), `{
+		"extends": "yomi",
+		"label": "Edited",
+		"colors": {"bg0": "#0e0d12", "accent1": "#a6e3a1"}
+	}`)
 	if _, err := svc.Import(context.Background(), rawArc, theme.ImportOptions{}); !errors.Is(err, theme.ErrAlreadyExists) {
 		t.Errorf("collision err = %v, want ErrAlreadyExists", err)
 	}

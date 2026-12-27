@@ -96,23 +96,45 @@ func runThemeImport(ctx context.Context, svc *theme.Service, args []string, asJS
 		_, _ = fmt.Fprintf(stderr, "kaiki theme import: --as needs a single bundle; %s holds %d\n", srcPath, len(bundles))
 		return 2
 	}
-	reports := make([]theme.ImportReport, 0, len(bundles))
-	for _, bundle := range bundles {
-		rep, err := importThemeBundle(ctx, svc, bundle, opts)
-		if err != nil {
-			return themeError(stderr, err)
-		}
-		reports = append(reports, rep)
+	reports, failed := importThemeBundles(ctx, svc, bundles, opts, stderr)
+	if len(reports) == 0 {
+		return 1
 	}
 	var payload any = reports
-	if len(reports) == 1 {
+	if len(bundles) == 1 {
 		payload = reports[0]
 	}
-	return writeOutput(stdout, stderr, asJSON, payload, func(w io.Writer) {
+	code := writeOutput(stdout, stderr, asJSON, payload, func(w io.Writer) {
 		for _, rep := range reports {
 			formatImportReport(w, rep)
 		}
 	})
+	if failed {
+		return 1
+	}
+	return code
+}
+
+// importThemeBundles imports what it can. The bundles of a repository have
+// nothing to do with each other, so one the user already has in their own
+// version is no reason to go without the rest.
+func importThemeBundles(ctx context.Context, svc *theme.Service, bundles []string, opts theme.ImportOptions, stderr io.Writer) ([]theme.ImportReport, bool) {
+	reports := make([]theme.ImportReport, 0, len(bundles))
+	failed := false
+	for _, bundle := range bundles {
+		if ctx.Err() != nil {
+			themeError(stderr, ctx.Err())
+			return reports, true
+		}
+		rep, err := importThemeBundle(ctx, svc, bundle, opts)
+		if err != nil {
+			themeError(stderr, err)
+			failed = true
+			continue
+		}
+		reports = append(reports, rep)
+	}
+	return reports, failed
 }
 
 // resolveImportSource turns a theme repository URL into a fresh clone and a
@@ -154,6 +176,14 @@ func formatImportReport(w io.Writer, rep theme.ImportReport) {
 		if rep.DefaultWallpaper != "" {
 			_, _ = fmt.Fprintf(w, "  %s wallpaper: %s\n", rep.ThemeID, filepath.Base(rep.DefaultWallpaper))
 		}
+		return
+	}
+	if rep.Kept {
+		_, _ = fmt.Fprintf(
+			w,
+			"%s files for theme %s, which is installed already (wallpapers=%d logos=%d fonts=%d cursors=%d)\n",
+			mode, rep.ThemeID, rep.Wallpapers, rep.Logos, rep.Fonts, rep.Cursors,
+		)
 		return
 	}
 	_, _ = fmt.Fprintf(

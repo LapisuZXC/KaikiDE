@@ -270,6 +270,48 @@ func TestRunCLIThemeImportFromCheckoutDir(t *testing.T) {
 	}
 }
 
+// One theme the user has in their own version must not keep the rest of a
+// repository out, and the exit code still says that something is missing.
+func TestRunCLIThemeImportGoesOnAfterAConflict(t *testing.T) {
+	home := isolateThemeHome(t)
+	repo := t.TempDir()
+	for id, label := range map[string]string{"aaa": "Theirs", "bbb": "New"} {
+		if err := os.MkdirAll(filepath.Join(repo, id), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		body := `{"id": "` + id + `", "extends": "kage", "label": "` + label + `"}`
+		if err := os.WriteFile(filepath.Join(repo, id, "theme.json"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	themes := filepath.Join(home, ".config", "kaiki", "themes")
+	if err := os.MkdirAll(themes, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	mine := `{"id": "aaa", "extends": "kage", "label": "Mine"}`
+	if err := os.WriteFile(filepath.Join(themes, "aaa.json"), []byte(mine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := app.RunCLI(context.Background(), []string{"theme", "--json", "import", repo}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), `theme "aaa" already exists`) {
+		t.Errorf("code = %d, stderr = %q; want 1 and the theme that was refused", code, stderr.String())
+	}
+	var reports []struct {
+		ThemeID string `json:"theme_id"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &reports); err != nil || len(reports) != 1 || reports[0].ThemeID != "bbb" {
+		t.Errorf("reports = %+v (%v), want a list with bbb:\n%s", reports, err, stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(themes, "bbb.json")); err != nil {
+		t.Errorf("the theme after the conflict was not installed: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(themes, "aaa.json")); err != nil || string(got) != mine { //nolint:gosec // test-owned temp path
+		t.Errorf("the user's theme changed: %q, %v", got, err)
+	}
+}
+
 func TestRunCLIThemeImportBadGitURL(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")

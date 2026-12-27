@@ -79,18 +79,13 @@ func (s *Service) commitImportedBundle(
 	existing := s.existingThemeCopy(targetID)
 	exists := existing != ""
 	if exists && !opts.Force {
+		if s.isInstalledTheme(targetID, raw) {
+			return s.addToInstalledTheme(ctx, stageRoot, newImportReport(targetID, cleanSrc, assets, opts), assets)
+		}
 		return ImportReport{}, &themeExistsError{id: targetID, existing: existing, bundle: filepath.Base(cleanSrc)}
 	}
-	rep := ImportReport{
-		ThemeID:     targetID,
-		Source:      cleanSrc,
-		DryRun:      opts.DryRun,
-		Overwritten: exists,
-		Wallpapers:  len(assets.wallpapers),
-		Logos:       len(assets.logos),
-		Fonts:       len(assets.fonts),
-		Cursors:     len(assets.cursors),
-	}
+	rep := newImportReport(targetID, cleanSrc, assets, opts)
+	rep.Overwritten = exists
 	if opts.DryRun {
 		return rep, nil
 	}
@@ -103,6 +98,18 @@ func (s *Service) commitImportedBundle(
 		return rep, err
 	}
 	return rep, nil
+}
+
+func newImportReport(id, src string, assets stagedBundleAssets, opts ImportOptions) ImportReport {
+	return ImportReport{
+		ThemeID:    id,
+		Source:     src,
+		DryRun:     opts.DryRun,
+		Wallpapers: len(assets.wallpapers),
+		Logos:      len(assets.logos),
+		Fonts:      len(assets.fonts),
+		Cursors:    len(assets.cursors),
+	}
 }
 
 func stageBundleSource(srcPath string, isDir bool, stageDir string) (string, error) {
