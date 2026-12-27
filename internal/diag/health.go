@@ -18,6 +18,8 @@ type HealthReport struct {
 	KaikiSocketPresent bool            `json:"kaiki_socket_present"`
 	Daemons            map[string]bool `json:"daemons"`
 	Wallpaper          string          `json:"wallpaper"`
+	// WineProblem is set by the caller: what is wrong with ~/.wine, if anything.
+	WineProblem string `json:"wine_problem,omitempty"`
 }
 
 type procEntry struct {

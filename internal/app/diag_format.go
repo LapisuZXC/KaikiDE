@@ -66,6 +66,9 @@ func formatHealth(w io.Writer, rep diag.HealthReport) {
 	if note := hyprCompatNote(rep.HyprCompat); note != "" {
 		_, _ = fmt.Fprintf(w, "  [WARN] %s\n", note)
 	}
+	if rep.WineProblem != "" {
+		_, _ = fmt.Fprintf(w, "  [WARN] %s\n", rep.WineProblem)
+	}
 	_, _ = fmt.Fprintln(w, "\n=== DAEMONS ===")
 	names := make([]string, 0, len(rep.Daemons))
 	for name := range rep.Daemons {
