@@ -3,6 +3,7 @@ package theme_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -363,5 +364,29 @@ func TestAMovedThemeThatWouldComeBackIsNotDeleted(t *testing.T) {
 				t.Errorf("a refused delete removed the file: %v", err)
 			}
 		})
+	}
+}
+
+// The theme panel offers to delete what the user brought, and not a base theme,
+// not even one the user has edited. In a terminal it can still be deleted.
+func TestAMovedThemeIsListedAsABaseTheme(t *testing.T) {
+	t.Parallel()
+	u := newUpgradedHome(t, "", "")
+	writeUnder(t, u.userTheme("yomi"), `{"extends": "kage", "label": "My Yomi"}`)
+	writeUnder(t, u.userTheme("shiro"), `{"label": `)
+	writeUnder(t, u.userTheme("mine"), `{"extends": "kage", "label": "Mine"}`)
+	list, err := u.svc.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, s := range list {
+		got[s.ID] = s.Base
+	}
+	if want := map[string]bool{"kage": false, "yomi": true, "shiro": true, "mine": false}; !maps.Equal(got, want) {
+		t.Errorf("base = %v, want %v", got, want)
+	}
+	if _, err := u.svc.Delete("yomi", theme.DeleteOptions{NoBackup: true}); err != nil {
+		t.Errorf("delete in a terminal: %v", err)
 	}
 }

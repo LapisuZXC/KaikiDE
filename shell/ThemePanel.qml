@@ -420,7 +420,7 @@ ColumnLayout {
                 }
 
                 Rectangle {
-                    visible: !modelData.builtin
+                    visible: !modelData.builtin && !modelData.base
                     implicitWidth: delBtnTxt.implicitWidth + 12
                     height: 24
                     radius: 6
@@ -439,7 +439,7 @@ ColumnLayout {
                         text: themeCard.confirmingDelete ? "Del?" : "✕"
                         color: (themeCard.confirmingDelete || delBtnM.containsMouse)
                             ? (kaiki ? kaiki.accent1Fg : "#09090b")
-                            : (modelData.active ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"))
+                            : (kaiki ? kaiki.muted : "#666670")
                         font.family: kaiki ? kaiki.fontMono : "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
                         font.bold: true

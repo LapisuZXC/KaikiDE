@@ -98,7 +98,7 @@ func (s *Service) List() ([]Summary, error) {
 	for _, id := range ids {
 		t, err := s.Load(id)
 		if err != nil {
-			out = append(out, Summary{ID: id, Label: id, Active: id == activeID, Builtin: s.builtinInEffect(id), Error: err.Error()})
+			out = append(out, Summary{ID: id, Label: id, Active: id == activeID, Builtin: s.builtinInEffect(id), Base: isMovedTheme(id), Error: err.Error()})
 			continue
 		}
 		out = append(out, Summary{
@@ -110,6 +110,7 @@ func (s *Service) List() ([]Summary, error) {
 			IconGlyph: t.IconGlyph,
 			Active:    t.ID == activeID,
 			Builtin:   s.builtinInEffect(id),
+			Base:      isMovedTheme(id),
 			Swatches:  []string{t.Colors.BG0, t.Colors.Accent1, t.Colors.Accent2},
 		})
 	}

@@ -152,7 +152,10 @@ type Summary struct {
 	Active    bool   `json:"active"`
 	// Builtin says the theme compiled into kaiki is the one in effect. It is
 	// false for a user copy of it, which can be deleted.
-	Builtin  bool     `json:"builtin"`
+	Builtin bool `json:"builtin"`
+	// Base says the theme belongs to KaikiDE's own set although it is installed
+	// from its repository, so a list does not offer to delete it.
+	Base     bool     `json:"base,omitempty"`
 	Swatches []string `json:"swatches,omitempty"`
 	// Error says why the theme cannot be used. Such a theme is listed with its
 	// ID only, so a typo in its file does not make it vanish from the lists.
