@@ -22,7 +22,7 @@ Neovim was already half a part of the desktop: every theme switch writes its pal
 3. **The opt-in bash block names the editor too** (`--with-shell`), for terminals of a Hyprland that was started without uwsm and so never saw `environment.d`. It exports both variables only when neither is set.
 4. **Without any value, KaikiDE itself opens files in Neovim.** The order for `kaiki config edit` and `v1/config.open` is `$VISUAL`, `$EDITOR`, `nvim`, and `xdg-open` only when there is no editor or no kitty to run it in.
 5. **The user's choice always wins.** A value the user sets is never replaced: the file is not written when another file of the user's `environment.d` already sets `EDITOR` or `VISUAL`, and a file the user took over is left alone by apply and rollback alike. The ways to set one are listed in [`deploy.md`](../deploy.md).
-6. **The core stops there.** It makes Neovim the editor and themes it. A full Neovim configuration (plugins, LSP) stays an add-on pack (`kaiki pack apply`, the `nvim` pack of `kaiki-theme-extra`), and packs still may not write `environment.d`: only the core sets session environment.
+6. **The core stops there.** It makes Neovim the editor and themes it. A full Neovim configuration (plugins, LSP) stays an add-on pack (`kaiki pack apply`, the `nvim` pack of `kaiki-extra`), and packs still may not write `environment.d`: only the core sets session environment.
 
 The default Hyprland config sets no `hl.env("EDITOR", …)`: `environment.d` and the bash block already cover the session and the shell, the starter `hyprland.lua` is installed once and never updated, and `hl.env` would replace a value the user exported before starting Hyprland.
 
