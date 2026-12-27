@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,6 +87,9 @@ func runWineChange(ctx context.Context, svc *wine.Service, action string, args [
 	switch action {
 	case "setup":
 		rep, err = svc.Setup(ctx, *dryRun)
+		if err == nil && !*dryRun {
+			rep.Notes = append(rep.Notes, wineDPINote(ctx, svc)...)
+		}
 	case "driver":
 		rep, err = svc.SetDriver(ctx, fs.Arg(0), *dryRun)
 	case "reset":
@@ -96,6 +100,30 @@ func runWineChange(ctx context.Context, svc *wine.Service, action string, args [
 		return 1
 	}
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatWineReport(w, rep) })
+}
+
+func wineDPIText(st wine.Status) string {
+	text := "96 (Wine's default)"
+	if st.DPI > 0 {
+		text = strconv.Itoa(st.DPI)
+	}
+	if st.DPIPending {
+		text += ", matched to your monitor at the next login"
+	}
+	return text
+}
+
+// wineDPINote matches the DPI right away when setup runs in a session. Without
+// one kaikid does it at the next login, so a failure is not worth a word.
+func wineDPINote(ctx context.Context, svc *wine.Service) []string {
+	hypr, _, _ := connectHyprFromEnv()
+	if hypr == nil {
+		return nil
+	}
+	if changed, err := matchWineDPI(ctx, svc, hypr); err != nil || !changed {
+		return nil
+	}
+	return []string{fmt.Sprintf("DPI %d, to match your monitor", svc.Status().DPI)}
 }
 
 func formatWineReport(w io.Writer, rep wine.Report) {
@@ -135,9 +163,7 @@ func formatWineStatus(w io.Writer, st wine.Status) {
 			driver = "Wine's default (x11 first)"
 		}
 		_, _ = fmt.Fprintf(w, "Driver:  %s\n", driver)
-		if st.DPI > 0 {
-			_, _ = fmt.Fprintf(w, "DPI:     %d\n", st.DPI)
-		}
+		_, _ = fmt.Fprintf(w, "DPI:     %s\n", wineDPIText(st))
 	}
 	ntsync := "off (Wine works without it)"
 	if st.NTSync {

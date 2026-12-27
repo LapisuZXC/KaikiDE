@@ -3,9 +3,11 @@ package wine_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,7 @@ type fakeWine struct {
 	calls   []string
 	fail    string // a call containing this fails
 	running bool
+	fonts   string // the file of reg import, as Wine would read it
 }
 
 func (f *fakeWine) Run(_ context.Context, name string, args ...string) (string, string, error) {
@@ -44,6 +47,20 @@ func (f *fakeWine) Run(_ context.Context, name string, args ...string) (string, 
 	if f.fail != "" && strings.Contains(call, f.fail) {
 		return "", "it broke", errBoom
 	}
+	if strings.Contains(call, "reg import") {
+		raw, err := os.ReadFile(filepath.Join(f.prefix, "kaiki-fonts.reg"))
+		if err != nil {
+			return "", "", err
+		}
+		f.fonts = string(raw)
+	}
+	if i := slices.Index(args, "LogPixels"); i >= 0 {
+		dpi, err := strconv.Atoi(args[i+4])
+		if err != nil {
+			return "", "", err
+		}
+		f.setDPI(dpi)
+	}
 	if strings.Contains(call, "wineboot") {
 		for _, reg := range []string{"system.reg", "user.reg"} {
 			if err := os.WriteFile(filepath.Join(f.prefix, reg), []byte(userReg), 0o600); err != nil {
@@ -52,6 +69,14 @@ func (f *fakeWine) Run(_ context.Context, name string, args ...string) (string, 
 		}
 	}
 	return "", "", nil
+}
+
+func (f *fakeWine) setDPI(dpi int) {
+	path := filepath.Join(f.prefix, "user.reg")
+	text := fmt.Sprintf("[Control Panel\\\\Desktop] 1\n\"LogPixels\"=dword:%08x\n", dpi)
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		panic(err)
+	}
 }
 
 type env struct {
@@ -159,7 +184,7 @@ func TestAPrefixOfTheUserIsLeftAlone(t *testing.T) {
 }
 
 func TestAFailedSetupCanBeRepeated(t *testing.T) {
-	for _, step := range []string{"wineboot", "reg add", "wineserver -w"} {
+	for _, step := range []string{"wineboot", "reg add", "reg import", "wineserver -w"} {
 		t.Run(step, func(t *testing.T) {
 			e := setup(t)
 			e.fake.fail = step
@@ -254,5 +279,79 @@ func TestResetMovesThePrefixAside(t *testing.T) {
 	}
 	if rep, err := e.svc.Reset(t.Context(), false); err != nil || len(rep.Steps) != 0 {
 		t.Errorf("second reset = %+v, %v, want nothing to do", rep, err)
+	}
+}
+
+func TestSetupGivesJapaneseAFont(t *testing.T) {
+	e := setup(t)
+	if _, err := e.svc.Setup(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"REGEDIT4\r\n",
+		`[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]`,
+		`"MS UI Gothic"="Noto Sans CJK JP"`,
+		`"Lucida Console"="Noto Sans Mono CJK JP"`,
+	} {
+		if !strings.Contains(e.fake.fonts, want) {
+			t.Errorf("fonts = %q, want %q in it", e.fake.fonts, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(e.prefix, "kaiki-fonts.reg")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the registry file is left behind: %v", err)
+	}
+}
+
+func TestMatchDPI(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		have    int
+		before  float64 // an earlier login with this scale, 0 for none
+		user    int     // what the user set after that, 0 for nothing
+		scale   float64
+		want    int
+		changed bool
+	}{
+		{"first login", 96, 0, 0, 1.5, 144, true},
+		{"scale 1", 96, 0, 0, 1, 96, false},
+		{"fractional scale", 96, 0, 0, 1.6, 154, true},
+		{"same scale again", 96, 1.5, 0, 1.5, 144, false},
+		{"the scale changed", 96, 1.5, 0, 2, 192, true},
+		{"back to scale 1", 96, 1.5, 0, 1, 96, true},
+		{"set by the user before the first login", 120, 0, 0, 1.5, 120, false},
+		{"set by the user later", 96, 1.5, 96, 1.5, 96, false},
+		{"no scale known", 96, 0, 0, 0, 96, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			if _, err := e.svc.Setup(t.Context(), false); err != nil {
+				t.Fatal(err)
+			}
+			e.fake.setDPI(tc.have)
+			if tc.before != 0 {
+				if _, err := e.svc.MatchDPI(t.Context(), tc.before); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.user != 0 {
+				e.fake.setDPI(tc.user)
+			}
+			changed, err := e.svc.MatchDPI(t.Context(), tc.scale)
+			if err != nil || changed != tc.changed || e.svc.Status().DPI != tc.want {
+				t.Errorf("changed %v, %v, DPI %d; want %v and %d", changed, err, e.svc.Status().DPI, tc.changed, tc.want)
+			}
+			e.state(t, "ready")
+		})
+	}
+}
+
+func TestMatchDPILeavesAUsersPrefixAlone(t *testing.T) {
+	e := setup(t)
+	if err := os.Mkdir(e.prefix, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.setDPI(96)
+	if changed, err := e.svc.MatchDPI(t.Context(), 1.5); changed || err != nil || len(e.fake.calls) != 0 {
+		t.Errorf("changed %v, %v, calls %q; want nothing", changed, err, e.fake.calls)
 	}
 }
