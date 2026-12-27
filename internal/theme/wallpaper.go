@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/LapisuZXC/KaikiDE/internal/wallpapers"
 )
@@ -44,7 +45,6 @@ func (s *Service) CycleWallpaper(ctx context.Context, direction string, noNotify
 	if _, err := s.persistAppliedState(id, chosen); err != nil {
 		return WallpaperResult{}, err
 	}
-	s.syncWallpaperTargets(ctx, resolved, chosen)
 
 	res := WallpaperResult{
 		ThemeID: id,
@@ -53,7 +53,7 @@ func (s *Service) CycleWallpaper(ctx context.Context, direction string, noNotify
 		Index:   nextIdx,
 		Total:   len(wps),
 	}
-	if err := s.applyLiveWallpaper(ctx, resolved, res, step, noNotify); err != nil {
+	if err := s.showWallpaper(ctx, resolved, res, step, noNotify); err != nil {
 		return res, err
 	}
 	return res, nil
@@ -77,7 +77,6 @@ func (s *Service) SetWallpaper(ctx context.Context, path string, noNotify bool) 
 	if _, err := s.persistAppliedState(id, cleanPath); err != nil {
 		return WallpaperResult{}, err
 	}
-	s.syncWallpaperTargets(ctx, resolved, cleanPath)
 	res := WallpaperResult{
 		ThemeID: id,
 		Path:    cleanPath,
@@ -85,7 +84,7 @@ func (s *Service) SetWallpaper(ctx context.Context, path string, noNotify bool) 
 		Index:   idx,
 		Total:   total,
 	}
-	if err := s.applyLiveWallpaper(ctx, resolved, res, 1, noNotify); err != nil {
+	if err := s.showWallpaper(ctx, resolved, res, 1, noNotify); err != nil {
 		return res, err
 	}
 	return res, nil
@@ -223,6 +222,15 @@ func (s *Service) syncWallpaperTargets(ctx context.Context, resolved ResolvedThe
 			_ = tgt.Apply(ctx, resolved, env)
 		}
 	}
+}
+
+// showWallpaper changes the screen while the lock screen and the launcher get
+// their files: each of those waits for the disk, and the screen need not.
+func (s *Service) showWallpaper(ctx context.Context, resolved ResolvedTheme, res WallpaperResult, step int, noNotify bool) error {
+	var files sync.WaitGroup
+	files.Go(func() { s.syncWallpaperTargets(ctx, resolved, res.Path) })
+	defer files.Wait()
+	return s.applyLiveWallpaper(ctx, resolved, res, step, noNotify)
 }
 
 func (s *Service) applyLiveWallpaper(ctx context.Context, resolved ResolvedTheme, res WallpaperResult, step int, noNotify bool) error {

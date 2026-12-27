@@ -1,17 +1,19 @@
 package theme
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
-	_ "image/jpeg" // a decoder for wallpapers
-	"image/png"
+	_ "image/jpeg" // the decoders for wallpapers
+	_ "image/png"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
@@ -19,53 +21,99 @@ import (
 )
 
 const (
-	// A copy pays off when awww has clearly fewer pixels to read: above this
-	// share of the original's sides it does not.
-	copyMaxScale = 0.8
 	// copyMaxPixels bounds the memory one picture can cost kaikid; an 8K
 	// wallpaper is 33 million.
 	copyMaxPixels = 40_000_000
+	// copiesMaxBytes bounds the folder of copies, which are not compressed: some
+	// 60 for a 1080p screen, 15 for a 4K one.
+	copiesMaxBytes = 512 << 20
+	pamPixelBytes  = 4
 )
 
-// PrepareWallpapers makes screen-sized copies of the large wallpapers of the
-// theme in use and drops the copies whose wallpaper is gone or changed. awww
-// reads the whole file at every change, so a 6500x3200 wallpaper takes several
-// times as long to show as one of the screen's size. It returns how many copies
-// it made. A wallpaper that cannot be copied is shown from its own file.
+// PrepareWallpapers makes copies of the wallpapers that can be shown next, in
+// the screen's size and not compressed, and drops the copies whose wallpaper is
+// gone or changed. awww unpacks and resizes the file at every change, which for
+// a 6500x3200 PNG takes five times as long as everything else it does. It
+// returns how many copies it made. A wallpaper without one is shown from its
+// own file.
 func (s *Service) PrepareWallpapers(ctx context.Context) (int, error) {
 	box := screenBox(ctx, s.deps)
 	if box == (image.Point{}) || s.deps.CacheDir == "" {
 		return 0, nil
 	}
-	id, err := s.CurrentID()
+	paths, err := s.wallpapersToCopy()
 	if err != nil {
 		return 0, err
 	}
-	paths, err := s.listThemeWallpapers(id)
-	if err != nil && !errors.Is(err, ErrNotFound) { // a theme may have none
-		return 0, err
-	}
-	if chosen := s.LoadState().Wallpapers[id]; chosen != "" {
-		paths = append(paths, chosen)
-	}
-	made, err := makeWallpaperCopies(ctx, s.deps, box, paths)
-	return made, errors.Join(err, s.dropOldCopies(paths))
+	plan, planned := planCopies(s.deps, box, paths)
+	return makeWallpaperCopies(ctx, plan, s.dropOldCopies(plan, planned))
 }
 
-func makeWallpaperCopies(ctx context.Context, deps Deps, box image.Point, paths []string) (int, error) {
-	made := 0
-	var errs []error
+// wallpaperCopy is a copy that should exist.
+type wallpaperCopy struct {
+	from, to string
+	size     image.Point
+}
+
+// planCopies picks the first of paths whose copies fit the limit, and says how
+// many bytes they take.
+func planCopies(deps Deps, box image.Point, paths []string) ([]wallpaperCopy, int64) {
+	var plan []wallpaperCopy
+	var total int64
+	seen := map[string]bool{}
 	for _, path := range paths {
+		size, ok := copySize(path, box)
+		if !ok || seen[path] {
+			continue
+		}
+		seen[path] = true
+		bytes := int64(size.X) * int64(size.Y) * pamPixelBytes
+		if total+bytes > deps.WallpaperCopiesMax {
+			break
+		}
+		total += bytes
+		plan = append(plan, wallpaperCopy{from: path, to: copyPath(deps, box, path), size: size})
+	}
+	return plan, total
+}
+
+// wallpapersToCopy lists the wallpapers by how soon they can be asked for: the
+// one in use, those a switch to another theme shows, then the rest of the theme.
+func (s *Service) wallpapersToCopy() ([]string, error) {
+	id, err := s.CurrentID()
+	if err != nil {
+		return nil, err
+	}
+	own, err := s.listThemeWallpapers(id)
+	if err != nil && !errors.Is(err, ErrNotFound) { // a theme may have none
+		return nil, err
+	}
+	chosen := s.LoadState().Wallpapers
+	paths := []string{chosen[id]}
+	for _, other := range slices.Sorted(maps.Keys(chosen)) {
+		paths = append(paths, chosen[other])
+	}
+	paths = append(paths, own...)
+	return slices.DeleteFunc(paths, func(p string) bool { return p == "" }), nil
+}
+
+// makeWallpaperCopies makes those of plan that are missing. before is the error
+// so far; one wallpaper that cannot be read does not stop the others.
+func makeWallpaperCopies(ctx context.Context, plan []wallpaperCopy, before error) (int, error) {
+	made := 0
+	errs := []error{before}
+	for _, c := range plan {
 		if ctx.Err() != nil {
 			return made, ctx.Err()
 		}
-		ok, err := makeWallpaperCopy(copyPath(deps, box, path), path, box)
-		if err != nil {
-			errs = append(errs, err)
+		if pathExists(c.to) {
+			continue
 		}
-		if ok {
-			made++
+		if err := c.make(); err != nil {
+			errs = append(errs, fmt.Errorf("copy wallpaper %s: %w", c.from, err))
+			continue
 		}
+		made++
 	}
 	return made, errors.Join(errs...)
 }
@@ -126,40 +174,33 @@ func copyName(path string) string {
 	}
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d\n%d", path, info.Size(), info.ModTime().UnixNano()))
 	base := filepath.Base(path)
-	return strings.TrimSuffix(base, filepath.Ext(base)) + "." + hex.EncodeToString(sum[:6]) + ".png"
+	return strings.TrimSuffix(base, filepath.Ext(base)) + "." + hex.EncodeToString(sum[:6]) + ".pam"
 }
 
-func makeWallpaperCopy(dest, path string, box image.Point) (bool, error) {
-	if dest == "" || pathExists(dest) {
-		return false, nil
-	}
-	size, ok := copySize(path, box)
-	if !ok {
-		return false, nil
-	}
-	f, err := os.Open(path) //nolint:gosec // a wallpaper of the user's own choice
+func (c wallpaperCopy) make() error {
+	f, err := os.Open(c.from)
 	if err != nil {
-		return false, fmt.Errorf("copy wallpaper: %w", err)
+		return err
 	}
 	defer func() { _ = f.Close() }()
 	src, _, err := image.Decode(f)
 	if err != nil {
-		return false, fmt.Errorf("copy wallpaper %s: %w", path, err)
+		return err
 	}
-	var buf bytes.Buffer
-	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if err := enc.Encode(&buf, imgscale.Down(src, size.X, size.Y)); err != nil {
-		return false, fmt.Errorf("copy wallpaper %s: %w", path, err)
-	}
-	if err := atomicfile.Write(dest, buf.Bytes(), 0o600); err != nil {
-		return false, fmt.Errorf("copy wallpaper %s: %w", path, err)
-	}
-	return true, nil
+	return atomicfile.Write(c.to, encodePAM(imgscale.Down(src, c.size.X, c.size.Y)), 0o600)
+}
+
+// encodePAM writes the pixels as they are, in the one such format that awww
+// reads and that has transparency.
+func encodePAM(img *image.NRGBA) []byte {
+	b := img.Bounds()
+	head := fmt.Sprintf("P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", b.Dx(), b.Dy())
+	return append([]byte(head), img.Pix...)
 }
 
 // copySize is the size at which a wallpaper still covers box, which is how awww
-// fits it. It is false for one that is small enough, too large to read, or of a
-// format Go has no decoder for (WebP).
+// fits it, and never more than its own. It is false for one that is too large to
+// read or of a format Go has no decoder for (WebP).
 func copySize(path string, box image.Point) (image.Point, bool) {
 	f, err := os.Open(path) //nolint:gosec // a wallpaper of the user's own choice
 	if err != nil {
@@ -170,45 +211,57 @@ func copySize(path string, box image.Point) (image.Point, bool) {
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > copyMaxPixels/cfg.Height {
 		return image.Point{}, false
 	}
-	scale := max(float64(box.X)/float64(cfg.Width), float64(box.Y)/float64(cfg.Height))
-	if scale > copyMaxScale {
-		return image.Point{}, false
-	}
-	return image.Pt(
-		max(box.X, int(float64(cfg.Width)*scale+0.5)),
-		max(box.Y, int(float64(cfg.Height)*scale+0.5)),
-	), true
+	scale := min(1, max(float64(box.X)/float64(cfg.Width), float64(box.Y)/float64(cfg.Height)))
+	return image.Pt(int(math.Ceil(float64(cfg.Width)*scale-0.01)), int(math.Ceil(float64(cfg.Height)*scale-0.01))), true
 }
 
-// dropOldCopies keeps the copies of every theme's wallpapers and of used, for
-// all the screens they were made for: a laptop goes back to its dock.
-func (s *Service) dropOldCopies(used []string) error {
-	keep := map[string]bool{}
+// dropOldCopies removes the copies whose wallpaper is gone or changed. The other
+// ones, of another theme or screen, stay while they fit beside the planned ones:
+// people switch back, and a laptop returns to its dock.
+func (s *Service) dropOldCopies(plan []wallpaperCopy, planned int64) error {
+	live, err := s.liveCopyNames()
+	if err != nil {
+		return err
+	}
+	copies, err := filepath.Glob(filepath.Join(copiesDir(s.deps), "*", "*"))
+	if err != nil {
+		return fmt.Errorf("list wallpaper copies: %w", err)
+	}
+	total := planned
+	var errs []error
+	for _, path := range copies {
+		if slices.ContainsFunc(plan, func(c wallpaperCopy) bool { return c.to == path }) {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		if live[filepath.Base(path)] && total+info.Size() <= s.deps.WallpaperCopiesMax {
+			total += info.Size()
+			continue
+		}
+		errs = append(errs, os.Remove(path))
+	}
+	return errors.Join(errs...)
+}
+
+// liveCopyNames names the copies of every wallpaper there is.
+func (s *Service) liveCopyNames() (map[string]bool, error) {
+	paths := slices.Collect(maps.Values(s.LoadState().Wallpapers))
 	for _, dir := range []string{s.deps.DataDir, s.deps.SystemDataDir} {
 		if dir == "" {
 			continue
 		}
 		found, err := filepath.Glob(filepath.Join(dir, "wallpapers", "*", "*"))
 		if err != nil {
-			return fmt.Errorf("list wallpapers: %w", err)
+			return nil, fmt.Errorf("list wallpapers: %w", err)
 		}
-		used = append(used, found...)
+		paths = append(paths, found...)
 	}
-	for _, chosen := range s.LoadState().Wallpapers {
-		used = append(used, chosen)
+	names := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		names[copyName(path)] = true
 	}
-	for _, path := range used {
-		keep[copyName(path)] = true
-	}
-	copies, err := filepath.Glob(filepath.Join(copiesDir(s.deps), "*", "*.png"))
-	if err != nil {
-		return fmt.Errorf("list wallpaper copies: %w", err)
-	}
-	var errs []error
-	for _, path := range copies {
-		if !keep[filepath.Base(path)] {
-			errs = append(errs, os.Remove(path))
-		}
-	}
-	return errors.Join(errs...)
+	return names, nil
 }

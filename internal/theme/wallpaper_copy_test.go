@@ -1,10 +1,8 @@
 package theme_test
 
 import (
-	"bytes"
 	"context"
 	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,9 +20,11 @@ type copyDesk struct {
 	cache  string
 	big    string
 	small  string
+	other  string // of the theme kage
 }
 
-func newCopyDesk(t *testing.T, mons ...hypripc.Monitor) copyDesk {
+// newCopyDesk has a theme with a wallpaper of 650x320 and one of 200x110.
+func newCopyDesk(t *testing.T, limit int64, mons ...hypripc.Monitor) copyDesk {
 	t.Helper()
 	home := t.TempDir()
 	data := filepath.Join(home, "data")
@@ -34,19 +34,22 @@ func newCopyDesk(t *testing.T, mons ...hypripc.Monitor) copyDesk {
 		cache:  filepath.Join(home, "cache"),
 		big:    filepath.Join(data, "wallpapers", "yomi", "a-big.png"),
 		small:  filepath.Join(data, "wallpapers", "yomi", "b-small.png"),
+		other:  filepath.Join(data, "wallpapers", "kage", "c-other.png"),
 	}
-	if err := os.MkdirAll(filepath.Dir(d.big), 0o750); err != nil {
-		t.Fatal(err)
+	for path, size := range map[string]image.Point{d.big: {X: 650, Y: 320}, d.small: {X: 200, Y: 110}, d.other: {X: 400, Y: 200}} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		writePNG(t, path, image.NewNRGBA(image.Rectangle{Max: size}))
 	}
-	writePNG(t, d.big, image.NewNRGBA(image.Rect(0, 0, 650, 320)))
-	writePNG(t, d.small, image.NewNRGBA(image.Rect(0, 0, 200, 110)))
 	d.svc = newWithBaseThemes(t, theme.Deps{
 		HomeDir: home, DataDir: data, CacheDir: d.cache,
-		StateFile:      filepath.Join(home, "theme.json"),
-		WaylandDisplay: "wayland-1",
-		Hypr:           d.hypr,
-		Runner:         d.runner,
-		LookPath:       func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
+		StateFile:          filepath.Join(home, "theme.json"),
+		WaylandDisplay:     "wayland-1",
+		Hypr:               d.hypr,
+		Runner:             d.runner,
+		LookPath:           func(bin string) (string, error) { return "/usr/bin/" + bin, nil },
+		WallpaperCopiesMax: limit,
 	})
 	if err := d.svc.SaveState(theme.State{Theme: "yomi"}); err != nil {
 		t.Fatal(err)
@@ -87,35 +90,56 @@ func (d copyDesk) shown(t *testing.T, path string) string {
 
 func screen(w, h int) hypripc.Monitor { return hypripc.Monitor{Width: w, Height: h} }
 
-func TestALargeWallpaperIsShownFromItsCopy(t *testing.T) {
-	d := newCopyDesk(t, screen(192, 108))
+// noLimit is the default one, far above what these pictures take.
+const noLimit = 0
+
+func (d copyDesk) names(t *testing.T) string {
+	t.Helper()
+	var out []string
+	for _, path := range d.copies(t) {
+		name, _, _ := strings.Cut(filepath.Base(path), ".")
+		out = append(out, filepath.Base(filepath.Dir(path))+"/"+name)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestAWallpaperIsShownFromItsCopy(t *testing.T) {
+	d := newCopyDesk(t, noLimit, screen(192, 108))
 	if got := d.shown(t, d.big); got != d.big {
 		t.Fatalf("without a copy awww got %q", got)
 	}
-	d.prepare(t, 1)
-	got := d.shown(t, d.big)
-	if !strings.HasPrefix(got, filepath.Join(d.cache, "wallpapers", "192x108", "a-big.")) {
-		t.Fatalf("awww got %q, want the copy", got)
-	}
-	raw, err := os.ReadFile(got) //nolint:gosec // a file of the test's own folder
+	d.prepare(t, 2)
+	// 220 x 108 covers the screen; the file is a header and the plain pixels.
+	raw, err := os.ReadFile(d.shown(t, d.big))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || cfg.Width != 219 || cfg.Height != 108 {
-		t.Errorf("copy is %dx%d (%v), want 219x108: it covers the screen", cfg.Width, cfg.Height, err)
+	head, pixels, _ := strings.Cut(string(raw), "ENDHDR\n")
+	if !strings.HasPrefix(head, "P7\nWIDTH 220\nHEIGHT 108\nDEPTH 4\n") || len(pixels) != 220*108*4 {
+		t.Errorf("copy has the header %q and %d bytes of pixels", head, len(pixels))
 	}
-	if got := d.shown(t, d.small); got != d.small {
-		t.Errorf("a wallpaper of the screen's size was shown from %q", got)
+	if got := d.shown(t, d.small); !strings.HasPrefix(got, d.cache) {
+		t.Errorf("a wallpaper close to the screen's size was shown from %q", got)
 	}
 	d.prepare(t, 0)
 }
 
+func TestASmallWallpaperIsNotEnlarged(t *testing.T) {
+	d := newCopyDesk(t, noLimit, screen(1920, 1080))
+	d.prepare(t, 2)
+	raw, err := os.ReadFile(d.shown(t, d.small))
+	if err != nil || !strings.HasPrefix(string(raw), "P7\nWIDTH 200\nHEIGHT 110\n") {
+		t.Errorf("copy = %.30q (%v), want the wallpaper's own size", raw, err)
+	}
+}
+
 func TestAThemeSwitchShowsTheCopy(t *testing.T) {
-	d := newCopyDesk(t, screen(192, 108))
-	d.shown(t, d.big)
-	d.prepare(t, 1)
-	if _, err := d.svc.Apply(context.Background(), "yomi", theme.ApplyOptions{NoNotify: true}); err != nil {
+	d := newCopyDesk(t, noLimit, screen(192, 108))
+	if err := d.svc.SaveState(theme.State{Theme: "yomi", Wallpapers: map[string]string{"kage": d.other}}); err != nil {
+		t.Fatal(err)
+	}
+	d.prepare(t, 3)
+	if _, err := d.svc.Apply(context.Background(), "kage", theme.ApplyOptions{NoNotify: true}); err != nil {
 		t.Fatal(err)
 	}
 	d.runner.mu.Lock()
@@ -134,16 +158,16 @@ func TestAThemeSwitchShowsTheCopy(t *testing.T) {
 func TestACopyCoversEveryScreenAndATurnedOne(t *testing.T) {
 	turned := screen(192, 108)
 	turned.Transform = 1
-	d := newCopyDesk(t, screen(160, 90), turned)
-	d.prepare(t, 1)
-	if got := d.copies(t); len(got) != 1 || filepath.Base(filepath.Dir(got[0])) != "160x192" {
-		t.Errorf("copies = %v, want one for 160x192", got)
+	d := newCopyDesk(t, noLimit, screen(160, 90), turned)
+	d.prepare(t, 2)
+	if got := d.names(t); got != "160x192/a-big 160x192/b-small" {
+		t.Errorf("copies = %s", got)
 	}
 }
 
 func TestAReplacedWallpaperGetsANewCopyAndADeletedOneLosesIt(t *testing.T) {
-	d := newCopyDesk(t, screen(192, 108))
-	d.prepare(t, 1)
+	d := newCopyDesk(t, noLimit, screen(192, 108))
+	d.prepare(t, 2)
 	old := d.copies(t)[0]
 	if err := os.Chtimes(d.big, time.Time{}, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -152,43 +176,59 @@ func TestAReplacedWallpaperGetsANewCopyAndADeletedOneLosesIt(t *testing.T) {
 		t.Errorf("a replaced wallpaper was shown from the old copy %q", got)
 	}
 	d.prepare(t, 1)
-	if got := d.copies(t); len(got) != 1 || got[0] == old {
-		t.Errorf("copies = %v, want only the new one", got)
+	if got := d.copies(t); len(got) != 2 || got[0] == old {
+		t.Errorf("copies = %v, want the new one in place of the old", got)
 	}
 	d.shown(t, d.small)
 	if err := os.Remove(d.big); err != nil {
 		t.Fatal(err)
 	}
 	d.prepare(t, 0)
-	if got := d.copies(t); len(got) != 0 {
-		t.Errorf("copies of a deleted wallpaper are left: %v", got)
+	if got := d.names(t); got != "192x108/b-small" {
+		t.Errorf("copies = %s, want none of the deleted wallpaper", got)
 	}
 }
 
 func TestAnotherScreenKeepsTheCopiesOfTheFirst(t *testing.T) {
-	d := newCopyDesk(t, screen(192, 108))
-	d.prepare(t, 1)
+	d := newCopyDesk(t, noLimit, screen(192, 108))
+	d.prepare(t, 2)
 	d.hypr.monitors = []hypripc.Monitor{screen(256, 144)}
+	d.prepare(t, 2)
+	if got := d.copies(t); len(got) != 4 {
+		t.Errorf("copies = %v, want those of both screens", got)
+	}
+}
+
+func TestTheCopiesStayWithinTheirLimit(t *testing.T) {
+	// Room for one: a-big takes 220*108*4 bytes, b-small 197*108*4.
+	d := newCopyDesk(t, 100_000, screen(192, 108))
+	d.shown(t, d.small)
 	d.prepare(t, 1)
-	if got := d.copies(t); len(got) != 2 {
-		t.Errorf("copies = %v, want one for each screen", got)
+	if got := d.names(t); got != "192x108/b-small" {
+		t.Fatalf("copies = %s, want the wallpaper in use", got)
+	}
+	d.prepare(t, 0) // and it is not made and dropped again each time
+	d.shown(t, d.big)
+	d.prepare(t, 1)
+	if got := d.names(t); got != "192x108/a-big" {
+		t.Errorf("copies = %s, want the wallpaper in use", got)
 	}
 }
 
 func TestADamagedWallpaperDoesNotStopTheOthers(t *testing.T) {
-	d := newCopyDesk(t, screen(192, 108))
+	d := newCopyDesk(t, noLimit, screen(192, 108))
 	bad := filepath.Join(filepath.Dir(d.big), "0-bad.png")
 	raw := writePNG(t, bad, image.NewNRGBA(image.Rect(0, 0, 650, 320)))
 	if err := os.Truncate(bad, int64(len(raw)/2)); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := d.svc.PrepareWallpapers(context.Background()); n != 1 || err == nil {
-		t.Errorf("PrepareWallpapers = (%d, %v), want one copy and an error", n, err)
+	if n, err := d.svc.PrepareWallpapers(context.Background()); n != 2 || err == nil {
+		t.Errorf("PrepareWallpapers = (%d, %v), want two copies and an error", n, err)
 	}
 }
 
 func TestAThemeWithoutWallpapersNeedsNoCopies(t *testing.T) {
-	d := newCopyDesk(t, screen(192, 108))
+	d := newCopyDesk(t, noLimit, screen(192, 108))
 	for _, path := range []string{d.big, d.small} {
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)

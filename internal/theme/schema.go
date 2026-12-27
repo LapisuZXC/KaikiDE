@@ -238,4 +238,6 @@ type Deps struct {
 	Signaler SignalSender
 	Kitty    KittyBroadcaster
 	LookPath func(file string) (string, error)
+	// WallpaperCopiesMax is how many bytes the copies of wallpapers may take.
+	WallpaperCopiesMax int64
 }
