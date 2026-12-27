@@ -7,6 +7,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The app launcher shows your theme's sprite,** the one fastfetch shows, in place of the wallpaper. A theme without one keeps the wallpaper there.
 - **The launcher's button for running a command** has its icon in new installs. To add it to yours, set `display-run` in `~/.config/rofi/config.rasi`.
 - **The order of input languages can be set:** `kaiki lang order xkb:ru xkb:us im:mozc` is the order of `SHIFT + ALT`, the bar's button and its menu. `kaiki lang order reset` goes back to the order of `kb_layout`.
+- **A fullscreen window is left in peace.** Popups wait in the notification hub while one is in view, with their sound and the unread count; critical ones still show. `Show over fullscreen windows` in the settings hub, or `kaiki notify settings --popup-fullscreen=true`, brings them back. The screen no longer locks or turns off over a fullscreen video or game; a maximized window does not count.
 
 ## 0.5.0
 

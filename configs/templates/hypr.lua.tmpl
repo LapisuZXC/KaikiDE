@@ -32,5 +32,13 @@ if hl and hl.window_rule then
 		no_shadow = true,
 		no_blur = true,
 	})
+	-- A video or a game played with a gamepad sends no input for a long time:
+	-- the screen must not lock or go dark over it. State 2 is fullscreen; without
+	-- it a maximized window (1) would keep the screen from locking as well.
+	hl.window_rule({
+		name = "kaiki-fullscreen-stays-awake",
+		match = { fullscreen_state_internal = 2 },
+		idle_inhibit = "fullscreen",
+	})
 end
 return theme

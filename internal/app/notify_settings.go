@@ -12,7 +12,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
-const notifySettingsUsage = "Usage: kaiki notify [--dry-run] settings [--json] [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]"
+const notifySettingsUsage = "Usage: kaiki notify [--dry-run] settings [--json] [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--popup-fullscreen=true|false] [--reset]"
 
 // editNotifySettings merges a patch into notifications.json and returns the
 // settings in force after it. Every key the patch does not name is kept, the
@@ -81,9 +81,7 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 	asJSON := fs.Bool("json", false, "print the settings as JSON")
 	layout := fs.String("layout", "", "follow|talismans|stacks: follow takes the one of the style")
 	history := fs.String("history", "", "true|false: keep the history on disk")
-	low := fs.Int("popup-low", -1, "how long a low popup stays, in ms")
-	normal := fs.Int("popup-normal", -1, "how long a normal popup stays, in ms")
-	maxShown := fs.Int("popup-max", -1, "how many popups show at once")
+	popupPatch := popupFlags(fs)
 	reset := fs.Bool("reset", false, "back to the defaults; the per-app rules are kept")
 	if err := fs.Parse(args); err != nil {
 		return notify.SettingsPatch{}, false, false
@@ -96,22 +94,12 @@ func parseNotifySettingsFlags(args []string, stderr io.Writer) (notify.SettingsP
 	if patch.History, ok = optionalBoolFlag(*history, "kaiki notify settings", "history", stderr); !ok {
 		return notify.SettingsPatch{}, false, false
 	}
-	popup := notify.PopupPatch{}
 	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "layout":
+		if f.Name == "layout" {
 			patch.Layout = layout
-		case "popup-low":
-			popup.LowMS = low
-		case "popup-normal":
-			popup.NormalMS = normal
-		case "popup-max":
-			popup.Max = maxShown
 		}
 	})
-	if popup != (notify.PopupPatch{}) {
-		patch.Popup = &popup
-	}
+	patch.Popup = popupPatch()
 	// A value out of range is a usage error, whatever the file holds.
 	if err := patch.Apply(map[string]json.RawMessage{}); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki notify: %v\n", err)
@@ -176,6 +164,11 @@ func formatNotifySettings(w io.Writer, s notify.SettingsStatus) {
 	_, _ = fmt.Fprintf(w, "popup low     %d ms\n", s.Popup.LowMS)
 	_, _ = fmt.Fprintf(w, "popup normal  %d ms\n", s.Popup.NormalMS)
 	_, _ = fmt.Fprintf(w, "popup max     %d\n", s.Popup.Max)
+	fullscreen := "wait in the hub"
+	if s.Popup.Fullscreen {
+		fullscreen = "show"
+	}
+	_, _ = fmt.Fprintf(w, "fullscreen    popups %s\n", fullscreen)
 }
 
 // mapNotifySettingsError: a bad value and a file kaikid cannot follow are
@@ -185,4 +178,32 @@ func mapNotifySettingsError(err error) *protocol.RPCError {
 		return &protocol.RPCError{Code: protocol.CodeValidationFailed, Message: err.Error()}
 	}
 	return mapDomainRPCError(err)
+}
+
+// popupFlags declares the popup flags. After the parse the returned function
+// gives the patch of those that were set, or nil.
+func popupFlags(fs *flag.FlagSet) func() *notify.PopupPatch {
+	low := fs.Int("popup-low", -1, "how long a low popup stays, in ms")
+	normal := fs.Int("popup-normal", -1, "how long a normal popup stays, in ms")
+	maxShown := fs.Int("popup-max", -1, "how many popups show at once")
+	fullscreen := fs.Bool("popup-fullscreen", false, "show popups over a fullscreen window")
+	return func() *notify.PopupPatch {
+		var p notify.PopupPatch
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "popup-low":
+				p.LowMS = low
+			case "popup-normal":
+				p.NormalMS = normal
+			case "popup-max":
+				p.Max = maxShown
+			case "popup-fullscreen":
+				p.Fullscreen = fullscreen
+			}
+		})
+		if p == (notify.PopupPatch{}) {
+			return nil
+		}
+		return &p
+	}
 }

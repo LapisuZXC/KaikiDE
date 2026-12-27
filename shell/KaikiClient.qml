@@ -163,8 +163,8 @@ Scope {
     // it and the settings hub edits it. These are kaikid's defaults, in
     // force until it answers.
     property var notifySettings: ({
-        layout: "talismans", layout_choice: "follow", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 },
-        defaults: { layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4 } },
+        layout: "talismans", layout_choice: "follow", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4, fullscreen: false },
+        defaults: { layout: "talismans", history: true, popup: { low_ms: 4000, normal_ms: 7000, max: 4, fullscreen: false } },
         layouts: ["follow", "talismans", "stacks"],
         ranges: { popup_ms: { min: 1000, max: 60000 }, popup_max: { min: 1, max: 6 } }
     })

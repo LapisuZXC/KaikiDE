@@ -59,17 +59,21 @@ type ServiceDeps struct {
 	// is removed once no notification shows it; files elsewhere are the
 	// sender's and are never touched.
 	ImageDir string
+	// HoldPopups, when set, reports whether popups wait now. It is asked for
+	// each notification that is not critical, without the service's lock.
+	HoldPopups func() bool
 }
 
 // Service runs the notification state for kaikid: it changes the store and
 // tells senders and the shell. The D-Bus server and the socket handlers call
 // it; it knows neither.
 type Service struct {
-	store    *Store
-	bus      Bus
-	pub      Publisher
-	player   Player
-	imageDir string
+	store      *Store
+	bus        Bus
+	pub        Publisher
+	player     Player
+	imageDir   string
+	holdPopups func() bool
 
 	// mu runs one change at a time, from the store through to the publish,
 	// so states reach the shell in the order they happened.
@@ -83,11 +87,12 @@ const soundGap = 500 * time.Millisecond
 
 // NewService wires the store to its ports.
 func NewService(store *Store, deps ServiceDeps) *Service {
-	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, player: deps.Player, imageDir: deps.ImageDir, lastSound: map[string]time.Time{}}
+	return &Service{store: store, bus: deps.Bus, pub: deps.Publisher, player: deps.Player, imageDir: deps.ImageDir, holdPopups: deps.HoldPopups, lastSound: map[string]time.Time{}}
 }
 
 // Notify takes one Notify call and returns the notification's id.
 func (s *Service) Notify(in Incoming) uint32 {
+	in.NoPopup = in.NoPopup || in.Urgency != UrgencyCritical && s.holdPopups != nil && s.holdPopups()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	arr := s.store.Notify(in)

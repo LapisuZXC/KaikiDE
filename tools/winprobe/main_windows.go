@@ -29,6 +29,7 @@ var (
 	setWindowPos          = user32.NewProc("SetWindowPos")
 	setForegroundWindow   = user32.NewProc("SetForegroundWindow")
 	getClientRect         = user32.NewProc("GetClientRect")
+	loadCursor            = user32.NewProc("LoadCursorW")
 	getCursorPos          = user32.NewProc("GetCursorPos")
 	screenToClient        = user32.NewProc("ScreenToClient")
 	setProcessDPIAware    = user32.NewProc("SetProcessDPIAware")
@@ -42,6 +43,7 @@ const (
 	wsPopupVisible  = 0x90000000
 	wmDestroy       = 0x2
 	wmKeyDown       = 0x100
+	idcArrow        = 32512
 	vkEscape        = 0x1B
 	pmRemove        = 1
 	swpNoZOrder     = 0x4
@@ -119,11 +121,12 @@ func main() {
 	seconds := flag.Int("seconds", 10, "quit after this many seconds; Escape quits sooner")
 	late := flag.Bool("late", false, "open a small window and make it fullscreen a second later, as many games do")
 	out := flag.String("report", "", "write what the program saw to this JSON file")
+	hide := flag.Bool("hide-cursor", false, "hide the system cursor, as a game that turns the view with the mouse does: Wine then locks the pointer")
 	flag.Parse()
 
 	// A window and its messages belong to one thread.
 	runtime.LockOSThread()
-	r := run(size{*width, *height}, time.Duration(*seconds)*time.Second, *late)
+	r := run(size{*width, *height}, time.Duration(*seconds)*time.Second, *late, *hide)
 	data, err := json.MarshalIndent(r, "", "  ")
 	if err == nil && *out != "" {
 		err = os.WriteFile(*out, append(data, '\n'), 0o600)
@@ -135,7 +138,7 @@ func main() {
 	fmt.Println(string(data))
 }
 
-func run(mode size, limit time.Duration, late bool) report {
+func run(mode size, limit time.Duration, late, hideCursor bool) report {
 	_, _, _ = setProcessDPIAware.Call()
 	r := report{Arch: runtime.GOARCH, Before: screen()}
 	if mode.W > 0 && mode.H > 0 {
@@ -149,7 +152,7 @@ func run(mode size, limit time.Duration, late bool) report {
 	if late {
 		first = size{r.During.W / 2, r.During.H / 2}
 	}
-	hwnd, quit := open(first)
+	hwnd, quit := open(first, hideCursor)
 	show(hwnd, quit, limit, late, &r)
 	if mode.W > 0 {
 		_, _, _ = changeDisplaySettings.Call(0, 0)
@@ -158,7 +161,7 @@ func run(mode size, limit time.Duration, late bool) report {
 	return r
 }
 
-func open(s size) (hwnd uintptr, quit *bool) {
+func open(s size, hideCursor bool) (hwnd uintptr, quit *bool) {
 	quit = new(bool)
 	name, _ := syscall.UTF16PtrFromString("winprobe")
 	wc := windowClass{name: name, proc: syscall.NewCallback(func(h, msg, w, l uintptr) uintptr {
@@ -170,6 +173,9 @@ func open(s size) (hwnd uintptr, quit *bool) {
 		return res
 	})}
 	wc.size = uint32(unsafe.Sizeof(wc))
+	if !hideCursor {
+		wc.cursor, _, _ = loadCursor.Call(0, idcArrow)
+	}
 	_, _, _ = registerClass.Call(uintptr(unsafe.Pointer(&wc)))
 	hwnd, _, _ = createWindow.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(name)),
 		wsPopupVisible, 0, 0, uintptr(s.W), uintptr(s.H), 0, 0, 0, 0)

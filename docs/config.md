@@ -161,7 +161,7 @@ Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Se
 | `osd.brightness_step` | `1` to `50`: percent per press of a brightness key | `10` | hub, `--osd-brightness-step` |
 | `osd.timeout_ms` | `300` to `10000`: how long the on-screen display stays, in ms | `1500` | hub, `--osd-timeout` |
 
-`explain` shows these as `desktop.<key>`. The idle times reach hypridle through `hypr/hypridle.conf`, which KaikiDE renders from them. While a `hypridle.conf` or a `templates/hypridle.conf.tmpl` of your own decides the times, `explain` lists no `desktop.idle.*` row: the value in this file is then not the one in force.
+`explain` shows these as `desktop.<key>`. While a fullscreen window is in view none of them runs out (a window rule in the generated Hyprland file). The idle times reach hypridle through `hypr/hypridle.conf`, which KaikiDE renders from them. While a `hypridle.conf` or a `templates/hypridle.conf.tmpl` of your own decides the times, `explain` lists no `desktop.idle.*` row: the value in this file is then not the one in force.
 
 ## `sounds.json`
 
@@ -202,10 +202,11 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 |---|---|---|---|
 | `layout` | `talismans`, `stacks`; without the key it follows the `style` in `desktop.json` | `talismans` with the style `kaiki`, `stacks` with `plain` | hub, `kaiki notify layout`, `kaiki notify settings --layout` |
 | `history` | `true`, `false`: keep the history on disk | `true` | hub, `--history` |
-| `popup` | an object with `low_ms`, `normal_ms` and `max` | | |
+| `popup` | an object with `low_ms`, `normal_ms`, `max` and `fullscreen` | | |
 | `popup.low_ms` | `1000` to `60000`: how long a low popup stays, in ms | `4000` | hub, `--popup-low` |
 | `popup.normal_ms` | `1000` to `60000`: how long a normal popup stays, in ms | `7000` | hub, `--popup-normal` |
 | `popup.max` | `1` to `6`: how many popups show at once | `4` | hub, `--popup-max` |
+| `popup.fullscreen` | `true` or `false`: show popups over a fullscreen window | `false` | hub, `--popup-fullscreen` |
 | `rules` | by app, an object with `mute`, `popup` and `sound` | none | `kaiki notify rule`, the hub's Rules tab |
 | `rules.<app>.mute` | `true`, `false` | `false` | `kaiki notify rule <app> mute`, `unmute` |
 | `rules.<app>.popup` | `true`, `false` | `true` | `kaiki notify rule <app> popup on`, `off` |

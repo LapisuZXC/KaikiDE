@@ -275,10 +275,11 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	d.soundSvc = d.newSoundService()
 	d.reloadSoundSettings()
 	d.notifySvc = notify.NewService(store, notify.ServiceDeps{
-		Bus:       &d.notifyBus,
-		Publisher: notifyPublisher{d: d},
-		Player:    notifySoundPlayer{svc: d.soundSvc},
-		ImageDir:  notifyImageDir(),
+		Bus:        &d.notifyBus,
+		Publisher:  notifyPublisher{d: d},
+		Player:     notifySoundPlayer{svc: d.soundSvc},
+		ImageDir:   notifyImageDir(),
+		HoldPopups: func() bool { return d.holdPopups(hyprClient) },
 	})
 	d.reloadNotifyRules()
 	d.system.announcer = syshealth.NewAnnouncer()

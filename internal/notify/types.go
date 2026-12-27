@@ -61,6 +61,8 @@ type Action struct {
 
 // Incoming is one Notify call, independent of the transport.
 type Incoming struct {
+	// NoPopup keeps the notification in the hub only, unless it is critical.
+	NoPopup          bool
 	ReplacesID       uint32
 	AppName          string
 	DesktopEntry     string
