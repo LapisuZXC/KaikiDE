@@ -23,7 +23,7 @@ A fresh install should run a Windows program without the user learning about pre
 
 - Arch ships Wine's development releases, so an update can break a single program. KaikiDE promises a working Wine, not that any given program runs.
 - Wine is not a sandbox. The installer and the docs say so.
-- When Hyprland honors the initial fullscreen state, decision 5 can be looked at again; `tools/winprobe` checks it.
+- When Hyprland honors the initial fullscreen state, decision 5 can be looked at again.
 
 ## Rejected alternatives
 
