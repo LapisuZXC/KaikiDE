@@ -12,7 +12,6 @@ SettingsSection {
     id: root
 
     sectionId: "parts"
-    title: "Parts"
     capturesKeys: pluginPage.typing
     hint: pluginPage.typing ? "Enter keep the text"
         : root.openPlugin !== "" ? "↑↓/jk move · Enter choose · ←→ step · R reset one"

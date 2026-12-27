@@ -20,6 +20,10 @@ components:
   platformImgMeta:
     in: platform/imgmeta
 
+  # Smaller copies of large pictures: leaf package.
+  platformImgScale:
+    in: platform/imgscale
+
   # WCAG 2.1 contrast math, hex parsing, and palette transforms: leaf package.
   platformWCAG:
     in: platform/wcag
@@ -266,6 +270,7 @@ deps:
   theme:
     mayDependOn:
       - platformAtomicFile
+      - platformImgScale
       - configsFiles
       - platformWCAG
       - platformHyprIPC

@@ -195,6 +195,7 @@ type HyprReloader interface {
 	// ExecOn is Exec for a window that opens on workspace without the focus.
 	ExecOn(ctx context.Context, cmd, workspace string) error
 	Clients(ctx context.Context) ([]hypripc.ClientInfo, error)
+	Monitors(ctx context.Context) ([]hypripc.Monitor, error)
 }
 
 // CommandRunner is the seam for invoking external live-reload helpers (gsettings, tmux, swaync-client, pywalfox, awww, notify-send, qdbus6).
@@ -237,4 +238,6 @@ type Deps struct {
 	Signaler SignalSender
 	Kitty    KittyBroadcaster
 	LookPath func(file string) (string, error)
+	// WallpaperCopiesMax is how many bytes the copies of wallpapers may take.
+	WallpaperCopiesMax int64
 }

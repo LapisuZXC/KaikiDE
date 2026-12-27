@@ -12,17 +12,15 @@ FocusScope {
     // The shell holds the section to show, so `kaiki ui settings <section>`
     // can name it and a reopened hub returns to it.
     required property var shellRoot
-    // The loaded sections, top to bottom.
-    property var sections: []
-    property bool built: false
+    // The sections of the parts that are on, top to bottom.
+    readonly property var sections: shellRoot.slots.sections.filter(function(s) { return shellRoot.slots.isOn(s.part); })
     // A name no section carries shows the first one, not an empty pane.
-    readonly property Item current: {
-        for (var i = 0; i < sections.length; i++) {
-            if (sections[i].sectionId === shellRoot.settingsSection) return sections[i];
-        }
-        return sections.length > 0 ? sections[0] : null;
+    readonly property string currentSection: {
+        if (hasSection(shellRoot.settingsSection)) return shellRoot.settingsSection;
+        return sections.length > 0 ? sections[0].id : "";
     }
-    readonly property string currentSection: current ? current.sectionId : ""
+    // The file of the section showing.
+    property Item current: null
     // What each section last said, by section id: { text, error, until }. The
     // line shows the current section's own, so a reply that arrives after the
     // user moved on waits in its section.
@@ -81,24 +79,17 @@ FocusScope {
         return [switching, current.hint, own ? "Esc back" : "Esc close"].filter(function(s) { return s !== ""; }).join(" · ");
     }
 
-    function collect() {
-        // Once for all of them while the hub is being built.
-        if (!built) return;
-        var out = [];
-        for (var i = 0; i < places.count; i++) {
-            var it = places.itemAt(i);
-            if (it && it.item) out.push(it.item);
-        }
-        sections = out;
+    function hasSection(id) {
+        return sections.some(function(s) { return s.id === id; });
     }
 
     function show(section) {
-        shellRoot.settingsSection = section.sectionId;
+        shellRoot.settingsSection = section.id;
     }
 
     // For a section that leads to another one.
     function showSection(id) {
-        if (sections.some(function(s) { return s.sectionId === id; })) shellRoot.settingsSection = id;
+        if (hasSection(id)) shellRoot.settingsSection = id;
         else setStatus(currentSection, shellRoot.slots.sectionOwner(id) + " is off. Turn it on in Parts.", true);
     }
 
@@ -109,7 +100,7 @@ FocusScope {
     function stepSection(delta) {
         var n = sections.length;
         for (var i = 0; i < n; i++) {
-            if (sections[i] !== current) continue;
+            if (sections[i].id !== currentSection) continue;
             show(sections[(i + delta + n) % n]);
             return;
         }
@@ -123,11 +114,6 @@ FocusScope {
         // Its Loader is a focus scope of its own.
         current.parent.focus = true;
     }
-    Component.onCompleted: {
-        built = true;
-        collect();
-    }
-
     Keys.onPressed: function(event) {
         if (current && current.capturesKeys) return;
         // 0 follows 9 on the keyboard: it is the tenth section.
@@ -173,7 +159,7 @@ FocusScope {
                         id: place
                         required property var modelData
                         required property int index
-                        readonly property bool here: panel.current === modelData
+                        readonly property bool here: panel.currentSection === modelData.id
 
                         Layout.fillWidth: true
                         // On a low screen the places draw closer, so the
@@ -262,24 +248,30 @@ FocusScope {
                     // The values may be old or made up: they are not the state.
                     opacity: panel.kaiki.connected ? 1 : 0.45
 
-                    // One place per section of the registry. A section whose
-                    // part is off is not loaded, and the others stay as they are.
+                    // One place per section of the registry. A section is loaded
+                    // when it first shows, because building all of them kept the
+                    // hub from opening at once, and stays while the hub is open.
+                    // One whose part is off is not loaded.
                     Repeater {
-                        id: places
                         model: panel.shellRoot.slots.sections
                         delegate: Loader {
                             required property var modelData
-                            readonly property bool filled: panel.shellRoot.slots.isOn(modelData.part)
+                            readonly property bool on: panel.shellRoot.slots.isOn(modelData.part)
+                            readonly property bool here: panel.currentSection === modelData.id
+                            // The bindings above change once while the place is made.
+                            property bool built: false
 
                             anchors.fill: parent
-                            visible: panel.currentSection === modelData.id
-                            onFilledChanged: fill()
-                            Component.onCompleted: fill()
-                            onItemChanged: panel.collect()
+                            visible: here
+                            onOnChanged: fill()
+                            onHereChanged: fill()
+                            Component.onCompleted: { built = true; fill(); }
 
                             function fill() {
-                                if (filled) setSource(modelData.source, { kaiki: panel.kaiki, hub: panel });
-                                else setSource("");
+                                if (!built) return;
+                                if (!on) setSource("");
+                                else if (here && !item) setSource(modelData.source, { kaiki: panel.kaiki, hub: panel });
+                                if (here) panel.current = item;
                             }
                         }
                     }

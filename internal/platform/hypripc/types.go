@@ -20,12 +20,14 @@ type Workspace struct {
 
 // Monitor describes a physical display from `j/monitors`.
 type Monitor struct {
-	ID              int       `json:"id"`
-	Name            string    `json:"name"`
-	Width           int       `json:"width"`
-	Height          int       `json:"height"`
-	RefreshRate     float64   `json:"refreshRate"`
-	Scale           float64   `json:"scale"`
+	ID          int     `json:"id"`
+	Name        string  `json:"name"`
+	Width       int     `json:"width"`
+	Height      int     `json:"height"`
+	RefreshRate float64 `json:"refreshRate"`
+	Scale       float64 `json:"scale"`
+	// Transform is how the screen is turned: an odd one is by 90 or 270 degrees.
+	Transform       int       `json:"transform"`
 	Focused         bool      `json:"focused"`
 	ActiveWorkspace Workspace `json:"activeWorkspace"`
 }

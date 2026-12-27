@@ -6,7 +6,6 @@ SettingsSection {
     id: tab
 
     sectionId: "clock"
-    title: "Clock & Overlay"
     hint: "←↑↓→/hjkl move · Enter pick · R reset this setting"
     sources: kaiki.overlaySources
 

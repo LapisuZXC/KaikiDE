@@ -18,18 +18,22 @@ QtObject {
             "sections": [
                 {
                     "id": "wallpapers",
+                    "title": "Wallpapers",
                     "source": "WallpapersTab.qml"
                 },
                 {
                     "id": "animations",
+                    "title": "Animations",
                     "source": "AnimationsTab.qml"
                 },
                 {
                     "id": "clock",
+                    "title": "Clock \u0026 Overlay",
                     "source": "ClockTab.qml"
                 },
                 {
                     "id": "fonts",
+                    "title": "Fonts",
                     "source": "FontsTab.qml"
                 }
             ]
@@ -40,6 +44,7 @@ QtObject {
             "sections": [
                 {
                     "id": "desktop",
+                    "title": "Desktop",
                     "source": "DesktopTab.qml"
                 }
             ]
@@ -50,6 +55,7 @@ QtObject {
             "sections": [
                 {
                     "id": "notifications",
+                    "title": "Notifications",
                     "source": "NotificationsTab.qml"
                 }
             ]
@@ -60,6 +66,7 @@ QtObject {
             "sections": [
                 {
                     "id": "sounds",
+                    "title": "Sounds",
                     "source": "SoundsTab.qml"
                 }
             ]
@@ -78,6 +85,7 @@ QtObject {
             "sections": [
                 {
                     "id": "calendar",
+                    "title": "Calendar",
                     "source": "CalendarTab.qml"
                 }
             ]
@@ -124,10 +132,12 @@ QtObject {
             "sections": [
                 {
                     "id": "files",
+                    "title": "Files",
                     "source": "FilesTab.qml"
                 },
                 {
                     "id": "parts",
+                    "title": "Parts",
                     "source": "PartsTab.qml"
                 }
             ]

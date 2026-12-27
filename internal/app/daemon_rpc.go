@@ -135,6 +135,7 @@ func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string)
 		reportThemeSyncError(d.stderr, "kaikid", "clock", syncErr)
 	}
 	d.syncThemeAnimations(ctx, resolved)
+	d.wantWallpaperCopies()
 	d.publishEvent(protocol.TopicTheme, "switched", themeWaybarPayload(resolved))
 }
 

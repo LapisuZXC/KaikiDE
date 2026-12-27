@@ -8,7 +8,6 @@ SettingsSection {
     id: tab
 
     sectionId: "sounds"
-    title: "Sounds"
     hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting"
         : "↑↓←→/hjkl move · Enter pick or switch · P play · R reset this setting"
 

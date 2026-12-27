@@ -146,6 +146,8 @@ func (d *telegramDesk) Exec(_ context.Context, cmd string) error {
 	return nil
 }
 
+func (*telegramDesk) Monitors(context.Context) ([]hypripc.Monitor, error) { return nil, nil }
+
 func (d *telegramDesk) ExecOn(_ context.Context, cmd, workspace string) error {
 	d.started = append(d.started, cmd+" @ "+workspace)
 	return nil

@@ -40,8 +40,10 @@ type daemonRuntime struct {
 	srv       *ipc.Server
 	themeSvc  *theme.Service
 	assetsSvc *assets.Service
-	animSvc   *anim.Service
-	calSvc    *calendar.Service
+	// wallpaperCopyCh asks for copies of new wallpapers; it holds one request.
+	wallpaperCopyCh chan struct{}
+	animSvc         *anim.Service
+	calSvc          *calendar.Service
 	// calSettingsProblem is the calendar.json problem last logged.
 	calSettingsProblem string
 	menuSvc            *menu.Service
@@ -199,6 +201,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runDeviceWatch,
 		d.runPowerWatch,
 		d.runWineDPI,
+		d.runWallpaperCopies,
 		d.runMetrics,
 		d.runTraceExport,
 	} {
@@ -220,18 +223,24 @@ func shutdownDaemonServer(srv *ipc.Server, serveErrCh <-chan error, stderr io.Wr
 	return 0
 }
 
+// buildThemedOverlay starts the clock with the defaults of the theme in use.
+func buildThemedOverlay(themeSvc *theme.Service) *overlay.Manager {
+	mgr := buildOverlayManager()
+	if id, err := themeSvc.CurrentID(); err == nil {
+		if resolved, loadErr := themeSvc.Load(id); loadErr == nil {
+			applyThemeClockDefaults(mgr, resolved)
+		}
+	}
+	return mgr
+}
+
 func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer) *daemonRuntime {
 	var calNotifier calendar.Notifier
 	if dbusClient != nil {
 		calNotifier = dbusCalendarNotifier{client: dbusClient}
 	}
 	themeSvc := buildThemeService()
-	overlayMgr := buildOverlayManager()
-	if id, err := themeSvc.CurrentID(); err == nil {
-		if resolved, loadErr := themeSvc.Load(id); loadErr == nil {
-			applyThemeClockDefaults(overlayMgr, resolved)
-		}
-	}
+	overlayMgr := buildThemedOverlay(themeSvc)
 	hyprClient, _, _ := connectHyprFromEnv()
 	var hyprMenu menu.HyprClient
 	var appsSvc *apps.Service
@@ -240,21 +249,22 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		appsSvc = apps.New(hyprClient)
 	}
 	d := &daemonRuntime{
-		srv:          ipc.NewServer(sockPath),
-		themeSvc:     themeSvc,
-		assetsSvc:    buildAssetsService(),
-		animSvc:      buildAnimService(),
-		calSvc:       buildCalendarService(calNotifier),
-		menuSvc:      menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu, BindPlaces: readBindPlaces}),
-		appsSvc:      appsSvc,
-		langSvc:      newLangService(hyprClient, dbusClient),
-		overlayMgr:   overlayMgr,
-		dbusClient:   dbusClient,
-		stderr:       stderr,
-		startedAt:    time.Now(),
-		pomoWakeCh:   make(chan struct{}, 1),
-		watchResetCh: make(chan struct{}, 1),
-		notifySaveCh: make(chan struct{}, 1),
+		srv:             ipc.NewServer(sockPath),
+		themeSvc:        themeSvc,
+		wallpaperCopyCh: make(chan struct{}, 1),
+		assetsSvc:       buildAssetsService(),
+		animSvc:         buildAnimService(),
+		calSvc:          buildCalendarService(calNotifier),
+		menuSvc:         menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu, BindPlaces: readBindPlaces}),
+		appsSvc:         appsSvc,
+		langSvc:         newLangService(hyprClient, dbusClient),
+		overlayMgr:      overlayMgr,
+		dbusClient:      dbusClient,
+		stderr:          stderr,
+		startedAt:       time.Now(),
+		pomoWakeCh:      make(chan struct{}, 1),
+		watchResetCh:    make(chan struct{}, 1),
+		notifySaveCh:    make(chan struct{}, 1),
 	}
 	// kaikid is the notification daemon (ADR-0010): runNotifyServer takes the
 	// bus name and plugs the server into the relay.

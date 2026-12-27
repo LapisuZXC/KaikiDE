@@ -8,7 +8,6 @@ SettingsSection {
     id: tab
 
     sectionId: "desktop"
-    title: "Desktop"
     entryItem: styleChoice
     listOpen: look.pickerOpen
     hint: look.pickerOpen ? "↑↓/jk move · Home/End jump · Enter pick"

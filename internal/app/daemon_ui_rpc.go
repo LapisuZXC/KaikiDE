@@ -148,6 +148,7 @@ func (d *daemonRuntime) rpcThemeWallpaper(ctx context.Context, raw json.RawMessa
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
+	d.wantWallpaperCopies()
 	d.publishEvent(protocol.TopicTheme, "wallpaper", res)
 	return res, nil
 }
@@ -164,6 +165,7 @@ func (d *daemonRuntime) rpcThemeSetWallpaper(ctx context.Context, raw json.RawMe
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
+	d.wantWallpaperCopies()
 	d.publishEvent(protocol.TopicTheme, "wallpaper", res)
 	return res, nil
 }
@@ -207,6 +209,7 @@ func (d *daemonRuntime) rpcAssetsImport(_ context.Context, raw json.RawMessage) 
 	opts := assets.ImportOptions{MinWidth: p.MinWidth, MinHeight: p.MinHeight}
 	res := assetsImportResult{ThemeID: themeID, Imported: []assets.WallpaperEntry{}}
 	var firstErr error
+	defer d.wantWallpaperCopies()
 	for _, src := range p.Paths {
 		entry, err := d.assetsSvc.ImportWallpaper(themeID, src, opts)
 		if err != nil {

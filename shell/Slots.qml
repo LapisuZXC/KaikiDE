@@ -10,12 +10,12 @@ QtObject {
     required property var kaiki
     readonly property PartsCatalog catalog: PartsCatalog {}
 
-    // Every section in the order of the hub's column, as { id, source, part }.
+    // Every section in the order of the hub's column, as { id, title, source, part }.
     // The list never changes, so a switch rebuilds no section but its own.
     readonly property var sections: {
         var out = [];
         catalog.parts.forEach(function(p) {
-            p.sections.forEach(function(s) { out.push({ id: s.id, source: s.source, part: p.id }); });
+            p.sections.forEach(function(s) { out.push({ id: s.id, title: s.title, source: s.source, part: p.id }); });
         });
         return out;
     }

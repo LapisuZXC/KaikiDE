@@ -23,6 +23,9 @@ type Service struct {
 // New creates a Service with safe defaults for unset paths.
 func New(deps Deps) *Service {
 	deps.ProcDir = fallbackStr(deps.ProcDir, "/proc")
+	if deps.WallpaperCopiesMax == 0 {
+		deps.WallpaperCopiesMax = copiesMaxBytes
+	}
 	if deps.LookPath == nil {
 		deps.LookPath = exec.LookPath
 	}

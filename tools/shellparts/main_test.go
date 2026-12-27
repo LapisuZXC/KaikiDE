@@ -39,6 +39,9 @@ func TestEverySlotOfTheRegistryHasItsFile(t *testing.T) {
 		}
 		for _, section := range p.Sections {
 			listed[section.Source] = true
+			if section.Title == "" {
+				t.Errorf("section %s has no title for the hub's column", section.ID)
+			}
 			raw, err := os.ReadFile(filepath.Join(shellDir, section.Source))
 			if err != nil {
 				t.Errorf("section %s: %v", section.ID, err)

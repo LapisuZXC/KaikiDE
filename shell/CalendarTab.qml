@@ -7,7 +7,6 @@ SettingsSection {
     id: tab
 
     sectionId: "calendar"
-    title: "Calendar"
     hint: onNumber ? "↑↓/jk move · ←→/hl change · Shift step faster · R reset this setting" : "↑↓←→/hjkl move · Enter pick"
 
     // v1/calendar.settings; null until kaikid answered, and again after a
