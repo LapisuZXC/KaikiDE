@@ -56,10 +56,13 @@ type ImportReport struct {
 	DryRun      bool   `json:"dry_run"`
 	Overwritten bool   `json:"overwritten"`
 	BackupPath  string `json:"backup_path,omitempty"`
-	Wallpapers  int    `json:"wallpapers"`
-	Logos       int    `json:"logos"`
-	Fonts       int    `json:"fonts"`
-	Cursors     int    `json:"cursors"`
+	// Kept is set when the same theme was installed already: its file stays and
+	// only the bundle's wallpapers, logos, fonts and cursors are added.
+	Kept       bool `json:"kept,omitempty"`
+	Wallpapers int  `json:"wallpapers"`
+	Logos      int  `json:"logos"`
+	Fonts      int  `json:"fonts"`
+	Cursors    int  `json:"cursors"`
 	// Pack is set for a wallpaper pack, which adds wallpapers to ThemeID.
 	Pack bool `json:"pack,omitempty"`
 	// DefaultWallpaper is the pack wallpaper now selected for ThemeID, if any.
