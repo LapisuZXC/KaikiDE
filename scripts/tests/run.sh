@@ -130,7 +130,7 @@ git -C "$co" checkout -q -- scripts/version.sh
 
 out="$(upd --yes)"
 expect "--yes pulls" "$(git -C "$up" rev-parse HEAD)" "$(git -C "$co" rev-parse HEAD)"
-expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --skip-user-packages --yes" "$(sed -n 1p "$UPDATE_LOG")"
+expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --skip-wine --skip-user-packages --yes" "$(sed -n 1p "$UPDATE_LOG")"
 expect "the active theme is regenerated" "kaiki theme switch" "$(sed -n 2p "$UPDATE_LOG")"
 expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$out"
 
@@ -189,7 +189,7 @@ if [[ -f /etc/arch-release ]]; then
 
     # makepkg hands --needed to pacman -U, which then skips a package of the same
     # version: a rebuild of an edited checkout would never be installed.
-    out="$(inst --yes --skip-user-packages --skip-theme-repos --skip-hyprimate)"
+    out="$(inst --yes --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
     expect_match "the built package is installed whatever its version" 'makepkg -si --noconfirm\)' "$out"
     expect_match "build tools that are there are not reinstalled" 'pacman -S --needed --noconfirm base-devel' "$out"
 
@@ -204,11 +204,11 @@ if [[ -f /etc/arch-release ]]; then
 
     expect "--skip-aur leaves the AUR names out" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|" "$(lines 'pacman -S|paru -S' "$(inst --only-packages --skip-aur)")"
 
-    out="$(inst --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate)"
-    expect "a full install reads the default lists too" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|[dry-run] paru -S --needed mcomix yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
+    out="$(inst --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate --skip-wine)"
+    expect "a full install reads the default lists too" "[dry-run] sudo pacman -S --needed ripgrep fcitx5-im|[dry-run] paru -S --needed mcomix yay-thing|" "$(lines '^\[dry-run\].*(pacman|paru) -S' "$out")"
     expect_match "and goes on to deploy" 'stub kaiki deploy apply --profile=base --dry-run' "$out"
 
-    expect "--skip-user-packages leaves the lists alone (update.sh)" "" "$(lines 'pacman -S|paru -S|installing the packages' "$(inst --skip-user-packages --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate)")"
+    expect "--skip-user-packages leaves the lists alone (update.sh)" "" "$(lines '^\[dry-run\].*(pacman|paru) -S|installing the packages' "$(inst --skip-user-packages --skip-pkg --skip-theme-repos --skip-shell --skip-autostart --skip-hyprimate --skip-wine)")"
 
     printf 'fd\n' >"$tmp/mine.lst"
     out="$(inst --only-packages "$tmp/mine.lst")"
@@ -220,11 +220,38 @@ if [[ -f /etc/arch-release ]]; then
     expect "XDG_CONFIG_HOME is honoured" "[dry-run] paru -S --needed yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
 
     # --yes answers questions about packages, never about rc files (ADR-0008).
-    deploy_line() { lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate "$@")"; }
+    deploy_line() { lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine "$@")"; }
     expect "--yes leaves bash and TTY1 autostart alone" "stub kaiki deploy apply --profile=base --yes --dry-run|" "$(deploy_line --yes)"
     expect "--yes with --with-shell sets up bash only" "stub kaiki deploy apply --profile=base --with-shell --yes --dry-run|" "$(deploy_line --yes --with-shell)"
     expect "--yes with --with-autostart sets up autostart only" "stub kaiki deploy apply --profile=base --with-autostart --yes --dry-run|" "$(deploy_line --yes --with-autostart)"
-    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate)"
+    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
+
+    # Wine is an extra: on by default, declined with a flag, and never in the way
+    # of the install. The last cases run for real, with sudo stubbed too.
+    wine_pkgs="wine wine-mono wine-gecko winetricks gamescope"
+    wine_step() { lines ' wine setup|-S .*winetricks' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-shell --skip-autostart "$@")"; }
+    expect "--yes installs Wine and sets it up" "[dry-run] sudo pacman -S --needed --noconfirm $wine_pkgs|[dry-run] $istubs/kaiki wine setup|" "$(wine_step --yes)"
+    cp "$istubs/pacman" "$tmp/pacman-stub"
+    printf '#!/usr/bin/env bash\n[[ "$1" != -Sp ]] || printf "ntsync-autoload\\nmkinitcpio\\nlinux\\nwine\\n"\n' >"$istubs/pacman"
+    out="$(inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --with-wine)"
+    expect "Wine that would bring a kernel is not installed" "" "$(lines '^\[dry-run\].*(pacman|wine setup)' "$out")"
+    expect_match "and the reason is given" 'Wine skipped: your kernel' "$out"
+    mv "$tmp/pacman-stub" "$istubs/pacman"
+    expect "--skip-wine leaves it out" "" "$(lines '^\[dry-run\]' "$(wine_step --yes --skip-wine)")"
+    expect_match "--skip-wine says how to get it later" 'sudo pacman -S --needed wine .* && kaiki wine setup' "$(inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
+
+    printf '#!/usr/bin/env bash\necho "stub sudo $*"\n[[ ! -e "%s/sudo-fails" ]]\n' "$tmp" >"$istubs/sudo"
+    printf '#!/usr/bin/env bash\n' >"$istubs/fc-cache"
+    printf '#!/usr/bin/env bash\necho "stub kaiki $*"\n[[ "$1" != wine || ! -e "%s/wine-fails" ]]\n' "$tmp" >"$istubs/kaiki"
+    chmod +x "$istubs/sudo" "$istubs/fc-cache"
+    wine_real() { env -u XDG_CONFIG_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate 2>&1; echo "exit $?"; }
+    expect "Wine is installed, then set up" "stub sudo pacman -S --needed --noconfirm $wine_pkgs|stub kaiki wine setup|exit 0|" "$(lines 'sudo pacman|kaiki wine setup$|^exit' "$(wine_real)")"
+    touch "$tmp/sudo-fails"
+    out="$(wine_real)"
+    expect "without its packages Wine is not set up" "" "$(lines 'stub kaiki wine' "$out")"
+    expect_match "a failed Wine download does not fail the install" 'retry later with: sudo pacman .* && kaiki wine setup.*exit 0' "$out"
+    rm "$tmp/sudo-fails"; touch "$tmp/wine-fails"
+    expect_match "nor does a failed setup" 'retry later with: .*kaiki wine setup.*exit 0' "$(wine_real)"
 
     expect_match "--help names the default lists" 'kaiki/pkg_user\.lst' "$("$SCRIPTS/install.sh" --help)"
 else

@@ -37,7 +37,7 @@ cd KaikiDE
 ./scripts/install.sh             # install; optional steps are asked first
 ```
 
-`sudo` is used only for `pacman`; everything else stays in your home directory. The installer asks before setting up your shell, starting Hyprland on TTY1 login and building `hyprimate` (about 130 MB, several minutes). With `--yes` it asks nothing and leaves your shell and TTY1 login alone unless you add `--with-shell` and `--with-autostart`. Details: [`docs/deploy.md`](docs/deploy.md).
+`sudo` is used only for `pacman`; everything else stays in your home directory. The installer asks before setting up your shell, starting Hyprland on TTY1 login building `hyprimate` (about 130 MB, several minutes) and installing Wine for Windows programs (up to 360 MB; `--skip-wine` leaves it out). With `--yes` it asks nothing and leaves your shell and TTY1 login alone unless you add `--with-shell` and `--with-autostart`. Details: [`docs/deploy.md`](docs/deploy.md).
 
 Then log in on TTY1 (with autostart) or run `uwsm start hyprland-uwsm.desktop`. `SUPER + /` lists every keybind (edit them in `~/.config/hypr/keybinds/`), and `kaiki help` every command.
 

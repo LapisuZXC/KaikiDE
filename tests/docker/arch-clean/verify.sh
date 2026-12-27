@@ -383,7 +383,7 @@ if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
     export XDG_CACHE_HOME="$CASE_D/.cache"
     export XDG_STATE_HOME="$CASE_D/.local/state"
     # Run the real installer wiring (flags, build, anim apply, no-session message), not just the builder.
-    install_out="$("$SRC_COPY/scripts/install.sh" --skip-pkg --yes --with-hyprimate 2>&1)"
+    install_out="$("$SRC_COPY/scripts/install.sh" --skip-pkg --yes --skip-wine --with-hyprimate 2>&1)"
     echo "$install_out" | tail -n 5
     grep -q 'activate at your next Hyprland login' <<<"$install_out"
     test -f "$XDG_CACHE_HOME/kaiki/animations.lua"
@@ -402,9 +402,48 @@ if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then
     export XDG_DATA_HOME="$CASE_E/.local/share"
     export XDG_CACHE_HOME="$CASE_E/.cache"
     export XDG_STATE_HOME="$CASE_E/.local/state"
-    fail_out="$("$SRC_COPY/scripts/install.sh" --skip-pkg --yes --with-hyprimate 2>&1)"
+    fail_out="$("$SRC_COPY/scripts/install.sh" --skip-pkg --yes --skip-wine --with-hyprimate 2>&1)"
     grep -q 'retry later with: kaiki anim build-hyprimate' <<<"$fail_out"
     test ! -e "$XDG_DATA_HOME/kaiki/hyprimate/hyprimate.so"
+fi
+
+# Wine downloads ~360 MB here, so it is opt-in too (KAIKI_DOCKER_WINE=1).
+if [[ "${KAIKI_DOCKER_WINE:-0}" == "1" ]]; then
+    echo "==> [extra] Case I: Wine by default, and a ~/.wine that was there before"
+    CASE_I="/tmp/case-i"
+    rm -rf "$CASE_I"
+    mkdir -p "$CASE_I"
+    export HOME="$CASE_I"
+    export XDG_CONFIG_HOME="$CASE_I/.config"
+    export XDG_DATA_HOME="$CASE_I/.local/share"
+    export XDG_CACHE_HOME="$CASE_I/.cache"
+    export XDG_STATE_HOME="$CASE_I/.local/state"
+    not_installed() { if pacman -Qq "$1" 2>/dev/null; then echo "$1 got installed" >&2; exit 1; fi; }
+    wine_install() { "$SRC_COPY/scripts/install.sh" --skip-pkg --yes --skip-hyprimate --skip-theme-repos 2>&1; }
+    # The image is a few days older than the mirrors, which drop old packages.
+    sudo pacman -Syu --noconfirm >/dev/null
+    # No kernel here, like a machine with one that Arch does not build: Wine must
+    # not bring one.
+    skip_out="$(wine_install)"
+    grep -q 'Wine skipped: your kernel' <<<"$skip_out"
+    not_installed wine
+    not_installed linux
+    # A stand-in for Arch's kernel, so that the rest can run without one.
+    mkdir -p "$CASE_I/ntsync"
+    printf 'pkgname=fake-ntsync\npkgver=1\npkgrel=1\narch=(any)\nprovides=(NTSYNC-MODULE)\npackage() { :; }\n' >"$CASE_I/ntsync/PKGBUILD"
+    (cd "$CASE_I/ntsync" && makepkg -si --noconfirm >/dev/null 2>&1)
+    wine_install | tail -n 8
+    not_installed linux
+    kaiki wine status
+    kaiki wine --json status | grep -q '"state": "ready"'
+    kaiki wine --json status | grep -q '"driver": "wayland,x11"'
+    # Without KaikiDE's mark it is a prefix of the user's.
+    rm "$HOME/.wine/kaiki.json"
+    wine_sum() { (cd "$HOME/.wine" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum); }
+    before="$(wine_sum)"
+    wine_install >/dev/null
+    test "$before" == "$(wine_sum)"
+    kaiki wine --json status | grep -q '"state": "foreign"'
 fi
 
 if [[ "${KAIKI_DOCKER_HYPRIMATE:-0}" == "1" ]]; then

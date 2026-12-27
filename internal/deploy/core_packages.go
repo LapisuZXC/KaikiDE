@@ -13,5 +13,6 @@ func corePackages() []string {
 		"noto-fonts-cjk", "sddm", "qt6-imageformats", "networkmanager", "bibata-cursor-theme", "cmake",
 		"tmux", "fastfetch", "zathura", "swayimg", "mpv", "fuzzel",
 		"pavucontrol", "sound-theme-freedesktop", "pipewire", "upower", "mission-center",
+		"wine", "wine-mono", "wine-gecko", "winetricks", "gamescope",
 	}
 }

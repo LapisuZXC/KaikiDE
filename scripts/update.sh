@@ -3,7 +3,7 @@
 # reinstalls the package, redeploys and regenerates the active theme.
 #
 # It reuses install.sh, with the choices made at install time kept: the shell,
-# login autostart and hyprimate steps are skipped (rerun install.sh to change
+# login autostart, hyprimate and Wine steps are skipped (rerun install.sh to change
 # them), and deploy still writes starter configs only where you have none.
 set -euo pipefail
 
@@ -115,7 +115,7 @@ main() {
 
     # An update rebuilds KaikiDE; the extra packages of ~/.config/kaiki are
     # installed by install.sh on request (--only-packages), not on every update.
-    local install_args=(--skip-shell --skip-autostart --skip-hyprimate --skip-user-packages)
+    local install_args=(--skip-shell --skip-autostart --skip-hyprimate --skip-wine --skip-user-packages)
     if [[ "$yes" -eq 1 ]]; then
         install_args+=(--yes)
     fi

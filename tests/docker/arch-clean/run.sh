@@ -10,4 +10,5 @@ docker run --rm \
     -v "$REPO_ROOT:/src:ro" \
     -v "${KAIKI_DOCKER_PKGCACHE:-kaiki-arch-pkgcache}:/var/cache/pacman/pkg" \
     -e KAIKI_DOCKER_HYPRIMATE="${KAIKI_DOCKER_HYPRIMATE:-0}" \
+    -e KAIKI_DOCKER_WINE="${KAIKI_DOCKER_WINE:-0}" \
     "$IMAGE_TAG" /src/tests/docker/arch-clean/verify.sh
