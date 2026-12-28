@@ -126,6 +126,25 @@ func TestLangOrder(t *testing.T) {
 	}
 	run(2, "order", "--dry-run")
 
+	// A key of a newer KaikiDE outlives an edit and a reset.
+	if err := os.WriteFile(file, []byte(`{"order":["xkb:us"],"future":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"order", "xkb:ru", "xkb:us"}, {"order", "reset"}} {
+		run(0, args...)
+		if raw, err := os.ReadFile(filepath.Clean(file)); err != nil || !strings.Contains(string(raw), `"future"`) {
+			t.Errorf("after %v lang.json = (%s, %v), want the unknown key kept", args, raw, err)
+		}
+	}
+	if got := run(0, "order"); !strings.Contains(got, "Hyprland's layouts") {
+		t.Errorf("order after a reset = %q", got)
+	}
+	// Setting an order is also the way out of a file that does not parse.
+	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "order", "xkb:ru", "xkb:us")
+
 	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}

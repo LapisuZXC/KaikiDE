@@ -28,6 +28,52 @@ func Merge(raw, known, after []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// Marshal encodes next for a settings file that holds raw now, and keeps the
+// keys of raw that Known lacks. Known is what this version reads from the file;
+// a retired key it should drop on the next write belongs there too. Raw that
+// Known cannot read is an error: nothing says what would be lost.
+func Marshal[Known any](raw []byte, next any) ([]byte, error) {
+	known, err := reencode[Known](raw)
+	if err != nil {
+		return nil, err
+	}
+	after, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal settings: %w", err)
+	}
+	out, err := Merge(raw, known, after)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+// HasUnknown says whether raw holds a key Known lacks, so that removing the
+// file would lose it.
+func HasUnknown[Known any](raw []byte) bool {
+	known, err := reencode[Known](raw)
+	if err != nil {
+		return false
+	}
+	_, kept := merge(raw, known, []byte("{}"))
+	return kept
+}
+
+// reencode returns the part of raw that Known reads.
+func reencode[Known any](raw []byte) ([]byte, error) {
+	var known Known
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &known); err != nil {
+			return nil, fmt.Errorf("parse settings: %w", err)
+		}
+	}
+	out, err := json.Marshal(known)
+	if err != nil {
+		return nil, fmt.Errorf("marshal settings: %w", err)
+	}
+	return out, nil
+}
+
 // merge puts the unknown keys of raw into after, and says whether there were any.
 func merge(raw, known, after []byte) (out []byte, kept bool) {
 	was, knew, now := object(raw), object(known), object(after)

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 // ErrInvalidUI reports a look value outside what KaikiDE accepts: a radius out
@@ -165,11 +167,15 @@ func (s *Service) saveUIStore(st uiOverrideStore) error {
 	if s.deps.UIFile == "" {
 		return nil
 	}
-	raw, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal ui store: %w", err)
+	was, err := os.ReadFile(filepath.Clean(s.deps.UIFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read ui store: %w", err)
 	}
-	return writeFileAtomic(s.deps.UIFile, append(raw, '\n'))
+	raw, err := jsonkeep.Marshal[uiOverrideStore](was, st)
+	if err != nil {
+		return fmt.Errorf("ui store: %w", err)
+	}
+	return writeFileAtomic(s.deps.UIFile, raw)
 }
 
 // lockUIStore holds the one lock every writer of ui.json takes for its
