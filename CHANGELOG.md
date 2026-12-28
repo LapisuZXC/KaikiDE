@@ -20,6 +20,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The order of input languages can be set:** `kaiki lang order xkb:ru xkb:us im:mozc` is the order of `SHIFT + ALT`, the bar's button and its menu. `kaiki lang order reset` goes back to the order of `kb_layout`.
 - **Yomi and Shiro have no delete button in the theme panel,** as before 0.5.0; `kaiki theme delete` still removes them. The button on the active theme's row is readable again.
 - **A fullscreen window is left in peace.** Popups wait in the notification hub while one is in view, with their sound and the unread count; critical ones still show. `Show over fullscreen windows` in the settings hub, or `kaiki notify settings --popup-fullscreen=true`, brings them back. The screen no longer locks or turns off over a fullscreen video or game; a maximized window does not count.
+- **Plugins switched at the same moment are all remembered,** and the button of a plugin turned off while `kaikid` starts no longer returns to the bar.
 
 ## 0.5.0
 
