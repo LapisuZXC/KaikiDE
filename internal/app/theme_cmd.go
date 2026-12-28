@@ -55,7 +55,7 @@ func buildThemeService() *theme.Service {
 		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
 		LoginDir:       buildLoginService().ActiveDataDir,
 		Hypr:           hypr,
-		Runner:         execRunner{},
+		Runner:         limitedRunner{limit: themeProgramLimit, grace: programOutputGrace},
 		Signaler:       osSignaler{},
 		Kitty:          kittySocketBroadcaster{},
 	})
