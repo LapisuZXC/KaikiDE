@@ -16,7 +16,7 @@ A panel is built from these, and takes colours, fonts, corners and durations fro
 Rules for a panel:
 
 - Everything the mouse can do, the keyboard can too, and the status line names the keys.
-- What cannot be undone is asked first, and `Esc` takes the question back before it closes the panel. The rest of a double click, or a key held down, is no answer.
+- What cannot be undone is asked first (all but a single clipboard entry), and `Esc` takes the question back before it closes the panel. The rest of a double click, or a key held down, is no answer.
 - A failure is said on the status line. A panel never closes as if it had worked.
 
 ## Keys
