@@ -57,11 +57,13 @@ func (d *daemonRuntime) newSoundService() *sound.Service {
 // broken is reported and keeps its default, so one typo does not undo the
 // other settings.
 func (d *daemonRuntime) reloadSoundSettings() {
+	d.soundLoad.Lock()
 	settings, err := loadSoundSettings()
+	d.soundSvc.SetSettings(settings)
+	d.soundLoad.Unlock()
 	if err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: sound settings: %v; using the defaults for what is broken\n", err)
 	}
-	d.soundSvc.SetSettings(settings)
 	problem := ""
 	if err != nil {
 		problem = err.Error()
@@ -70,6 +72,19 @@ func (d *daemonRuntime) reloadSoundSettings() {
 	d.soundNews.problem = problem
 	d.soundNews.mu.Unlock()
 	d.announceSoundStatus()
+}
+
+// changeSoundSettings writes one change and puts it in force. The watcher would
+// pick the file up too; the reply should already show the new state.
+func (d *daemonRuntime) changeSoundSettings(ch sound.Change) error {
+	d.soundLoad.Lock()
+	defer d.soundLoad.Unlock()
+	settings, _, err := editSoundSettings(ch, false)
+	if err != nil {
+		return err
+	}
+	d.soundSvc.SetSettings(settings)
+	return nil
 }
 
 // soundNews is what kaikid tells its clients about the sound settings beside
@@ -146,7 +161,7 @@ func (d *daemonRuntime) registerSoundHandlers() {
 		if rpcErr := decodeRequiredParams(raw, &ch); rpcErr != nil {
 			return nil, rpcErr
 		}
-		settings, _, err := editSoundSettings(ch, false)
+		err := d.changeSoundSettings(ch)
 		switch {
 		case err == nil:
 		case isBadSoundChange(err):
@@ -158,9 +173,6 @@ func (d *daemonRuntime) registerSoundHandlers() {
 		default:
 			return nil, mapDomainRPCError(err)
 		}
-		// The watcher would pick the file up too; the reply should already
-		// show the new state.
-		d.soundSvc.SetSettings(settings)
 		d.announceSoundStatus()
 		return d.soundStatus(), nil
 	})

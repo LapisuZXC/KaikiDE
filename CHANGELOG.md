@@ -8,6 +8,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Sound settings changed at the same moment are all kept,** also when several commands and the settings hub write at once.
 - **The settings files keep keys KaikiDE does not know,** such as those of a newer version: `desktop.json`, `sounds.json`, `anim.json`, `overlay.json`, `fonts.json`, `ui.json` and `lang.json`.
 - **`kaiki theme delete` backs up wallpapers in folders too.** It used to remove the folders you had made among a theme's wallpapers without a backup or a word. `--dry-run` and the report count them now.
+- **A sound setting changed right after login no longer jumps back** for a moment to its old value.
 - **Wipe in the clipboard panel asks for a second click,** and `Esc` takes it back. One click used to clear the whole history.
 - **`kaiki theme wallpaper` without `next` or `prev` shows the current wallpaper.** It used to switch to the next one.
 - **`kaiki notify dnd` in a terminal shows whether Do Not Disturb is on.** From a bar or a keybind it switches, as before.

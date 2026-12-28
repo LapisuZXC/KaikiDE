@@ -52,23 +52,26 @@ type daemonRuntime struct {
 	overlayMgr         *overlay.Manager
 	notifySvc          *notify.Service
 	soundSvc           *sound.Service
-	soundNews          soundNews
-	hardware           Hardware
-	deviceGate         *sound.DeviceGate
-	notifyBus          notifyBusRelay
-	notifySaveCh       chan struct{}
-	system             systemWatch
-	notifyBarMu        sync.Mutex
-	notifyLastBar      notify.BarStatus
-	dbusClient         *dbus.Client
-	stderr             io.Writer
-	startedAt          time.Time
-	metrics            *daemonMetrics // nil unless monitored
-	parts              *daemonParts
-	themeMu            sync.Mutex
-	assetsMu           sync.Mutex
-	animMu             sync.Mutex
-	desktopMu          sync.Mutex
+	// soundLoad is held from reading the sound settings to putting them in
+	// force, so an older read never replaces a newer one.
+	soundLoad     sync.Mutex
+	soundNews     soundNews
+	hardware      Hardware
+	deviceGate    *sound.DeviceGate
+	notifyBus     notifyBusRelay
+	notifySaveCh  chan struct{}
+	system        systemWatch
+	notifyBarMu   sync.Mutex
+	notifyLastBar notify.BarStatus
+	dbusClient    *dbus.Client
+	stderr        io.Writer
+	startedAt     time.Time
+	metrics       *daemonMetrics // nil unless monitored
+	parts         *daemonParts
+	themeMu       sync.Mutex
+	assetsMu      sync.Mutex
+	animMu        sync.Mutex
+	desktopMu     sync.Mutex
 	// styleSent is the style the shell was last told, with the file it comes
 	// from. desktopMu guards it.
 	styleSent    string
