@@ -12,6 +12,8 @@ ColumnLayout {
     // Small pictures by the entry they show; "" for one that is on its way or
     // that kaikid cannot draw. The list asks only for the rows it creates.
     property var thumbs: ({})
+    // Wipe was clicked once and waits for the second click.
+    property bool confirmWipe: false
 
     spacing: 10
 
@@ -78,6 +80,25 @@ ColumnLayout {
         });
     }
 
+    // As in the theme panel: the rest of a double click falls into this pause
+    // and is not taken for the second click.
+    Timer {
+        id: wipePause
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+
+    function askWipe() {
+        if (!kaiki) return;
+        if (!panel.confirmWipe) {
+            panel.confirmWipe = true;
+        } else if (!wipePause.running) {
+            panel.confirmWipe = false;
+            kaiki.call("v1/clip.wipe", null, function() { panel.loadClip(); });
+            return;
+        }
+        wipePause.restart();
+    }
+
     onKaikiChanged: {
         if (kaiki) loadClip();
     }
@@ -112,26 +133,35 @@ ColumnLayout {
                 border.width: 1
                 border.color: searchField.activeFocus ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
             }
-            onTextChanged: panel.applyFilter()
+            onTextChanged: {
+                panel.confirmWipe = false;
+                panel.applyFilter();
+            }
+            // The window closes on an Escape shortcut, which wins over a key
+            // handler: the open question claims the key first.
+            Keys.onShortcutOverride: function(ev) { ev.accepted = ev.key === Qt.Key_Escape && panel.confirmWipe; }
             Keys.onUpPressed: function(ev) { panel.moveSelection(-1); ev.accepted = true; }
             Keys.onDownPressed: function(ev) { panel.moveSelection(1); ev.accepted = true; }
             Keys.onReturnPressed: function(ev) { panel.copySelected(); ev.accepted = true; }
             Keys.onEnterPressed: function(ev) { panel.copySelected(); ev.accepted = true; }
-            Keys.onEscapePressed: function(ev) { if (panel.shellRoot) panel.shellRoot.activePanel = ""; ev.accepted = true; }
+            Keys.onEscapePressed: function(ev) {
+                if (panel.confirmWipe) panel.confirmWipe = false;
+                else if (panel.shellRoot) panel.shellRoot.activePanel = "";
+                ev.accepted = true;
+            }
         }
 
         Rectangle {
+            id: wipeButton
+            readonly property bool hot: wipeM.containsMouse || panel.confirmWipe
             width: 82; height: 34; radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-            color: wipeM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg2 : "#19191e")
+            color: wipeButton.hot ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg2 : "#19191e")
             Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
             border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-            Text { anchors.centerIn: parent; text: "Wipe"; color: wipeM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
+            Text { anchors.centerIn: parent; text: panel.confirmWipe ? "Wipe all?" : "Wipe"; color: wipeButton.hot ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
             MouseArea {
                 id: wipeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    if (!kaiki) return;
-                    kaiki.call("v1/clip.wipe", null, function() { panel.loadClip(); });
-                }
+                onClicked: panel.askWipe()
             }
         }
     }
