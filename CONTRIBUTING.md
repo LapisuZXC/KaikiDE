@@ -29,11 +29,16 @@ You need Go (the version is in `go.mod`), `make` and `git`. To run the desktop i
 
 ```sh
 make tools        # install the pinned golangci-lint, go-arch-lint and govulncheck
-make check smoke  # vet, lint, architecture lint, tests with -race, and a smoke test of the real binaries
+make check smoke  # vet, lint, architecture lint, QML lint, tests with -race, and a smoke test of the real binaries
 make help         # all targets
 ```
 
 `make check smoke` must pass before you open a pull request; CI runs the same command. Changes to installation or `deploy` should also pass the clean-Arch container check: `./tests/docker/arch-clean/run.sh`.
+
+`make qml-lint`, a part of `make check`, runs `qmllint` over the shell and the login theme. It fails on findings that `tools/qmlcheck/baseline.txt` does not list, such as a mistyped name.
+- It needs `qt6-declarative` and `quickshell`. Without them it says `SKIPPED`; the `arch-clean` check in CI always runs it.
+- The baseline holds what was there before the check and should only get shorter. After fixing a finding, run `make qml-baseline` and commit the result.
+- A new version of Qt can bring new findings. Fix them, or add them with `make qml-baseline` in a pull request of their own.
 
 **Do not test against your own home directory.** For anything that writes configuration, use `--dry-run`, or set `HOME` to an empty temporary directory.
 
