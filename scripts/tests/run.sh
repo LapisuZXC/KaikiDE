@@ -195,9 +195,12 @@ case "$1" in
   restart) echo "restart $2" >>"$S/log"; [[ -e "$S/restart-fails" ]] || echo enabled:active >"$S/$2" ;;
 esac'
 stub kaiki 'case "$*" in
-  "anim status") echo "Engine: x (requested=auto, fallback=$(cat "$S/anim"))" ;;
-  "anim rebuild-hyprimate") echo "rebuild-hyprimate" >>"$S/log"; echo false >"$S/anim" ;;
+  "anim status") echo "Engine: x (requested=$(cat "$S/engine"), fallback=$(cat "$S/anim"))" ;;
+  "anim rebuild-hyprimate") echo "rebuild-hyprimate" >>"$S/log"; echo false >"$S/anim"
+    echo "{\"abi_hash\": \"$(cat "$S/hypr-installed")\"}" >"$S/share/kaiki/hyprimate/abi.json" ;;
 esac'
+stub Hyprland '[[ "$*" == --version ]] && echo "Version ABI string: $(cat "$S/hypr-installed")"'
+stub hyprctl '[[ "$*" == version && -s "$S/hypr-running" ]] && echo "Version ABI string: $(cat "$S/hypr-running")"'
 # Neither helper of the machine the tests run on may be reached.
 stub paru 'echo "paru $*" >>"$S/log"; echo ok >"$S/qs"'
 stub makepkg '. ./PKGBUILD
@@ -230,14 +233,15 @@ done
 repair_case() { # a new, healthy desktop
     rs="$(mktemp -d "$rp/state.XXXXXX")"
     echo ok >"$rs/qs"; echo up >"$rs/session"; echo false >"$rs/anim"
+    echo auto >"$rs/engine"; echo abc_hg_0.8 | tee "$rs/hypr-installed" >"$rs/hypr-running"
     echo quickshell >"$rs/owner"; echo 0.3.2-1 >"$rs/installed"; echo 0.3.2-1 >"$rs/repo"
     echo enabled:active | tee "$rs/kaikid.service" >"$rs/kaiki-shell.service"
     mkdir -p "$rs/share/kaiki/hyprimate"
-    echo '{}' >"$rs/share/kaiki/hyprimate/abi.json"
+    echo '{"abi_hash": "abc_hg_0.8"}' >"$rs/share/kaiki/hyprimate/abi.json"
 }
 rep() {
     REPAIR_STATE="$rs" HOME="$rs" XDG_DATA_HOME="$rs/share" PATH="$rstubs:$PATH" KAIKI_BUILD_ROOT="$rp/build" KAIKI_SETTLE=0 \
-        HYPRLAND_INSTANCE_SIGNATURE=x GIT_CONFIG_COUNT=2 \
+        GIT_CONFIG_COUNT=2 \
         GIT_CONFIG_KEY_0="url.$rp/git/packages/.insteadOf" GIT_CONFIG_VALUE_0=https://gitlab.archlinux.org/archlinux/packaging/packages/ \
         GIT_CONFIG_KEY_1="url.$rp/git/quickshell/.insteadOf" GIT_CONFIG_VALUE_1=https://git.outfoxxed.me/quickshell/ \
         "$SCRIPTS/repair.sh" "$@" </dev/null 2>&1
@@ -304,9 +308,19 @@ repair_case; echo down >"$rs/session"; echo enabled:inactive >"$rs/kaikid.servic
 expect "repair: outside a session services are not expected" 0 "$(rep_code --check)"
 
 repair_case; echo true >"$rs/anim"
-expect "repair: hyprimate behind Hyprland is rebuilt" 0 "$(rep_code --yes)"
+expect "repair: hyprimate that cannot be loaded is rebuilt" 0 "$(rep_code --yes)"
 expect "repair: by kaiki itself" "rebuild-hyprimate|" "$(rep_log)"
-repair_case; echo true >"$rs/anim"; mv "$rs/share" "$rs/elsewhere"
+# After an update the old Hyprland runs on, and hyprimate still fits that one.
+repair_case; echo abc_hg_0.9 >"$rs/hypr-installed"
+expect "repair: hyprimate behind the installed Hyprland is found before the next login" 10 "$(rep_code --check)"
+expect "repair: and rebuilt" 0 "$(rep_code --yes)"
+echo true >"$rs/anim"
+expect_match "repair: once rebuilt it waits for the new Hyprland" 'log out and in.*Nothing to repair' "$(rep --check | tr '\n' ' ')"
+: >"$rs/hypr-running"
+expect "repair: outside Hyprland that is checked as well" 0 "$(rep_code --check)"
+repair_case; echo abc_hg_0.9 >"$rs/hypr-installed"; echo native >"$rs/engine"
+expect "repair: with native animations chosen hyprimate is not missed" 0 "$(rep_code --check)"
+repair_case; echo abc_hg_0.9 >"$rs/hypr-installed"; mv "$rs/share" "$rs/elsewhere"
 expect "repair: hyprimate that was never built is a choice" 0 "$(rep_code --check)"
 
 # --- install.sh: package lists ---

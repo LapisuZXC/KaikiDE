@@ -21,7 +21,7 @@ Usage: ./scripts/repair.sh [options]
 Find and repair what a system update breaks in KaikiDE:
   quickshell   built against another Qt than the installed one: rebuilt
   services     kaikid or kaiki-shell is down: restarted
-  hyprimate    built against another Hyprland: rebuilt
+  hyprimate    built against another Hyprland than the installed one: rebuilt
 
 Options:
   --check      Only report (exit 0: nothing is broken, 10: something is)
@@ -231,13 +231,34 @@ fix_services() {
 }
 
 # --- hyprimate ---
+abi_string() { sed -n 's/^Version ABI string: *//p'; }
+
 check_hyprimate() {
+    local stamp status installed running
+    stamp="${XDG_DATA_HOME:-$HOME/.local/share}/kaiki/hyprimate/abi.json"
     # Without a stamp it was never built: native animations are then a choice.
-    if [[ ! -f "${XDG_DATA_HOME:-$HOME/.local/share}/kaiki/hyprimate/abi.json" || -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    if [[ ! -f "$stamp" ]] || ! command -v Hyprland >/dev/null; then
         return
     fi
-    if [[ "$(kaiki anim status 2>/dev/null || true)" == *"fallback=true"* ]]; then
-        echo "hyprimate does not fit the running Hyprland, native animations are used instead"
+    status="$(kaiki anim status 2>/dev/null || true)"
+    if [[ "$status" == *"requested=native"* ]]; then
+        return
+    fi
+    # Compared with the installed Hyprland, not the running one: after an update
+    # the old one runs on, and hyprimate would only fail at the next login.
+    installed="$(Hyprland --version 2>/dev/null | abi_string || true)"
+    if [[ -n "$installed" ]] && ! grep -qF "\"$installed\"" "$stamp"; then
+        echo "hyprimate was built for another Hyprland than the installed one; native animations replace it from the next login, if not already"
+        return
+    fi
+    running="$(hyprctl version 2>/dev/null | abi_string || true)"
+    if [[ -z "$running" ]]; then
+        return
+    fi
+    if [[ "$running" != "$installed" ]]; then
+        warn "Hyprland was updated: log out and in to run the new one"
+    elif [[ "$status" == *"fallback=true"* ]]; then
+        echo "hyprimate cannot be loaded, native animations are used instead"
     fi
 }
 

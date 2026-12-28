@@ -94,7 +94,7 @@ The script runs as one function called on its last line, because the pull may re
 |---|---|---|
 | `quickshell` | It was built against another Qt than the installed one (`qs --private-check-compat`), or a library it needs is gone | Rebuild and install it, restart `kaiki-shell` |
 | `services` | `kaikid` or `kaiki-shell` is enabled but down in a graphical session | Reset and restart it |
-| `hyprimate` | It was built once, and no longer fits the running Hyprland | `kaiki anim rebuild-hyprimate` |
+| `hyprimate` | It was built once, and no longer fits the installed Hyprland. This is seen right after the update, before the next login would show it | `kaiki anim rebuild-hyprimate` |
 
 How Quickshell is rebuilt:
 
