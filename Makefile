@@ -27,7 +27,11 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 QSB ?= /usr/lib/qt6/bin/qsb
 
-.PHONY: shaders shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
+QMLLINT   ?= /usr/lib/qt6/bin/qmllint
+QML_FILES := $(wildcard shell/*.qml packaging/sddm/kaiki/*.qml)
+QMLCHECK  := CGO_ENABLED=0 $(GO) run ./tools/qmlcheck -qmllint $(QMLLINT)
+
+.PHONY: shaders shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint qml-lint qml-baseline test monitor-test monitor measure test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -126,6 +130,14 @@ lint:
 arch-lint:
 	$(GO_ARCH_LINT) check
 
+## qml-lint: check the QML with qmllint against tools/qmlcheck/baseline.txt (QML_REQUIRE=1: fail without Quickshell)
+qml-lint:
+	$(QMLCHECK) $(if $(QML_REQUIRE),-require) $(QML_FILES)
+
+## qml-baseline: write the known QML findings anew, after fixing some
+qml-baseline:
+	$(QMLCHECK) -write $(QML_FILES)
+
 ## test: run unit tests with race detector (-race)
 test:
 	$(TEST_RUNNER) -race $(TEST_FLAGS) ./...
@@ -161,8 +173,8 @@ script-test:
 	./scripts/tests/run.sh
 	./scripts/check-changelog.sh
 
-## check: run full pre-commit checks (vet, lint, arch-lint, test, monitor-test, script-test)
-check: vet lint arch-lint test monitor-test script-test
+## check: run full pre-commit checks (vet, lint, arch-lint, qml-lint, test, monitor-test, script-test)
+check: vet lint arch-lint qml-lint test monitor-test script-test
 
 # Install tool of pinned version matching current Go toolchain.
 define ensure
