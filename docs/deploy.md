@@ -86,6 +86,25 @@ A run that stops after the pull (a failed build, no network, a declined question
 
 The script runs as one function called on its last line, because the pull may rewrite the script while bash is reading it. It warns when another `kaiki` (a `make install` copy in `~/.local/bin`) comes before `/usr/bin/kaiki` in `PATH`.
 
+## Repair
+
+`scripts/repair.sh` finds and repairs what a system update breaks. It reports every check, asks, repairs, and checks again; `--check` only reports (exit 10 when something is broken) and `--dry-run` shows the plan. It is a script, not a `kaiki` command, because it must work when the rest does not, and because it installs a package.
+
+| Check | What is wrong | Repair |
+|---|---|---|
+| `quickshell` | It was built against another Qt than the installed one (`qs --private-check-compat`), or a library it needs is gone | Rebuild and install it, restart `kaiki-shell` |
+| `services` | `kaikid` or `kaiki-shell` is enabled but down in a graphical session | Reset and restart it |
+| `hyprimate` | It was built once, and no longer fits the running Hyprland | `kaiki anim rebuild-hyprimate` |
+
+How Quickshell is rebuilt:
+
+- **The same version from the Arch recipe,** as release `1.1` after `1`, so pacman replaces it as soon as Arch ships its own rebuild. A package from the AUR is rebuilt with `paru` or `yay`.
+- **Never a partial upgrade.** When the repositories already have a newer package, the script says so and leaves `sudo pacman -Syu` to you.
+- **The source is always verified** against the checksum in the recipe. The site that makes the archive changed its format once, so when the download does not match, the script makes the archive from the git tag, and `makepkg` checks that one against the same sum.
+- **It is built in `/var/tmp`** with as many jobs as fit in the free memory; `/tmp` is memory on Arch.
+
+A new repair is three functions, `check_<name>`, `plan_<name>` and `fix_<name>`, and its name in `REPAIRS`.
+
 ## Uninstall and what stays behind
 
 Every `deploy apply`, which `scripts/update.sh` runs too, and every `pack apply` takes a snapshot, and a plain `kaiki deploy rollback` undoes only the latest one. To uninstall, undo them all:
@@ -123,6 +142,7 @@ Do this before you delete `~/.local/share/kaiki`: the snapshots are in it. If yo
 ```sh
 ./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--with-wine|--skip-wine] [--skip-theme-repos] [--theme-repo=URL] [--skip-aur] [--only-packages|--skip-user-packages] [pkg_user.lst]
 ./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
+./scripts/repair.sh [--check] [--dry-run] [--yes]
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
