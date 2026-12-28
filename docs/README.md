@@ -44,6 +44,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`lang.md`](lang.md) — the Waybar language button and dropdown: xkb layouts merged with fcitx5 input methods (`kaiki lang`)
 - [`notifications.md`](notifications.md) — kaikid as the notification daemon and the shell that draws it: talisman popups, the hub, Do Not Disturb, `kaiki notify` and the Waybar bell
 - [`sound.md`](sound.md) — sound feedback: the events and their switches, USB and battery events (`platform/uevent`, UPower over `platform/dbus`), the freedesktop sound theme lookup, `kaiki sound`, and the bundled Shrine theme rendered by `tools/soundgen`
+- [`panels.md`](panels.md) — the shell's panels outside the settings hub: the parts they are built from and their keys
 - [`settings-hub.md`](settings-hub.md) — the settings hub (`SUPER + SHIFT + W`, `kaiki ui settings [section]`): its sections, the shared `Setting*` components and the keyboard map
 - [`desktop.md`](desktop.md) — desktop settings that belong to no theme (`desktop.json`): idle lock, screen-off and suspend times rendered into `hypridle.conf`, volume and brightness key steps, `kaiki desktop`
 - [`overlay.md`](overlay.md) — Quickshell click-through overlays (`desktop-clock`, the volume and brightness OSD), `internal/overlay` config/RPC and `kaiki osd`

@@ -23,6 +23,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **Yomi and Shiro have no delete button in the theme panel,** as before 0.5.0; `kaiki theme delete` still removes them. The button on the active theme's row is readable again.
 - **A fullscreen window is left in peace.** Popups wait in the notification hub while one is in view, with their sound and the unread count; critical ones still show. `Show over fullscreen windows` in the settings hub, or `kaiki notify settings --popup-fullscreen=true`, brings them back. The screen no longer locks or turns off over a fullscreen video or game; a maximized window does not count.
 - **Plugins switched at the same moment are all remembered,** and the button of a plugin turned off while `kaikid` starts no longer returns to the bar.
+- **The clipboard panel works from the keyboard alone:** `Shift + Delete` deletes an entry, `PageUp` and `PageDown` turn pages, `Tab` goes to Wipe, and a line at the foot names the keys. An entry that could not be copied, deleted or wiped now says why; the panel used to close as if it had been copied.
 
 ## 0.5.0
 
