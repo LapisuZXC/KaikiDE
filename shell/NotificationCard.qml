@@ -30,6 +30,14 @@ Item {
     // Faded but visible while dragged; gone once let go to fly off.
     opacity: 1 + Math.max(burning ? -1 : -0.7, swipe / Math.max(1, width))
 
+    // In the hub it is a focus stop; a popup never has the keyboard.
+    readonly property bool settingFocusable: !popup && !burning
+    readonly property bool dismissable: true
+    readonly property string keysHint: body.keysHint
+    Keys.onPressed: function(event) {
+        if (activeFocus && body.handleKey(event)) event.accepted = true;
+    }
+
     implicitWidth: 320
     implicitHeight: frame.height + (shape === "ledger" ? 2 : 0)
 
@@ -165,6 +173,18 @@ Item {
             entry: card.entry
             compact: card.popup
             onDismissed: card.burn()
+            onActivated: card.clicked()
+            onReplyLeft: card.forceActiveFocus()
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            radius: card.shape === "glass" ? card.kaiki.uiRadius : 4
+            SettingFocusRing {
+                kaiki: card.kaiki
+                visible: card.activeFocus
+            }
         }
     }
 }

@@ -32,6 +32,7 @@ Item {
     // Nothing hangs here yet while the board fills.
     visible: gone || limit > 0
     clip: gone
+    enabled: !gone
     Behavior on implicitHeight { NumberAnimation { duration: rope.center.ms(280); easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: rope.center.ms(220) } }
     onFirstChanged: if (first) label = first.kanji + " " + first.appName
@@ -137,22 +138,15 @@ Item {
                 text: { rope.center.revision; return rope.center.idsOf(rope.app).length; }
                 color: rope.kaiki.fg1
                 font.family: rope.kaiki.fontUI
-                font.pixelSize: 9
+                font.pixelSize: 11
             }
         }
         Item { Layout.fillWidth: true }
-        Text {
+        NotificationLink {
+            kaiki: rope.kaiki
+            danger: true
             text: "burn all"
-            color: burnRopeHover.containsMouse ? rope.kaiki.err : rope.kaiki.accent1
-            font.family: rope.kaiki.fontUI
-            font.pixelSize: 10
-            MouseArea {
-                id: burnRopeHover
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: rope.burnAll()
-            }
+            onClicked: rope.burnAll()
         }
     }
 

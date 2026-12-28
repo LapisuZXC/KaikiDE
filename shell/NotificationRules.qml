@@ -58,9 +58,9 @@ Flickable {
         Text {
             width: col.width
             text: "Critical notifications break through every rule, as through Do Not Disturb."
-            color: rules.kaiki.muted
+            color: rules.kaiki.noteColor
             font.family: rules.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
             wrapMode: Text.Wrap
         }
 
@@ -75,7 +75,7 @@ Flickable {
 
                 width: col.width
                 implicitHeight: rowLayout.implicitHeight + 16
-                radius: Math.max(3, rules.kaiki.uiRadius * 0.5)
+                radius: rules.kaiki.corner(8)
                 color: rules.kaiki.bg1
                 border.width: 1
                 border.color: row.custom ? rules.kaiki.accent1 : rules.kaiki.borderIn
@@ -108,7 +108,6 @@ Flickable {
                             kaiki: rules.kaiki
                             visible: row.custom
                             text: "reset"
-                            color: rules.kaiki.muted
                             onClicked: rules.center.setRule(row.modelData, { reset: true })
                         }
                     }
@@ -116,20 +115,26 @@ Flickable {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
-                        NotificationChip {
+                        SettingButton {
+                            implicitHeight: 24
+                            padding: 8
                             kaiki: rules.kaiki
                             label: row.rule.mute ? "󰂛 Muted" : "󰂚 Mute"
                             on: row.rule.mute
                             onClicked: rules.center.setRule(row.modelData, { mute: !row.rule.mute })
                         }
-                        NotificationChip {
+                        SettingButton {
+                            implicitHeight: 24
+                            padding: 8
                             kaiki: rules.kaiki
                             label: row.rule.popup ? "Popups on" : "Popups off"
                             on: !row.rule.popup
                             dim: row.rule.mute
                             onClicked: rules.center.setRule(row.modelData, { popup: !row.rule.popup })
                         }
-                        NotificationChip {
+                        SettingButton {
+                            implicitHeight: 24
+                            padding: 8
                             kaiki: rules.kaiki
                             label: "♪ " + rules.soundLabel(row.rule.sound)
                             on: row.rule.sound !== ""
@@ -140,7 +145,9 @@ Flickable {
                                 if (s !== "silent") rules.center.previewSound(s);
                             }
                         }
-                        NotificationChip {
+                        SettingButton {
+                            implicitHeight: 24
+                            padding: 8
                             kaiki: rules.kaiki
                             visible: row.rule.sound !== "" && row.rule.sound !== "silent"
                             label: "▶"
@@ -166,7 +173,7 @@ Flickable {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "No apps yet. An app appears here once it notifies you."
-                color: rules.kaiki.muted
+                color: rules.kaiki.noteColor
                 font.family: rules.kaiki.fontUI
                 font.pixelSize: 11
             }

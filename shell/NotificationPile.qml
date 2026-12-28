@@ -29,6 +29,7 @@ Item {
     implicitHeight: gone ? 0 : body.implicitHeight
     opacity: gone ? 0 : 1
     clip: true
+    enabled: !gone
     Behavior on implicitHeight { NumberAnimation { duration: pile.center.ms(260); easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: pile.center.ms(200) } }
 
@@ -110,34 +111,21 @@ Item {
                     text: pile.count
                     color: pile.kaiki.fg1
                     font.family: pile.kaiki.fontUI
-                    font.pixelSize: 9
+                    font.pixelSize: 11
                 }
             }
             Item { Layout.fillWidth: true }
-            Text {
+            NotificationLink {
                 visible: pile.count > 1 && pile.open
+                kaiki: pile.kaiki
                 text: "collapse"
-                color: pile.kaiki.accent1
-                font.family: pile.kaiki.fontUI
-                font.pixelSize: 10
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: pile.fanRequested(false)
-                }
+                onClicked: pile.fanRequested(false)
             }
-            Text {
+            NotificationLink {
+                kaiki: pile.kaiki
+                danger: true
                 text: "clear"
-                color: clearAppHover.containsMouse ? pile.kaiki.err : pile.kaiki.accent1
-                font.family: pile.kaiki.fontUI
-                font.pixelSize: 10
-                MouseArea {
-                    id: clearAppHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: pile.leaveAll()
-                }
+                onClicked: pile.leaveAll()
             }
         }
 
@@ -238,19 +226,13 @@ Item {
             }
         }
 
-        Text {
+        NotificationLink {
             visible: !pile.open && pile.count > 1
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "+" + (pile.count - 1) + " more · click to fan out"
-            color: pile.kaiki.muted
-            font.family: pile.kaiki.fontUI
-            font.pixelSize: 10
-            MouseArea {
-                anchors.fill: parent
-                anchors.margins: -4
-                cursorShape: Qt.PointingHandCursor
-                onClicked: pile.fanRequested(true)
-            }
+            kaiki: pile.kaiki
+            color: pile.kaiki.noteColor
+            text: "+" + (pile.count - 1) + " more · fan out"
+            onClicked: pile.fanRequested(true)
         }
     }
 

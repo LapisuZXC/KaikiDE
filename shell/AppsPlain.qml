@@ -34,12 +34,44 @@ ColumnLayout {
                 if (matches(w.title, w.class)) out.push(w);
         return out;
     }
-    function pickFirst() {
-        if (tab === "bg" && shownTray.length > 0) {
-            if (!hub.activate(shownTray[0])) openItem = shownTray[0];
-        } else if (tab === "win" && shownWindows.length > 0) {
-            hub.focusWindow(shownWindows[0].address);
-        }
+
+    // The selection follows its row, not its number: apps and windows come and
+    // go while the hub is open. A tray item is its own key, a window its address.
+    readonly property var shownRows: tab === "bg" ? shownTray : shownWindows
+    property int selected: 0
+    property var selectedKey: null
+    function keyOf(row) { return !row ? null : (tab === "bg" ? row : row.address); }
+    function select(index) {
+        selected = Math.max(0, Math.min(index, shownRows.length - 1));
+        selectedKey = keyOf(shownRows[selected]);
+    }
+    function move(by) {
+        if (shownRows.length > 0) select((selected + by + shownRows.length) % shownRows.length);
+    }
+    onShownRowsChanged: {
+        const at = shownRows.findIndex(r => keyOf(r) === selectedKey);
+        select(at >= 0 ? at : selected);
+    }
+    function turnTab() {
+        openItem = null;
+        tab = tab === "bg" ? "win" : "bg";
+        select(0);
+    }
+
+    function pick(row) {
+        if (!row) return;
+        if (tab === "win") hub.focusWindow(row.address);
+        else if (!hub.activate(row)) openItem = row;
+    }
+
+    // An open menu has the keyboard, and gives it back to the filter.
+    onOpenItemChanged: if (openItem === null) search.forceActiveFocus()
+
+    // Escape: the open menu first, then the filter, then the hub.
+    Keys.onEscapePressed: {
+        if (openItem !== null) openItem = null;
+        else if (search.text !== "") search.text = "";
+        else hub.setShown(false);
     }
 
     // A menu whose app quit goes with it.
@@ -53,51 +85,59 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Text { Layout.fillWidth: true; text: "Apps"; color: plain.kaiki.fg0; font.family: plain.kaiki.fontUI; font.pixelSize: 15; font.bold: true }
-        NotificationLink { kaiki: plain.kaiki; text: "✕"; color: plain.kaiki.muted; font.pixelSize: 13; onClicked: plain.hub.setShown(false) }
+        SettingButton {
+            kaiki: plain.kaiki
+            implicitHeight: 26
+            padding: 8
+            label: "✕"
+            danger: true
+            onClicked: plain.hub.setShown(false)
+        }
     }
 
-    Rectangle {
+    PanelField {
+        id: search
         Layout.fillWidth: true
-        implicitHeight: 34
-        radius: 8
-        color: plain.kaiki.bg1
-        border.width: 1
-        border.color: search.activeFocus ? plain.kaiki.accent1 : plain.kaiki.borderIn
-        Behavior on border.color { ColorAnimation { duration: plain.kaiki.hoverMs } }
-        RowLayout {
-            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-            spacing: 8
-            Text { text: "󰍉"; color: plain.kaiki.muted; font.family: plain.kaiki.fontUI; font.pixelSize: 13 }
-            TextInput {
-                id: search
-                Layout.fillWidth: true
-                color: plain.kaiki.fg0
-                font.family: plain.kaiki.fontUI
-                font.pixelSize: 12
-                clip: true
-                focus: true
-                onTextChanged: plain.query = text
-                Keys.onReturnPressed: plain.pickFirst()
-                Keys.onEnterPressed: plain.pickFirst()
-                Keys.onTabPressed: plain.tab = plain.tab === "bg" ? "win" : "bg"
-                Keys.onEscapePressed: text !== "" ? text = "" : plain.hub.setShown(false)
-                Text {
-                    visible: search.text === ""
-                    text: "Filter apps and windows…"
-                    color: plain.kaiki.muted
-                    font: search.font
-                }
+        kaiki: plain.kaiki
+        placeholderText: "Filter apps and windows"
+        focus: true
+        onTextChanged: {
+            plain.query = text;
+            plain.select(0);
+        }
+        Keys.onPressed: event => {
+            const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
+            const row = plain.shownRows[plain.selected];
+            switch (event.key) {
+            case Qt.Key_Up: plain.move(-1); break;
+            case Qt.Key_Down: plain.move(1); break;
+            case Qt.Key_Tab:
+            case Qt.Key_Backtab: plain.turnTab(); break;
+            case Qt.Key_Menu: if (plain.tab === "bg" && row && row.hasMenu) plain.openItem = row; break;
+            case Qt.Key_Return:
+            case Qt.Key_Enter:
+                if (!shift) plain.pick(row);
+                else if (plain.tab === "bg" && row && row.hasMenu) plain.openItem = row;
+                break;
+            case Qt.Key_Delete:
+                // Delete alone edits the filter.
+                if (!shift || plain.tab !== "win") return;
+                if (row && !event.isAutoRepeat) plain.hub.closeWindow(row.address);
+                break;
+            default: return;
             }
+            event.accepted = true;
         }
     }
 
     Row {
         spacing: 6
-        NotificationChip { kaiki: plain.kaiki; textSize: 11; label: "Background · " + plain.hub.trayItems.length; on: plain.tab === "bg"; onClicked: plain.tab = "bg" }
-        NotificationChip { kaiki: plain.kaiki; textSize: 11; label: "Windows · " + plain.hub.snapshot.count; on: plain.tab === "win"; onClicked: plain.tab = "win" }
+        SettingButton { kaiki: plain.kaiki; implicitHeight: 26; label: "Background · " + plain.hub.trayItems.length; on: plain.tab === "bg"; onClicked: if (plain.tab !== "bg") plain.turnTab() }
+        SettingButton { kaiki: plain.kaiki; implicitHeight: 26; label: "Windows · " + plain.hub.snapshot.count; on: plain.tab === "win"; onClicked: if (plain.tab !== "win") plain.turnTab() }
     }
 
     Flickable {
+        id: pane
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentHeight: rows.implicitHeight
@@ -120,11 +160,15 @@ ColumnLayout {
                     title: plain.itemName(modelData)
                     detail: modelData.status === Status.NeedsAttention ? "asks for attention" : "running"
                     badge: modelData.status === Status.NeedsAttention
-                    action: modelData.hasMenu ? (plain.openItem === modelData ? "menu ▴" : "menu ▾") : ""
+                    current: plain.selectedKey === modelData
+                    hasMenu: modelData.hasMenu
                     expanded: plain.openItem === modelData
-                    onPicked: if (!plain.hub.activate(modelData)) plain.openItem = modelData
-                    onActed: plain.openItem = plain.openItem === modelData ? null : modelData
+                    onClicked: plain.pick(modelData)
+                    onMenuRequested: plain.openItem = plain.openItem === modelData ? null : modelData
                     AppsMenu {
+                        // Made with the row, so it takes the keyboard on opening only.
+                        visible: trayRow.expanded
+                        onVisibleChanged: if (visible) forceActiveFocus()
                         width: parent.width
                         kaiki: plain.kaiki
                         menu: trayRow.expanded ? trayRow.modelData.menu : null
@@ -150,9 +194,9 @@ ColumnLayout {
                         Text {
                             textFormat: Text.PlainText
                             text: (group.modelData.id > 0 ? group.modelData.id : group.modelData.name) + (group.here ? " · here" : "")
-                            color: group.here ? plain.kaiki.accent1 : plain.kaiki.muted
+                            color: group.here ? plain.kaiki.accent1 : plain.kaiki.noteColor
                             font.family: plain.kaiki.fontUI
-                            font.pixelSize: 10
+                            font.pixelSize: 11
                         }
                         Rectangle { Layout.fillWidth: true; height: 1; color: plain.kaiki.borderIn }
                     }
@@ -164,9 +208,10 @@ ColumnLayout {
                             icon: plain.hub.windowIcon(modelData.class)
                             title: modelData.title || modelData.class
                             detail: modelData.class
-                            action: "✕"
-                            onPicked: plain.hub.focusWindow(modelData.address)
-                            onActed: plain.hub.closeWindow(modelData.address)
+                            current: plain.selectedKey === modelData.address
+                            closable: true
+                            onClicked: plain.hub.focusWindow(modelData.address)
+                            onCloseRequested: plain.hub.closeWindow(modelData.address)
                         }
                     }
                 }
@@ -182,47 +227,46 @@ ColumnLayout {
                 text: plain.tab === "win" && plain.hub.windowsUnavailable ? "Windows need Hyprland and kaikid."
                     : total > 0 ? "Nothing matches “" + plain.query.trim() + "”."
                     : plain.tab === "bg" ? "Nothing runs in the background." : "No open windows."
-                color: plain.kaiki.muted
+                color: plain.kaiki.noteColor
                 font.family: plain.kaiki.fontUI
                 font.pixelSize: 11
             }
         }
     }
 
-    // One row: an icon, a title and a detail, and an action on the right.
-    // Anything put inside it shows below, when expanded.
-    component Row_: Rectangle {
+    PanelStatus {
+        Layout.fillWidth: true
+        kaiki: plain.kaiki
+        hint: plain.openItem !== null ? "↑↓ select · Enter choose · ←→ submenu · Esc close the menu"
+            : plain.tab === "bg" ? "↑↓ select · Enter open · Shift+Enter menu · Tab windows · Esc close"
+            : "↑↓ select · Enter go there · Shift+Del close the window · Tab background · Esc close"
+    }
+
+    // One row: an icon, a title and a detail, and its menu or its ✕ on the
+    // right. Anything put inside it shows below, when expanded.
+    component Row_: PanelRow {
         id: r
         property string icon
         property string title
         property string detail
-        property string action
+        property bool closable: false
         property bool badge: false
         property bool expanded: false
         default property alias extra: below.data
-        signal picked()
-        signal acted()
+        signal closeRequested()
+        kaiki: plain.kaiki
         width: rows.width
         implicitHeight: head.height + (expanded ? below.implicitHeight + 8 : 0)
-        radius: 10
-        color: rowHover.hovered ? plain.kaiki.bg2 : plain.kaiki.bg1
-        border.width: 1
-        border.color: rowHover.hovered ? plain.kaiki.borderIn : "transparent"
-        Behavior on color { ColorAnimation { duration: plain.kaiki.hoverMs } }
+        onCurrentChanged: if (current) showIt()
+        function showIt() {
+            const top = mapToItem(rows, 0, 0).y;
+            if (top < pane.contentY) pane.contentY = top;
+            else if (top + height > pane.contentY + pane.height) pane.contentY = top + height - pane.height;
+        }
         Item {
             id: head
             width: parent.width
             height: 48
-            // Under the row's content, so the action link takes its own clicks
-            // (a TapHandler here would fire with it).
-            MouseArea {
-                id: rowHover
-                readonly property bool hovered: containsMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: r.picked()
-            }
             RowLayout {
                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                 spacing: 12
@@ -231,16 +275,24 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
                     Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: r.title; color: plain.kaiki.fg0; font.family: plain.kaiki.fontUI; font.pixelSize: 12; elide: Text.ElideRight }
-                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: r.detail; color: plain.kaiki.muted; font.family: plain.kaiki.fontUI; font.pixelSize: 10; elide: Text.ElideRight }
+                    Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: r.detail; color: plain.kaiki.noteColor; font.family: plain.kaiki.fontUI; font.pixelSize: 11; elide: Text.ElideRight }
                 }
                 Rectangle {
                     visible: r.badge
-                    implicitWidth: 34; implicitHeight: 16; radius: 8
+                    implicitWidth: 36; implicitHeight: 18; radius: plain.kaiki.corner(8)
                     color: plain.kaiki.accent1
-                    Text { anchors.centerIn: parent; text: "new"; color: plain.kaiki.accent1Fg; font.family: plain.kaiki.fontUI; font.pixelSize: 9 }
+                    Text { anchors.centerIn: parent; text: "new"; color: plain.kaiki.accent1Fg; font.family: plain.kaiki.fontUI; font.pixelSize: 11 }
                 }
-                NotificationLink { visible: r.action !== ""; kaiki: plain.kaiki; text: r.action; color: plain.kaiki.muted; onClicked: r.acted() }
+                NotificationLink { visible: r.hasMenu; kaiki: plain.kaiki; text: r.expanded ? "menu ▴" : "menu ▾"; color: plain.kaiki.noteColor; onClicked: r.menuRequested() }
+                PanelCross { visible: r.closable; kaiki: plain.kaiki; onClicked: r.closeRequested() }
             }
+        }
+        // Around the menu a click is not one on the row.
+        MouseArea {
+            visible: r.expanded
+            y: head.height
+            width: parent.width
+            height: parent.height - y
         }
         Column {
             id: below

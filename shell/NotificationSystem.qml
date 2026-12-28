@@ -19,18 +19,15 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
 
     // One clickable row: a title, a detail line and what a click does.
-    component ProblemRow: Rectangle {
+    component ProblemRow: PanelRow {
         id: prow
         property string title: ""
         property string detail: ""
         property string hint: ""
-        signal clicked()
+        kaiki: sys.kaiki
+        settingFocusable: true
         width: col.width
         implicitHeight: prowCol.implicitHeight + 14
-        radius: Math.max(3, sys.kaiki.uiRadius * 0.5)
-        color: area.containsMouse ? sys.kaiki.bg2 : sys.kaiki.bg1
-        border.width: 1
-        border.color: sys.kaiki.borderIn
         RowLayout {
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
             spacing: 8
@@ -51,9 +48,9 @@ Flickable {
                     visible: prow.detail !== ""
                     textFormat: Text.PlainText
                     text: prow.detail
-                    color: sys.kaiki.muted
+                    color: sys.kaiki.noteColor
                     font.family: sys.kaiki.fontUI
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
@@ -63,15 +60,8 @@ Flickable {
                 text: prow.hint
                 color: sys.kaiki.accent1
                 font.family: sys.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
             }
-        }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: prow.clicked()
         }
     }
 
@@ -93,9 +83,9 @@ Flickable {
             spacing: 12
             Text {
                 text: "Checked every minute; .pacnew after pacman runs."
-                color: sys.kaiki.muted
+                color: sys.kaiki.noteColor
                 font.family: sys.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -115,7 +105,7 @@ Flickable {
             text: "Could not ask systemd (" + sys.unanswered.join(", ") + "): failed units there may be missing."
             color: sys.kaiki.warn
             font.family: sys.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
         }
 
         Heading {
@@ -141,9 +131,9 @@ Flickable {
             visible: sys.pacnew.length > 0
             width: col.width
             text: "An update left a new version beside a config you changed. Merge it with sudo pacdiff."
-            color: sys.kaiki.muted
+            color: sys.kaiki.noteColor
             font.family: sys.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
             wrapMode: Text.Wrap
         }
         Repeater {
@@ -172,7 +162,7 @@ Flickable {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "All quiet: no failed units, no .pacnew files."
-                color: sys.kaiki.muted
+                color: sys.kaiki.noteColor
                 font.family: sys.kaiki.fontUI
                 font.pixelSize: 11
             }

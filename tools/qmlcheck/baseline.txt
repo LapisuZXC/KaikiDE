@@ -77,7 +77,6 @@ shell/LangMenu.qml import HyprlandFocusGrab 1
 shell/LangMenu.qml missing-property left 1
 shell/LangMenu.qml missing-property top 1
 shell/LangMenu.qml uncreatable-type PanelWindow 1
-shell/LangMenuCard.qml unqualified selected 1
 shell/NotificationBody.qml unqualified modelData 1
 shell/NotificationDrawer.qml Quick.layout-positioning 1 1
 shell/NotificationDrawer.qml missing-property bottom 1
@@ -85,7 +84,6 @@ shell/NotificationDrawer.qml missing-property right 1
 shell/NotificationDrawer.qml missing-property top 1
 shell/NotificationDrawer.qml missing-property width 1
 shell/NotificationDrawer.qml uncreatable-type PanelWindow 1
-shell/NotificationHeader.qml Quick.layout-positioning 26 4
 shell/NotificationHeader.qml confusing-expression-statement header 2
 shell/NotificationHub.qml confusing-expression-statement hub 1
 shell/NotificationHub.qml missing-property burnAll 1
@@ -130,16 +128,8 @@ shell/SettingsHub.qml missing-property listOpen 1
 shell/SettingsHub.qml missing-property onNumber 2
 shell/SettingsHub.qml missing-property sourceHint 2
 shell/SettingsHub.qml unqualified kaiki 1
-shell/SettingsSection.qml block-scope-var-declaration c 1
-shell/SettingsSection.qml block-scope-var-declaration entry 1
-shell/SettingsSection.qml block-scope-var-declaration from 1
-shell/SettingsSection.qml block-scope-var-declaration i 3
+shell/SettingsSection.qml block-scope-var-declaration i 2
 shell/SettingsSection.qml block-scope-var-declaration it 2
-shell/SettingsSection.qml block-scope-var-declaration maxY 1
-shell/SettingsSection.qml block-scope-var-declaration next 1
-shell/SettingsSection.qml block-scope-var-declaration p 1
-shell/SettingsSection.qml block-scope-var-declaration r 1
-shell/SettingsSection.qml block-scope-var-declaration top 1
 shell/SettingsSection.qml block-scope-var-declaration u 1
 shell/SettingsSection.qml missing-property settingIsNumber 1
 shell/SettingsSection.qml missing-property sourceKey 2

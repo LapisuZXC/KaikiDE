@@ -19,7 +19,18 @@ PanelWindow {
     property int titleSize: 15
     property int headerSpacing: 8
 
+    // Where the arrows start: what the open tab shows.
+    property alias entryItem: walk.entryItem
+
     signal clearRequested()
+
+    onShownChanged: walk.forget()
+
+    readonly property var tabs: ["board", "rules", "system"]
+    function turnTab(by) {
+        walk.forget();
+        center.tab = tabs[(tabs.indexOf(center.tab) + by + tabs.length) % tabs.length];
+    }
 
     // The layout's content fills what the header leaves.
     default property alias content: body.data
@@ -42,7 +53,6 @@ PanelWindow {
         border.width: win.kaiki.uiBorderWidth
         border.color: Qt.tint(win.kaiki.borderIn, Qt.rgba(win.kaiki.accent1.r, win.kaiki.accent1.g, win.kaiki.accent1.b, 0.35))
         clip: true
-        focus: win.shown
 
         // Slide in from the right edge.
         transform: Translate {
@@ -52,34 +62,55 @@ PanelWindow {
             }
         }
 
-        Keys.onEscapePressed: win.center.setHub(false)
-
-        ColumnLayout {
+        // The keyboard: the arrows between the head and what the tab shows.
+        FocusWalk {
+            id: walk
             anchors.fill: parent
             anchors.margins: 14
-            spacing: 10
-
-            NotificationHeader {
-                Layout.fillWidth: true
-                spacing: win.headerSpacing
-                center: win.center
-                kaiki: win.kaiki
-                title: win.title
-                titleFont: win.titleFont
-                titleSize: win.titleSize
-                onClearRequested: win.clearRequested()
+            kaiki: win.kaiki
+            board: true
+            focus: win.shown
+            Keys.onEscapePressed: win.center.setHub(false)
+            Keys.onPressed: function(event) {
+                const typing = focusItem instanceof TextInput;
+                if (!typing && event.key === Qt.Key_Tab) win.turnTab(1);
+                else if (!typing && event.key === Qt.Key_Backtab) win.turnTab(-1);
+                else if (!walkKey(event)) return;
+                event.accepted = true;
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: win.kaiki.borderIn
-            }
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 10
 
-            Item {
-                id: body
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                NotificationHeader {
+                    Layout.fillWidth: true
+                    spacing: win.headerSpacing
+                    center: win.center
+                    kaiki: win.kaiki
+                    title: win.title
+                    titleFont: win.titleFont
+                    titleSize: win.titleSize
+                    onClearRequested: win.clearRequested()
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: win.kaiki.borderIn
+                }
+
+                Item {
+                    id: body
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
+
+                PanelStatus {
+                    Layout.fillWidth: true
+                    kaiki: win.kaiki
+                    hint: (walk.focusItem && walk.focusItem.keysHint) || "Arrows move · Enter press · Tab next tab · Esc close"
+                }
             }
         }
     }

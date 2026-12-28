@@ -10,7 +10,7 @@ Rectangle {
     anchors.fill: parent
     anchors.margins: 2
     z: 1
-    radius: Math.max(0, parent.radius - 2)
+    radius: Math.max(0, (parent.radius || 0) - 2)
     color: "transparent"
     border.width: 2
     border.color: onAccent ? kaiki.accent1Fg : kaiki.accent1

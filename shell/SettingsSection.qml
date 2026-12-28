@@ -1,13 +1,11 @@
 import QtQuick
 
 // The base of a settings hub tab. It owns the keyboard: the arrows (or hjkl)
-// move the focus between the tab's focus stops, found by where they are on
-// screen, so a tab lays its controls out and gets the navigation for free.
-// A focus stop is any visible, enabled item with `settingFocusable: true`.
-FocusScope {
+// move the focus between the tab's focus stops (FocusWalk), so a tab lays its
+// controls out and gets the navigation for free.
+FocusWalk {
     id: section
 
-    required property var kaiki
     // The settings hub: what it says of the section, and the way to others.
     required property var hub
     // The stable name of the tab; the hub selects tabs by it.
@@ -23,8 +21,6 @@ FocusScope {
         var it = section.Window.activeFocusItem;
         return !!it && it.settingIsNumber === true;
     }
-    // Where the first arrow press lands; the first stop when unset.
-    property Item entryItem: null
     readonly property string themeTag: kaiki.themeName || "this theme"
     // Where the tab's values come from: field name to { layer, file, theme },
     // the `sources` of the status reply the tab shows.
@@ -116,80 +112,6 @@ FocusScope {
             else if (u.indexOf("/") === 0) paths.push(u);
         }
         return paths;
-    }
-
-    function focusStops(root) {
-        var out = [];
-        function walk(it) {
-            if (!it.visible) return;
-            if (it.settingFocusable === true) {
-                if (it.enabled) out.push(it);
-                return;
-            }
-            for (var i = 0; i < it.children.length; i++) walk(it.children[i]);
-        }
-        walk(root);
-        return out;
-    }
-
-    // The stops as lines, top to bottom and left to right. Two stops share a
-    // line when they overlap vertically by half the shorter one, which keeps
-    // a tall list beside a shorter one together and wrapped rows apart.
-    function focusLines() {
-        var boxes = focusStops(section).map(function(it) {
-            var p = it.mapToItem(section, 0, 0);
-            return { item: it, x: p.x, y: p.y, h: it.height, cx: p.x + it.width / 2 };
-        });
-        boxes.sort(function(a, b) { return a.y - b.y || a.x - b.x; });
-        var lines = [];
-        boxes.forEach(function(b) {
-            var head = lines.length > 0 ? lines[lines.length - 1][0] : null;
-            var overlap = head ? Math.min(head.y + head.h, b.y + b.h) - Math.max(head.y, b.y) : 0;
-            if (head && overlap > Math.min(head.h, b.h) / 2) lines[lines.length - 1].push(b);
-            else lines.push([b]);
-        });
-        lines.forEach(function(line) { line.sort(function(a, b) { return a.x - b.x; }); });
-        return lines;
-    }
-
-    function moveFocus(dx, dy) {
-        var lines = focusLines();
-        if (lines.length === 0) return;
-        var row = -1, col = -1;
-        for (var r = 0; r < lines.length && row < 0; r++) {
-            for (var c = 0; c < lines[r].length; c++) {
-                if (lines[r][c].item.activeFocus) { row = r; col = c; break; }
-            }
-        }
-        var target = null;
-        if (row < 0) {
-            var entry = section.entryItem ? focusStops(section.entryItem) : [];
-            target = entry.length > 0 ? entry[0] : lines[0][0].item;
-        } else if (dx !== 0) {
-            var next = lines[row][col + dx];
-            if (next) target = next.item;
-        } else if (lines[row + dy]) {
-            var from = lines[row][col];
-            lines[row + dy].forEach(function(b) {
-                if (!target || Math.abs(b.cx - from.cx) < Math.abs(target.cx - from.cx)) target = b;
-            });
-            target = target.item;
-        }
-        if (!target) return;
-        target.forceActiveFocus();
-        reveal(target);
-    }
-
-    // Scrolls the pane an item sits in until the item shows.
-    function reveal(item) {
-        for (var p = item.parent; p && p !== section; p = p.parent) {
-            if (!(p instanceof Flickable)) continue;
-            var top = item.mapToItem(p.contentItem, 0, 0).y;
-            var maxY = Math.max(0, p.contentHeight - p.height);
-            if (top < p.contentY) p.contentY = Math.max(0, top - 6);
-            else if (top + item.height > p.contentY + p.height) p.contentY = Math.min(maxY, top + item.height + 6 - p.height);
-            return;
-        }
     }
 
     Keys.onPressed: function(event) {
