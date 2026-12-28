@@ -13,26 +13,42 @@ REPAIRS=(quickshell services hyprimate)
 SERVICES=(kaikid.service kaiki-shell.service)
 ARCH_PACKAGING="https://gitlab.archlinux.org/archlinux/packaging/packages"
 NOCONFIRM=()
+LIST=0
+# kaikid names the kaiki it belongs to; a user service may not have it in PATH.
+KAIKI="${KAIKI_BIN:-kaiki}"
 
 usage() {
     cat <<'EOF'
-Usage: ./scripts/repair.sh [options]
+Usage: ./scripts/repair.sh [options] [name...]
 
 Find and repair what a system update breaks in KaikiDE:
   quickshell   built against another Qt than the installed one: rebuilt
   services     kaikid or kaiki-shell is down: restarted
   hyprimate    built against another Hyprland than the installed one: rebuilt
+With names, only those are looked at.
 
 Options:
   --check      Only report (exit 0: nothing is broken, 10: something is)
   --dry-run    Report and show the planned steps; change nothing
-  --yes        Do not ask for confirmation (passes --noconfirm to makepkg)
+  --list       Report for programs (kaikid): a line for each fault with its name,
+               "repair" or "manual", what is wrong and what to do, tab-separated
+  --yes        Do not ask for confirmation (passes --noconfirm to pacman)
   -h, --help   Show this help
 EOF
 }
 
 say() { echo "kaiki-repair: $*"; }
 warn() { echo "kaiki-repair: $*" >&2; }
+
+# Without a terminal (the Repair button) sudo has nowhere to ask for the
+# password; pkexec asks in a window of the desktop.
+as_root() {
+    if [[ -t 0 ]]; then
+        sudo "$@"
+    else
+        pkexec "$@"
+    fi
+}
 
 # --- quickshell ---
 qs_package() { pacman -Qqo "$(command -v qs)" 2>/dev/null; }
@@ -71,20 +87,27 @@ local_release() {
     fi
 }
 
+# A plan that starts with "by hand:" is one this script leaves to the user.
 plan_quickshell() {
     local pkg version repo
     if ! pkg="$(qs_package)"; then
-        echo "none here: no package owns qs; install it: sudo pacman -S quickshell"
+        echo "by hand: no package owns qs; install it: sudo pacman -S quickshell"
         return
     fi
     version="$(installed_version "$pkg")"
     repo="$(repo_version "$pkg")"
     if [[ -z "$repo" ]]; then
-        echo "rebuild $pkg with the AUR helper, restart the shell"
+        # An AUR recipe is anyone's: it is read before it is built, which a
+        # button cannot do.
+        if [[ "$LIST" -eq 1 ]]; then
+            echo "by hand: $pkg is from the AUR; rebuild it with paru or yay: -S --rebuild $pkg"
+        else
+            echo "rebuild $pkg with the AUR helper, restart the shell"
+        fi
     elif [[ "$(vercmp "$repo" "$version")" -gt 0 ]]; then
-        echo "none here: the repositories have $pkg $repo; update the system: sudo pacman -Syu"
+        echo "by hand: the repositories have $pkg $repo; update the system: sudo pacman -Syu"
     else
-        echo "rebuild and install $pkg ${version%-*}-$(local_release "$version") from the Arch recipe (takes minutes, asks for sudo), restart the shell"
+        echo "rebuild and install $pkg ${version%-*}-$(local_release "$version") from the Arch recipe (takes minutes, asks for the password), restart the shell"
     fi
 }
 
@@ -144,7 +167,7 @@ rebuild_from_arch() { # package, installed version, build directory
     tag="${tag//:/-}"
     git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "$ARCH_PACKAGING/$pkg.git" "$dir/recipe" || return 1
     cd "$dir/recipe" || return 1
-    # No debug package: makepkg -i would install that one too.
+    # No debug package: it would be installed too.
     sed -i "s/^pkgrel=.*/pkgrel=$(local_release "$version")/" PKGBUILD || return 1
     echo "options+=(!debug)" >>PKGBUILD || return 1
     # Set here, because makepkg.conf may send them elsewhere.
@@ -156,7 +179,26 @@ rebuild_from_arch() { # package, installed version, build directory
         source_from_git || return 1
         makepkg --verifysource || return 1
     fi
-    makepkg -sir "${NOCONFIRM[@]}"
+    install_build_tools || return 1
+    makepkg || return 1
+    local built
+    mapfile -t built < <(makepkg --packagelist)
+    as_root pacman -U "${NOCONFIRM[@]}" "${built[@]}"
+}
+
+# They stay installed, marked as dependencies: the next rebuild then asks for
+# the password once, not twice.
+install_build_tools() {
+    local missing
+    mapfile -t missing < <(
+        # shellcheck disable=SC1091 # the recipe, which makepkg sources as well
+        . ./PKGBUILD
+        # shellcheck disable=SC2154 # the lists come from it
+        pacman -T "${depends[@]}" "${makedepends[@]}"
+    )
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        as_root pacman -S --needed --asdeps "${NOCONFIRM[@]}" "${missing[@]}"
+    fi
 }
 
 # Quickshell's site makes its archives on request, and once changed how: the
@@ -240,7 +282,7 @@ check_hyprimate() {
     if [[ ! -f "$stamp" ]] || ! command -v Hyprland >/dev/null; then
         return
     fi
-    status="$(kaiki anim status 2>/dev/null || true)"
+    status="$("$KAIKI" anim status 2>/dev/null || true)"
     if [[ "$status" == *"requested=native"* ]]; then
         return
     fi
@@ -264,17 +306,25 @@ check_hyprimate() {
 
 plan_hyprimate() { echo "kaiki anim rebuild-hyprimate (takes minutes)"; }
 
-fix_hyprimate() { kaiki anim rebuild-hyprimate; }
+fix_hyprimate() { "$KAIKI" anim rebuild-hyprimate; }
 
 main() {
-    local check=0 dry_run=0 yes=0
+    local check=0 dry_run=0 yes=0 only=()
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --check) check=1 ;;
+            --list) LIST=1 ;;
             --dry-run | -n) dry_run=1 ;;
             --yes | -y) yes=1; NOCONFIRM=(--noconfirm) ;;
             -h | --help) usage; return 0 ;;
-            *) echo "repair.sh: unknown option $1" >&2; usage >&2; return 2 ;;
+            *)
+                if [[ "$1" == -* || " ${REPAIRS[*]} " != *" $1 "* ]]; then
+                    echo "repair.sh: unknown option or name $1" >&2
+                    usage >&2
+                    return 2
+                fi
+                only+=("$1")
+                ;;
         esac
         shift
     done
@@ -287,9 +337,22 @@ main() {
         return 1
     fi
 
-    local name problem broken=()
+    local name problem plan broken=()
     for name in "${REPAIRS[@]}"; do
+        if [[ ${#only[@]} -gt 0 && " ${only[*]} " != *" $name "* ]]; then
+            continue
+        fi
         problem="$("check_$name")"
+        if [[ "$LIST" -eq 1 ]]; then
+            if [[ -n "$problem" ]]; then
+                plan="$("plan_$name")"
+                case "$plan" in
+                    "by hand: "*) printf '%s\tmanual\t%s\t%s\n' "$name" "$problem" "${plan#by hand: }" ;;
+                    *) printf '%s\trepair\t%s\t%s\n' "$name" "$problem" "$plan" ;;
+                esac
+            fi
+            continue
+        fi
         if [[ -z "$problem" ]]; then
             say "$name: ok"
             continue
@@ -302,6 +365,9 @@ main() {
             say "  repair: $("plan_$name")"
         fi
     done
+    if [[ "$LIST" -eq 1 ]]; then
+        return 0
+    fi
     if [[ ${#broken[@]} -eq 0 ]]; then
         echo "Nothing to repair."
         return 0

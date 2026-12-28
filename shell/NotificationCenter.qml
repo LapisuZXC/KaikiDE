@@ -186,13 +186,18 @@ Scope {
         rpc("v1/notify.rule", Object.assign({ app: app }, change));
     }
 
-    // Failed units and .pacnew files, from kaikid.
+    // What an update broke, failed units and .pacnew files, from kaikid.
     readonly property var system: kaiki.notifySystem
-    readonly property int problems: (system.failed || []).length + (system.pacnew || []).length
+    readonly property int problems: (system.broken || []).length + (system.failed || []).length + (system.pacnew || []).length
 
     // Opens a terminal: { show: id }, { unit, scope } or { pacnew: path }.
     function openTerminal(what) {
         rpc("v1/notify.terminal", what);
+    }
+
+    // Repairs everything kaikid can repair; it says how that went.
+    function repair() {
+        rpc("v1/notify.repair", {});
     }
 
     function refreshSystem() {

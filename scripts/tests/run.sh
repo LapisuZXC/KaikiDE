@@ -187,6 +187,10 @@ stub pacman 'case "$1" in
   -Qqo) cat "$S/owner" ;;
   -Q) echo "$2 $(cat "$S/installed")" ;;
   -Si) [[ -s "$S/repo" ]] && printf "Repository : extra\nVersion : %s\n" "$(cat "$S/repo")" ;;
+  -T) [[ ! -s "$S/missing" ]] || { cat "$S/missing"; exit 127; } ;;
+  -S) echo "pacman $*" >>"$S/log" ;;
+  -U) shift; [[ "$1" != --noconfirm ]] || shift
+    echo "install ${*##*/}" >>"$S/log"; echo ok >"$S/qs" ;;
 esac'
 stub systemctl 'shift
 case "$1" in
@@ -201,14 +205,17 @@ stub kaiki 'case "$*" in
 esac'
 stub Hyprland '[[ "$*" == --version ]] && echo "Version ABI string: $(cat "$S/hypr-installed")"'
 stub hyprctl '[[ "$*" == version && -s "$S/hypr-running" ]] && echo "Version ABI string: $(cat "$S/hypr-running")"'
+# Nothing here has a terminal, so the password is asked for in a window.
+stub pkexec '[[ ! -e "$S/no-password" ]] || exit 126
+echo "password" >>"$S/log"; exec "$@"'
 # Neither helper of the machine the tests run on may be reached.
 stub paru 'echo "paru $*" >>"$S/log"; echo ok >"$S/qs"'
 stub makepkg '. ./PKGBUILD
 echo "$sha256sums  $SRCDEST/quickshell-$pkgver.tar.gz" | sha256sum --check --status 2>/dev/null || exit 1
 [[ "$*" == --verifysource ]] && exit 0
+[[ "$*" == --packagelist ]] && { echo "$PKGDEST/quickshell-$pkgver-$pkgrel.pkg"; exit 0; }
 echo "makepkg $* pkgrel=$pkgrel options=${options[*]}" >>"$S/log"
-[[ -e "$S/build-fails" ]] && exit 4
-echo ok >"$S/qs"'
+[[ ! -e "$S/build-fails" ]]'
 cp "$stubs/vercmp" "$rstubs/vercmp"
 
 # Quickshell's own repository, and the Arch recipe with the sum of the archive
@@ -263,12 +270,36 @@ expect "repair: without an answer it stops" 1 "$(rep_code)"
 expect "repair: --check, --dry-run and no answer run nothing" "" "$(rep_log)"
 expect_match "repair: Quickshell is rebuilt" 'KaikiDE is repaired' "$(rep --yes || true)"
 expect "repair: as a local release, and the shell restarted" \
-    "makepkg -sir --noconfirm pkgrel=1.1 options=!debug|restart kaiki-shell.service|" "$(rep_log)"
+    "makepkg  pkgrel=1.1 options=!debug|password|install quickshell-0.3.2-1.1.pkg|restart kaiki-shell.service|" "$(rep_log)"
 expect "repair: the build directory is removed" "" "$(ls "$rp/build")"
 
 repair_case; echo qt >"$rs/qs"; echo 0.3.2-1.1 >"$rs/installed"
 rep --yes >/dev/null || true
 expect_match "repair: the next local rebuild counts on" 'pkgrel=1\.2 ' "$(rep_log)"
+
+repair_case; echo qt >"$rs/qs"; echo cli11 >"$rs/missing"
+rep --yes >/dev/null || true
+expect_match "repair: missing build tools are installed first" '^password\|pacman -S --needed --asdeps --noconfirm cli11\|makepkg ' "$(rep_log)"
+
+repair_case; echo qt >"$rs/qs"; touch "$rs/no-password"
+expect "repair: a password that is not given is a failure" 1 "$(rep_code --yes)"
+expect "repair: and nothing is installed" "makepkg  pkgrel=1.1 options=!debug|" "$(rep_log)"
+
+# What kaikid reads.
+repair_case
+expect "repair: --list of a healthy desktop is empty" "" "$(rep --list || true)"
+echo qt >"$rs/qs"; echo enabled:failed >"$rs/kaikid.service"
+expect "repair: --list names the fault and what to do" \
+    $'quickshell\trepair\tQuickshell was built against Qt 6.12.0, the system has Qt 6.12.1\trebuild and install quickshell 0.3.2-1.1 from the Arch recipe (takes minutes, asks for the password), restart the shell' \
+    "$(rep --list quickshell hyprimate || true)"
+expect "repair: --list succeeds whatever it finds" 0 "$(rep_code --list)"
+expect "repair: a name repairs only that" 0 "$(rep_code --yes services)"
+expect "repair: and leaves the other fault" "restart kaikid.service|" "$(rep_log)"
+expect "repair: an unknown name exits 2" 2 "$(rep_code waybar)"
+echo 0.3.2-2 >"$rs/repo"
+expect_match "repair: --list marks what only the user can do" $'^quickshell\tmanual\t.*\tthe repositories have' "$(rep --list || true)"
+echo quickshell-git >"$rs/owner"; : >"$rs/repo"
+expect_match "repair: --list leaves an AUR recipe to the user" $'^quickshell\tmanual\t.*from the AUR' "$(rep --list || true)"
 
 repair_case; echo lib >"$rs/qs"
 expect "repair: a missing library is a broken build too" 0 "$(rep_code --yes)"
@@ -289,7 +320,7 @@ expect "repair: an AUR build goes through the helper" "paru -S --rebuild --nocon
 
 repair_case; echo qt >"$rs/qs"; touch "$rs/build-fails"
 expect "repair: a failed build is a failure" 1 "$(rep_code --yes)"
-expect "repair: and does not restart the shell" "makepkg -sir --noconfirm pkgrel=1.1 options=!debug|" "$(rep_log)"
+expect "repair: and does not restart the shell" "makepkg  pkgrel=1.1 options=!debug|" "$(rep_log)"
 expect "repair: its build directory is removed too" "" "$(ls "$rp/build")"
 
 repair_case; echo qt >"$rs/qs"; echo 0.3.2-7 | tee "$rs/installed" >"$rs/repo"

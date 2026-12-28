@@ -55,7 +55,7 @@ Your configs and install-time choices are kept.
 
 ## Repair
 
-After a system update the panels can crash or the animations change: Quickshell and hyprimate are tied to the exact version of Qt and Hyprland.
+After a system update the panels can crash or the animations change: Quickshell and hyprimate are tied to the exact version of Qt and Hyprland. KaikiDE notices this and sends a notification with a **Repair** button. When the panels do not start at all, use the terminal:
 
 ```sh
 ./scripts/repair.sh --check    # what is broken?

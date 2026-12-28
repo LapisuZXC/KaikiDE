@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The hub's System tab: failed systemd units (system and user) and .pacnew
-// files an update left in /etc. kaikid looks every minute (/etc again once
+// The hub's System tab: parts of KaikiDE an update broke, failed systemd units
+// (system and user) and .pacnew files an update left in /etc. kaikid looks every minute (/etc again once
 // pacman has run); a click opens the unit's journal or the diff in a terminal.
 Flickable {
     id: sys
@@ -10,6 +10,9 @@ Flickable {
     required property var center
     required property var kaiki
 
+    // A kaikid from before the repairs does not send broken.
+    readonly property var broken: sys.center.system.broken || []
+    readonly property bool repairing: sys.center.system.repairing || false
     readonly property var failed: sys.center.system.failed
     readonly property var pacnew: sys.center.system.pacnew
     readonly property var unanswered: sys.center.system.unanswered || []
@@ -24,6 +27,8 @@ Flickable {
         property string title: ""
         property string detail: ""
         property string hint: ""
+        // Sentences wrap; names and paths are cut in the middle.
+        property bool wrap: false
         kaiki: sys.kaiki
         settingFocusable: true
         width: col.width
@@ -41,7 +46,8 @@ Flickable {
                     color: sys.kaiki.fg0
                     font.family: sys.kaiki.fontUI
                     font.pixelSize: 12
-                    elide: Text.ElideMiddle
+                    elide: prow.wrap ? Text.ElideNone : Text.ElideMiddle
+                    wrapMode: prow.wrap ? Text.Wrap : Text.NoWrap
                     Layout.fillWidth: true
                 }
                 Text {
@@ -51,7 +57,8 @@ Flickable {
                     color: sys.kaiki.noteColor
                     font.family: sys.kaiki.fontUI
                     font.pixelSize: 11
-                    elide: Text.ElideRight
+                    elide: prow.wrap ? Text.ElideNone : Text.ElideRight
+                    wrapMode: prow.wrap ? Text.Wrap : Text.NoWrap
                     Layout.fillWidth: true
                 }
             }
@@ -93,6 +100,24 @@ Flickable {
                 kaiki: sys.kaiki
                 text: "check now"
                 onClicked: sys.center.refreshSystem()
+            }
+        }
+
+        Heading {
+            visible: sys.broken.length > 0
+            text: "Broken by an update · " + sys.broken.length
+        }
+        Repeater {
+            model: sys.broken
+            ProblemRow {
+                required property var modelData
+                wrap: true
+                title: modelData.problem
+                detail: modelData.plan
+                hint: modelData.manual ? "" : sys.repairing ? "repairing…" : "repair"
+                enabled: !modelData.manual && !sys.repairing
+                settingFocusable: enabled
+                onClicked: sys.center.repair()
             }
         }
 
@@ -148,7 +173,7 @@ Flickable {
         }
 
         Column {
-            visible: sys.failed.length === 0 && sys.pacnew.length === 0 && sys.unanswered.length === 0
+            visible: sys.broken.length === 0 && sys.failed.length === 0 && sys.pacnew.length === 0 && sys.unanswered.length === 0
             width: col.width
             topPadding: 60
             spacing: 6
