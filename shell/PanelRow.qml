@@ -6,13 +6,18 @@ Rectangle {
     id: row
 
     required property var kaiki
-    property bool current: false
+    // The owner of a list says which row is current; a row that is a focus
+    // stop of its own (FocusWalk) is so while it has the keyboard.
+    property bool current: activeFocus
+    property bool settingFocusable: false
+    property bool hasMenu: false
     // The one in force: filled with the accent, as a chosen button is.
     property bool on: false
     readonly property bool hovered: mouse.containsMouse
 
     signal clicked()
     signal entered()
+    signal menuRequested()
 
     radius: kaiki.corner(8)
     color: on ? kaiki.accent1 : current || hovered ? kaiki.bg2 : kaiki.bg0
@@ -20,6 +25,13 @@ Rectangle {
     Behavior on color { enabled: !row.current; ColorAnimation { duration: row.kaiki.hoverMs } }
     border.width: 1
     border.color: kaiki.borderIn
+
+    Keys.onPressed: function(event) {
+        // The current row of a ListView has the focus too, but the list its keys.
+        if (!row.settingFocusable || !row.activeFocus || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)) return;
+        if (!event.isAutoRepeat) row.clicked();
+        event.accepted = true;
+    }
 
     SettingFocusRing {
         kaiki: row.kaiki
@@ -34,6 +46,10 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onEntered: row.entered()
-        onClicked: row.clicked()
+        acceptedButtons: row.hasMenu ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+        onClicked: function(event) {
+            if (event.button === Qt.RightButton) row.menuRequested();
+            else row.clicked();
+        }
     }
 }

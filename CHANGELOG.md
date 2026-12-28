@@ -27,6 +27,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The calendar panel works from the keyboard alone:** `Enter` goes to the day's tasks and ticks one, `Delete` deletes it, `A` adds one and `Tab` reaches every button. The letters work in a Russian layout too, and `Esc` in a half-typed task goes back to the month in place of closing the panel.
 - **Deleting a task in the calendar panel asks for a second press,** and a task that could not be added says why.
 - **The theme panel deletes a theme with `Delete`,** pressed twice, and `Tab` reaches its buttons. Its letters work in a Russian layout too. The mouse no longer moves the selection, so `E` exports the theme you chose with the keys.
+- **The apps and notification hubs work from the keyboard.** The arrows reach everything a click does: open, dismiss, reply, a notification's own buttons, an app's menu, a workspace, closing a window. The foot of the hub names the keys ([list](docs/panels.md#keys)).
+- **`Esc` in a reply goes back to the notification** and keeps the text, instead of closing the hub.
+- **The hubs are easier to read:** no text below 11 px, names on the plaques of the app shelf stand out in light themes, and a gate grows with its windows instead of letting them run over the title.
 
 ## 0.5.0
 

@@ -107,6 +107,7 @@ Scope {
         titleSize: 16
         headerSpacing: 10
         onClearRequested: hub.burnAll()
+        entryItem: ({ board: board, rules: rulesTab, system: systemTab })[hub.center.tab]
 
         RowLayout {
             anchors.fill: parent
@@ -123,6 +124,7 @@ Scope {
             }
 
             NotificationSystem {
+                id: systemTab
                 visible: hub.center.tab === "system"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 400
@@ -132,6 +134,7 @@ Scope {
             }
 
             NotificationRules {
+                id: rulesTab
                 visible: hub.center.tab === "rules"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 400
@@ -186,7 +189,7 @@ Scope {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "The board is clean. Nothing haunts you."
-                            color: hub.kaiki.muted
+                            color: hub.kaiki.noteColor
                             font.family: hub.kaiki.fontUI
                             font.pixelSize: 11
                         }

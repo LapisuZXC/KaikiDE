@@ -31,6 +31,14 @@ Item {
     readonly property color edge: critical ? Qt.tint(kaiki.borderIn, Qt.rgba(kaiki.err.r, kaiki.err.g, kaiki.err.b, 0.6)) : kaiki.borderIn
     readonly property string seal: critical ? "急" : (entry.urgency === "low" ? "微" : "常")
 
+    // In the hub it is a focus stop; a popup never has the keyboard.
+    readonly property bool settingFocusable: !popup && !burning
+    readonly property bool dismissable: true
+    readonly property string keysHint: content.keysHint
+    Keys.onPressed: function(event) {
+        if (activeFocus && content.handleKey(event)) event.accepted = true;
+    }
+
     implicitWidth: 300
     implicitHeight: card.implicitHeight + 10
 
@@ -304,6 +312,13 @@ Item {
                     entry: slip.entry
                     compact: slip.popup
                     onDismissed: slip.burn()
+                    onActivated: slip.clicked()
+                    onReplyLeft: slip.forceActiveFocus()
+                }
+
+                SettingFocusRing {
+                    kaiki: slip.kaiki
+                    visible: slip.activeFocus
                 }
             }
 

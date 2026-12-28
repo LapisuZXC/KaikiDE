@@ -18,6 +18,37 @@ ColumnLayout {
     property bool expanded: false
 
     signal dismissed()
+    signal activated()
+    // The reply field gives the keyboard back to the frame.
+    signal replyLeft()
+
+    readonly property bool isLong: root.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
+    readonly property bool isSystem: root.center.isSystemEntry(root.entry)
+    // What the keys do for this notification while it has the focus.
+    readonly property string keysHint: ["Enter open", "Delete dismiss", isLong ? "E more or less" : "", "C copy",
+        isSystem ? "T terminal" : "", actions.length > 1 ? "1-" + Math.min(9, actions.length) + " its buttons" : (actions.length === 1 ? "1 its button" : ""),
+        root.entry.hasReply ? "R reply" : "", "Tab next tab", "Esc close"].filter(s => s !== "").join(" · ")
+
+    function copy() {
+        Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length).replace(/[\u2028\u2029]/g, "\n");
+    }
+
+    // The keys of the frame around, which is the focus stop: everything a
+    // click can do in here has one. True when the key was used.
+    function handleKey(event) {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return false;
+        const key = root.kaiki.shortcutKey(event);
+        if (event.isAutoRepeat && (key === Qt.Key_Delete || key === Qt.Key_Return || key === Qt.Key_Enter)) return true;
+        if (key === Qt.Key_Return || key === Qt.Key_Enter) root.activated();
+        else if (key === Qt.Key_Delete) root.dismissed();
+        else if (key === Qt.Key_E && isLong) expanded = !expanded;
+        else if (key === Qt.Key_C) copy();
+        else if (key === Qt.Key_T && isSystem) root.center.openTerminal({ show: root.entry.nid });
+        else if (key === Qt.Key_R && root.entry.hasReply) replyField.forceActiveFocus();
+        else if (key >= Qt.Key_1 && key < Qt.Key_1 + Math.min(9, actions.length)) root.center.invokeAction(root.entry.nid, actions[key - Qt.Key_1].id);
+        else return false;
+        return true;
+    }
 
     // The sender's buttons and inline reply; kaikid drops a notification whose
     // sender closed it, so whatever is shown can still be acted on.
@@ -54,28 +85,28 @@ ColumnLayout {
         Text {
             visible: !!root.entry.muted
             text: "󰂛"
-            color: root.kaiki.muted
+            color: root.kaiki.noteColor
             font.family: root.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
         }
         Text {
             textFormat: Text.PlainText
             text: root.entry.appName
             color: root.kaiki.fg1
             font.family: root.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
         Text {
             text: Qt.formatTime(root.entry.time, "hh:mm")
-            color: root.kaiki.muted
+            color: root.kaiki.noteColor
             font.family: root.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
         }
         Text {
             text: "✕"
-            color: closeHover.containsMouse ? root.kaiki.err : root.kaiki.muted
+            color: closeHover.containsMouse ? root.kaiki.err : root.kaiki.noteColor
             font.pixelSize: 11
             MouseArea {
                 id: closeHover
@@ -142,7 +173,7 @@ ColumnLayout {
                 text: bodyText.hoveredLink
                 color: root.kaiki.fg1
                 font.family: root.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
                 wrapMode: Text.WrapAnywhere
                 maximumLineCount: 4
                 elide: Text.ElideRight
@@ -151,34 +182,35 @@ ColumnLayout {
                 color: root.kaiki.bg0
                 border.width: 1
                 border.color: root.kaiki.borderIn
-                radius: 3
+                radius: root.kaiki.corner(6)
             }
         }
     }
 
     RowLayout {
-        readonly property bool long: root.entry.body !== "" && bodyText.implicitHeight > bodyText.font.pixelSize * 1.45 * 3 + 1
-        readonly property bool system: root.center.isSystemEntry(root.entry)
-        visible: !root.compact && (long || system)
+        visible: !root.compact && (root.isLong || root.isSystem)
         Layout.fillWidth: true
         spacing: 10
         NotificationLink {
             kaiki: root.kaiki
-            visible: parent.long
+            settingFocusable: false
+            visible: root.isLong
             text: root.expanded ? "less" : "more"
             onClicked: root.expanded = !root.expanded
         }
         NotificationLink {
             kaiki: root.kaiki
-            visible: parent.system
+            settingFocusable: false
+            visible: root.isSystem
             text: "terminal"
             onClicked: root.center.openTerminal({ show: root.entry.nid })
         }
         NotificationLink {
             kaiki: root.kaiki
-            visible: parent.long
+            settingFocusable: false
+            visible: root.isLong
             text: "copy"
-            onClicked: Quickshell.clipboardText = (root.entry.summary ? root.entry.summary + "\n" : "") + bodyText.getText(0, bodyText.length).replace(/[\u2028\u2029]/g, "\n")
+            onClicked: root.copy()
         }
     }
 
@@ -205,7 +237,7 @@ ColumnLayout {
                 required property var modelData
                 implicitWidth: actLabel.implicitWidth + 14
                 implicitHeight: 22
-                radius: 3
+                radius: root.kaiki.corner(6)
                 color: actHover.containsMouse ? root.kaiki.accent1 : root.kaiki.bg2
                 border.width: 1
                 border.color: root.kaiki.borderIn
@@ -216,7 +248,7 @@ ColumnLayout {
                     text: modelData.label
                     color: actHover.containsMouse ? root.kaiki.accent1Fg : root.kaiki.fg0
                     font.family: root.kaiki.fontUI
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                 }
                 MouseArea {
                     id: actHover
@@ -233,18 +265,15 @@ ColumnLayout {
         visible: !root.compact && !!root.entry.hasReply
         Layout.fillWidth: true
         spacing: 6
-        TextField {
+        PanelField {
             id: replyField
             Layout.fillWidth: true
-            font.family: root.kaiki.fontUI
+            Layout.preferredHeight: 28
+            kaiki: root.kaiki
             font.pixelSize: 11
-            color: root.kaiki.fg0
-            background: Rectangle {
-                radius: 3
-                color: root.kaiki.bg0
-                border.width: 1
-                border.color: replyField.activeFocus ? root.kaiki.accent1 : root.kaiki.borderIn
-            }
+            // Back to the notification; the text stays.
+            claimsEscape: true
+            onEscaped: root.replyLeft()
             onAccepted: if (text !== "") root.center.reply(root.entry.nid, text)
 
             // Not placeholderText, which would read a sender's words as markup.
@@ -255,7 +284,7 @@ ColumnLayout {
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
                 text: root.entry.replyPlaceholder || ("Reply to " + root.entry.appName + "…")
-                color: root.kaiki.muted
+                color: root.kaiki.noteColor
                 font: replyField.font
                 elide: Text.ElideRight
             }
