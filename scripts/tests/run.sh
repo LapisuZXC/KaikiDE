@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh,
+# Tests for the helper scripts (version.sh, check-changelog.sh, update.sh, repair.sh,
 # smoke.sh and the package lists of install.sh): each case builds a throwaway git repo or
 # HOME, so nothing here touches this checkout or the real home. At
 # the end, read-only checks that the shell shaders were rebuilt and that the
@@ -166,6 +166,162 @@ expect_match "then it is up to date" 'is up to date' "$(upd)"
 
 commit "$co" local
 expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"
+
+# --- repair.sh ---
+# Every program it asks or runs is a stub that keeps its state in files; each
+# case gets a new state directory. git is the real one, sent to local
+# repositories instead of the network. The makepkg stub checks the source
+# against the sum in the PKGBUILD, as the real one does.
+rp="$tmp/repair"
+rstubs="$rp/stubs"
+mkdir -p "$rstubs" "$rp/build"
+stub() { printf '#!/usr/bin/env bash\nS="$REPAIR_STATE"\n%s\n' "$2" >"$rstubs/$1"; chmod +x "$rstubs/$1"; }
+stub qs '[[ "$*" == --private-check-compat ]] || exit 9
+case "$(cat "$S/qs")" in
+  ok) exit 0 ;;
+  qt) echo "COMPATIBILITY WARNING: Quickshell was built against Qt 6.12.0 but the system has updated to Qt 6.12.1 without rebuilding"; exit 1 ;;
+  lib) echo "qs: error while loading shared libraries: libcpptrace.so.1: cannot open" >&2; exit 127 ;;
+  odd) echo "The following argument was not expected" >&2; exit 109 ;;
+esac'
+stub pacman 'case "$1" in
+  -Qqo) cat "$S/owner" ;;
+  -Q) echo "$2 $(cat "$S/installed")" ;;
+  -Si) [[ -s "$S/repo" ]] && printf "Repository : extra\nVersion : %s\n" "$(cat "$S/repo")" ;;
+esac'
+stub systemctl 'shift
+case "$1" in
+  is-active) [[ "$(cat "$S/session")" == up ]] ;;
+  show) IFS=: read -r enabled active <"$S/$2"; echo "UnitFileState=$enabled"; echo "ActiveState=$active" ;;
+  restart) echo "restart $2" >>"$S/log"; [[ -e "$S/restart-fails" ]] || echo enabled:active >"$S/$2" ;;
+esac'
+stub kaiki 'case "$*" in
+  "anim status") echo "Engine: x (requested=$(cat "$S/engine"), fallback=$(cat "$S/anim"))" ;;
+  "anim rebuild-hyprimate") echo "rebuild-hyprimate" >>"$S/log"; echo false >"$S/anim"
+    echo "{\"abi_hash\": \"$(cat "$S/hypr-installed")\"}" >"$S/share/kaiki/hyprimate/abi.json" ;;
+esac'
+stub Hyprland '[[ "$*" == --version ]] && echo "Version ABI string: $(cat "$S/hypr-installed")"'
+stub hyprctl '[[ "$*" == version && -s "$S/hypr-running" ]] && echo "Version ABI string: $(cat "$S/hypr-running")"'
+# Neither helper of the machine the tests run on may be reached.
+stub paru 'echo "paru $*" >>"$S/log"; echo ok >"$S/qs"'
+stub makepkg '. ./PKGBUILD
+echo "$sha256sums  $SRCDEST/quickshell-$pkgver.tar.gz" | sha256sum --check --status 2>/dev/null || exit 1
+[[ "$*" == --verifysource ]] && exit 0
+echo "makepkg $* pkgrel=$pkgrel options=${options[*]}" >>"$S/log"
+[[ -e "$S/build-fails" ]] && exit 4
+echo ok >"$S/qs"'
+cp "$stubs/vercmp" "$rstubs/vercmp"
+
+# Quickshell's own repository, and the Arch recipe with the sum of the archive
+# git makes from its tag. The second recipe names another archive.
+src="$rp/git/quickshell/quickshell"
+mkdir -p "$src"
+git -C "$src" init -q
+commit "$src" main.cpp
+git -C "$src" tag v0.3.2
+sum="$(git -C "$src" -c tar.tar.gz.command='git archive gzip' archive --format=tar.gz --prefix=quickshell/ v0.3.2 | sha256sum | cut -d' ' -f1)"
+recipe="$rp/git/packages/quickshell.git"
+mkdir -p "$recipe"
+git -C "$recipe" init -q
+for tagged in "0.3.2-1 $sum" "0.3.2-7 ${sum//[0-9a-f]/0}"; do
+    printf 'pkgname=quickshell\npkgver=0.3.2\npkgrel=%s\nurl=https://git.outfoxxed.me/quickshell/quickshell\nsha256sums=(%s)\n' \
+        "$(cut -d' ' -f1 <<<"${tagged##*-}")" "${tagged#* }" >"$recipe/PKGBUILD"
+    git -C "$recipe" add -A
+    git -C "$recipe" -c user.name=t -c user.email=t@example.invalid commit -qm recipe
+    git -C "$recipe" tag "${tagged%% *}"
+done
+
+repair_case() { # a new, healthy desktop
+    rs="$(mktemp -d "$rp/state.XXXXXX")"
+    echo ok >"$rs/qs"; echo up >"$rs/session"; echo false >"$rs/anim"
+    echo auto >"$rs/engine"; echo abc_hg_0.8 | tee "$rs/hypr-installed" >"$rs/hypr-running"
+    echo quickshell >"$rs/owner"; echo 0.3.2-1 >"$rs/installed"; echo 0.3.2-1 >"$rs/repo"
+    echo enabled:active | tee "$rs/kaikid.service" >"$rs/kaiki-shell.service"
+    mkdir -p "$rs/share/kaiki/hyprimate"
+    echo '{"abi_hash": "abc_hg_0.8"}' >"$rs/share/kaiki/hyprimate/abi.json"
+}
+rep() {
+    REPAIR_STATE="$rs" HOME="$rs" XDG_DATA_HOME="$rs/share" PATH="$rstubs:$PATH" KAIKI_BUILD_ROOT="$rp/build" KAIKI_SETTLE=0 \
+        GIT_CONFIG_COUNT=2 \
+        GIT_CONFIG_KEY_0="url.$rp/git/packages/.insteadOf" GIT_CONFIG_VALUE_0=https://gitlab.archlinux.org/archlinux/packaging/packages/ \
+        GIT_CONFIG_KEY_1="url.$rp/git/quickshell/.insteadOf" GIT_CONFIG_VALUE_1=https://git.outfoxxed.me/quickshell/ \
+        "$SCRIPTS/repair.sh" "$@" </dev/null 2>&1
+}
+rep_log() { cat "$rs/log" 2>/dev/null | tr '\n' '|' || true; }
+rep_code() { rep "$@" >/dev/null && echo 0 || echo $?; }
+
+repair_case
+expect_match "repair: nothing broken" 'Nothing to repair' "$(rep || true)"
+expect "repair: --check on a healthy desktop exits 0" 0 "$(rep_code --check)"
+expect "repair: a healthy desktop is left alone" "" "$(rep_log)"
+expect "repair: an unknown option exits 2" 2 "$(rep_code --nope)"
+
+echo qt >"$rs/qs"
+expect "repair: --check with an old Qt build exits 10" 10 "$(rep_code --check)"
+expect_match "repair: the two Qt versions are named" 'Qt 6\.12\.0, the system has Qt 6\.12\.1' "$(rep --check || true)"
+expect_match "repair: --dry-run shows the build" '\[dry-run\] rebuild and install quickshell 0\.3\.2-1\.1 ' "$(rep --dry-run || true)"
+expect "repair: without an answer it stops" 1 "$(rep_code)"
+expect "repair: --check, --dry-run and no answer run nothing" "" "$(rep_log)"
+expect_match "repair: Quickshell is rebuilt" 'KaikiDE is repaired' "$(rep --yes || true)"
+expect "repair: as a local release, and the shell restarted" \
+    "makepkg -sir --noconfirm pkgrel=1.1 options=!debug|restart kaiki-shell.service|" "$(rep_log)"
+expect "repair: the build directory is removed" "" "$(ls "$rp/build")"
+
+repair_case; echo qt >"$rs/qs"; echo 0.3.2-1.1 >"$rs/installed"
+rep --yes >/dev/null || true
+expect_match "repair: the next local rebuild counts on" 'pkgrel=1\.2 ' "$(rep_log)"
+
+repair_case; echo lib >"$rs/qs"
+expect "repair: a missing library is a broken build too" 0 "$(rep_code --yes)"
+expect_match "repair: and is rebuilt" '^makepkg ' "$(rep_log)"
+
+repair_case; echo odd >"$rs/qs"
+expect "repair: an answer it does not know is not a fault" 0 "$(rep_code --yes)"
+expect "repair: and rebuilds nothing" "" "$(rep_log)"
+
+repair_case; echo qt >"$rs/qs"; echo 0.3.2-2 >"$rs/repo"
+expect_match "repair: a newer package in the repositories wins" 'pacman -Syu' "$(rep --yes || true)"
+expect "repair: which is left to the user" "" "$(rep_log)"
+expect "repair: and is not a success" 1 "$(rep_code --yes)"
+
+repair_case; echo qt >"$rs/qs"; echo quickshell-git >"$rs/owner"; : >"$rs/repo"
+rep --yes >/dev/null || true
+expect "repair: an AUR build goes through the helper" "paru -S --rebuild --noconfirm quickshell-git|restart kaiki-shell.service|" "$(rep_log)"
+
+repair_case; echo qt >"$rs/qs"; touch "$rs/build-fails"
+expect "repair: a failed build is a failure" 1 "$(rep_code --yes)"
+expect "repair: and does not restart the shell" "makepkg -sir --noconfirm pkgrel=1.1 options=!debug|" "$(rep_log)"
+expect "repair: its build directory is removed too" "" "$(ls "$rp/build")"
+
+repair_case; echo qt >"$rs/qs"; echo 0.3.2-7 | tee "$rs/installed" >"$rs/repo"
+expect "repair: a source with another checksum is refused" 1 "$(rep_code --yes)"
+expect "repair: and not built" "" "$(rep_log)"
+
+repair_case; echo enabled:failed >"$rs/kaikid.service"
+expect "repair: a failed service: --check exits 10" 10 "$(rep_code --check)"
+expect "repair: a failed service is repaired" 0 "$(rep_code --yes)"
+expect "repair: by a restart" "restart kaikid.service|" "$(rep_log)"
+repair_case; echo enabled:failed >"$rs/kaikid.service"; touch "$rs/restart-fails"
+expect "repair: a service that stays down is a failure" 1 "$(rep_code --yes)"
+repair_case; echo disabled:inactive >"$rs/kaiki-shell.service"
+expect "repair: a service the user disabled is no fault" 0 "$(rep_code --check)"
+repair_case; echo down >"$rs/session"; echo enabled:inactive >"$rs/kaikid.service"
+expect "repair: outside a session services are not expected" 0 "$(rep_code --check)"
+
+repair_case; echo true >"$rs/anim"
+expect "repair: hyprimate that cannot be loaded is rebuilt" 0 "$(rep_code --yes)"
+expect "repair: by kaiki itself" "rebuild-hyprimate|" "$(rep_log)"
+# After an update the old Hyprland runs on, and hyprimate still fits that one.
+repair_case; echo abc_hg_0.9 >"$rs/hypr-installed"
+expect "repair: hyprimate behind the installed Hyprland is found before the next login" 10 "$(rep_code --check)"
+expect "repair: and rebuilt" 0 "$(rep_code --yes)"
+echo true >"$rs/anim"
+expect_match "repair: once rebuilt it waits for the new Hyprland" 'log out and in.*Nothing to repair' "$(rep --check | tr '\n' ' ')"
+: >"$rs/hypr-running"
+expect "repair: outside Hyprland that is checked as well" 0 "$(rep_code --check)"
+repair_case; echo abc_hg_0.9 >"$rs/hypr-installed"; echo native >"$rs/engine"
+expect "repair: with native animations chosen hyprimate is not missed" 0 "$(rep_code --check)"
+repair_case; echo abc_hg_0.9 >"$rs/hypr-installed"; mv "$rs/share" "$rs/elsewhere"
+expect "repair: hyprimate that was never built is a choice" 0 "$(rep_code --check)"
 
 # --- install.sh: package lists ---
 # Dry runs only, in a throwaway HOME, with pacman, paru and kaiki stubbed: the
