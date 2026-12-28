@@ -30,6 +30,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The apps and notification hubs work from the keyboard.** The arrows reach everything a click does: open, dismiss, reply, a notification's own buttons, an app's menu, a workspace, closing a window. The foot of the hub names the keys ([list](docs/panels.md#keys)).
 - **`Esc` in a reply goes back to the notification** and keeps the text, instead of closing the hub.
 - **The hubs are easier to read:** no text below 11 px, names on the plaques of the app shelf stand out in light themes, and a gate grows with its windows instead of letting them run over the title.
+- **Rows of a scrolled list no longer run over its frame** in the theme panel, the calendar and the settings.
 
 ## 0.5.0
 
