@@ -128,7 +128,9 @@ func (s *Service) buildDeletePlan(id string, opts DeleteOptions, restore bool) (
 	plan := deletePlan{restore: restore}
 	plan.themeFile, plan.hasThemeFile = existingFile(s.deps.UserThemesDir, id+".json")
 	if !opts.KeepWallpapers && s.deps.DataDir != "" {
-		s.populateWallpaperCleanup(id, &plan)
+		if err := s.populateWallpaperCleanup(id, &plan); err != nil {
+			return deletePlan{}, err
+		}
 	}
 	plan.hasState = plan.touchesState(s.LoadState(), id)
 	_, plan.hasFontOverride = s.loadFontOverride(id)
@@ -147,12 +149,21 @@ func (s *Service) buildDeletePlan(id string, opts DeleteOptions, restore bool) (
 	return plan, nil
 }
 
-func (s *Service) populateWallpaperCleanup(id string, plan *deletePlan) {
-	plan.wpDir, plan.wpFiles = existingWallpaperDir(filepath.Join(s.deps.DataDir, "wallpapers", id))
-	if plan.restore {
-		owned := s.loadBundleManifest(id).Wallpapers
-		plan.wpFiles = slices.DeleteFunc(plan.wpFiles, func(p string) bool { return !slices.Contains(owned, filepath.Base(p)) })
+func (s *Service) populateWallpaperCleanup(id string, plan *deletePlan) error {
+	var err error
+	plan.wpDir, plan.wpFiles, err = existingWallpaperDir(filepath.Join(s.deps.DataDir, "wallpapers", id))
+	if err != nil {
+		return fmt.Errorf("list theme wallpapers: %w", err)
 	}
+	if plan.restore {
+		// A bundle installs its wallpapers at the top; a file of the same name
+		// in a folder below is the user's.
+		owned := s.loadBundleManifest(id).Wallpapers
+		plan.wpFiles = slices.DeleteFunc(plan.wpFiles, func(p string) bool {
+			return filepath.Dir(p) != plan.wpDir || !slices.Contains(owned, filepath.Base(p))
+		})
+	}
+	return nil
 }
 
 // touchesState reports whether state.json names something the plan removes.
@@ -175,13 +186,13 @@ func existingFile(dir, name string) (string, bool) {
 	return cand, true
 }
 
-func existingWallpaperDir(wpDir string) (string, []string) {
+func existingWallpaperDir(wpDir string) (string, []string, error) {
 	info, err := os.Stat(wpDir)
 	if err != nil || !info.IsDir() {
-		return "", nil
+		return "", nil, nil
 	}
-	files, _ := countDirFiles(wpDir)
-	return wpDir, files
+	files, err := filesBelow(wpDir)
+	return wpDir, files, err
 }
 
 func resolveThemeBackupDir(dataDir, override, id string) string {
@@ -196,18 +207,30 @@ func resolveThemeBackupDir(dataDir, override, id string) string {
 	return filepath.Join(base, stamp+"-"+id)
 }
 
-func countDirFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+// filesBelow lists the files and links in dir and its folders. The theme's
+// folder is removed whole, so one that cannot be read in full is an error.
+func filesBelow(dir string) ([]string, error) {
+	// WalkDir does not enter a root that is itself a link.
+	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for _, e := range entries {
-		if !e.IsDir() {
-			out = append(out, filepath.Join(dir, e.Name()))
+	err = filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-	}
-	return out, nil
+		if !e.Type().IsRegular() && e.Type()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		out = append(out, filepath.Join(dir, rel))
+		return nil
+	})
+	return out, err
 }
 
 func executeDeleteBackup(plan deletePlan, opts DeleteOptions) error {
@@ -222,7 +245,7 @@ func executeDeleteBackup(plan deletePlan, opts DeleteOptions) error {
 			return err
 		}
 	}
-	if err := backupFlatFiles(plan.backupRoot, "wallpapers", plan.wpFiles); err != nil {
+	if err := backupWallpapers(filepath.Join(plan.backupRoot, "wallpapers"), plan.wpDir, plan.wpFiles); err != nil {
 		return err
 	}
 	if err := backupFlatFiles(plan.backupRoot, "emblems", plan.emblems); err != nil {
@@ -232,6 +255,31 @@ func executeDeleteBackup(plan deletePlan, opts DeleteOptions) error {
 		return err
 	}
 	return backupFlatFiles(plan.backupRoot, "fonts", plan.fonts)
+}
+
+// backupWallpapers keeps the folders of wpDir, so files of the same name in two
+// of them both survive. A link is kept as the link it is: only that goes.
+func backupWallpapers(dst, wpDir string, files []string) error {
+	for _, src := range files {
+		rel, err := filepath.Rel(wpDir, src)
+		if err != nil {
+			return fmt.Errorf("back up wallpaper %s: %w", src, err)
+		}
+		target := filepath.Join(dst, rel)
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return fmt.Errorf("create wallpapers backup dir: %w", err)
+		}
+		to, err := os.Readlink(src)
+		if err == nil {
+			err = os.Symlink(to, target)
+		} else {
+			err = copyFileExact(src, target)
+		}
+		if err != nil {
+			return fmt.Errorf("back up wallpaper %s: %w", src, err)
+		}
+	}
+	return nil
 }
 
 func backupFlatFiles(backupRoot, sub string, files []string) error {
