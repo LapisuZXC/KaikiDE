@@ -246,7 +246,7 @@ Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)
 | `output` | where the result goes, under `$HOME` or `$XDG_CONFIG_HOME` | required |
 | `if_bin` | apply only when this program is installed | always |
 | `if_path` | apply only when this path exists | always |
-| `reload_cmd` | a command to run after writing, as a list of arguments | none |
+| `reload_cmd` | a command to run after writing, as a list of arguments; stopped after 30 seconds | none |
 | `font_apps` | a list of programs that get the theme's fonts ([`theme.md`](theme.md#fonts-in-other-apps)), each with the keys below | none |
 | `program` | the file name of the program's real executable, in its exact case | required |
 | `ui`, `mono` | names of further fonts the program asks for, to be replaced by the theme's text or monospace font | the common ones only |

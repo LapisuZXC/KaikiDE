@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
@@ -26,9 +27,16 @@ var Version = "0.0.0-dev"
 type execRunner struct{}
 
 func (execRunner) Run(ctx context.Context, name string, args ...string) (string, string, error) {
+	return runProgram(ctx, 0, name, args...)
+}
+
+// runProgram waits for the program and its output; with a grace, for the output
+// no longer than that once the program ended or ctx is done.
+func runProgram(ctx context.Context, grace time.Duration, name string, args ...string) (string, string, error) {
 	ctx, op := trace.Start(ctx, "exec", filepath.Base(name))
 	//nolint:gosec // G204: adapter invokes fixed system binaries without a shell (args passed as slice).
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = grace
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf

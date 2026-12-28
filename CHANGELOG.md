@@ -12,6 +12,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **`kaiki theme wallpaper` without `next` or `prev` shows the current wallpaper.** It used to switch to the next one.
 - **`kaiki notify dnd` in a terminal shows whether Do Not Disturb is on.** From a bar or a keybind it switches, as before.
 - **The apps hub and other window lists no longer fail** when many programs ask Hyprland at the same moment.
+- **A program that hangs no longer blocks theme changes.** What a theme, font or wallpaper change starts, your `reload_cmd` in `targets.json` included, is stopped after 30 seconds. Before, `kaikid` waited for it until it was restarted.
 - **The settings hub opens three to four times faster.** It builds a section when you first go to it, not all ten at once.
 - **Every wallpaper changes equally fast,** whatever its size. `kaikid` keeps an unpacked, screen-sized copy of each PNG or JPEG wallpaper in `~/.cache/kaiki/wallpapers`: 6 to 10 MB each on a 1080p screen, 512 MB at most in all. Your files are not changed, and the folder can be deleted at any time. The first change to a new wallpaper still reads the whole file.
 - **`kaiki assets list --json` no longer has `sha256`:** computing it read every wallpaper whole each time the hub showed them.
