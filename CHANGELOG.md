@@ -6,7 +6,9 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 - **A popup that is updated stays in place** and only its text changes, for example a download's progress. It was made anew each time, which could not be read at many updates a second and took half a core; now it takes a tenth of that.
 - **Sound settings changed at the same moment are all kept,** also when several commands and the settings hub write at once.
-- **`desktop.json` and `sounds.json` keep keys KaikiDE does not know,** such as those of a newer version.
+- **The settings files keep keys KaikiDE does not know,** such as those of a newer version: `desktop.json`, `sounds.json`, `anim.json`, `overlay.json`, `fonts.json`, `ui.json` and `lang.json`.
+- **`kaiki theme delete` backs up wallpapers in folders too.** It used to remove the folders you had made among a theme's wallpapers without a backup or a word. `--dry-run` and the report count them now.
+- **Wipe in the clipboard panel asks for a second click,** and `Esc` takes it back. One click used to clear the whole history.
 - **`kaiki theme wallpaper` without `next` or `prev` shows the current wallpaper.** It used to switch to the next one.
 - **`kaiki notify dnd` in a terminal shows whether Do Not Disturb is on.** From a bar or a keybind it switches, as before.
 - **The apps hub and other window lists no longer fail** when many programs ask Hyprland at the same moment.

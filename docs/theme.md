@@ -155,6 +155,8 @@ Its packaged wallpapers are gone after the upgrade. When the chosen one is, `kai
 
 If the copy cannot be written, for example because the themes directory is read-only, a theme switch goes on and reports a warning. The old theme then needs the import.
 
+`kaiki theme delete` first copies the theme file, its wallpapers with any folders you made among them, and its logos, emblems and fonts to `~/.local/share/kaiki/backups/themes/`, unless you pass `--no-backup`. A link among the wallpapers is copied as a link.
+
 `kaiki theme delete` refuses a moved theme while it is the `default_theme` or another theme extends it, because it would come back. A switch to a moved theme that is not installed fails with the import command in the message.
 
 In the theme panel `yomi` and `shiro` have no delete button, as `kage` has none, also when you have edited them (`base` in `v1/theme.list`). `kaiki theme delete` removes them.

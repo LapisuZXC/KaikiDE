@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 const maxFontFileBytes int64 = 64 << 20
@@ -109,11 +110,15 @@ func (s *Service) saveFontsStore(st fontsOverrideStore) error {
 	if s.deps.FontsFile == "" {
 		return nil
 	}
-	raw, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal fonts store: %w", err)
+	was, err := os.ReadFile(filepath.Clean(s.deps.FontsFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read fonts store: %w", err)
 	}
-	return writeFileAtomic(s.deps.FontsFile, append(raw, '\n'))
+	raw, err := jsonkeep.Marshal[fontsOverrideStore](was, st)
+	if err != nil {
+		return fmt.Errorf("fonts store: %w", err)
+	}
+	return writeFileAtomic(s.deps.FontsFile, raw)
 }
 
 // loadFontOverride treats a store it cannot read as "no override": a theme must

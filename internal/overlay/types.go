@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 // Domain sentinel errors for overlay configuration and state.
@@ -291,6 +292,14 @@ func loadConfigFile(path string) (Config, error) {
 	return cfg, nil
 }
 
+// fileKeys are the keys of overlay.json that a save writes or drops; any other
+// key is not KaikiDE's to remove.
+type fileKeys struct {
+	Config
+	// The watermark left the core in 0.5.
+	ActivateLinux json.RawMessage `json:"activate_linux,omitempty"`
+}
+
 func saveConfigFile(path string, cfg Config) error {
 	if err := ValidateConfig(cfg); err != nil {
 		return err
@@ -298,9 +307,13 @@ func saveConfigFile(path string, cfg Config) error {
 	if path == "" {
 		return nil
 	}
-	raw, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal overlay config: %w", err)
+	was, err := os.ReadFile(filepath.Clean(path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read overlay config: %w", err)
 	}
-	return atomicfile.Write(path, append(raw, '\n'), 0o600)
+	raw, err := jsonkeep.Marshal[fileKeys](was, cfg)
+	if err != nil {
+		return fmt.Errorf("overlay config: %w", err)
+	}
+	return atomicfile.Write(path, raw, 0o600)
 }

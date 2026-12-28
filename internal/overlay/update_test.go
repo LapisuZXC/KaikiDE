@@ -336,3 +336,24 @@ func TestManagerToggleRejectsRemovedWatermarkTargets(t *testing.T) {
 		t.Errorf("a rejected toggle created overlay.json (stat err = %v)", err)
 	}
 }
+
+// A key of a newer KaikiDE is not a retired one: it stays.
+func TestManagerKeepsUnknownKeysOnSave(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	writeOverlayFile(t, home, `{
+  "clock": {"enabled": true, "style": "cyber", "position": "center", "size": "L", "tilt": 4},
+  "future": 1,
+  "themes": {"kage": {"style": "cyber", "shade": "x"}}
+}`)
+	if _, err := overlay.NewManager(overlay.Deps{HomeDir: home}).Toggle("clock"); err != nil {
+		t.Fatal(err)
+	}
+	raw := readOverlayFile(t, home)
+	for _, key := range []string{`"tilt"`, `"future"`, `"shade"`} {
+		if !strings.Contains(raw, key) {
+			t.Errorf("overlay.json lost %s:\n%s", key, raw)
+		}
+	}
+}

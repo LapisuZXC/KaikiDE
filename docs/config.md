@@ -17,8 +17,9 @@ An effective value comes from one of these layers. A later one wins over an earl
 | `local` | `~/.config/kaiki/local.json`: this machine only, never in a config pack | `sounds.events.<id>.file` |
 | `template` | a file in `~/.config/kaiki/templates/` that replaces a built-in template | `hyprlock.conf.tmpl` |
 
-Two rules follow from how the files are written:
+Three rules follow from how the files are written:
 
+- **Keys KaikiDE does not know are kept** when it writes a settings file, so one that a newer version wrote survives a downgrade. `plugins.json` is the exception: it is refused with such a key, and so never written.
 - **A theme switch writes the theme's look into `anim.json` and `overlay.json`.** The global keys there hold the look in force, so a key being present does not make it yours. A global key counts as `user` only when its value differs from what the theme and the defaults give.
 - **A change made in the hub or with `kaiki anim set`, `kaiki overlay clock` or `kaiki theme fonts set` is saved for the active theme** (`themes.<id>`, layer `user-theme`). In `anim.json` and `overlay.json` the entry holds the whole look, so here too the value decides: a field reads `user-theme` only when it differs from what the theme and the defaults give, and the fields you did not change keep reading `theme` or `default`. Theme Default (`R` in the hub) removes the entry.
 

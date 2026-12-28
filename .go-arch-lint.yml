@@ -275,6 +275,7 @@ deps:
   theme:
     mayDependOn:
       - platformAtomicFile
+      - platformJSONKeep
       - platformImgScale
       - configsFiles
       - platformWCAG
@@ -288,11 +289,13 @@ deps:
   anim:
     mayDependOn:
       - platformAtomicFile
+      - platformJSONKeep
       - platformHyprIPC
       - origin
   overlay:
     mayDependOn:
       - platformAtomicFile
+      - platformJSONKeep
       - origin
   sound:
     mayDependOn:

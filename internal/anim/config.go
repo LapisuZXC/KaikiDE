@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 // Sentinel errors for the animation and hyprimate builder domain.
@@ -364,7 +365,8 @@ func (s *Service) LoadConfig() (Config, error) {
 	return cfg, nil
 }
 
-// SaveConfig validates and atomically persists anim.json.
+// SaveConfig validates and atomically persists anim.json. Keys of the file that
+// Config does not have stay.
 func (s *Service) SaveConfig(cfg Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -373,11 +375,15 @@ func (s *Service) SaveConfig(cfg Config) error {
 	if path == "" {
 		return fmt.Errorf("%w: config directory is not configured", ErrInvalidConfig)
 	}
-	raw, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal anim config: %w", err)
+	was, err := os.ReadFile(filepath.Clean(path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read anim config: %w", err)
 	}
-	return writeFileAtomic(path, append(raw, '\n'), 0o600)
+	raw, err := jsonkeep.Marshal[Config](was, cfg)
+	if err != nil {
+		return fmt.Errorf("anim config: %w", err)
+	}
+	return writeFileAtomic(path, raw, 0o600)
 }
 
 // ResetThemeOverride removes any custom override for themeID and applies DefaultConfig overlaid with themeDefault.

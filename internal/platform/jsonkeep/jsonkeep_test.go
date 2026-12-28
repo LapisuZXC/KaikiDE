@@ -30,6 +30,44 @@ func TestMerge(t *testing.T) {
 	}
 }
 
+type settings struct {
+	A       int             `json:"a"`
+	Retired json.RawMessage `json:"retired,omitempty"`
+}
+
+func TestMarshal(t *testing.T) {
+	next := struct {
+		A int `json:"a"`
+	}{2}
+	for name, c := range map[string]struct{ raw, want string }{
+		"no file yet":          {``, `{"a":2}`},
+		"an unknown key stays": {`{"a":1,"new":3}`, `{"a":2,"new":3}`},
+		"a retired key goes":   {`{"a":1,"retired":{"x":1}}`, `{"a":2}`},
+	} {
+		got, err := jsonkeep.Marshal[settings]([]byte(c.raw), next)
+		if err != nil || got[len(got)-1] != '\n' {
+			t.Errorf("%s: (%q, %v), want a line end and no error", name, got, err)
+			continue
+		}
+		if !reflect.DeepEqual(decode(t, got), decode(t, []byte(c.want))) {
+			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		}
+	}
+	for _, raw := range []string{`{`, `[]`, `{"a":"x"}`} {
+		if got, err := jsonkeep.Marshal[settings]([]byte(raw), next); err == nil {
+			t.Errorf("Marshal over %s = %s, want an error", raw, got)
+		}
+	}
+}
+
+func TestHasUnknown(t *testing.T) {
+	for raw, want := range map[string]bool{``: false, `{`: false, `{"a":1}`: false, `{"a":1,"retired":2}`: false, `{"a":1,"new":2}`: true} {
+		if got := jsonkeep.HasUnknown[settings]([]byte(raw)); got != want {
+			t.Errorf("HasUnknown(%s) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
 func decode(t *testing.T, raw []byte) map[string]json.RawMessage {
 	t.Helper()
 	var compact map[string]any
