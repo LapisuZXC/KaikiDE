@@ -161,7 +161,7 @@ Scope {
     // kaikid's notification state (ADR-0010); NotificationCenter mirrors it.
     property var notifyState: null
     // The System tab's report: failed units and .pacnew files.
-    property var notifySystem: ({ failed: [], pacnew: [], unanswered: [] })
+    property var notifySystem: ({ broken: [], repairing: false, failed: [], pacnew: [], unanswered: [] })
     // What v1/notify.settings answers (notifications.json): the popups follow
     // it and the settings hub edits it. These are kaikid's defaults, in
     // force until it answers.

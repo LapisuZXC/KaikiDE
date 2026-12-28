@@ -1,6 +1,6 @@
 // Package syshealth finds the system problems the notification hub's System
-// tab lists: failed systemd units (system and user) and .pacnew files left
-// by an update. It runs no pacman hook; kaikid looks again on its own.
+// tab lists: failed systemd units (system and user), .pacnew files left by an
+// update, and parts of KaikiDE an update broke. It runs no pacman hook; kaikid looks again on its own.
 package syshealth
 
 import (
@@ -40,6 +40,9 @@ type Pacnew struct {
 type Report struct {
 	Failed []Unit   `json:"failed"`
 	Pacnew []Pacnew `json:"pacnew"`
+	Broken []Broken `json:"broken"`
+	// Repairing is set while the repair script runs.
+	Repairing bool `json:"repairing"`
 	// Unanswered lists the scopes systemd could not be asked about, so the tab
 	// says so instead of "all quiet".
 	Unanswered []string `json:"unanswered"`
@@ -138,9 +141,10 @@ func NewProblems(before, after Report) ([]Unit, []Pacnew) {
 
 // Merge builds the next report from a look: units from the scopes that
 // answered, the previous ones of a scope that did not (a hiccup must not make
-// them new again), and pacnew, or the previous list when nil.
+// them new again), and pacnew, or the previous list when nil. What is broken
+// is carried over.
 func Merge(prev Report, failed []Unit, answered []string, pacnew []Pacnew) Report {
-	next := Report{Failed: append([]Unit{}, failed...), Pacnew: pacnew, Unanswered: []string{}}
+	next := Report{Failed: append([]Unit{}, failed...), Pacnew: pacnew, Broken: append([]Broken{}, prev.Broken...), Unanswered: []string{}}
 	for _, u := range prev.Failed {
 		if !slices.Contains(answered, u.Scope) {
 			next.Failed = append(next.Failed, u)

@@ -49,11 +49,13 @@ build:
 install: build install-wallpapers install-sounds
 	install -Dm755 bin/kaiki $(BINDIR)/kaiki
 	install -Dm755 bin/kaikid $(BINDIR)/kaikid
+	install -Dm755 scripts/repair.sh $(PREFIX)/lib/kaiki/repair.sh
 
 ## install-pkg: install binaries, Quickshell QML, wallpapers, and systemd user units into $(DESTDIR)
 install-pkg: build
 	install -Dm755 bin/kaiki $(DESTDIR)/usr/bin/kaiki
 	install -Dm755 bin/kaikid $(DESTDIR)/usr/bin/kaikid
+	install -Dm755 scripts/repair.sh $(DESTDIR)/usr/lib/kaiki/repair.sh
 	install -dm755 $(DESTDIR)/etc/xdg/quickshell/kaiki
 	install -Dm644 shell/*.qml $(DESTDIR)/etc/xdg/quickshell/kaiki/
 	install -Dm644 shell/shaders/*.qsb -t $(DESTDIR)/etc/xdg/quickshell/kaiki/shaders/

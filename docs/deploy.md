@@ -103,6 +103,8 @@ How Quickshell is rebuilt:
 - **The source is always verified** against the checksum in the recipe. The site that makes the archive changed its format once, so when the download does not match, the script makes the archive from the git tag, and `makepkg` checks that one against the same sum.
 - **It is built in `/var/tmp`** with as many jobs as fit in the free memory; `/tmp` is memory on Arch.
 
+kaikid runs the same check after every update and offers a **Repair** button: [`notifications.md`](notifications.md#the-repair-button). For it `--list` prints the faults tab-separated, and without a terminal the password is asked for with `pkexec` instead of `sudo`. The build tools a rebuild needs stay installed, marked as dependencies, so the next one asks only once.
+
 A new repair is three functions, `check_<name>`, `plan_<name>` and `fix_<name>`, and its name in `REPAIRS`.
 
 ## Uninstall and what stays behind
@@ -142,7 +144,7 @@ Do this before you delete `~/.local/share/kaiki`: the snapshots are in it. If yo
 ```sh
 ./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-hyprimate|--skip-hyprimate] [--with-wine|--skip-wine] [--skip-theme-repos] [--theme-repo=URL] [--skip-aur] [--only-packages|--skip-user-packages] [pkg_user.lst]
 ./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
-./scripts/repair.sh [--check] [--dry-run] [--yes]
+./scripts/repair.sh [--check] [--dry-run] [--list] [--yes] [quickshell|services|hyprimate...]
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>

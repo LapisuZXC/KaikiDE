@@ -98,6 +98,7 @@ package() {
   cd "${srcdir}/${_srcname}"
   install -Dm755 bin/kaiki "${pkgdir}/usr/bin/kaiki"
   install -Dm755 bin/kaikid "${pkgdir}/usr/bin/kaikid"
+  install -Dm755 scripts/repair.sh "${pkgdir}/usr/lib/kaiki/repair.sh"
   install -dm755 "${pkgdir}/etc/xdg/quickshell/kaiki"
   install -Dm644 shell/*.qml "${pkgdir}/etc/xdg/quickshell/kaiki/"
   install -Dm644 shell/shaders/*.qsb -t "${pkgdir}/etc/xdg/quickshell/kaiki/shaders/"

@@ -36,7 +36,8 @@ func notifyImageDir() string {
 // notifyBusRelay is the service's Bus port: it forwards to the D-Bus server
 // while kaikid owns the name, and drops signals otherwise.
 type notifyBusRelay struct {
-	srv atomic.Pointer[dbus.NotifyServer]
+	repair func() // the Repair button: kaikid sent it, so no program waits for it
+	srv    atomic.Pointer[dbus.NotifyServer]
 }
 
 func (r *notifyBusRelay) Closed(id uint32, reason notify.CloseReason) {
@@ -46,6 +47,10 @@ func (r *notifyBusRelay) Closed(id uint32, reason notify.CloseReason) {
 }
 
 func (r *notifyBusRelay) ActionInvoked(id uint32, action string) {
+	if action == repairAction {
+		r.repair()
+		return
+	}
 	if s := r.srv.Load(); s != nil {
 		s.ActionInvoked(id, action)
 	}

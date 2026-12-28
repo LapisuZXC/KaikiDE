@@ -201,6 +201,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runNotifyHistory,
 		d.runSettingsWatcher,
 		d.runSystemWatch,
+		d.runRepairs,
 		d.runDeviceWatch,
 		d.runPowerWatch,
 		d.runWineDPI,
@@ -296,7 +297,9 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	})
 	d.reloadNotifyRules()
 	d.system.announcer = syshealth.NewAnnouncer()
-	d.system.report = syshealth.Report{Failed: []syshealth.Unit{}, Pacnew: []syshealth.Pacnew{}, Unanswered: []string{}}
+	d.system.report = syshealth.Report{Failed: []syshealth.Unit{}, Pacnew: []syshealth.Pacnew{}, Broken: []syshealth.Broken{}, Unanswered: []string{}}
+	d.system.repairs = make(chan []string, 1)
+	d.notifyBus.repair = func() { _ = d.requestRepair() } // nothing left to repair: a stale button
 	return d
 }
 
