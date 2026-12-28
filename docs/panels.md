@@ -8,10 +8,10 @@ A panel is built from these, and takes colours, fonts, corners and durations fro
 
 - **`PanelFrame.qml`:** the card with the title, the theme's name and the close button.
 - **`PanelField.qml`:** a text field. `claimsEscape` gives it the `Esc` that would close the window, for a text half typed.
-- **`PanelRow.qml`:** a row of a list. The current row carries the focus ring, also while a search field above has the keyboard.
+- **`PanelRow.qml`:** a row of a list. The current row carries the focus ring, also while a search field above has the keyboard. `on` fills the one in force with the accent.
 - **`PanelCross.qml`:** the ✕ that removes a row, with a word in its place while it asks.
 - **`PanelStatus.qml`:** the line at the foot: what just happened, or the keys.
-- **`SettingButton.qml`, `SettingFocusRing.qml`, `SettingScrollMark.qml`:** shared with the settings hub. A button in a panel sets `activeFocusOnTab`; one that takes something away for good sets `danger`.
+- **`SettingButton.qml`, `SettingList.qml`, `SettingFocusRing.qml`, `SettingScrollMark.qml`:** shared with the settings hub. A button in a panel sets `activeFocusOnTab`; one that takes something away for good sets `danger`.
 
 Rules for a panel:
 
@@ -25,3 +25,4 @@ Rules for a panel:
 |---|---|
 | Clipboard | `↑` `↓` select, `PageUp` `PageDown` a page, `Enter` copy, `Shift + Delete` delete the entry, `Tab` to Wipe, `Esc` close; anything else filters |
 | Calendar | Month: arrows or `H` `J` `K` `L` the day, `Enter` to the day's tasks. Tasks: `↑` `↓` select, `Enter` or `Space` done or not, `Delete` twice delete. Anywhere but in a field: `[` `]` the month, `T` today, `A` add, `Space` the timer (on the month), `S` settings, `Tab` next, `Esc` close. In a field `Enter` adds and `Esc` goes back to the month |
+| Theme | `↑` `↓` select, `Enter` or `Space` apply, `←` `→` the previous and the next theme at once, `Delete` twice delete one of your own, `I` import, `E` export, `Tab` next, `Esc` close |

@@ -26,6 +26,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The clipboard panel works from the keyboard alone:** `Shift + Delete` deletes an entry, `PageUp` and `PageDown` turn pages, `Tab` goes to Wipe, and a line at the foot names the keys. An entry that could not be copied, deleted or wiped now says why; the panel used to close as if it had been copied.
 - **The calendar panel works from the keyboard alone:** `Enter` goes to the day's tasks and ticks one, `Delete` deletes it, `A` adds one and `Tab` reaches every button. The letters work in a Russian layout too, and `Esc` in a half-typed task goes back to the month in place of closing the panel.
 - **Deleting a task in the calendar panel asks for a second press,** and a task that could not be added says why.
+- **The theme panel deletes a theme with `Delete`,** pressed twice, and `Tab` reaches its buttons. Its letters work in a Russian layout too. The mouse no longer moves the selection, so `E` exports the theme you chose with the keys.
 
 ## 0.5.0
 
