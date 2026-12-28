@@ -40,7 +40,8 @@ Scope {
     // background they sit on. No theme promises that for `muted` itself,
     // which stays the colour of decoration.
     readonly property color noteColor: readable(muted, [fg1, fg0, "#ffffff", "#000000"], [bg0, bg1, bg2])
-    // Text on a fill of `err`. A theme promises accent1Fg on accent1 alone.
+    // Text on a fill of `ok` or `err`. A theme promises accent1Fg on accent1 alone.
+    readonly property color okFg: readable(accent1Fg, ["#000000", "#ffffff"], [ok])
     readonly property color errFg: readable(accent1Fg, ["#000000", "#ffffff"], [err])
     property int uiRadius: 14
     property int uiBorderWidth: 1

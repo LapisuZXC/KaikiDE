@@ -24,3 +24,4 @@ Rules for a panel:
 | Panel | Keys |
 |---|---|
 | Clipboard | `↑` `↓` select, `PageUp` `PageDown` a page, `Enter` copy, `Shift + Delete` delete the entry, `Tab` to Wipe, `Esc` close; anything else filters |
+| Calendar | Month: arrows or `H` `J` `K` `L` the day, `Enter` to the day's tasks. Tasks: `↑` `↓` select, `Enter` or `Space` done or not, `Delete` twice delete. Anywhere but in a field: `[` `]` the month, `T` today, `A` add, `Space` the timer (on the month), `S` settings, `Tab` next, `Esc` close. In a field `Enter` adds and `Esc` goes back to the month |
