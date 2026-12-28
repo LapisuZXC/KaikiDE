@@ -145,12 +145,6 @@ shell/SettingsSection.qml missing-property settingIsNumber 1
 shell/SettingsSection.qml missing-property sourceKey 2
 shell/SoundsTab.qml block-scope-var-declaration i 1
 shell/Talisman.qml confusing-expression-statement center 1
-shell/ThemePanel.qml Quick.layout-positioning 24 3
-shell/ThemePanel.qml block-scope-var-declaration i 1
-shell/ThemePanel.qml unqualified index 1
-shell/ThemePanel.qml unqualified isFocused 1
-shell/ThemePanel.qml unqualified kaiki 1
-shell/ThemePanel.qml unqualified modelData 1
 shell/WallpapersTab.qml Quick.layout-positioning 38 1
 shell/WallpapersTab.qml unqualified inUse 1
 shell/WallpapersTab.qml unqualified index 1

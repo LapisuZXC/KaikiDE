@@ -22,6 +22,9 @@ FocusScope {
     signal activated(var row)
     signal removeAsked(var row)
     signal removeRequested(var row)
+    // A new model is in and the row restored: an owner that wants another row
+    // current moves there now.
+    signal rowsRead()
 
     // The row the first ask was for, or -1.
     property int removeArmed: -1
@@ -56,6 +59,7 @@ FocusScope {
         removeArmed = -1;
         list.model = model;
         showRow(row);
+        rowsRead();
     }
 
     function showRow(index) {

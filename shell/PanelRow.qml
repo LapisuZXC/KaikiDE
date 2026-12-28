@@ -7,13 +7,15 @@ Rectangle {
 
     required property var kaiki
     property bool current: false
+    // The one in force: filled with the accent, as a chosen button is.
+    property bool on: false
     readonly property bool hovered: mouse.containsMouse
 
     signal clicked()
     signal entered()
 
     radius: kaiki.corner(8)
-    color: current || hovered ? kaiki.bg2 : kaiki.bg0
+    color: on ? kaiki.accent1 : current || hovered ? kaiki.bg2 : kaiki.bg0
     // The ring moves at once with the keyboard; only the mouse eases.
     Behavior on color { enabled: !row.current; ColorAnimation { duration: row.kaiki.hoverMs } }
     border.width: 1
@@ -22,6 +24,7 @@ Rectangle {
     SettingFocusRing {
         kaiki: row.kaiki
         visible: row.current
+        onAccent: row.on
     }
 
     // Under what the row holds, so its buttons get their own clicks.

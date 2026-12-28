@@ -7,6 +7,8 @@ Rectangle {
 
     required property var kaiki
     property bool asking: false
+    // The row is filled with the accent.
+    property bool onAccent: false
     property string askText: "Sure?"
     readonly property bool lit: asking || mouse.containsMouse
 
@@ -22,7 +24,7 @@ Rectangle {
         id: label
         anchors.centerIn: parent
         text: cross.asking ? cross.askText : "✕"
-        color: cross.lit ? cross.kaiki.errFg : cross.kaiki.noteColor
+        color: cross.lit ? cross.kaiki.errFg : cross.onAccent ? cross.kaiki.accent1Fg : cross.kaiki.noteColor
         Behavior on color { ColorAnimation { duration: cross.kaiki.hoverMs } }
         font.family: cross.kaiki.fontUI
         font.pixelSize: 11
