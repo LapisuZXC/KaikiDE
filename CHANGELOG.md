@@ -24,6 +24,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **A fullscreen window is left in peace.** Popups wait in the notification hub while one is in view, with their sound and the unread count; critical ones still show. `Show over fullscreen windows` in the settings hub, or `kaiki notify settings --popup-fullscreen=true`, brings them back. The screen no longer locks or turns off over a fullscreen video or game; a maximized window does not count.
 - **Plugins switched at the same moment are all remembered,** and the button of a plugin turned off while `kaikid` starts no longer returns to the bar.
 - **The clipboard panel works from the keyboard alone:** `Shift + Delete` deletes an entry, `PageUp` and `PageDown` turn pages, `Tab` goes to Wipe, and a line at the foot names the keys. An entry that could not be copied, deleted or wiped now says why; the panel used to close as if it had been copied.
+- **The calendar panel works from the keyboard alone:** `Enter` goes to the day's tasks and ticks one, `Delete` deletes it, `A` adds one and `Tab` reaches every button. The letters work in a Russian layout too, and `Esc` in a half-typed task goes back to the month in place of closing the panel.
+- **Deleting a task in the calendar panel asks for a second press,** and a task that could not be added says why.
 
 ## 0.5.0
 
