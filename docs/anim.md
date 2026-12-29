@@ -40,8 +40,8 @@ With `hyprimate` active, the generator guarantees five rules (without them the p
 
 1. **Full `abiHash` verification:** `abi.json` records `abi_hash` from `Hyprland --version` (`Version ABI string`), and `ResolveEngine` compares it against `j/version`'s `abiHash` (catching library ABI bumps such as `hyprgraphics` even when the Hyprland tag and commit stay unchanged).
 2. **Symlink resolution (`RUNPATH`):** `ResolveEngine` resolves symlinks on `hyprimate.so` via `filepath.EvalSymlinks` so `$ORIGIN/wasmtime` resolves relative to the real binary directory.
-3. **Lua `hl.get_loaded_plugins()` gate:** `animations.lua` checks whether `hyprimate` is loaded before registering `plugin.hyprimate.*` keys, and notifies on `hyprland.start` if `hyprctl plugin load` fails.
-4. **Live `PluginLoad` rollback:** if `Apply` fails to load `hyprimate.so` at runtime, it automatically rewrites `animations.lua` with native bezier curves, reloads Hyprland, and sends a fallback notification.
+3. **Lua `hl.get_loaded_plugins()` gate:** `animations.lua` checks whether `hyprimate` is loaded before registering `plugin.hyprimate.*` keys, and notifies on `hyprland.start` if `hyprctl plugin load` fails and the plugin is not loaded.
+4. **Live `PluginLoad` rollback:** if `Apply` fails to load `hyprimate.so` at runtime, it automatically rewrites `animations.lua` with native bezier curves, reloads Hyprland, and sends a fallback notification. A refused load is no failure when the plugin is in Hyprland's list: at login both `animations.lua` and `kaiki theme switch` load it, and the later one is refused.
 
 ## Reproducible user-space build
 

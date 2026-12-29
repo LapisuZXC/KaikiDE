@@ -65,6 +65,8 @@ func scaleSpeed(base, mult float64) string {
 
 func writeHyprimateLoader(b *strings.Builder, soPath string) {
 	fmt.Fprintf(b, "local plugin_so = %q\n", soPath)
+	// The login command reloads also when its load is refused but the plugin is in
+	// the list: `kaiki theme switch` runs at login as well and may have loaded it first.
 	b.WriteString(`local function is_hyprimate_loaded()
 	local ok, plugins = pcall(hl.get_loaded_plugins)
 	if not ok or type(plugins) ~= "table" then
@@ -82,7 +84,7 @@ local hyprimate_loaded = is_hyprimate_loaded()
 
 hl.on("hyprland.start", function()
 	local escaped = plugin_so:gsub("'", "'\\''")
-	hl.exec_cmd("sh -c 'out=$(hyprctl plugin load \"$1\" 2>&1); if [ \"$out\" = \"ok\" ]; then hyprctl reload; elif command -v notify-send >/dev/null 2>&1; then notify-send -a kaiki-anim -u normal \"KaikiDE Animations · Native Fallback\" \"hyprimate failed to load: $out\"; fi' _ '" .. escaped .. "'")
+	hl.exec_cmd("sh -c 'out=$(hyprctl plugin load \"$1\" 2>&1); if [ \"$out\" = \"ok\" ] || hyprctl plugin list 2>/dev/null | grep -qi hyprimate; then hyprctl reload; elif command -v notify-send >/dev/null 2>&1; then notify-send -a kaiki-anim -u normal \"KaikiDE Animations · Native Fallback\" \"hyprimate failed to load: $out\"; fi' _ '" .. escaped .. "'")
 end)
 
 `)
