@@ -79,7 +79,7 @@ The default Hyprland config sets no `hl.env("EDITOR", …)`, and a config pack c
 
 1. It refuses when the checkout has uncommitted changes or local commits, or is not on a branch that tracks a remote.
 2. It fetches, lists the new commits and asks (`--yes` skips the question); `--check` only reports (exit 10 when there is an update or an unfinished one) and `--dry-run` shows the plan.
-3. It merges `--ff-only`, then runs the pulled `install.sh` with the install-time choices kept: `--skip-shell --skip-autostart --skip-hyprimate --skip-wine`. Deploy still writes starter configs only where they are missing.
+3. It merges `--ff-only`, then runs the pulled `install.sh` with the install-time choices kept: `--skip-shell --skip-autostart --skip-hyprimate --skip-wine`, and `--skip-theme-repos` if the last `install.sh` had it (it leaves the mark `~/.local/state/kaiki/skip-theme-repos`; an install without the flag removes it). Deploy still writes starter configs only where they are missing.
 4. It regenerates the active theme (`kaiki theme switch`) and prints any `Kept your previous …` lines, then the old and new version.
 
 A run that stops after the pull (a failed build, no network, a declined question) is picked up by the next one: `update.sh` installs again when the `kaiki-de` package is older than the checkout, or when the mark it leaves in the git directory until `install.sh` succeeds (`kaiki-update-pending`) is still there. Without the package (a `make install` copy) only the mark counts.
