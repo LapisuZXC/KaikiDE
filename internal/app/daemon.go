@@ -63,7 +63,7 @@ type daemonRuntime struct {
 	system        systemWatch
 	notifyBarMu   sync.Mutex
 	notifyLastBar notify.BarStatus
-	dbusClient    *dbus.Client
+	notices       *sessionNotifier
 	stderr        io.Writer
 	startedAt     time.Time
 	metrics       *daemonMetrics // nil unless monitored
@@ -128,10 +128,10 @@ func handleDaemonMetaArgs(args []string, stdout io.Writer) bool {
 }
 
 func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hardware) int {
-	dbusClient, closeDBus := connectOptionalDBus()
-	defer closeDBus()
+	sessionBus := dbus.SessionClient()
+	defer func() { _ = sessionBus.Close() }()
 
-	d := newDaemonRuntime(sockPath, dbusClient, stderr)
+	d := newDaemonRuntime(sockPath, sessionBus, stderr)
 	// On every way out, also when kaikid is stopped while it starts: a client can
 	// connect and play a sound before this goroutine sees that the socket is
 	// ready. A player kaikid left behind would be cut off by whatever ends the
@@ -238,11 +238,8 @@ func buildThemedOverlay(themeSvc *theme.Service) *overlay.Manager {
 	return mgr
 }
 
-func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer) *daemonRuntime {
-	var calNotifier calendar.Notifier
-	if dbusClient != nil {
-		calNotifier = dbusCalendarNotifier{client: dbusClient}
-	}
+func newDaemonRuntime(sockPath string, sessionBus *dbus.Client, stderr io.Writer) *daemonRuntime {
+	notices := &sessionNotifier{client: sessionBus, log: stderr}
 	themeSvc := buildThemeService()
 	overlayMgr := buildThemedOverlay(themeSvc)
 	hyprClient, _, _ := connectHyprFromEnv()
@@ -258,12 +255,12 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		wallpaperCopyCh: make(chan struct{}, 1),
 		assetsSvc:       buildAssetsService(),
 		animSvc:         buildAnimService(),
-		calSvc:          buildCalendarService(calNotifier),
+		calSvc:          buildCalendarService(notices),
 		menuSvc:         menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu, BindPlaces: readBindPlaces}),
 		appsSvc:         appsSvc,
-		langSvc:         newLangService(hyprClient, dbusClient),
+		langSvc:         newLangService(hyprClient, sessionBus),
 		overlayMgr:      overlayMgr,
-		dbusClient:      dbusClient,
+		notices:         notices,
 		stderr:          stderr,
 		startedAt:       time.Now(),
 		pomoWakeCh:      make(chan struct{}, 1),

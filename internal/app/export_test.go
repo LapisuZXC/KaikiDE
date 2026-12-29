@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
+	"github.com/LapisuZXC/KaikiDE/internal/calendar"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
@@ -25,6 +26,11 @@ func SoundPower(p dbus.Power) sound.Power {
 
 // UISettingsSections are the section names `kaiki ui settings` accepts.
 func UISettingsSections() []string { return uiSettingsSectionIDs() }
+
+// NewSessionNotifier is what kaikid shows reminders with.
+func NewSessionNotifier(bus *dbus.Client, log io.Writer) calendar.Notifier {
+	return &sessionNotifier{client: bus, log: log}
+}
 
 // SwitchTheme switches as kaikid does, without the daemon around it.
 func SwitchTheme(ctx context.Context, themes *theme.Service, anims *anim.Service, target string, opts theme.ApplyOptions) (theme.ApplyReport, error) {

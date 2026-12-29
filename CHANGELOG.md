@@ -4,6 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Reminders and the pomodoro timer keep notifying when the session bus was late or restarted.** `kaikid` connected to it once, at its start; without that connection a reminder counted as shown and was lost, without a word in the log.
 - **hyprimate's window animations work right after login.** Two programs load the plugin at login; when `kaiki` came second, it took the refusal for a broken plugin and switched to the native animations until the style was changed.
 - **A Repair button when an update breaks KaikiDE.** After an update that leaves Quickshell or hyprimate behind, a notification says so and offers the repair, as does the System tab. It builds in the background and asks for your password in a window.
 - **A theme switch is faster and lighter:** Hyprland reads its config once for the colors and the animations together, not twice.
