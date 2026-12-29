@@ -98,6 +98,7 @@ func TestDaemonHistoryOffRemovesTheFile(t *testing.T) {
 	sockPath := setupTestDaemonSocket(t)
 	path := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "state", "kaiki", "notifications.json")
 	writeHistoryFile(t, path, historyNote(3, "secret"))
+	writeHistoryFile(t, path+".broken", historyNote(2, "older secret"))
 	settings := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "config", "kaiki", "notifications.json")
 	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
 		t.Fatal(err)
@@ -112,8 +113,10 @@ func TestDaemonHistoryOffRemovesTheFile(t *testing.T) {
 	}
 	cancelD()
 	<-doneD
-	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("history file still there with history off: %v", err)
+	for _, file := range []string{path, path + ".broken"} {
+		if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s still there with history off: %v", filepath.Base(file), err)
+		}
 	}
 }
 
@@ -140,6 +143,36 @@ func TestDaemonSetsABrokenHistoryFileAside(t *testing.T) {
 	var f map[string]any
 	if raw, err := os.ReadFile(filepath.Clean(path)); err == nil && json.Unmarshal(raw, &f) != nil {
 		t.Errorf("history file after start is not valid JSON: %s", raw)
+	}
+}
+
+// The copy set aside holds messages too, so it goes when the newest of them
+// would have: the file was last written a week ago.
+func TestDaemonDropsAnOldBrokenHistoryCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		age  time.Duration
+		kept bool
+	}{
+		{"within the limit", notify.HistoryMaxAge - time.Hour, true},
+		{"past the limit", notify.HistoryMaxAge + time.Hour, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sockPath := setupTestDaemonSocket(t)
+			aside := filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "state", "kaiki", "notifications.json.broken")
+			writeHistoryFile(t, aside, historyNote(3, "secret"))
+			written := time.Now().Add(-tc.age)
+			if err := os.Chtimes(aside, written, written); err != nil {
+				t.Fatal(err)
+			}
+			cancelD, doneD := startTestDaemon(t, sockPath)
+			notifyStateOf(t, sockPath)
+			cancelD()
+			<-doneD
+			if _, err := os.Stat(aside); (err == nil) != tc.kept {
+				t.Errorf("copy kept = %t (%v), want %t", err == nil, err, tc.kept)
+			}
+		})
 	}
 }
 

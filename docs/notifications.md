@@ -142,7 +142,7 @@ Notifications about the system (critical ones, kaikid's own, and those from syst
 
 kaikid keeps the history in `~/.local/state/kaiki/notifications.json` (`$XDG_STATE_HOME`), so the hub survives a restart or a reboot. It writes a second after a change and once more when it stops. What is kept is bounded: the last 200 notifications and at most 7 days, text only (app, summary, body, urgency, time, read), each cut to about 4 KB, so the file stays under about 1 MB. Images are not kept, and neither are the sender's buttons or the reply field: after a restart there is no sender to answer them. Transient notifications are never stored. The file is readable by you only (`0600`).
 
-`"history": false` in `~/.config/kaiki/notifications.json` keeps the history in memory only: kaikid deletes the file and stops writing it, at once, without a restart. A file kaikid cannot read is moved aside to `notifications.json.broken` and the history starts empty.
+`"history": false` in `~/.config/kaiki/notifications.json` keeps the history in memory only: kaikid deletes the file and stops writing it, at once, without a restart. A file kaikid cannot read is moved aside to `notifications.json.broken` and the history starts empty. That copy holds messages too, so it is deleted under the same rules: with `"history": false`, and 7 days after it was last written.
 
 Notification ids are not kept either. Each start of kaikid counts on from the seconds since 2026-01-01, so an id an app still holds from before a restart never belongs to another app's notification.
 
