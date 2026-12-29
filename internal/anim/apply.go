@@ -203,7 +203,9 @@ func (s *Service) loadHyprimateLive(ctx context.Context, soPath string) (string,
 	if err := s.deps.Hypr.Reload(ctx); err != nil {
 		return "", fmt.Errorf("pre-load reload hyprland: %w", err)
 	}
-	if err := s.deps.Hypr.PluginLoad(ctx, soPath); err != nil {
+	// At login animations.lua loads the plugin too. When it wins, Hyprland refuses
+	// this second load, but the plugin is there and only needs its settings.
+	if err := s.deps.Hypr.PluginLoad(ctx, soPath); err != nil && !s.isHyprimateLoaded(ctx) {
 		return "", fmt.Errorf("%w: %w", errPluginLoadFailed, err)
 	}
 	if err := s.deps.Hypr.Reload(ctx); err != nil {
