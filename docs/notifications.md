@@ -157,7 +157,7 @@ kaiki notify [--dry-run] toggle|open|close   # the hub; SUPER + N runs toggle
 kaiki notify [--dry-run] clear               # dismiss everything
 kaiki notify [--dry-run] dnd [on|off|toggle] # Do Not Disturb; the bell's right click runs toggle
 kaiki notify [--dry-run] layout [talismans|stacks] # the hub's look, saved in notifications.json
-kaiki notify [--dry-run] settings [--json] [--layout=…] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]
+kaiki notify [--dry-run] settings [--json] [--layout=…] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--popup-fullscreen=true|false] [--reset]
 kaiki notify rules                           # list the per-app rules
 kaiki notify show [--pager] <id>             # a notification and the journal around it
 kaiki notify unit [--user] [--pager] <name>  # a unit's status and journal

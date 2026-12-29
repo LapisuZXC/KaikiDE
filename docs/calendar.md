@@ -69,7 +69,10 @@ The folder and the date format come from the vault's `.obsidian/daily-notes.json
 ```sh
 kaiki calendar [--json] settings                               # the source and the reminder lead
 kaiki calendar settings [--dry-run] --reminder-lead=<0-120>    # "default" takes the key out of the file
+kaiki calendar [--json] vaults                                 # the vaults to choose from
+kaiki calendar add [--dry-run] [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>
 kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>
+kaiki pomodoro skip                                            # on to the next interval
 ```
 
 `kaiki pomodoro preset` starts the timer over at the new focus length, as the panel's `25/5` and `50/10` buttons do. With `--keep-timer` an interval that is running or paused goes on, and the new lengths start with the next one; this is what the settings hub sends.
