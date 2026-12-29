@@ -86,7 +86,9 @@ func (tmuxTarget) Apply(ctx context.Context, t ResolvedTheme, env targetEnv) err
 	if err := renderAndWrite(env, "tmux.conf.tmpl", path, newTemplateData(t, env)); err != nil {
 		return err
 	}
-	if env.waylandLive && env.deps.Runner != nil && env.hasBin("tmux") {
+	// Without a server there is nothing to reload, and the next one reads the
+	// file when it starts.
+	if env.waylandLive && env.deps.Runner != nil && env.hasBin("tmux") && len(findPIDsByComm(env.deps.ProcDir, "tmux: server")) > 0 {
 		_, _, _ = env.deps.Runner.Run(ctx, "tmux", "source-file", path)
 	}
 	return nil

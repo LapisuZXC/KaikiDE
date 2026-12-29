@@ -144,7 +144,7 @@ func TestApplyAll18TargetsAndRuntimeInvariants(t *testing.T) {
 	home := t.TempDir()
 	vaultDir := filepath.Join(home, "vault")
 	seedInstalledAppDirs(t, home, vaultDir)
-	procDir := seedFakeWaybarProc(t)
+	procDir := seedFakeProc(t)
 
 	hypr := &fakeHypr{}
 	kitty := &fakeKitty{}
@@ -230,15 +230,21 @@ func seedInstalledAppDirs(t *testing.T, home, vaultDir string) {
 	writeJSONFile(t, filepath.Join(home, ".config", "kaiki", "targets.json"), `{"builtin": {"obsidian": true, "telegram": true, "chromium": true}}`)
 }
 
-func seedFakeWaybarProc(t *testing.T) string {
+func seedFakeProc(t *testing.T) string {
 	t.Helper()
 	proc := t.TempDir()
-	pidDir := filepath.Join(proc, "4242")
-	if err := os.MkdirAll(pidDir, 0o750); err != nil {
+	seedProc(t, proc, "4242", "waybar")
+	seedProc(t, proc, "4243", "tmux: server")
+	return proc
+}
+
+// seedProc puts a process into a stand-in for /proc.
+func seedProc(t *testing.T, proc, pid, comm string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(proc, pid), 0o750); err != nil {
 		t.Fatalf("mkdir proc pid: %v", err)
 	}
-	writeJSONFile(t, filepath.Join(pidDir, "comm"), "waybar\n")
-	return proc
+	writeJSONFile(t, filepath.Join(proc, pid, "comm"), comm+"\n")
 }
 
 func assertGTK3LiveWrapperInvariant(t *testing.T, home, id string) {
