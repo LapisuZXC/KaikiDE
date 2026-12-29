@@ -49,7 +49,7 @@ func dispatchAssets(svc *assets.Service, sub string, args []string, asJSON bool,
 
 func runAssetsList(svc *assets.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki assets [--json] list <theme-id>")
+		_, _ = fmt.Fprintln(stderr, leafUsage("assets list"))
 		return 2
 	}
 	items, err := svc.ListWallpapers(args[0])
@@ -68,7 +68,7 @@ func runAssetsImport(svc *assets.Service, args []string, asJSON bool, stdout, st
 		return 2
 	}
 	if fs.NArg() != 2 || *minW <= 0 || *minH <= 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki assets [--json] import [--min-width=1920] [--min-height=1080] <theme-id> <file-path>")
+		_, _ = fmt.Fprintln(stderr, leafUsage("assets import"))
 		return 2
 	}
 	entry, err := svc.ImportWallpaper(fs.Arg(0), fs.Arg(1), assets.ImportOptions{MinWidth: *minW, MinHeight: *minH})

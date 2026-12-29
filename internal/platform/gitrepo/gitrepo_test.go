@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/gitrepo"
@@ -107,4 +108,38 @@ func makeRepo(t *testing.T, name string) string {
 		}
 	}
 	return repo
+}
+
+// People put access tokens in https URLs; an error is printed and pasted.
+func TestCloneErrorHidesTheCredentialsInTheURL(t *testing.T) {
+	for _, src := range []string{
+		"https://me:sEcret@127.0.0.1:1/o/r.git",
+		"https://sEcret@127.0.0.1:1/o/r.git",
+		"https://me:sEcret%zz@127.0.0.1:1/o/r.git",
+	} {
+		_, _, err := gitrepo.Clone(context.Background(), src)
+		if !errors.Is(err, gitrepo.ErrClone) {
+			t.Fatalf("Clone(%q) = %v, want ErrClone", src, err)
+		}
+		if strings.Contains(err.Error(), "sEcret") || !strings.Contains(err.Error(), "127.0.0.1:1/o/r.git") {
+			t.Errorf("error = %q, want the address without the credentials", err)
+		}
+	}
+}
+
+func TestWithoutCredentials(t *testing.T) {
+	for src, want := range map[string]string{ //nolint:gosec // G101: made-up credentials, the point of the test
+		"https://me:token@example.com/o/r.git": "https://example.com/o/r.git",
+		"https://token@example.com/o/r":        "https://example.com/o/r",
+		"https://me:bad%zz@example.com/o/r":    "https://example.com/o/r",
+		"https://example.com/o/r@v1":           "https://example.com/o/r@v1",
+		"ssh://git@example.com/o/r.git":        "ssh://git@example.com/o/r.git",
+		"ssh://git:pw@example.com/o/r.git":     "ssh://example.com/o/r.git",
+		"git@github.com:o/r.git":               "git@github.com:o/r.git",
+		"./my@pack":                            "./my@pack",
+	} {
+		if got := gitrepo.WithoutCredentials(src); got != want {
+			t.Errorf("WithoutCredentials(%q) = %q, want %q", src, got, want)
+		}
+	}
 }

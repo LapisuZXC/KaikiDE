@@ -47,7 +47,7 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 		return 2
 	}
 	if fs.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>")
+		_, _ = fmt.Fprintln(stderr, leafUsage("pack export"))
 		return 2
 	}
 	rep, err := svc.ExportPack(ctx, deploy.PackExportOptions{
@@ -61,8 +61,6 @@ func runPackExport(ctx context.Context, svc *deploy.Service, args []string, asJS
 	}
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatPackExport(w, rep) })
 }
-
-const packApplyUsage = "Usage: kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--replace-edited=all|FILE[,FILE]] [--take-over] <dir|archive.tar.gz|git-url>"
 
 // packApplyFlags fills opts with what the command line says and returns the
 // pack's source.
@@ -80,7 +78,7 @@ func packApplyFlags(args []string, opts *deploy.PackOptions, stderr io.Writer) (
 		return "", false, false
 	}
 	if fs.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, packApplyUsage)
+		_, _ = fmt.Fprintln(stderr, leafUsage("pack apply"))
 		return "", false, false
 	}
 	// The name is checked before the clone, so a typo costs no fetch.
