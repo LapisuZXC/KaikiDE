@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
 	"io"
 
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
 // IncomingFromRequest exposes the D-Bus request mapping to the tests: the
@@ -22,6 +25,19 @@ func SoundPower(p dbus.Power) sound.Power {
 
 // UISettingsSections are the section names `kaiki ui settings` accepts.
 func UISettingsSections() []string { return uiSettingsSectionIDs() }
+
+// SwitchTheme switches as kaikid does, without the daemon around it.
+func SwitchTheme(ctx context.Context, themes *theme.Service, anims *anim.Service, target string, opts theme.ApplyOptions) (theme.ApplyReport, error) {
+	d := newDaemonRuntime("", nil, io.Discard)
+	d.themeSvc, d.animSvc = themes, anims
+	rep, animSync, err := d.applyTheme(ctx, target, opts)
+	if err != nil {
+		return rep, err
+	}
+	resolved, err := themes.Load(rep.ThemeID)
+	d.finishThemeAnimations(ctx, resolved, animSync)
+	return rep, err
+}
 
 // SoundDesk is kaikid's hold on the sound settings, without the daemon around
 // it: a test cannot make the settings watcher read at a given moment.
