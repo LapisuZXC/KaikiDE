@@ -66,7 +66,7 @@ func runOverlay(ctx context.Context, args []string, stdout, stderr io.Writer) in
 }
 
 func runOverlayStatus(ctx context.Context, mgr *overlay.Manager, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if !requireNoArgs(args, "Usage: kaiki overlay [--json] status", stderr) {
+	if !requireNoArgs(args, leafUsage("overlay status"), stderr) {
 		return 2
 	}
 	cfg, err := fetchOverlayConfig(ctx, mgr)
@@ -87,7 +87,7 @@ func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki overlay [--json] clock [--dry-run] [--enabled=true|false] [--style=...] [--position=...] [--size=S|M|L]", stderr) {
+	if !requireNoArgs(fs.Args(), leafUsage("overlay clock"), stderr) {
 		return 2
 	}
 	on, ok := optionalBoolFlag(*enabled, "kaiki overlay clock", "enabled", stderr)
@@ -119,7 +119,7 @@ func runOverlayToggle(ctx context.Context, mgr *overlay.Manager, args []string, 
 		return overlayWatermarkRemoved(stderr)
 	}
 	if len(args) != 1 || args[0] != "clock" {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki overlay [--json] toggle clock")
+		_, _ = fmt.Fprintln(stderr, leafUsage("overlay toggle"))
 		return 2
 	}
 	var cfg overlay.Config

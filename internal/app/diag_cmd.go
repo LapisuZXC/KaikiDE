@@ -63,7 +63,7 @@ func dispatchDiag(ctx context.Context, svc *diag.Service, sub string, args []str
 }
 
 func runDiagHealth(ctx context.Context, svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if !requireNoArgs(args, "Usage: kaiki diag [--json] health", stderr) {
+	if !requireNoArgs(args, leafUsage("diag health"), stderr) {
 		return 2
 	}
 	rep, err := svc.Health(ctx)
@@ -76,7 +76,7 @@ func runDiagHealth(ctx context.Context, svc *diag.Service, args []string, asJSON
 }
 
 func runDiagValidate(ctx context.Context, svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if !requireNoArgs(args, "Usage: kaiki diag [--json] validate", stderr) {
+	if !requireNoArgs(args, leafUsage("diag validate"), stderr) {
 		return 2
 	}
 	rep := svc.Validate(ctx)
@@ -89,7 +89,7 @@ func runDiagValidate(ctx context.Context, svc *diag.Service, args []string, asJS
 
 func runDiagHypr(ctx context.Context, svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki diag [--json] hypr [state|monitors|clients|layers|binds|errors|version]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("diag hypr"))
 		return 2
 	}
 	mode := "state"
@@ -149,7 +149,7 @@ func runDiagHyprErrors(ctx context.Context, svc *diag.Service, asJSON bool, stdo
 
 func runDiagSample(svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) < 2 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki diag [--json] sample <image> <x,y> [x2,y2 ...]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("diag sample"))
 		return 2
 	}
 	pts := make([]diag.Point, 0, len(args)-1)
@@ -176,7 +176,7 @@ func runDiagAssetCheck(svc *diag.Service, args []string, asJSON bool, stdout, st
 		return 2
 	}
 	if fs.NArg() != 1 || *minW <= 0 || *minH <= 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki diag [--json] asset-check [--min-width=1920] [--min-height=1080] <dir>")
+		_, _ = fmt.Fprintln(stderr, leafUsage("diag asset-check"))
 		return 2
 	}
 	rep, err := svc.AssetCheck(fs.Arg(0), diag.AssetOptions{MinWidth: *minW, MinHeight: *minH})
@@ -230,7 +230,7 @@ func runDiagShot(ctx context.Context, svc *diag.Service, args []string, asJSON b
 
 func runDiagReload(ctx context.Context, svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki diag [--json] reload [hypr|waybar|swaync|all]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("diag reload"))
 		return 2
 	}
 	target := "all"
@@ -254,7 +254,7 @@ func runDiagReload(ctx context.Context, svc *diag.Service, args []string, asJSON
 }
 
 func runDiagMimes(ctx context.Context, svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if !requireNoArgs(args, "Usage: kaiki diag [--json] mimes", stderr) {
+	if !requireNoArgs(args, leafUsage("diag mimes"), stderr) {
 		return 2
 	}
 	rep, err := svc.Mimes(ctx)
@@ -266,7 +266,7 @@ func runDiagMimes(ctx context.Context, svc *diag.Service, args []string, asJSON 
 
 func runDiagLogs(ctx context.Context, svc *diag.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 2 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki diag [--json] logs <hypr|portal|waybar|swaync|fcitx5|kaikid> [lines]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("diag logs"))
 		return 2
 	}
 	service := "hypr"

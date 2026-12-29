@@ -71,7 +71,7 @@ func runAnim(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 func runAnimStatus(ctx context.Context, svc *anim.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if !requireNoArgs(args, "Usage: kaiki anim [--json] status", stderr) {
+	if !requireNoArgs(args, leafUsage("anim status"), stderr) {
 		return 2
 	}
 	rep, err := svc.Status(ctx)
@@ -89,7 +89,7 @@ func runAnimApply(ctx context.Context, svc *anim.Service, args []string, asJSON 
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki anim [--json] apply [--dry-run] [--quiet]", stderr) {
+	if !requireNoArgs(fs.Args(), leafUsage("anim apply"), stderr) {
 		return 2
 	}
 	rep, err := applyAnimWithDaemonFallback(ctx, svc, anim.ApplyOptions{DryRun: *dryRun, Quiet: *quiet})
@@ -169,7 +169,7 @@ func parseAnimSetFlags(args []string, stderr io.Writer) (p animSetParams, dryRun
 	if err := fs.Parse(args); err != nil {
 		return animSetParams{}, false, false
 	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki anim [--json] set [--engine=...] [--style=...] [--intensity=...] [--speed=...] [--drag=true|false] [--blur=true|false] [--no-apply] [--dry-run]", stderr) {
+	if !requireNoArgs(fs.Args(), leafUsage("anim set"), stderr) {
 		return animSetParams{}, false, false
 	}
 	p.NoApply = *noApply
@@ -210,7 +210,7 @@ func runAnimBuild(ctx context.Context, svc *anim.Service, args []string, rebuild
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if !requireNoArgs(fs.Args(), fmt.Sprintf("Usage: kaiki anim [--json] %s [--force] [--jobs=<N>] [--ref=<commit>]", subcmd), stderr) {
+	if !requireNoArgs(fs.Args(), leafUsage("anim "+subcmd), stderr) {
 		return 2
 	}
 	res, err := svc.BuildHyprimate(ctx, anim.BuildOptions{Force: *force, Jobs: *jobs, RepoRef: *ref})
