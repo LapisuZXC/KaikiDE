@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 var errPluginLoadFailed = errors.New("hyprimate plugin load failed")
@@ -133,18 +134,31 @@ func (s *Service) ApplyThemePreset(ctx context.Context, themeID string, themeDef
 	if err := themeDefault.Validate(); err != nil {
 		return ApplyReport{}, err
 	}
-	cfg, err := s.LoadConfig()
-	if err != nil {
-		return ApplyReport{}, err
-	}
-	next := cfg.lookOf(themeID, themeDefault)
 	if opts.DryRun {
-		return s.planApply(ctx, next), nil
+		cfg, err := s.LoadConfig()
+		if err != nil {
+			return ApplyReport{}, err
+		}
+		return s.planApply(ctx, cfg.lookOf(themeID, themeDefault)), nil
 	}
-	if err := s.SaveConfig(next); err != nil {
+	if err := s.saveThemeLook(themeID, themeDefault); err != nil {
 		return ApplyReport{}, err
 	}
 	return s.Apply(ctx, opts)
+}
+
+// saveThemeLook puts the theme's look in force in anim.json.
+func (s *Service) saveThemeLook(themeID string, themeDefault ThemePreset) error {
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		return err
+	}
+	return s.SaveConfig(cfg.lookOf(themeID, themeDefault))
 }
 
 func (s *Service) fallbackToNativeOnLoadError(ctx context.Context, cfg Config, outPath string, rep ApplyReport, quiet bool, loadErr error) (ApplyReport, error) {

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
@@ -366,7 +367,8 @@ func (s *Service) LoadConfig() (Config, error) {
 }
 
 // SaveConfig validates and atomically persists anim.json. Keys of the file that
-// Config does not have stay.
+// Config does not have stay. A caller that changes what it read holds the
+// directory (dirlock) from before the read.
 func (s *Service) SaveConfig(cfg Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -391,6 +393,11 @@ func (s *Service) ResetThemeOverride(themeID string, themeDefault ThemePreset) (
 	if err := themeDefault.Validate(); err != nil {
 		return Config{}, err
 	}
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	cur, err := s.LoadConfig()
 	if err != nil {
 		return Config{}, err
@@ -415,6 +422,11 @@ func (s *Service) RemoveThemeOverride(themeID string) error {
 	if themeID == "" || s.ConfigPath() == "" {
 		return nil
 	}
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	cur, err := s.LoadConfig()
 	if err != nil || len(cur.Themes) == 0 {
 		return err

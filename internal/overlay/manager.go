@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 // Deps configures filesystem paths for Manager.
@@ -67,6 +69,21 @@ func (m *Manager) configLocked() (Config, error) {
 	cfg := DefaultConfig()
 	cfg.Clock = cfg.Clock.WithPreset(m.themeClock)
 	return cfg, nil
+}
+
+// lockFile keeps this process's other callers and the other writers of
+// overlay.json out of a read-change-write.
+func (m *Manager) lockFile() (func(), error) {
+	m.mu.Lock()
+	unlock, err := dirlock.Lock(m.configPath())
+	if err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	return func() {
+		unlock()
+		m.mu.Unlock()
+	}, nil
 }
 
 func (m *Manager) fileExists() bool {
@@ -130,8 +147,11 @@ func (m *Manager) EditTheme(e Edit) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	unlock, err := m.lockFile()
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	file, err := m.configLocked()
 	if err != nil {
 		return Config{}, err
@@ -206,8 +226,11 @@ func (m *Manager) ApplyThemePreset(themeID string, themeDefault ClockPreset) (Co
 	if err := themeDefault.Validate(); err != nil {
 		return Config{}, err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	unlock, err := m.lockFile()
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	// Recorded before the read: if overlay.json is deleted later, the clock
 	// falls back to this theme's look, not to the theme kaikid started with.
 	m.setThemeClockLocked(themeDefault)
@@ -239,8 +262,11 @@ func (m *Manager) ResetThemeOverride(themeID string, themeDefault ClockPreset) (
 	if err := themeDefault.Validate(); err != nil {
 		return Config{}, err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	unlock, err := m.lockFile()
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	cur, err := m.configLocked()
 	if err != nil {
 		return Config{}, err
@@ -257,8 +283,11 @@ func (m *Manager) RemoveThemeOverride(themeID string) error {
 	if themeID == "" {
 		return nil
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	unlock, err := m.lockFile()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	cur, err := m.configLocked()
 	if err != nil || len(cur.Themes) == 0 {
 		return err
@@ -299,8 +328,11 @@ func (m *Manager) Toggle(target string) (Config, error) {
 	if target != "clock" {
 		return Config{}, fmt.Errorf("%w: %q (want clock)", ErrInvalidTarget, target)
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	unlock, err := m.lockFile()
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	cfg, err := m.configLocked()
 	if err != nil {
 		return Config{}, err

@@ -12,13 +12,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/google/renameio/v2"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
@@ -241,7 +241,7 @@ func (s *Service) Set(ctx context.Context, patch Patch, reset []string) (Status,
 // the lock every writer takes. It returns the backup of a hand-edited
 // hypridle.conf, if it made one, and whether hypridle.conf was written.
 func (s *Service) apply(patch Patch, reset []string) (backup string, wroteHypridle bool, err error) {
-	unlock, err := s.lock()
+	unlock, err := dirlock.Lock(s.file())
 	if err != nil {
 		return "", false, err
 	}
@@ -271,35 +271,6 @@ func (s *Service) apply(patch Patch, reset []string) (backup string, wroteHyprid
 	}
 	backup, err = s.writeHypridle(before, conf)
 	return backup, err == nil, err
-}
-
-// lock holds the one lock every writer of desktop.json takes: kaikid for the
-// hub, and `kaiki desktop set` run without it. Each writes the whole file,
-// so without the lock the slower of two writers puts back the file it read
-// and the other's field is lost. The lock is on the directory, as for
-// notifications.json, so no lock file is left beside the settings. An editor
-// does not take it.
-func (s *Service) lock() (func(), error) {
-	dir := filepath.Dir(s.file())
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create settings dir: %w", err)
-	}
-	f, err := os.Open(filepath.Clean(dir))
-	if err != nil {
-		return nil, err
-	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("lock %s: %w", dir, err)
-	}
-	// Closing the directory drops the lock.
-	return func() { _ = f.Close() }, nil
 }
 
 // check refuses a request any part of which cannot be applied, before

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
@@ -178,35 +178,6 @@ func (s *Service) saveUIStore(st uiOverrideStore) error {
 	return writeFileAtomic(s.deps.UIFile, raw)
 }
 
-// lockUIStore holds the one lock every writer of ui.json takes for its
-// read-change-write: kaikid for the hub, and `kaiki theme ui`, a theme delete
-// or an import run without it. Each writes the whole file, so without the
-// lock the slower of two writers puts back the file it read and the other's
-// entry is lost. The lock is on the directory, as for notifications.json, so
-// no lock file is left beside the settings. An editor does not take it.
-func (s *Service) lockUIStore() (func(), error) {
-	dir := filepath.Dir(s.deps.UIFile)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create parent dir: %w", err)
-	}
-	f, err := os.Open(filepath.Clean(dir))
-	if err != nil {
-		return nil, err
-	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("lock %s: %w", dir, err)
-	}
-	// Closing the directory drops the lock.
-	return func() { _ = f.Close() }, nil
-}
-
 // loadUIOverride treats a store it cannot read as "no override": a theme must
 // still load and apply with its own look. The error surfaces where the store
 // is written (ApplyUI) and in UIStatus.
@@ -284,7 +255,7 @@ func (s *Service) clearThemeUIOverride(themeID string) error {
 	if _, err := os.Stat(s.deps.UIFile); err != nil {
 		return nil
 	}
-	unlock, err := s.lockUIStore()
+	unlock, err := dirlock.Lock(s.deps.UIFile)
 	if err != nil {
 		return err
 	}
