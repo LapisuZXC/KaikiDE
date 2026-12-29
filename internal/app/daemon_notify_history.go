@@ -40,6 +40,9 @@ func notifyHistoryEnabled() bool {
 	return true
 }
 
+// notifyHistoryAside is where a history file kaikid cannot read is kept.
+func notifyHistoryAside(path string) string { return path + ".broken" }
+
 // loadNotifyHistory restores the last session. A file it cannot read is moved
 // aside, never overwritten, so nothing is lost to a format kaikid does not know.
 func (d *daemonRuntime) loadNotifyHistory(store *notify.Store) {
@@ -48,6 +51,7 @@ func (d *daemonRuntime) loadNotifyHistory(store *notify.Store) {
 		d.removeNotifyHistory(path)
 		return
 	}
+	defer d.expireNotifyHistoryAside(path)
 	raw, err := os.ReadFile(filepath.Clean(path))
 	if errors.Is(err, fs.ErrNotExist) {
 		return
@@ -58,7 +62,7 @@ func (d *daemonRuntime) loadNotifyHistory(store *notify.Store) {
 	}
 	ns, err := notify.DecodeHistory(raw, time.Now())
 	if err != nil {
-		aside := path + ".broken"
+		aside := notifyHistoryAside(path)
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: notification history: %v; kept as %s\n", err, aside)
 		_ = os.Rename(path, aside)
 		return
@@ -66,7 +70,24 @@ func (d *daemonRuntime) loadNotifyHistory(store *notify.Store) {
 	store.Restore(ns)
 }
 
+// removeNotifyHistory deletes the history and the copy set aside: both hold
+// other people's messages.
 func (d *daemonRuntime) removeNotifyHistory(path string) {
+	d.removeNotifyFile(path)
+	d.removeNotifyFile(notifyHistoryAside(path))
+}
+
+// expireNotifyHistoryAside deletes the copy set aside once everything in it is
+// past the age limit. Its text cannot be read, but no message in it is newer
+// than its last write, and moving it aside kept that time.
+func (d *daemonRuntime) expireNotifyHistoryAside(path string) {
+	aside := notifyHistoryAside(path)
+	if info, err := os.Stat(aside); err == nil && time.Since(info.ModTime()) > notify.HistoryMaxAge {
+		d.removeNotifyFile(aside)
+	}
+}
+
+func (d *daemonRuntime) removeNotifyFile(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		_, _ = fmt.Fprintf(d.stderr, "kaikid: notification history: %v\n", err)
 	}
@@ -112,6 +133,7 @@ func (d *daemonRuntime) saveNotifyHistory() {
 		d.removeNotifyHistory(path)
 		return
 	}
+	d.expireNotifyHistoryAside(path)
 	raw, err := notify.EncodeHistory(d.notifySvc.State().History, time.Now())
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(path), 0o700)
