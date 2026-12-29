@@ -166,19 +166,7 @@ func physicsPreset(reduced bool) hyprimatePhysics {
 
 func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, effects string, reduced, dragOn, blurOn bool) {
 	p := physicsPreset(reduced)
-	noBlurClass, kittyShadow := ".*", ""
-	if blurOn {
-		noBlurClass = "negative:^kitty$"
-		kittyShadow = `
-	-- Hyprimate drops the effect of a blurred window whose shadow reaches past the screen edge,
-	-- which a tiled one does with ordinary gaps.
-	hl.window_rule({
-		name = "hyprimate-no-tiled-kitty-shadow",
-		match = { class = "^kitty$", float = false },
-		no_shadow = true,
-	})
-`
-	}
+	noBlurClass, kittyShadow := blurRules(blurOn)
 	// Gate plugin keys, inactive_opacity = 1.0, and no-blur rule behind hyprimate_loaded so an unloaded plugin never triggers unknown config key errors.
 	fmt.Fprintf(b, `if hyprimate_loaded then
 	hl.config({
@@ -228,6 +216,23 @@ func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, effects s
 %send
 
 `, string(style), effects, p.paper, dragOn, p.liquid, p.cloth, p.bubble, p.smoke, p.burn, noBlurClass, kittyShadow)
+}
+
+// blurRules returns the class pattern of the windows that lose their blur under hyprimate, and
+// the rule that keeps the effects of the one that does not, kitty.
+func blurRules(blurOn bool) (noBlurClass, kittyShadow string) {
+	if !blurOn {
+		return ".*", ""
+	}
+	return "negative:^kitty$", `
+	-- Hyprimate drops the effect of a blurred window whose shadow reaches past the screen edge,
+	-- which a tiled one does with ordinary gaps.
+	hl.window_rule({
+		name = "hyprimate-no-tiled-kitty-shadow",
+		match = { class = "^kitty$", float = false },
+		no_shadow = true,
+	})
+`
 }
 
 func writeNativeCurvesAndAnimations(b *strings.Builder, mult float64, shimmerOn bool) {
