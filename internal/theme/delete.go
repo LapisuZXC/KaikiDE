@@ -111,7 +111,7 @@ func isBuiltinTheme(id string) bool {
 }
 
 func (p deletePlan) hasFilesToBackUp() bool {
-	return p.hasThemeFile || len(p.wpFiles)+len(p.emblems)+len(p.logos)+len(p.fonts) > 0
+	return p.hasThemeFile || len(p.wpFiles)+len(p.emblems)+len(p.logos)+len(p.fonts)+len(p.cursors) > 0
 }
 
 // hasUserCopy reports whether the user has a theme file of this id, or files a
@@ -245,7 +245,10 @@ func executeDeleteBackup(plan deletePlan, opts DeleteOptions) error {
 			return err
 		}
 	}
-	if err := backupWallpapers(filepath.Join(plan.backupRoot, "wallpapers"), plan.wpDir, plan.wpFiles); err != nil {
+	if err := backupTree(filepath.Join(plan.backupRoot, "wallpapers"), plan.wpDir, plan.wpFiles); err != nil {
+		return err
+	}
+	if err := backupCursors(filepath.Join(plan.backupRoot, "cursors"), plan.cursors); err != nil {
 		return err
 	}
 	if err := backupFlatFiles(plan.backupRoot, "emblems", plan.emblems); err != nil {
@@ -257,17 +260,30 @@ func executeDeleteBackup(plan deletePlan, opts DeleteOptions) error {
 	return backupFlatFiles(plan.backupRoot, "fonts", plan.fonts)
 }
 
-// backupWallpapers keeps the folders of wpDir, so files of the same name in two
-// of them both survive. A link is kept as the link it is: only that goes.
-func backupWallpapers(dst, wpDir string, files []string) error {
-	for _, src := range files {
-		rel, err := filepath.Rel(wpDir, src)
+func backupCursors(dst string, dirs []string) error {
+	for _, dir := range dirs {
+		files, err := filesBelow(dir)
 		if err != nil {
-			return fmt.Errorf("back up wallpaper %s: %w", src, err)
+			return fmt.Errorf("list cursor theme %s: %w", dir, err)
+		}
+		if err := backupTree(filepath.Join(dst, filepath.Base(dir)), dir, files); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// backupTree keeps the folders of root, so files of the same name in two of them
+// both survive. A link is kept as the link it is: only that goes.
+func backupTree(dst, root string, files []string) error {
+	for _, src := range files {
+		rel, err := filepath.Rel(root, src)
+		if err != nil {
+			return fmt.Errorf("back up %s: %w", src, err)
 		}
 		target := filepath.Join(dst, rel)
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return fmt.Errorf("create wallpapers backup dir: %w", err)
+			return fmt.Errorf("create backup dir: %w", err)
 		}
 		to, err := os.Readlink(src)
 		if err == nil {
@@ -276,7 +292,7 @@ func backupWallpapers(dst, wpDir string, files []string) error {
 			err = copyFileExact(src, target)
 		}
 		if err != nil {
-			return fmt.Errorf("back up wallpaper %s: %w", src, err)
+			return fmt.Errorf("back up %s: %w", src, err)
 		}
 	}
 	return nil
