@@ -31,7 +31,7 @@ QMLLINT   ?= /usr/lib/qt6/bin/qmllint
 QML_FILES := $(wildcard shell/*.qml packaging/sddm/kaiki/*.qml)
 QMLCHECK  := CGO_ENABLED=0 $(GO) run ./tools/qmlcheck -qmllint $(QMLLINT)
 
-.PHONY: shaders shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint qml-lint qml-baseline test monitor-test monitor measure test-integration coverage govulncheck check tools clean
+.PHONY: shaders effects shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint qml-lint qml-baseline test monitor-test monitor measure test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -81,6 +81,17 @@ install-shell:
 shaders:
 	for f in shell/shaders/*.frag; do $(QSB) --qt6 -o "$$f.qsb" "$$f" || exit 1; done
 	cd shell/shaders && sha256sum *.frag > sources.sha256
+
+## effects: compile the gaze window effects (needs the toolchain `kaiki anim build-hyprimate` downloads)
+HYPRIMATE_DIR ?= $(HOME)/.local/share/kaiki/hyprimate
+WASI_SDK ?= $(HYPRIMATE_DIR)/toolchain/wasi-sdk
+effects:
+	cd internal/anim/gaze && for e in open close move resize; do \
+		$(WASI_SDK)/bin/clang --target=wasm32-wasi --sysroot=$(WASI_SDK)/share/wasi-sysroot -O2 -ffreestanding -nostartfiles \
+			-Wall -Wextra -Werror -I $(HYPRIMATE_DIR)/src/sdk/include src/$$e.c -o $$e.wasm \
+			-Wl,--no-entry -Wl,--export-memory -Wl,--gc-sections -Wl,--strip-all && chmod 644 $$e.wasm || exit 1; \
+	done
+	cd internal/anim/gaze/src && sha256sum *.h *.c > sources.sha256
 
 ## shell-parts: write shell/PartsCatalog.qml from the registry of parts (internal/feature)
 shell-parts:

@@ -56,6 +56,9 @@ func formatAnimApply(w io.Writer, rep anim.ApplyReport) {
 	if rep.Resolution.Fallback {
 		_, _ = fmt.Fprintf(w, "Fallback active: %s\n", rep.Resolution.FallbackReason)
 	}
+	if rep.Resolution.GazeError != "" {
+		_, _ = fmt.Fprintf(w, "Showing swarm, gaze could not be installed: %s\n", rep.Resolution.GazeError)
+	}
 	if rep.PluginAction != "" {
 		_, _ = fmt.Fprintf(w, "Plugin: %s (reloaded=%t)\n", rep.PluginAction, rep.Reloaded)
 	}

@@ -25,6 +25,10 @@ The `kage` and `shiro` fastfetch logos are derived from sketches by David Revoy 
 
 `configs/sounds/kaiki-shrine/` (the Shrine sound theme: `index.theme` and `stereo/*.wav`) is rendered by KaikiDE's own `tools/soundgen` from oscillators and filtered noise (`make sounds`). It contains no recorded or third-party audio and is covered by the project's MIT license.
 
+## Gaze window effects — original, MIT
+
+`internal/anim/gaze/` (manifests, shaders and C sources) is original KaikiDE work under the project's MIT license; no artwork or code of hyprimate is copied. The compiled `*.wasm` files are built with WASI SDK 25.0 against hyprimate's public SDK headers (Apache-2.0) and link math and memory functions of wasi-libc, which come from musl (MIT, Copyright © 2005-2020 Rich Felker, et al.).
+
 ## Original art
 
 `configs/moved/logos/yomi.png`, the Yomi fastfetch logo (a jiangshi with spirit flames), is an original drawing by lapisu made for KaikiDE and is covered by the project's MIT license. KaikiDE paints it in the active theme's accent color, like the other logos.

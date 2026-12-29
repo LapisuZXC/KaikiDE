@@ -22,7 +22,12 @@ func RenderAnimationsLua(cfg Config, res Resolution) string {
 	}
 	writeDecorationBlock(&b, cfg.BlurEnabled, wobbleOn)
 	if useHyprimate {
-		writeHyprimatePluginConfig(&b, cfg.WindowStyle, cfg.Intensity != IntensityFull, dragOn, cfg.BlurEnabled)
+		style, effects := cfg.WindowStyle, ""
+		if style == StyleGaze {
+			// hyprimate has no such style. Swarm is the nearest it has, and all there is without the packages.
+			style, effects = StyleSwarm, gazeEffects(res.GazeDir, mult)
+		}
+		writeHyprimatePluginConfig(&b, style, effects, cfg.Intensity != IntensityFull, dragOn, cfg.BlurEnabled)
 	}
 	writeNativeCurvesAndAnimations(&b, mult, shimmerOn)
 	if cfg.BlurEnabled {
@@ -159,7 +164,7 @@ func physicsPreset(reduced bool) hyprimatePhysics {
 	}
 }
 
-func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, reduced, dragOn, blurOn bool) {
+func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, effects string, reduced, dragOn, blurOn bool) {
 	p := physicsPreset(reduced)
 	noBlurClass := ".*"
 	if blurOn {
@@ -175,7 +180,7 @@ func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, reduced, 
 			hyprimate = {
 				window = {
 					style = %q,
-					during_workspace_switch = false,
+%s					during_workspace_switch = false,
 					options = {
 						paper = {
 							move = {
@@ -213,7 +218,7 @@ func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, reduced, 
 	})
 end
 
-`, string(style), p.paper, dragOn, p.liquid, p.cloth, p.bubble, p.smoke, p.burn, noBlurClass)
+`, string(style), effects, p.paper, dragOn, p.liquid, p.cloth, p.bubble, p.smoke, p.burn, noBlurClass)
 }
 
 func writeNativeCurvesAndAnimations(b *strings.Builder, mult float64, shimmerOn bool) {

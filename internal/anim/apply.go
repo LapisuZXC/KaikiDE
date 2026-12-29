@@ -84,6 +84,9 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 		return ApplyReport{}, err
 	}
 	res := s.ResolveEngine(ctx, cfg)
+	if !opts.DryRun {
+		res = s.withGaze(cfg, res)
+	}
 	luaSrc := RenderAnimationsLua(cfg, res)
 	outPath := s.OutputLuaPath()
 
