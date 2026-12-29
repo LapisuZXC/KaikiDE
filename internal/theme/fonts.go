@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
@@ -241,6 +242,11 @@ func (s *Service) ApplyFonts(ctx context.Context, themeID string, patch FontConf
 }
 
 func (s *Service) updateThemeFontStore(themeID string, patch FontConfig, reset FontsReset) error {
+	unlock, err := dirlock.Lock(s.deps.FontsFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	store, err := s.loadFontsStore()
 	if err != nil {
 		return err
@@ -394,6 +400,27 @@ func (s *Service) cleanupDeletedFontOverride(ctx context.Context, removedFamily 
 	if hasFontFamily(families, removedFamily) {
 		return false, nil
 	}
+	activeID, _ := s.CurrentID()
+	activeAffected, err := s.dropFontFamily(removedFamily, activeID)
+	if err != nil {
+		return false, err
+	}
+	if activeAffected {
+		if resolved, loadErr := s.Load(activeID); loadErr == nil {
+			_ = s.applyFontTargets(ctx, resolved)
+		}
+	}
+	return activeAffected, nil
+}
+
+// dropFontFamily takes a family that is no longer installed out of fonts.json
+// and reports whether the active theme used it.
+func (s *Service) dropFontFamily(family, activeID string) (activeAffected bool, err error) {
+	unlock, err := dirlock.Lock(s.deps.FontsFile)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	store, err := s.loadFontsStore()
 	if errors.Is(err, ErrInvalidFontsStore) {
 		// The font file is already gone. A store that cannot be parsed cannot be
@@ -403,20 +430,11 @@ func (s *Service) cleanupDeletedFontOverride(ctx context.Context, removedFamily 
 	if err != nil || len(store.Themes) == 0 {
 		return false, err
 	}
-	activeID, _ := s.CurrentID()
-	changed, activeAffected := pruneFontStoreFamily(&store, removedFamily, activeID)
+	changed, activeAffected := pruneFontStoreFamily(&store, family, activeID)
 	if !changed {
 		return false, nil
 	}
-	if err := s.saveFontsStore(store); err != nil {
-		return false, err
-	}
-	if activeAffected {
-		if resolved, loadErr := s.Load(activeID); loadErr == nil {
-			_ = s.applyFontTargets(ctx, resolved)
-		}
-	}
-	return activeAffected, nil
+	return activeAffected, s.saveFontsStore(store)
 }
 
 func hasFontFamily(families []FontFamilyInfo, name string) bool {

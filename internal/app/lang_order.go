@@ -12,6 +12,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
@@ -78,6 +79,11 @@ func execLangOrder(ctx context.Context, svc *lang.Service, a langArgs, stdout, s
 // this version does not know.
 func saveLangOrder(o lang.Order) error {
 	path := langOrderFile()
+	unlock, err := dirlock.Lock(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	was, err := readIfExists(path)
 	if err != nil {
 		return err

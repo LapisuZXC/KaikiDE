@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 // Edit is one change to a theme's animation look in anim.json.
@@ -36,6 +38,11 @@ func (s *Service) UpdateConfigForTheme(themeID string, patch ThemePreset) (Confi
 // nothing writes nothing: choosing the value already in effect must not turn a
 // theme's defaults into a saved override.
 func (s *Service) EditTheme(e Edit) (Config, error) {
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	next, changed, err := s.planEdit(e)
 	if err != nil || !changed {
 		return next, err

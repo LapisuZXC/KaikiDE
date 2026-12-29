@@ -14,8 +14,9 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
+// notifySendAdapter runs while a theme switch holds up the next one, so it is limited as the theme's own programs are.
 type notifySendAdapter struct {
-	runner execRunner
+	runner limitedRunner
 }
 
 func (n notifySendAdapter) Notify(ctx context.Context, title, body string) error {
@@ -41,7 +42,7 @@ func buildAnimService() *anim.Service {
 		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
 		Hypr:           hypr,
 		Runner:         execRunner{},
-		Notifier:       notifySendAdapter{},
+		Notifier:       notifySendAdapter{runner: limitedRunner{limit: themeProgramLimit, grace: programOutputGrace}},
 	})
 }
 

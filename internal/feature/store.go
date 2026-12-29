@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"syscall"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 // FileName is the file of the choices in ~/.config/kaiki.
@@ -89,7 +89,7 @@ func (s Store) Set(id ID, on bool) (bool, error) {
 	if _, ok := ByID(id); !ok {
 		return false, fmt.Errorf("%w: %q", ErrUnknown, id)
 	}
-	unlock, err := s.lock()
+	unlock, err := dirlock.Lock(s.Path)
 	if err != nil {
 		return false, err
 	}
@@ -145,29 +145,4 @@ func (s Store) read() (map[string]json.RawMessage, []ID, error) {
 		}
 	}
 	return file, off, nil
-}
-
-// lock holds the config directory for a read-change-write, as the other
-// settings files do: kaikid and a command may switch two parts at once.
-// Closing the directory drops the lock, and no lock file is left behind.
-func (s Store) lock() (func(), error) {
-	dir := filepath.Dir(s.Path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create settings dir: %w", err)
-	}
-	f, err := os.Open(filepath.Clean(dir))
-	if err != nil {
-		return nil, err
-	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("lock %s: %w", dir, err)
-	}
-	return func() { _ = f.Close() }, nil
 }

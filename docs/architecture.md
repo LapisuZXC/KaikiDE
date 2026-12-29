@@ -7,7 +7,7 @@ flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
         Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · desktop · apps · sound · plugin · receipt · feature"]
-        Platform["internal/platform\nhypripc · kittyipc · imgmeta · imgscale · jsonkeep · xcursor\ndbus · uevent · ipc · config · logging"]
+        Platform["internal/platform\nhypripc · kittyipc · dirlock · imgmeta · imgscale · jsonkeep · xcursor\ndbus · uevent · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
 
@@ -71,6 +71,8 @@ The volume and brightness keys call `kaiki osd`, which applies the change and ha
 4. **User data (`~/.local/share/kaiki/`):** the personal wallpaper collection (`wallpapers/<theme>/`, including files added by drag-and-drop), emblems and logos, theme asset manifests, deploy snapshots (`deploy/backups/`), the locally built `hyprimate.so`, and its `abi.json`.
 5. **Cache (`~/.cache/kaiki/`, `$XDG_CACHE_HOME`) and runtime (`$XDG_RUNTIME_DIR/kaiki.sock`):** only what KaikiDE rebuilds on demand: generated `animations.lua`, the PNG thumbnail cache (PNG rather than JPEG to avoid a `glycin` bug), the Chromium and Telegram theme files, and `showcase/` output. Deleting the cache loses nothing.
 6. **Reserved machine-local file (`~/.config/kaiki/local.json`):** packs never export or overwrite it, so it is safe for settings that belong to one machine. KaikiDE reads one thing from it, a personal sound file per event (`sounds.events.<id>.file`, see [`sound.md`](sound.md)), and keeps every other key when it writes there; monitors and other machine-specific Hyprland settings go in `hypr/user.lua`.
+
+A settings file is written whole, so `kaikid` and every command that changes one hold the lock of `platform/dirlock` from the read to the write; two changes at once are both kept. A hand edit in an editor does not take it.
 
 Every key of these files is listed in [`config.md`](config.md). A value in force can come from several of the layers above (a built-in default, the theme, a settings file, `local.json`); each status RPC says which one in `sources`, in the vocabulary of `internal/origin`, and `kaiki config explain` prints it.
 
