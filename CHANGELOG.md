@@ -8,6 +8,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **hyprimate's window animations work right after login.** Two programs load the plugin at login; when `kaiki` came second, it took the refusal for a broken plugin and switched to the native animations until the style was changed.
 - **A Repair button when an update breaks KaikiDE.** After an update that leaves Quickshell or hyprimate behind, a notification says so and offers the repair, as does the System tab. It builds in the background and asks for your password in a window.
 - **A theme switch is faster and lighter:** Hyprland reads its config once for the colors and the animations together, not twice.
+- **`kaiki anim set --dry-run`** shows the animation settings a change would lead to, without saving or applying them.
 - **`scripts/repair.sh` repairs what a system update breaks.** It rebuilds Quickshell when Qt has moved on without it, rebuilds hyprimate for a new Hyprland and restarts `kaikid` or the shell when they are down. `--check` only reports.
 - **A popup that is updated stays in place** and only its text changes, for example a download's progress. It was made anew each time, which could not be read at many updates a second and took half a core; now it takes a tenth of that.
 - **Sound settings changed at the same moment are all kept,** also when several commands and the settings hub write at once.

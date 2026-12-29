@@ -40,6 +40,50 @@ func TestRunCLIAnimStatusAndSet(t *testing.T) {
 	}
 }
 
+// A dry run answers with what the real command would print and leaves anim.json
+// and animations.lua as they are, whether or not they exist.
+func TestRunCLIAnimSetDryRunChangesNothing(t *testing.T) {
+	tmp := setupAnimCLIEnv(t)
+	animJSON := filepath.Join(tmp, "config", "kaiki", "anim.json")
+	animLua := filepath.Join(tmp, "cache", "kaiki", "animations.lua")
+	run := func(args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := app.RunCLI(context.Background(), append([]string{"anim"}, args...), &stdout, &stderr); code != 0 {
+			t.Fatalf("anim %v code=%d err=%q", args, code, stderr.String())
+		}
+		return stdout.String()
+	}
+
+	var rep anim.ApplyReport
+	out := run("--json", "set", "--style=paper", "--dry-run")
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || !rep.DryRun || rep.Written || rep.Config.WindowStyle != anim.StylePaper {
+		t.Errorf("anim set --dry-run = (%+v, %v), want a dry run with style paper", rep, err)
+	}
+	for _, path := range []string{animJSON, animLua} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s exists after a dry run (stat err = %v)", path, err)
+		}
+	}
+
+	run("set", "--speed=fast", "--no-apply")
+	before, err := os.ReadFile(filepath.Clean(animJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := run("set", "--speed=smooth", "--no-apply", "--dry-run"); !strings.Contains(out, "Would save anim config") || !strings.Contains(out, "speed=smooth") {
+		t.Errorf("anim set --no-apply --dry-run printed %q", out)
+	}
+	if after, err := os.ReadFile(filepath.Clean(animJSON)); err != nil || !bytes.Equal(before, after) {
+		t.Errorf("anim.json changed by a dry run (%v):\n%s", err, after)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"anim", "set", "--style=nonsense", "--dry-run"}, &stdout, &stderr); code == 0 {
+		t.Errorf("a dry run accepted an unknown style: %q", stdout.String())
+	}
+}
+
 func TestRunCLIAnimApplyDryRunAndWrite(t *testing.T) {
 	tmp := setupAnimCLIEnv(t)
 

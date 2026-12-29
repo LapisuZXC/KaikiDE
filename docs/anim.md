@@ -64,7 +64,7 @@ With `hyprimate` active, the generator guarantees five rules (without them the p
 ```bash
 kaiki anim [--json] status
 kaiki anim [--json] apply [--dry-run] [--quiet]
-kaiki anim [--json] set [--engine=auto|hyprimate|native] [--style=cloth] [--intensity=full|reduced|minimal] [--speed=fast|normal|smooth] [--drag=true|false] [--blur=true|false] [--no-apply]
+kaiki anim [--json] set [--engine=auto|hyprimate|native] [--style=cloth] [--intensity=full|reduced|minimal] [--speed=fast|normal|smooth] [--drag=true|false] [--blur=true|false] [--no-apply] [--dry-run]
 kaiki anim [--json] build-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
 kaiki anim [--json] rebuild-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
 ```
