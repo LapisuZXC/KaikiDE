@@ -1,6 +1,7 @@
 package anim
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -35,20 +36,42 @@ func (s *Service) UpdateConfigForTheme(themeID string, patch ThemePreset) (Confi
 // nothing writes nothing: choosing the value already in effect must not turn a
 // theme's defaults into a saved override.
 func (s *Service) EditTheme(e Edit) (Config, error) {
-	if err := e.Patch.Validate(); err != nil {
+	next, changed, err := s.planEdit(e)
+	if err != nil || !changed {
+		return next, err
+	}
+	if err := s.SaveConfig(next); err != nil {
 		return Config{}, err
 	}
+	return next, nil
+}
+
+// PlanForTheme is UpdateConfigForTheme and Apply as a dry run: it reports the
+// config and the engine they would lead to and writes nothing.
+func (s *Service) PlanForTheme(ctx context.Context, themeID string, patch ThemePreset) (ApplyReport, error) {
+	next, _, err := s.planEdit(Edit{ThemeID: themeID, Patch: patch})
+	if err != nil {
+		return ApplyReport{}, err
+	}
+	return s.planApply(ctx, next), nil
+}
+
+// planEdit is the config e leads to, and whether it differs from the one on disk.
+func (s *Service) planEdit(e Edit) (next Config, changed bool, err error) {
+	if err := e.Patch.Validate(); err != nil {
+		return Config{}, false, err
+	}
 	if err := e.ThemeDefault.Validate(); err != nil {
-		return Config{}, err
+		return Config{}, false, err
 	}
 	own := DefaultConfig().WithPreset(e.ThemeDefault).ToPreset()
 	back, err := own.only(e.Reset)
 	if err != nil {
-		return Config{}, err
+		return Config{}, false, err
 	}
 	file, err := s.LoadConfig()
 	if err != nil {
-		return Config{}, err
+		return Config{}, false, err
 	}
 	cur := file
 	if e.Inactive {
@@ -56,17 +79,14 @@ func (s *Service) EditTheme(e Edit) (Config, error) {
 	}
 	look := cur.WithPreset(e.Patch).WithPreset(back).ToPreset()
 	if look.equal(cur.ToPreset()) {
-		return file, nil
+		return file, false, nil
 	}
-	next := file
+	next = file
 	if !e.Inactive {
 		next = file.WithPreset(look)
 	}
 	next.Themes = e.saveLook(file.Themes, look, own)
-	if err := s.SaveConfig(next); err != nil {
-		return Config{}, err
-	}
-	return next, nil
+	return next, true, nil
 }
 
 // saveLook is the per-theme map with the edited theme's look in it.

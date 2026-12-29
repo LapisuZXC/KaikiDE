@@ -118,6 +118,16 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	return rep, nil
 }
 
+// planApply is the report of a dry run that would put cfg in force.
+func (s *Service) planApply(ctx context.Context, cfg Config) ApplyReport {
+	return ApplyReport{
+		Config:        cfg,
+		Resolution:    s.ResolveEngine(ctx, cfg),
+		OutputLuaPath: s.OutputLuaPath(),
+		DryRun:        true,
+	}
+}
+
 // ApplyThemePreset resolves the preset for themeID (saved user override first, otherwise themeDefault), saves it, and applies it to Hyprland.
 func (s *Service) ApplyThemePreset(ctx context.Context, themeID string, themeDefault ThemePreset, opts ApplyOptions) (ApplyReport, error) {
 	if err := themeDefault.Validate(); err != nil {
@@ -129,12 +139,7 @@ func (s *Service) ApplyThemePreset(ctx context.Context, themeID string, themeDef
 	}
 	next := cfg.lookOf(themeID, themeDefault)
 	if opts.DryRun {
-		return ApplyReport{
-			Config:        next,
-			Resolution:    s.ResolveEngine(ctx, next),
-			OutputLuaPath: s.OutputLuaPath(),
-			DryRun:        true,
-		}, nil
+		return s.planApply(ctx, next), nil
 	}
 	if err := s.SaveConfig(next); err != nil {
 		return ApplyReport{}, err
