@@ -92,6 +92,7 @@ shell/NotificationPile.qml confusing-expression-statement pile 1
 shell/NotificationPile.qml missing-property burn 1
 shell/NotificationPopups.qml missing-property burn 1
 shell/NotificationPopups.qml missing-property burning 1
+shell/NotificationPopups.qml missing-property height 1
 shell/NotificationPopups.qml missing-property implicitHeight 1
 shell/NotificationPopups.qml missing-property right 1
 shell/NotificationPopups.qml missing-property top 1

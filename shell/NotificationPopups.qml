@@ -113,125 +113,140 @@ Scope {
         anchors { top: true; right: true }
         margins { top: 8; right: 12 }
         implicitWidth: 340
-        implicitHeight: Math.max(1, column.implicitHeight + 16)
+        // What a low screen has no room for is scrolled to; without the limit
+        // the oldest popups, buttons included, lie below its edge.
+        readonly property int roomBelow: screen ? Math.max(120, screen.height - 80) : 9999
+        implicitHeight: Math.max(1, Math.min(roomBelow, column.implicitHeight + 16))
         exclusionMode: ExclusionMode.Normal
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "kaiki-notifications"
 
-        Column {
-            id: column
-            y: 8
-            width: parent.width
-            spacing: 6
+        Flickable {
+            id: pane
+            anchors.fill: parent
+            contentHeight: column.implicitHeight + 16
+            // Off while everything fits, so that a swipe is the popup's alone.
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            // Popups leave while the view is scrolled down.
+            onContentHeightChanged: returnToBounds()
 
-            // The popups below close up when one leaves.
-            move: Transition {
-                NumberAnimation { properties: "y"; duration: popups.center.ms(260); easing.type: Easing.OutCubic }
-            }
+            Column {
+                id: column
+                y: 8
+                width: parent.width
+                spacing: 6
 
-            Repeater {
-                model: shown
+                // The popups below close up when one leaves.
+                move: Transition {
+                    NumberAnimation { properties: "y"; duration: popups.center.ms(260); easing.type: Easing.OutCubic }
+                }
 
-                // A talisman, or a plain card in the stacks layout.
-                Item {
-                    id: toast
-                    required property int nid
-                    // Grows with each replacement.
-                    required property int turn
-                    onTurnChanged: {
-                        if (burning) {
-                            Qt.callLater(popups.relist, nid);
-                            return;
+                Repeater {
+                    model: shown
+
+                    // A talisman, or a plain card in the stacks layout.
+                    Item {
+                        id: toast
+                        required property int nid
+                        // Grows with each replacement.
+                        required property int turn
+                        onTurnChanged: {
+                            if (burning) {
+                                Qt.callLater(popups.relist, nid);
+                                return;
+                            }
+                            refresh();
+                            life.renew();
                         }
-                        refresh();
-                        life.renew();
-                    }
 
-                    // Holds its entry through the leave animation, and follows
-                    // a replacement (same id).
-                    property var held: null
-                    function refresh() {
-                        const e = popups.center.find(nid);
-                        if (e) held = e;
-                    }
-                    Component.onCompleted: refresh()
-                    Connections {
-                        target: popups.center
-                        function onRevisionChanged() { toast.refresh(); }
-                    }
-                    readonly property var entry: held || popups.center.blankEntry(nid, "")
-                    readonly property bool burning: shape.item ? shape.item.burning : false
-
-                    width: column.width
-                    implicitHeight: shape.item ? shape.item.implicitHeight : 0
-
-                    Loader {
-                        id: shape
-                        width: parent.width
-                        sourceComponent: popups.center.layout === "stacks" ? cardShape : talismanShape
-                    }
-
-                    Component {
-                        id: talismanShape
-                        Talisman {
-                            kaiki: popups.kaiki
-                            center: popups.center
-                            entry: toast.entry
-                            popup: true
-                            onBurned: popups.drop(toast.nid)
-                            onClicked: toast.open()
+                        // Holds its entry through the leave animation, and follows
+                        // a replacement (same id).
+                        property var held: null
+                        function refresh() {
+                            const e = popups.center.find(nid);
+                            if (e) held = e;
                         }
-                    }
-
-                    Component {
-                        id: cardShape
-                        NotificationCard {
-                            kaiki: popups.kaiki
-                            center: popups.center
-                            entry: toast.entry
-                            popup: true
-                            onBurned: popups.drop(toast.nid)
-                            onClicked: toast.open()
+                        Component.onCompleted: refresh()
+                        Connections {
+                            target: popups.center
+                            function onRevisionChanged() { toast.refresh(); }
                         }
-                    }
+                        readonly property var entry: held || popups.center.blankEntry(nid, "")
+                        readonly property bool burning: shape.item ? shape.item.burning : false
 
-                    function open() {
-                        if (!popups.center.activate(nid)) popups.center.setHub(true);
-                        popups.drop(nid);
-                    }
+                        width: column.width
+                        implicitHeight: shape.item ? shape.item.implicitHeight : 0
 
-                    HoverHandler {
-                        id: hover
-                    }
+                        Loader {
+                            id: shape
+                            width: parent.width
+                            sourceComponent: popups.center.layout === "stacks" ? cardShape : talismanShape
+                        }
 
-                    // The pointer over the popup holds its time, and it goes on
-                    // from where it stopped, not from the start.
-                    Timer {
-                        id: life
-                        property real left: popups.timeoutFor(toast.entry)
-                        property real since: 0
-                        // Not bound to left, which onRunningChanged changes: that
-                        // would be a binding loop. A sticky popup has no time.
-                        readonly property bool timed: popups.timeoutFor(toast.entry) > 0
-                        interval: Math.max(1, left)
-                        running: timed && !hover.hovered && !toast.burning
-                        onRunningChanged: {
-                            if (running) {
-                                since = Date.now();
-                            } else if (since > 0) {
-                                left = Math.max(1, left - (Date.now() - since));
-                                since = 0;
+                        Component {
+                            id: talismanShape
+                            Talisman {
+                                kaiki: popups.kaiki
+                                center: popups.center
+                                entry: toast.entry
+                                popup: true
+                                onBurned: popups.drop(toast.nid)
+                                onClicked: toast.open()
                             }
                         }
-                        // The whole time again, for a replacement.
-                        function renew() {
-                            left = popups.timeoutFor(toast.entry);
-                            if (!running) return;
-                            since = Date.now();
-                            restart();
+
+                        Component {
+                            id: cardShape
+                            NotificationCard {
+                                kaiki: popups.kaiki
+                                center: popups.center
+                                entry: toast.entry
+                                popup: true
+                                onBurned: popups.drop(toast.nid)
+                                onClicked: toast.open()
+                            }
                         }
-                        Component.onCompleted: if (running) since = Date.now()
-                        onTriggered: if (shape.item) shape.item.burn()
+
+                        function open() {
+                            if (!popups.center.activate(nid)) popups.center.setHub(true);
+                            popups.drop(nid);
+                        }
+
+                        HoverHandler {
+                            id: hover
+                        }
+
+                        // The pointer over the popup holds its time, and it goes on
+                        // from where it stopped, not from the start.
+                        Timer {
+                            id: life
+                            property real left: popups.timeoutFor(toast.entry)
+                            property real since: 0
+                            // Not bound to left, which onRunningChanged changes: that
+                            // would be a binding loop. A sticky popup has no time.
+                            readonly property bool timed: popups.timeoutFor(toast.entry) > 0
+                            interval: Math.max(1, left)
+                            running: timed && !hover.hovered && !toast.burning
+                            onRunningChanged: {
+                                if (running) {
+                                    since = Date.now();
+                                } else if (since > 0) {
+                                    left = Math.max(1, left - (Date.now() - since));
+                                    since = 0;
+                                }
+                            }
+                            // The whole time again, for a replacement.
+                            function renew() {
+                                left = popups.timeoutFor(toast.entry);
+                                if (!running) return;
+                                since = Date.now();
+                                restart();
+                            }
+                            Component.onCompleted: if (running) since = Date.now()
+                            onTriggered: if (shape.item) shape.item.burn()
+                        }
                     }
                 }
             }

@@ -4,6 +4,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Delete after a click on ✕ in the font settings removes the row you clicked.** It acted on the row the keyboard was on before.
+- **Popups no longer run off the bottom of a low screen:** scroll with the mouse wheel to reach those that do not fit.
 - **An update no longer imports the base themes you declined.** `scripts/update.sh` forgot `install.sh --skip-theme-repos`. An install made before this version has not recorded the choice: run `install.sh --skip-theme-repos` once more.
 - **Reminders and the pomodoro timer keep notifying when the session bus was late or restarted.** `kaikid` connected to it once, at its start; without that connection a reminder counted as shown and was lost, without a word in the log.
 - **hyprimate's window animations work right after login.** Two programs load the plugin at login; when `kaiki` came second, it took the refusal for a broken plugin and switched to the native animations until the style was changed.
