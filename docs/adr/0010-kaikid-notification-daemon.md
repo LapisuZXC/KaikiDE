@@ -2,6 +2,7 @@
 
 - **Status:** Accepted; all three steps landed
 - **Date:** 2026-12-22
+- **Amends:** [ADR-0008](0008-de-inspired-by-hyde.md), which ruled out a first-party notification daemon
 - **Related:** [ADR-0002](0002-ipc-ndjson-jsonrpc.md), [ADR-0006](0006-quickshell-pretty-ui-and-templates.md), [ADR-0009](0009-xdg-config-state-cache.md)
 
 ## Context

@@ -19,6 +19,9 @@ func formatDeleteReport(w io.Writer, rep theme.DeleteReport) {
 		mode = "Dry-run delete"
 	}
 	_, _ = fmt.Fprintf(w, "%s theme %s: theme_file=%v wallpapers=%d state_cleaned=%v", mode, rep.ThemeID, rep.RemovedThemeFile, rep.RemovedWallpapers, rep.CleanedState)
+	if rep.RemovedCursors > 0 {
+		_, _ = fmt.Fprintf(w, " cursors=%d", rep.RemovedCursors)
+	}
 	if rep.BackupPath != "" {
 		_, _ = fmt.Fprintf(w, " backup=%s", rep.BackupPath)
 	}

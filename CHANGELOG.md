@@ -15,6 +15,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **An unreadable copy of the notification history no longer stays for good.** `notifications.json.broken` is deleted when the history is turned off, and after 7 days, like the history itself.
 - **Sound settings changed at the same moment are all kept,** also when several commands and the settings hub write at once.
 - **The settings files keep keys KaikiDE does not know,** such as those of a newer version: `desktop.json`, `sounds.json`, `anim.json`, `overlay.json`, `fonts.json`, `ui.json` and `lang.json`.
+- **`kaiki theme delete` backs up the cursor themes it removes** and counts them in its report; they used to go without a copy.
 - **`kaiki theme delete` backs up wallpapers in folders too.** It used to remove the folders you had made among a theme's wallpapers without a backup or a word. `--dry-run` and the report count them now.
 - **A sound setting changed right after login no longer jumps back** for a moment to its old value.
 - **Wipe in the clipboard panel asks for a second click,** and `Esc` takes it back. One click used to clear the whole history.
