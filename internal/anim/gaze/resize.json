@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "events": ["resize"],
+  "timing": "natural",
+  "helpers": ["kit.glsl"],
+  "mutable_parameters": ["place", "body_box", "boil", "eye_count", "reach", "strength"],
+  "wasm": {"path": "resize.wasm", "abi": 1},
+  "window_lifecycle": {"version": 1},
+  "parameters": {
+    "place": {"type": "vec4", "default": [0, 0, 1, 1]},
+    "body_box": {"type": "vec4", "default": [0, 0, 1, 1]},
+    "boil": {"type": "float", "default": 0},
+    "eye_count": {"type": "int", "default": 0, "min": 0, "max": 160},
+    "over_window": {"type": "float", "default": 0, "min": 0, "max": 1},
+    "reach": {"type": "vec4", "default": [0, 0, 0, 0]},
+    "strength": {"type": "float", "default": 0, "min": 0, "max": 1}
+  },
+  "buffers": {
+    "eyes": {"bytes": 7680}
+  },
+  "meshes": {
+    "eyes": {"primitive": "triangle_strip", "count": 4, "instances": 160, "draw_instances": "eye_count", "attributes": [
+      {"location": 0, "buffer": "eyes", "components": 4, "stride": 48, "offset": 0, "divisor": 1},
+      {"location": 1, "buffer": "eyes", "components": 4, "stride": 48, "offset": 16, "divisor": 1},
+      {"location": 2, "buffer": "eyes", "components": 4, "stride": 48, "offset": 32, "divisor": 1}
+    ]}
+  },
+  "passes": [
+    {"name": "begin", "phase": "initialize", "cpu": "begin"},
+    {"name": "observe", "phase": "update", "cpu": "observe"},
+    {"name": "project", "phase": "update", "cpu": "project", "outputs": ["eyes"], "parameters": ["place", "body_box", "boil", "eye_count", "reach", "strength"]},
+    {"name": "dark", "phase": "render", "fragment": "resize.frag", "outputs": ["output"]},
+    {"name": "pools", "phase": "render", "vertex": "eye.vert", "fragment": "pool.frag", "mesh": "eyes", "blend": "premultiplied", "clear": false, "outputs": ["output"]},
+    {"name": "eyes", "phase": "render", "vertex": "eye.vert", "fragment": "eye.frag", "mesh": "eyes", "blend": "premultiplied", "clear": false, "outputs": ["output"]},
+    {"name": "window", "phase": "render", "fragment": "window.frag", "blend": "premultiplied", "clear": false, "outputs": ["output"]}
+  ]
+}

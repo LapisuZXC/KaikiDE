@@ -159,7 +159,7 @@ func parseAnimSetFlags(args []string, stderr io.Writer) (p animSetParams, dryRun
 	fs := flag.NewFlagSet("set", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	engine := fs.String("engine", "", "auto|hyprimate|native")
-	style := fs.String("style", "", "cloth|liquid|paper|bubble|smoke|swarm|construction|burn")
+	style := fs.String("style", "", "cloth|liquid|paper|bubble|smoke|swarm|construction|burn|gaze")
 	intensity := fs.String("intensity", "", "full|reduced|minimal")
 	speed := fs.String("speed", "", "fast|normal|smooth")
 	drag := fs.String("drag", "", "true|false")

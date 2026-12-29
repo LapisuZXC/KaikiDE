@@ -68,3 +68,13 @@ kaiki anim [--json] set [--engine=auto|hyprimate|native] [--style=cloth] [--inte
 kaiki anim [--json] build-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
 kaiki anim [--json] rebuild-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
 ```
+
+## The `gaze` style
+
+`gaze` is Kaiki's own look, not a style of hyprimate. It is four effect packages, one per window event, in `internal/anim/gaze/`: a manifest each (`open.json`, `close.json`, `move.json`, `resize.json`), shared GLSL (`kit.glsl`, the eye shaders), and a small WASM guest each, compiled from `src/`.
+
+- **Installing.** The packages are embedded in the binary. `kaiki anim apply` writes the ones that differ to `~/.local/share/kaiki/effects/gaze/` and names them in `animations.lua` as `plugin.hyprimate.window.<event>.effect`. hyprimate shows no animation at all for a package it cannot read, so if they cannot be written the style renders as `swarm`; `kaiki anim apply` says why.
+- **Length.** Open takes 1.0 s and close 0.8 s at normal speed, and both follow `speed` and `intensity`. Move and resize have no length: they end when the window rests and the button is up.
+- **Floating windows.** hyprimate runs its open effect for tiled windows only. A floating window grows in with Hyprland's own `popin`, which the plugin reports as a resize, so the eyes of `resize` surround it.
+- **The pointer** is given once, when the event starts. Open and close stare at that point; move and resize carry it along with the window or with the edges being dragged.
+- **Changing it.** After editing `src/`, run `make effects` and commit the `.wasm` files with `src/sources.sha256`; a test fails when they are out of step. A new `anim.HyprimateRef` may change the package format: check all four events before moving the pin.

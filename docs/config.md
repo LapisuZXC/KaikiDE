@@ -90,7 +90,7 @@ Window animations ([`anim.md`](anim.md)). Set by the hub's Animations section an
 | Key | Values | Default | Set by |
 |---|---|---|---|
 | `engine` | `auto`, `hyprimate`, `native` | `auto` | hub, `--engine` |
-| `window_style` | `cloth`, `liquid`, `paper`, `bubble`, `smoke`, `swarm`, `construction`, `burn` | `cloth`; the theme's `anim.window_style` | hub, `--style` |
+| `window_style` | `cloth`, `liquid`, `paper`, `bubble`, `smoke`, `swarm`, `construction`, `burn`, `gaze` | `cloth`; the theme's `anim.window_style` | hub, `--style` |
 | `intensity` | `full`, `reduced`, `minimal` | `full` | hub, `--intensity` |
 | `speed` | `fast`, `normal`, `smooth` | `normal` | hub, `--speed` |
 | `drag_enabled` | `true`, `false` | `true` | hub, `--drag` |

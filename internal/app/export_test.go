@@ -65,3 +65,6 @@ func (s SoundDesk) Change(ch sound.Change) error { return s.d.changeSoundSetting
 
 // Status is what v1/sound.status answers.
 func (s SoundDesk) Status() sound.Status { return s.d.soundStatus() }
+
+// FormatAnimApply is the text `kaiki anim apply` prints.
+func FormatAnimApply(w io.Writer, rep anim.ApplyReport) { formatAnimApply(w, rep) }

@@ -53,6 +53,8 @@ const (
 	StyleSwarm        WindowStyle = "swarm"
 	StyleConstruction WindowStyle = "construction"
 	StyleBurn         WindowStyle = "burn"
+	// StyleGaze is Kaiki's own: four effect packages from the gaze directory instead of a built-in style.
+	StyleGaze WindowStyle = "gaze"
 )
 
 // Intensity controls animation physics strength and motion phases.
@@ -118,7 +120,7 @@ func DefaultConfig() Config {
 func ValidStyles() []WindowStyle {
 	return []WindowStyle{
 		StyleCloth, StyleLiquid, StylePaper, StyleBubble,
-		StyleSmoke, StyleSwarm, StyleConstruction, StyleBurn,
+		StyleSmoke, StyleSwarm, StyleConstruction, StyleBurn, StyleGaze,
 	}
 }
 
