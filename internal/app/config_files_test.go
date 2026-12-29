@@ -75,6 +75,7 @@ func TestConfigFilesStates(t *testing.T) {
 	writeListedFile(t, filepath.Join(kaiki, "fonts.json"), `{"themes": {"kage": {"ui": "Inter",}`)
 	writeListedFile(t, filepath.Join(kaiki, "anim.json"), `{"engine":"warp","window_style":"cloth","intensity":"full","speed":"normal"}`)
 	writeListedFile(t, filepath.Join(kaiki, "sounds.json"), `{"volume": 40}`)
+	writeListedFile(t, filepath.Join(kaiki, "lang.json"), `{"order": "ru"}`)
 	writeListedFile(t, filepath.Join(kaiki, "ui.json"), `{"themes": {"kage": {"radius": 99}}}`)
 	writeListedFile(t, filepath.Join(kaiki, "desktop.json"), `{"idle": {"lock": 5}}`)
 	writeListedFile(t, filepath.Join(kaiki, "notifications.json"), `{"popup": 5}`)
@@ -94,6 +95,7 @@ func TestConfigFilesStates(t *testing.T) {
 		"fonts.json":                         "broken",
 		"anim.json":                          "broken",
 		"sounds.json":                        "yours",
+		"lang.json":                          "broken",
 		"ui.json":                            "broken",
 		"desktop.json":                       "broken",
 		"notifications.json":                 "broken",

@@ -5,7 +5,7 @@
 ## `kaikid` lifecycle
 
 1. Starts `platform/ipc.Server` on `$XDG_RUNTIME_DIR/kaiki.sock` (or `--socket=<path>`) with mode `0600` and protection against a second instance (`ErrAlreadyRunning`).
-2. Registers all `v1/*` methods: `ping`, `theme.{list,current,switch}`, `anim.{status,apply}`, `calendar.{vaults,set_vault,day,month,add,toggle,delete}`, `pomodoro.{status,toggle,reset,skip,preset}`, `packs.changed`, `lang.{list,set}`, `sound.{status,set,play}` (the `sound` topic pushes `updated` with the status when it changes), `notify.{state,bar,dismiss,clear,release,invoke,reply,dnd,hub,rule,sound,system,terminal}` (the `notify` topic pushes `state` after every change, with a growing `seq`, and `popup` for each notification that should pop up; a change answers `{"ok": true}`, `rule` answers the new state; see [`notifications.md`](notifications.md)).
+2. Registers the `v1/*` methods. The catalog is [`internal/protocol/methods.go`](../internal/protocol/methods.go), the contract is [`protocol.md`](protocol.md). The `notify` topic pushes `state` after every change, with a growing `seq`, and `popup` for each notification that should pop up ([`notifications.md`](notifications.md)); the `sound` topic pushes `updated` with the status when it changes.
 3. Connects to the session D-Bus (`platform/dbus`) on a best-effort basis for its own calls (the language menu, calendar reminders); keeps working without D-Bus. It restores the notification history from `$XDG_STATE_HOME/kaiki/notifications.json` and reads the per-app rules.
 4. Starts its background loops:
    - **Adaptive scheduler:** the Pomodoro ticker switches between `1s` (timer `running`) and `15s` (`idle`/`paused`), waking immediately on a `v1/pomodoro.*` RPC; a separate ticker calls `calendar.CheckReminders` every `20s`.
@@ -24,6 +24,6 @@
 
 - `kaiki calendar` and `kaiki pomodoro` route calls to a live `kaiki.sock` and transparently fall back to a local `calendar.Service` when `kaikid` is not running.
 - `kaiki theme switch` and `kaiki anim apply` also go through `kaiki.sock` when the daemon is alive, so Waybar subscribers update instantly.
-- `kaiki waybar battery` is the exception: it prints one line and exits, and Waybar runs it on an interval and after each click (see [`power.md`](power.md)).
+- `kaiki waybar battery` and `kaiki waybar notify` are the exceptions: they print one line and exit. Waybar runs `battery` on an interval and after each click (see [`power.md`](power.md)).
 - `kaiki waybar lang` streams without `kaikid`: it listens to Hyprland and fcitx5 itself (see [`lang.md`](lang.md)).
 - `kaiki waybar <pomodoro|theme>` keeps one persistent connection to `kaiki.sock` (**no fork/exec per tick**): it subscribes to the topic, requests a fresh state snapshot, and prints `WaybarPayload` frames line by line to `stdout`. When `kaikid` restarts, it reconnects with exponential backoff (`500ms` → `5s`).

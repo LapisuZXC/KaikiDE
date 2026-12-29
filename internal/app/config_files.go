@@ -88,6 +88,10 @@ func configFileChecks() map[string]func() error {
 			_, errConfig, _ := loadSoundFiles()
 			return errConfig
 		},
+		"lang.json": func() error {
+			_, err := loadLangOrder()
+			return err
+		},
 		"notifications.json": func() error {
 			keys, err := readNotifySettings(notifySettingsPath())
 			if err != nil {
