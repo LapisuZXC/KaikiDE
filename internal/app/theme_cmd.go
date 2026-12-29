@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/kittyipc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -160,12 +161,16 @@ func runThemeSwitch(ctx context.Context, svc *theme.Service, args []string, asJS
 		NoNotify: opts.NoNotify,
 	}, &rep)
 	if !used {
+		animSync := &themeAnimSync{run: func(ctx context.Context, t theme.ResolvedTheme) (anim.ApplyReport, error) {
+			return syncThemeAnim(ctx, buildAnimService(), t)
+		}}
+		opts.SyncHypr = animSync.beforeReload
 		rep, err = svc.Apply(ctx, target, opts)
 		if err == nil && !opts.DryRun {
 			if resolved, loadErr := svc.Load(rep.ThemeID); loadErr == nil {
 				_, clockErr := syncThemeClock(buildOverlayManager(), resolved)
 				reportThemeSyncError(stderr, "kaiki", "clock", clockErr)
-				_, animErr := syncThemeAnim(ctx, buildAnimService(), resolved)
+				_, animErr := animSync.finish(ctx, resolved)
 				reportThemeSyncError(stderr, "kaiki", "animations", animErr)
 			}
 		}

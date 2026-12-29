@@ -122,8 +122,8 @@ func (d *daemonRuntime) afterThemeDelete(ctx context.Context, rep theme.DeleteRe
 		forgetThemeClock(d.overlayMgr, rep.ThemeID)
 	}
 	if wasActive {
-		if switchRep, applyErr := d.themeSvc.Apply(ctx, "", theme.ApplyOptions{NoNotify: true}); applyErr == nil {
-			d.notifyThemeSwitched(ctx, switchRep.ThemeID)
+		if switchRep, animSync, applyErr := d.applyTheme(ctx, "", theme.ApplyOptions{NoNotify: true}); applyErr == nil {
+			d.notifyThemeSwitched(ctx, switchRep.ThemeID, animSync)
 		}
 	}
 	d.publishEvent(protocol.TopicTheme, "deleted", rep)

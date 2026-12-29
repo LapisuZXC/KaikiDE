@@ -34,6 +34,33 @@ func syncThemeAnim(ctx context.Context, svc *anim.Service, t theme.ResolvedTheme
 	return rep, err
 }
 
+// themeAnimSync brings a theme's animations into the reload its switch makes
+// anyway: Hyprland takes about a quarter of a second to read its config, and
+// reading it once for the colors and once for the animations doubled that.
+type themeAnimSync struct {
+	run  func(context.Context, theme.ResolvedTheme) (anim.ApplyReport, error)
+	rep  anim.ApplyReport
+	err  error
+	done bool
+}
+
+// beforeReload is a switch's theme.ApplyOptions.SyncHypr.
+func (s *themeAnimSync) beforeReload(ctx context.Context, t theme.ResolvedTheme) bool {
+	s.rep, s.err = s.run(ctx, t)
+	s.done = true
+	return s.err == nil && s.rep.Reloaded
+}
+
+// finish returns what became of the animations. It syncs them now when the
+// switch had no Hyprland to reload: the user turned that part off, or it failed
+// before its file was written.
+func (s *themeAnimSync) finish(ctx context.Context, t theme.ResolvedTheme) (anim.ApplyReport, error) {
+	if !s.done {
+		s.beforeReload(ctx, t)
+	}
+	return s.rep, s.err
+}
+
 // forgetThemeAnim and forgetThemeClock drop what the user saved for a deleted theme.
 func forgetThemeAnim(svc *anim.Service, themeID string) {
 	_ = carrySettings("anim.json", func() error { return svc.RemoveThemeOverride(themeID) })
