@@ -12,8 +12,6 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 )
 
-const packListUsage = "Usage: kaiki pack [--json] list [<dir|archive.tar.gz|git-url>]"
-
 // runPackList shows the installed packs, or, given a source, what --pack can
 // name, so nobody has to browse the shared repository to find out. It only
 // reads: a git URL is cloned and deleted.
@@ -27,7 +25,7 @@ func runPackList(ctx context.Context, svc *deploy.Service, args []string, asJSON
 		return runInstalledPacks(svc, asJSON, stdout, stderr)
 	}
 	if fs.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, packListUsage)
+		_, _ = fmt.Fprintln(stderr, leafUsage("pack list"))
 		return 2
 	}
 	src := fs.Arg(0)

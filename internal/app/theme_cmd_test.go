@@ -177,7 +177,7 @@ func TestRunCLIThemeDeleteDryRunAndExecute(t *testing.T) {
 	}
 
 	stdout.Reset()
-	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "delete", "legacy-cli"}, &stdout, &stderr); code != 0 {
+	if code := app.RunCLI(context.Background(), []string{"theme", "--json", "delete", "legacy-cli", "--yes"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("delete code=%d err=%q", code, stderr.String())
 	}
 	var rep theme.DeleteReport
@@ -408,7 +408,7 @@ func TestRunCLIThemeDeleteOfAUserCopyAppliesTheBuiltin(t *testing.T) {
 	if raw, err := os.ReadFile(starship); err != nil || !strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path
 		t.Fatalf("starship.toml lacks the copy's accent (err %v)", err)
 	}
-	if out := run("theme", "delete", "kage"); !strings.Contains(out, "The built-in theme kage is in effect again") {
+	if out := run("theme", "delete", "kage", "--yes"); !strings.Contains(out, "The built-in theme kage is in effect again") {
 		t.Errorf("delete output = %q", out)
 	}
 	if raw, err := os.ReadFile(starship); err != nil || strings.Contains(string(raw), "#5ce1e6") { //nolint:gosec // test-owned temp path

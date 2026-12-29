@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/gitrepo"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 	"github.com/LapisuZXC/KaikiDE/internal/plugin"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
@@ -109,20 +109,6 @@ func repoBaseName(source string) string {
 	return strings.TrimSuffix(base, ".git")
 }
 
-// withoutCredentials drops the user part of an http(s) URL, where people put
-// access tokens: the source is kept on disk and printed by kaiki pack list.
-func withoutCredentials(source string) string {
-	u, err := url.Parse(source)
-	if err != nil || u.User == nil {
-		return source
-	}
-	if _, hasPassword := u.User.Password(); !hasPassword && u.Scheme != "https" && u.Scheme != "http" {
-		return source // ssh://git@host needs its user
-	}
-	u.User = nil
-	return u.String()
-}
-
 // planClaim works out who owns what after the apply. It only reads, so a dry
 // run refuses what the apply would.
 func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*packClaim, error) {
@@ -145,7 +131,7 @@ func (s *Service) planClaim(ops []packOp, opts PackOptions, rep *PackReport) (*p
 		rec: receipt.Receipt{
 			Name:        rep.PackID,
 			PackVersion: rep.PackVersion,
-			Source:      withoutCredentials(rep.PackPath),
+			Source:      gitrepo.WithoutCredentials(rep.PackPath),
 			Pack:        opts.Pack,
 			Enabled:     !known || old.Enabled,
 		},

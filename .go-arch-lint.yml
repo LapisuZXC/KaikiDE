@@ -341,6 +341,7 @@ deps:
       - origin
   deploy:
     mayDependOn:
+      - platformGitRepo
       - hyprBinds
       - platformAtomicFile
       - configsFiles

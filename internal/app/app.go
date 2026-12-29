@@ -93,8 +93,11 @@ func cliCommands(in Input) []cliCommand {
 	login := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runLogin(ctx, args, in, stdout, stderr)
 	}
+	theme := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+		return runTheme(ctx, args, in, stdout, stderr)
+	}
 	return []cliCommand{
-		{"theme", "Switch, list, import and export themes; wallpapers and fonts", runTheme},
+		{"theme", "Switch, list, import and export themes; wallpapers and fonts", theme},
 		{"anim", "Window animations: hyprimate physics or native fallback", runAnim},
 		{"ui", "Open a panel: theme, settings, calendar, clipboard, keybinds, lang, apps", runUI},
 		{"menu", "Power, Wi-Fi, clipboard and keybind menus in a launcher", runMenu},
@@ -135,9 +138,12 @@ func printRootUsage(w io.Writer) {
 func dispatchCLICommand(ctx context.Context, cmd string, args []string, in Input, stdout, stderr io.Writer) int {
 	for _, c := range cliCommands(in) {
 		if c.name == cmd && c.run != nil {
-			if part, ok := feature.ByCommand(cmd); ok && !asksForHelp(args) && partOff(part, stderr) {
+			if part, ok := feature.ByCommand(cmd); ok && !asksForHelp(args) && !wantsHelp(args) && partOff(part, stderr) {
 				refusePartOff(cmd, part, stderr)
 				return exitPartOff
+			}
+			if answerLeafHelp(ctx, cmd, args, c.run, stdout) {
+				return 0
 			}
 			return c.run(ctx, args, stdout, stderr)
 		}

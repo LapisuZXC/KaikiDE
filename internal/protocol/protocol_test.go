@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -213,7 +214,20 @@ func TestDecodeRequestValidationErrors(t *testing.T) {
 func TestValidTopicAndSchemasAreValidJSON(t *testing.T) {
 	t.Parallel()
 
-	for _, topic := range []protocol.Topic{"theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "desktop", "packs", "shell"} {
+	var schema struct {
+		Defs struct {
+			Topic struct {
+				Enum []protocol.Topic `json:"enum"`
+			} `json:"Topic"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(readTestFile(t, "schemas/v1/events.schema.json"), &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := schema.Defs.Topic.Enum, protocol.Topics(); !slices.Equal(got, want) {
+		t.Errorf("topics in events.schema.json = %v, want those of the protocol: %v", got, want)
+	}
+	for _, topic := range protocol.Topics() {
 		if !protocol.ValidTopic(topic) {
 			t.Errorf("ValidTopic(%q) = false, want true", topic)
 		}

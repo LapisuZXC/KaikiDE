@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/gitrepo"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/writeguard"
 	"github.com/LapisuZXC/KaikiDE/internal/receipt"
 )
@@ -209,7 +210,7 @@ func (s *Service) planPackApply(rootReal, displayPath, label string, opts PackOp
 func newPackReport(displayPath, label string, opts PackOptions) PackReport {
 	rep := PackReport{PackPath: displayPath, PackName: label, Pack: opts.Pack, DryRun: opts.DryRun}
 	if opts.Source != "" {
-		rep.PackPath = opts.Source
+		rep.PackPath = gitrepo.WithoutCredentials(opts.Source)
 	}
 	return rep
 }
