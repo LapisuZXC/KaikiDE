@@ -142,7 +142,7 @@ kaiki theme [--json] fonts delete <filename>               # only a file importe
 kaiki theme [--json] ui <status|set|reset> [args...]
 kaiki theme [--json] export [theme-id] [out.tar.gz] [--raw]
 kaiki theme [--json] import <archive|dir|git-url> [--force|--keep] [--as=<new-id>] [--dry-run]
-kaiki theme [--json] delete <theme-id> [--dry-run] [--no-backup] [--keep-wallpapers]
+kaiki theme [--json] delete <theme-id> [--dry-run] [--yes] [--no-backup] [--keep-wallpapers]
 kaiki diag [--json] validate
 ```
 
@@ -158,7 +158,7 @@ Its packaged wallpapers are gone after the upgrade. When the chosen one is, `kai
 
 If the copy cannot be written, for example because the themes directory is read-only, a theme switch goes on and reports a warning. The old theme then needs the import.
 
-`kaiki theme delete` first copies the theme file, its wallpapers with any folders you made among them, and the logos, emblems, fonts and cursor themes it removes to `~/.local/share/kaiki/backups/themes/`, unless you pass `--no-backup`. A link among the wallpapers or cursors is copied as a link.
+`kaiki theme delete` shows what it would remove and asks; `--yes` skips the question and is required without a terminal, `--dry-run` only shows. It first copies the theme file, its wallpapers with any folders you made among them, and the logos, emblems, fonts and cursor themes it removes to `~/.local/share/kaiki/backups/themes/`, unless you pass `--no-backup`. A link among the wallpapers or cursors is copied as a link.
 
 `kaiki theme delete` refuses a moved theme while it is the `default_theme` or another theme extends it, because it would come back. A switch to a moved theme that is not installed fails with the import command in the message.
 

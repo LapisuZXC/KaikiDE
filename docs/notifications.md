@@ -79,7 +79,7 @@ A broken `notifications.json` is reported and never overwritten; the layout then
 ```
 
 - **`popup.low_ms`, `popup.normal_ms`:** how long a low and a normal popup stay when the sender names no time, 1000 to 60000 ms. A critical one stays until dismissed.
-- **`popup.max`:** how many popups show at once, 1 to 6 (six is what fits a 720 px screen). When one more arrives the oldest leaves the screen; lowering the limit applies to what is showing.
+- **`popup.max`:** how many popups show at once, 1 to 6 (on a low screen, popups that do not fit are reached with the mouse wheel). When one more arrives the oldest leaves the screen; lowering the limit applies to what is showing.
 - **`popup.fullscreen`:** whether popups show over a fullscreen window. Off by default: they wait in the hub while the focused monitor shows one, with their sound and the unread count on the bar. Critical ones show either way; a transient one, which the hub does not keep, is dropped, as with Do Not Disturb. A maximized window does not count.
 
 The settings hub's **Notifications** section (`kaiki ui settings notifications`, or the gear in the notification hub's header) edits them, with a Do Not Disturb switch and a link to the Rules tab. The command line reaches the same fields:

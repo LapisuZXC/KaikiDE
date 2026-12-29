@@ -4,6 +4,12 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **`kaiki theme delete` asks first,** and shows what goes. A script has to pass `--yes`; without it and without a terminal nothing is deleted. The theme panel works as before.
+- **An access token in a pack or theme URL is no longer printed** when the download fails, nor in the report of `kaiki pack apply`.
+- **`--help` works on every subcommand,** for example `kaiki theme switch --help`: it prints the usage and does nothing else. Many answered with an error.
+- **A held Mute key mutes once** instead of switching back and forth. This is in the starter keybinds: in a config you already have, take `repeating = true` out of the `XF86AudioMute` line of `~/.config/hypr/keybinds/media.lua`.
+- **Delete after a click on ✕ in the font settings removes the row you clicked.** It acted on the row the keyboard was on before.
+- **Popups no longer run off the bottom of a low screen:** scroll with the mouse wheel to reach those that do not fit.
 - **`kaiki config files` and the Files tab list `lang.json`,** the order of your languages, and say when it cannot be read.
 - **An update no longer imports the base themes you declined.** `scripts/update.sh` forgot `install.sh --skip-theme-repos`. An install made before this version has not recorded the choice: run `install.sh --skip-theme-repos` once more.
 - **Reminders and the pomodoro timer keep notifying when the session bus was late or restarted.** `kaikid` connected to it once, at its start; without that connection a reminder counted as shown and was lost, without a word in the log.

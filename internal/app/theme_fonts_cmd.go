@@ -40,7 +40,7 @@ func printThemeFontsUsage(w io.Writer) {
 
 func runThemeFontsList(ctx context.Context, svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] fonts list")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme fonts list"))
 		return 2
 	}
 	var cat theme.FontsCatalog
@@ -91,7 +91,7 @@ func parseThemeFontsSetArgs(args []string, stderr io.Writer) (themeFontsSetParam
 		}
 	}
 	if !p.ResetTheme && p.UI == "" && p.Mono == "" && p.CJK == "" && p.Size == nil {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] fonts set [--theme=<id>] [--ui=<family>] [--mono=<family>] [--cjk=<family>] [--size=<n>] [--reset]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme fonts set"))
 		return themeFontsSetParams{}, false
 	}
 	return p, true
@@ -123,7 +123,7 @@ func applyFontSetFlag(arg string, p *themeFontsSetParams, stderr io.Writer) bool
 
 func runThemeFontsImport(ctx context.Context, svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] fonts import <font-file> [font-file...]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme fonts import"))
 		return 2
 	}
 	var res theme.FontImportResult
@@ -144,7 +144,7 @@ func runThemeFontsImport(ctx context.Context, svc *theme.Service, args []string,
 
 func runThemeFontsDelete(ctx context.Context, svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] fonts delete <filename>")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme fonts delete"))
 		return 2
 	}
 	out := map[string]any{"deleted": args[0], "theme_updated": false}

@@ -35,7 +35,8 @@ func runPackSwitch(ctx context.Context, svc *deploy.Service, verb string, args [
 	fs := flag.NewFlagSet(verb, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		_, _ = fmt.Fprintf(stderr, "Usage: kaiki pack [--json] %s [--dry-run] [--yes] <name>\n<name> is the one kaiki pack list shows.\n", verb)
+		_, _ = fmt.Fprintln(stderr, leafUsage("pack "+verb))
+		fs.PrintDefaults()
 	}
 	dryRun := fs.Bool("dry-run", false, "show what would change without changing it")
 	yes := fs.Bool("yes", false, "do not ask (required when not run from a terminal)")

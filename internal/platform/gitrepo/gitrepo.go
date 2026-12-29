@@ -44,6 +44,28 @@ func RepoName(url string) string {
 	return name
 }
 
+// WithoutCredentials drops the user part of an http(s) URL, where people put
+// access tokens, so that it can be printed and kept. An ssh URL keeps its user,
+// which is needed and no secret, unless a password comes with it.
+func WithoutCredentials(src string) string {
+	scheme, rest, ok := strings.Cut(src, "://")
+	if !ok {
+		return src
+	}
+	// By hand: net/url refuses a URL whose password it cannot decode, and that
+	// one is a secret too.
+	host, path, hasPath := strings.Cut(rest, "/")
+	at := strings.LastIndex(host, "@")
+	if at < 0 || (scheme != "https" && scheme != "http" && !strings.Contains(host[:at], ":")) {
+		return src
+	}
+	shown := scheme + "://" + host[at+1:]
+	if hasPath {
+		shown += "/" + path
+	}
+	return shown
+}
+
 // Clone makes a shallow clone of url in a new temporary directory, named
 // after the repository, and returns it with a cleanup that removes it.
 // Prompts are off, so a private repository without credentials fails instead
@@ -60,7 +82,9 @@ func Clone(ctx context.Context, url string) (string, func(), error) {
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		cleanup()
-		return "", nil, fmt.Errorf("%w %s: %w: %s", ErrClone, url, err, strings.TrimSpace(string(out)))
+		shown := WithoutCredentials(url)
+		detail := strings.ReplaceAll(strings.TrimSpace(string(out)), url, shown)
+		return "", nil, fmt.Errorf("%w %s: %w: %s", ErrClone, shown, err, detail)
 	}
 	return dir, cleanup, nil
 }

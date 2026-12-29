@@ -31,8 +31,12 @@ FocusScope {
     property double removeArmedAt: 0
 
     // Delete and a row's own cross both come here. The second half of a double
-    // click does not confirm the first.
+    // click does not confirm the first. The row asked about becomes the current
+    // one: a cross takes no focus of its own, and the Delete that is to confirm
+    // it would otherwise act on another row or section.
     function askRemove(index, row) {
+        list.currentIndex = index;
+        list.forceActiveFocus();
         if (removeArmed === index) {
             if (Date.now() - removeArmedAt < Qt.styleHints.mouseDoubleClickInterval) return;
             removeArmed = -1;

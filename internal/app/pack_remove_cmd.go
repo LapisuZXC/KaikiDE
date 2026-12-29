@@ -12,14 +12,15 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/deploy"
 )
 
-const packRemoveUsage = "Usage: kaiki pack [--json] remove [--dry-run] [--yes] <name>\n<name> is the one kaiki pack list shows."
-
 func runPackRemove(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("remove", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "plan the removal without modifying files")
 	yes := fs.Bool("yes", false, "remove without asking (required when not run from a terminal)")
-	fs.Usage = func() { _, _ = fmt.Fprintln(stderr, packRemoveUsage) }
+	fs.Usage = func() {
+		_, _ = fmt.Fprintln(stderr, leafUsage("pack remove"))
+		fs.PrintDefaults()
+	}
 	name, ok := parsePackName(fs, args)
 	if !ok {
 		return 2
