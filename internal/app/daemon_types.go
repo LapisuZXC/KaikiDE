@@ -21,7 +21,6 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
-	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
 	"github.com/LapisuZXC/KaikiDE/internal/plugin"
@@ -99,26 +98,6 @@ type pomodoroPresetParams struct {
 	// KeepTimer leaves a running or paused interval alone (the settings hub);
 	// without it the timer starts over (the calendar panel's preset buttons).
 	KeepTimer bool `json:"keep_timer,omitempty"`
-}
-
-type dbusCalendarNotifier struct {
-	client *dbus.Client
-}
-
-func (n dbusCalendarNotifier) Notify(ctx context.Context, summary, body, urgency string) error {
-	if n.client == nil {
-		return nil
-	}
-	notifyCtx, cancel := context.WithTimeout(ctx, dbusNotifyTimeout)
-	defer cancel()
-	_, err := n.client.Notify(notifyCtx, dbus.Notification{
-		AppName: "kaiki",
-		Summary: summary,
-		Body:    body,
-		Icon:    "alarm-symbolic",
-		Urgency: dbus.ParseUrgency(urgency),
-	})
-	return err
 }
 
 func buildCalendarService(notifier calendar.Notifier) *calendar.Service {
@@ -247,14 +226,6 @@ func parseDaemonFlags(args []string, stderr io.Writer) (string, bool) {
 func isWatchableDailyNote(path string) bool {
 	base := filepath.Base(path)
 	return !strings.HasPrefix(base, ".") && strings.HasSuffix(strings.ToLower(base), ".md")
-}
-
-func connectOptionalDBus() (*dbus.Client, func()) {
-	c, err := dbus.ConnectSession()
-	if err != nil {
-		return nil, func() {}
-	}
-	return c, func() { _ = c.Close() }
 }
 
 func decodeOptionalParams(raw json.RawMessage, dst any) *protocol.RPCError {

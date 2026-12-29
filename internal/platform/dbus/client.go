@@ -140,6 +140,9 @@ type godbusConn struct {
 func (g godbusConn) CallWithContext(ctx context.Context, dest, path, method string, args ...any) ([]any, error) {
 	obj := g.conn.Object(dest, godbus.ObjectPath(path))
 	call := obj.CallWithContext(ctx, method, 0, args...)
+	if errors.Is(call.Err, godbus.ErrClosed) {
+		return nil, fmt.Errorf("%w: %w", ErrDisconnected, call.Err)
+	}
 	if call.Err != nil {
 		return nil, call.Err
 	}

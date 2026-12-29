@@ -412,12 +412,7 @@ func (d *daemonRuntime) handlePomodoroTick(ctx context.Context) {
 }
 
 func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.PomodoroTransition) {
-	if d.dbusClient == nil {
-		return
-	}
-	notifyCtx, cancel := context.WithTimeout(ctx, dbusNotifyTimeout)
-	defer cancel()
-	_, _ = d.dbusClient.Notify(notifyCtx, dbus.Notification{
+	_ = d.notices.send(ctx, dbus.Notification{
 		AppName: "kaiki",
 		Summary: tr.Summary,
 		Body:    tr.Body,
