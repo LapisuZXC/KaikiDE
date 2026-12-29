@@ -183,6 +183,12 @@ func TestRenderAnimationsLuaEnforcesAllHyprimateInvariants(t *testing.T) {
 			pluginIdx, inactIdx, noBlurIdx, gateIdx)
 	}
 
+	// A blurred kitty plays no effect at all while its shadow reaches past the screen edge.
+	const noShadow = `match = { class = "^kitty$", float = false },` + "\n\t\tno_shadow = true,"
+	if i := strings.Index(lua, noShadow); i < gateIdx {
+		t.Errorf("a tiled blurred kitty must have no shadow inside the hyprimate_loaded gate: %d", i)
+	}
+
 	minCfg := cfg
 	minCfg.Intensity = anim.IntensityMinimal
 	minLua := anim.RenderAnimationsLua(minCfg, res)
@@ -195,6 +201,9 @@ func TestRenderAnimationsLuaEnforcesAllHyprimateInvariants(t *testing.T) {
 	noBlurLua := anim.RenderAnimationsLua(noBlurCfg, res)
 	if !strings.Contains(noBlurLua, "blur = {\n\t\t\tenabled = false,") || !strings.Contains(noBlurLua, `match = { class = ".*" },`) {
 		t.Errorf("BlurEnabled=false must disable global blur and match all windows in hyprimate-no-window-blur")
+	}
+	if strings.Contains(noBlurLua, "no_shadow") {
+		t.Errorf("without blur kitty animates with its shadow, so it must keep it")
 	}
 
 	nativeLua := anim.RenderAnimationsLua(cfg, anim.Resolution{

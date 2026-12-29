@@ -30,13 +30,14 @@ The corner radius and the border width belong to the theme and `ui.json` and are
 
 ## `hyprimate` invariants
 
-With `hyprimate` active, the generator guarantees five rules (without them the plugin crashes or ignores transparent/maximized windows):
+With `hyprimate` active, the generator guarantees six rules (without them the plugin crashes or ignores transparent/maximized windows):
 
 1. `decoration.wobble.enabled = false` — native wobble is incompatible with `hyprimate` (always kept outside the plugin-loaded gate so the plugin can load).
 2. `decoration.inactive_opacity = 1.0` — semi-transparent inactive windows bypass the deformation (applied inside the `hl.get_loaded_plugins()` gate; native `0.96` applies when unloaded).
 3. `hl.window_rule({ name = "hyprimate-no-window-blur", match = { class = "negative:^kitty$" }, no_blur = true })` when `blur_enabled = true` (or `.*` when `blur_enabled = false`) — disables blur on windows that require `CWindow::shouldBlur() == false` for deformation while preserving frosted-glass blur for Kitty and Wayland layers (gated behind `hl.get_loaded_plugins()`).
 4. `plugin.hyprimate.workspace.enabled = false`, `during_workspace_switch = false`, `workspace_movement = false` — native `slide` on workspaces without 3D shaders (wrapped in `if hyprimate_loaded then ... end` so an unloaded plugin never causes `unknown config key` errors at startup).
 5. `suppress_event = "maximize"` in `~/.config/hypr/hyprland.lua` — checked by `kaiki anim status`.
+6. `hl.window_rule({ name = "hyprimate-no-tiled-kitty-shadow", match = { class = "^kitty$", float = false }, no_shadow = true })` when `blur_enabled = true` — hyprimate drops every effect of a blurred window whose shadow reaches past the screen edge, and with ordinary gaps the shadow of a tiled window does. A floating kitty keeps its shadow.
 
 ## ABI & runtime fallback layers
 

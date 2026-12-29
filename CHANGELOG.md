@@ -5,6 +5,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 - **New window animation `gaze`:** black-and-white inked eyes that watch the pointer. A window opens as one great eye, crumbles into eyes when it closes, leaves them in its wake when it moves, and drives over them when it grows. Choose it under Animations or with `kaiki anim set --style gaze`; it needs the hyprimate engine. No theme uses it by default.
+- **A tiled kitty with blur plays its window animations again,** in every hyprimate style. Its shadow reached past the screen edge, and hyprimate then drops the effect; a tiled kitty now has no shadow while blur is on.
 - **`kaiki theme delete` asks first,** and shows what goes. A script has to pass `--yes`; without it and without a terminal nothing is deleted. The theme panel works as before.
 - **An access token in a pack or theme URL is no longer printed** when the download fails, nor in the report of `kaiki pack apply`.
 - **`--help` works on every subcommand,** for example `kaiki theme switch --help`: it prints the usage and does nothing else. Many answered with an error.
