@@ -112,7 +112,7 @@ printf '#!/usr/bin/env bash\n[[ "$*" == "-Q kaiki-de" && -f "%s" ]] && echo "kai
 printf '#!/usr/bin/env bash\nif [[ "$1" == "$2" ]]; then echo 0; elif [[ "$(printf "%%s\\n" "$@" | sort -V | head -n 1)" == "$1" ]]; then echo -1; else echo 1; fi\n' >"$stubs/vercmp"
 chmod +x "$stubs/pacman" "$stubs/vercmp"
 export UPDATE_LOG="$tmp/update.log"
-upd() { PATH="$stubs:$PATH" "$co/scripts/update.sh" "$@" 2>&1; }
+upd() { XDG_STATE_HOME="$tmp/upd-state" PATH="$stubs:$PATH" "$co/scripts/update.sh" "$@" 2>&1; }
 
 expect_match "up to date" 'is up to date' "$(upd)"
 expect "--check when up to date exits 0" 0 "$(upd --check >/dev/null; echo $?)"
@@ -163,6 +163,15 @@ expect "a failed install fails again until it works" 1 "$(upd --yes >/dev/null; 
 rm "$tmp/install-fails"
 expect_match "the next run finishes the install" 'KaikiDE updated' "$(upd --yes)"
 expect_match "then it is up to date" 'is up to date' "$(upd)"
+
+# install.sh leaves the mark when it was told not to import theme repositories.
+mkdir -p "$tmp/upd-state/kaiki"
+touch "$tmp/upd-state/kaiki/skip-theme-repos"
+expect_match "declined theme repositories stay declined: --dry-run" 'install\.sh .*--skip-theme-repos' "$(upd --rebuild --dry-run)"
+: >"$UPDATE_LOG"
+upd --rebuild --yes >/dev/null
+expect_match "declined theme repositories stay declined" '^install .*--skip-theme-repos' "$(cat "$UPDATE_LOG")"
+rm "$tmp/upd-state/kaiki/skip-theme-repos"
 
 commit "$co" local
 expect "local commits refuse" 1 "$(upd --yes >/dev/null; echo $?)"
@@ -367,7 +376,7 @@ if [[ -f /etc/arch-release ]]; then
     printf '#!/usr/bin/env bash\necho "stub paru $*"\n' >"$istubs/paru"
     printf '#!/usr/bin/env bash\necho "stub kaiki $*"\n' >"$istubs/kaiki"
     chmod +x "$istubs/pacman" "$istubs/paru" "$istubs/kaiki"
-    inst() { env -u XDG_CONFIG_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --dry-run "$@" 2>&1; }
+    inst() { env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --dry-run "$@" 2>&1; }
     lines() { grep -E "$1" <<<"$2" | tr '\n' '|' || true; }
 
     out="$(inst --only-packages)"
@@ -431,7 +440,7 @@ if [[ -f /etc/arch-release ]]; then
     printf '#!/usr/bin/env bash\n' >"$istubs/fc-cache"
     printf '#!/usr/bin/env bash\necho "stub kaiki $*"\n[[ "$1" != wine || ! -e "%s/wine-fails" ]]\n' "$tmp" >"$istubs/kaiki"
     chmod +x "$istubs/sudo" "$istubs/fc-cache"
-    wine_real() { env -u XDG_CONFIG_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate 2>&1; echo "exit $?"; }
+    wine_real() { env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate 2>&1; echo "exit $?"; }
     expect "Wine is installed, then set up" "stub sudo pacman -S --needed --noconfirm $wine_pkgs|stub kaiki wine setup|exit 0|" "$(lines 'sudo pacman|kaiki wine setup$|^exit' "$(wine_real)")"
     touch "$tmp/sudo-fails"
     out="$(wine_real)"
@@ -439,6 +448,21 @@ if [[ -f /etc/arch-release ]]; then
     expect_match "a failed Wine download does not fail the install" 'retry later with: sudo pacman .* && kaiki wine setup.*exit 0' "$out"
     rm "$tmp/sudo-fails"; touch "$tmp/wine-fails"
     expect_match "nor does a failed setup" 'retry later with: .*kaiki wine setup.*exit 0' "$(wine_real)"
+
+    # The choice about theme repositories is kept for update.sh, until an install
+    # without the flag. Real runs, with every program stubbed.
+    mark="$ih/.local/state/kaiki/skip-theme-repos"
+    themes_real() { env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --yes --skip-pkg --skip-user-packages --skip-hyprimate --skip-wine "$@" 2>&1; }
+    marked() { [[ -e "$mark" ]] && echo yes || echo no; }
+    rm -f "$mark"
+    inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine >/dev/null
+    expect "--dry-run does not record the choice" no "$(marked)"
+    expect "--skip-theme-repos imports nothing" "" "$(lines 'theme import' "$(themes_real --skip-theme-repos)")"
+    expect "and is remembered" yes "$(marked)"
+    expect "it still allows a repository of your own" "stub kaiki theme import https://example.invalid/mine|" "$(lines 'theme import' "$(themes_real --skip-theme-repos --theme-repo=https://example.invalid/mine)")"
+    expect "and is remembered with one too" yes "$(marked)"
+    expect "an install without the flag imports the base themes" "stub kaiki theme import https://github.com/LapisuZXC/kaiki-theme-base|" "$(lines 'theme import' "$(themes_real)")"
+    expect "and forgets the choice" no "$(marked)"
 
     expect_match "--help names the default lists" 'kaiki/pkg_user\.lst' "$("$SCRIPTS/install.sh" --help)"
 else

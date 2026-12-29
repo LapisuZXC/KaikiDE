@@ -18,6 +18,7 @@ PKG_LIST=""
 # some of the other art cannot ship in it at all (see "Assets and licenses" in
 # CONTRIBUTING.md). kaiki-theme-base (shiro, yomi) belongs to a clean install; kaiki-theme-extra (fan themes) is opt-in with --theme-repo=.
 THEME_REPOS=("https://github.com/LapisuZXC/kaiki-theme-base")
+SKIP_THEME_REPOS=0
 # Opt-in steps: ask (prompt), yes (--with-*), no (--skip-*). Without a prompt
 # (--yes) hyprimate is built, Wine is installed and the two steps that edit rc files are left out.
 HYPRIMATE="ask"
@@ -45,7 +46,8 @@ Options:
   --skip-aur          Skip installing AUR packages from the package lists
   --only-packages     Install the package lists and stop: no build, no deploy
   --skip-user-packages  Do not install the package lists (update.sh passes this)
-  --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Shiro and Yomi)
+  --skip-theme-repos  Do not import theme repositories (kaiki-theme-base: Shiro and Yomi);
+                      update.sh keeps to it until an install without this flag
   --theme-repo=URL    Also import this theme repository, e.g.
                       https://github.com/LapisuZXC/kaiki-theme-extra (fan themes)
   --with-shell        Set up bash with oh-my-bash and Starship (edits ~/.bashrc) without asking
@@ -68,7 +70,7 @@ while [[ $# -gt 0 ]]; do
         --skip-aur)     SKIP_AUR=1 ;;
         --only-packages) ONLY_PACKAGES=1 ;;
         --skip-user-packages) SKIP_USER_PKGS=1 ;;
-        --skip-theme-repos) THEME_REPOS=() ;;
+        --skip-theme-repos) THEME_REPOS=(); SKIP_THEME_REPOS=1 ;;
         --theme-repo=*) THEME_REPOS+=("${1#*=}") ;;
         --with-shell)   SHELL_SETUP="yes" ;;
         --skip-shell)   SHELL_SETUP="no" ;;
@@ -362,6 +364,16 @@ for repo in "${THEME_REPOS[@]}"; do
         echo "kaiki-install: could not import all of $repo; retry later with: kaiki theme import $repo" >&2
     fi
 done
+
+# update.sh reads this mark, so an update does not import what was declined here.
+if [[ "$DRY_RUN" -eq 0 ]]; then
+    skip_mark="${XDG_STATE_HOME:-$HOME/.local/state}/kaiki/skip-theme-repos"
+    if [[ "$SKIP_THEME_REPOS" -eq 0 ]]; then
+        rm -f "$skip_mark"
+    elif ! { mkdir -p "${skip_mark%/*}" && : >"$skip_mark"; }; then
+        echo "kaiki-install: could not write $skip_mark; the next update will import the base themes" >&2
+    fi
+fi
 
 # Before hyprimate: its build takes minutes, and sudo would ask for the password again.
 wine_step "$KAIKI_BIN"
