@@ -68,6 +68,8 @@ type daemonRuntime struct {
 	startedAt     time.Time
 	metrics       *daemonMetrics // nil unless monitored
 	parts         *daemonParts
+	// servicesAsked has runPluginServices look again.
+	servicesAsked chan struct{}
 	themeMu       sync.Mutex
 	assetsMu      sync.Mutex
 	animMu        sync.Mutex
@@ -200,6 +202,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runNotifyServer,
 		d.runNotifyHistory,
 		d.runSettingsWatcher,
+		d.runPluginServices,
 		d.runSystemWatch,
 		d.runRepairs,
 		d.runDeviceWatch,
@@ -253,6 +256,7 @@ func newDaemonRuntime(sockPath string, sessionBus *dbus.Client, stderr io.Writer
 		srv:             ipc.NewServer(sockPath),
 		themeSvc:        themeSvc,
 		wallpaperCopyCh: make(chan struct{}, 1),
+		servicesAsked:   make(chan struct{}, 1),
 		assetsSvc:       buildAssetsService(),
 		animSvc:         buildAnimService(),
 		calSvc:          buildCalendarService(notices),

@@ -143,6 +143,9 @@ func formatPluginRow(w io.Writer, p plugin.Plugin, width int) {
 	if p.Panel != nil {
 		_, _ = fmt.Fprintf(w, "%*s  panel: %s (%s)\n", width, "", p.Panel.File, panelCommand(p.Name))
 	}
+	if p.Service != nil {
+		_, _ = fmt.Fprintf(w, "%*s  %s (systemctl --user status %s)\n", width, "", describeService(*p.Service), serviceUnitName(p.Name))
+	}
 	if len(p.Settings) > 0 {
 		_, _ = fmt.Fprintf(w, "%*s  settings: %s (kaiki plugin settings %s)\n", width, "", settingTitles(p.Settings), p.Name)
 	}
@@ -230,7 +233,7 @@ func runPluginSwitch(ctx context.Context, on bool, args []string, stdout, stderr
 		_, _ = fmt.Fprintf(stdout, "Dry-run: %s would be %s\n", name, state)
 		return 0
 	}
-	if err := switchPlugin(ctx, name, on); err != nil {
+	if err := errors.Join(switchPlugin(ctx, name, on), settlePluginServices(ctx, nil)); err != nil {
 		return pluginError(stderr, err)
 	}
 	_, _ = fmt.Fprintf(stdout, "%s is %s\n", name, state)
@@ -368,6 +371,9 @@ func formatPackPlugins(w io.Writer, rep deploy.PackReport) {
 	if slices.ContainsFunc(rep.Plugins, func(p deploy.PluginPlan) bool { return p.Panel != nil }) {
 		_, _ = fmt.Fprintln(w, "A panel is code that runs as you, with no sandbox, while its window is open.")
 	}
+	if slices.ContainsFunc(rep.Plugins, func(p deploy.PluginPlan) bool { return p.Service != nil }) {
+		_, _ = fmt.Fprintln(w, "A service runs its program as you, with no sandbox, from now on and in every session.")
+	}
 	if live {
 		_, _ = fmt.Fprintln(w, "A live bar cell runs its program as you, with no sandbox, all the time the bar is up.")
 	}
@@ -390,6 +396,9 @@ func formatPackPlugin(w io.Writer, p deploy.PluginPlan, install, adds string, pa
 	}
 	if p.Panel != nil {
 		_, _ = fmt.Fprintf(w, "  %s a panel, running: %s (opened with: %s)\n", adds, plugin.CommandLine(p.PanelFiles), panelCommand(p.Name))
+	}
+	if p.Service != nil {
+		_, _ = fmt.Fprintf(w, "  %s a %s\n", adds, describeService(*p.Service))
 	}
 	if len(p.Bar) == 0 {
 		_, _ = fmt.Fprintf(w, "  %s nothing to the bar\n", adds)

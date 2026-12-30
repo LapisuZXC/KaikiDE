@@ -48,6 +48,9 @@ func viewPlugins(store plugin.Store, plugins []plugin.Plugin) []pluginView {
 		if p.Panel != nil {
 			view.Programs = append(view.Programs, "panel: "+p.Panel.File)
 		}
+		if p.Service != nil {
+			view.Programs = append(view.Programs, describeService(*p.Service))
+		}
 		views = append(views, view)
 	}
 	return views
@@ -62,7 +65,9 @@ func switchPlugin(ctx context.Context, name string, on bool) error {
 	return syncPlugins(ctx)
 }
 
-// syncPlugins brings the bar and the binds in line with the plugins that are on.
+// syncPlugins brings the bar and the binds in line with the plugins that are
+// on. The services are not for here: a program may take seconds to end, and in
+// kaikid that would hold up the client that asked.
 func syncPlugins(ctx context.Context) error {
 	return errors.Join(syncPluginBar(), syncFeatureBinds(ctx))
 }

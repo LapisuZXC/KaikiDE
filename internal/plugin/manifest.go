@@ -20,7 +20,8 @@ import (
 
 const (
 	// API is the newest manifest contract this KaikiDE reads; it reads every
-	// one from 1 up to it. 2 is experimental: live cells and settings.
+	// one from 1 up to it. 2 is experimental: live cells, settings,
+	// panels and services.
 	API = 2
 	// ManifestName is the one file a plugin folder must hold.
 	ManifestName = "plugin.json"
@@ -66,6 +67,7 @@ type Manifest struct {
 	// Settings are the rows the settings hub draws for the plugin (api 2).
 	Settings []Setting `json:"settings,omitempty"`
 	Panel    *Panel    `json:"panel,omitempty"`
+	Service  *Service  `json:"service,omitempty"`
 }
 
 // ValidName reports whether name can be a plugin folder or a button id: one
@@ -135,16 +137,32 @@ func validateManifest(m Manifest) error {
 	if err := validateBar(m); err != nil {
 		return err
 	}
-	if m.API < 2 && m.Settings != nil {
-		return fmt.Errorf("%w: \"settings\" needs api 2", ErrInvalid)
-	}
-	if m.API < 2 && m.Panel != nil {
-		return fmt.Errorf("%w: \"panel\" needs api 2", ErrInvalid)
+	if err := validateAPI2(m); err != nil {
+		return err
 	}
 	if err := validatePanel(m.Panel); err != nil {
 		return err
 	}
+	if err := validateService(m.Service); err != nil {
+		return err
+	}
 	return validateSettings(m.Settings)
+}
+
+// validateAPI2 refuses the newer slots in a manifest that says it is older.
+func validateAPI2(m Manifest) error {
+	if m.API >= 2 {
+		return nil
+	}
+	switch {
+	case m.Settings != nil:
+		return fmt.Errorf("%w: \"settings\" needs api 2", ErrInvalid)
+	case m.Panel != nil:
+		return fmt.Errorf("%w: \"panel\" needs api 2", ErrInvalid)
+	case m.Service != nil:
+		return fmt.Errorf("%w: \"service\" needs api 2", ErrInvalid)
+	}
+	return nil
 }
 
 func validateBar(m Manifest) error {

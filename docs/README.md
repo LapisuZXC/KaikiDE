@@ -54,5 +54,5 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`wine.md`](wine.md) — Windows programs through Wine: what `kaiki wine` sets up, whose `~/.wine` it touches, and why Wayland comes first
 - [`repositories.md`](repositories.md) — the theme and pack repositories around the core, and what depends on what
 - [`deploy.md`](deploy.md) — declarative install on a clean Arch, profiles, `PKGBUILD`, rollback, and config packs (including add-on packs from git, `platform/gitrepo`)
-- [`plugins.md`](plugins.md) — pack plugins: the `plugin.json` manifest, bar buttons, what a pack's plan shows, `kaiki plugin`, and what is and is not protected
+- [`plugins.md`](plugins.md) — pack plugins: the `plugin.json` manifest, bar buttons, panels, background services, what a pack's plan shows, `kaiki plugin`, and what is and is not protected
 - [`release.md`](release.md) — source tarball and the release workflow

@@ -59,6 +59,10 @@ func (d *daemonRuntime) registerPacksHandlers() {
 
 func (d *daemonRuntime) publishPacksChanged(context.Context) {
 	d.publishEvent(protocol.TopicPacks, "changed", nil)
+	select {
+	case d.servicesAsked <- struct{}{}:
+	default:
+	}
 }
 
 func (d *daemonRuntime) rpcPacksPlan(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {

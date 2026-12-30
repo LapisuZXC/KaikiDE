@@ -28,6 +28,9 @@ func refreshAfterPack(ctx context.Context, actions []deploy.ActionResult, stderr
 		return
 	}
 	reloadHyprAfter(ctx, actions, stderr)
+	if err := settlePluginServices(ctx, pluginsOf(actions)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki: plugin services: %v\n", err)
+	}
 	tell(ctx)
 }
 
