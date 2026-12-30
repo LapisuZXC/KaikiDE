@@ -62,9 +62,10 @@ func switchPlugin(ctx context.Context, name string, on bool) error {
 	return syncPlugins(ctx)
 }
 
-// syncPlugins brings the bar and the binds in line with the plugins that are on.
+// syncPlugins brings the bar and the binds in line with the plugins that are
+// on, and ends the services of the others.
 func syncPlugins(ctx context.Context) error {
-	return errors.Join(syncPluginBar(), syncFeatureBinds(ctx))
+	return errors.Join(syncPluginBar(), syncFeatureBinds(ctx), settlePluginServices(ctx, nil))
 }
 
 type pluginSetParams struct {

@@ -55,6 +55,7 @@ type Plugin struct {
 	// Settings are the rows of the manifest; Store.Values has their values.
 	Settings []Setting `json:"settings,omitempty"`
 	Panel    *Panel    `json:"panel,omitempty"`
+	Service  *Service  `json:"service,omitempty"`
 }
 
 // Store is the plugins of one user.
@@ -143,7 +144,7 @@ func (s Store) read(e fs.DirEntry, disabled []string) Plugin {
 		p.Error = strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		return p
 	}
-	p.Title, p.Description, p.Bar, p.Settings, p.Panel = m.Name, m.Description, m.Bar, m.Settings, m.Panel
+	p.Title, p.Description, p.Bar, p.Settings, p.Panel, p.Service = m.Name, m.Description, m.Bar, m.Settings, m.Panel, m.Service
 	p.State = StateEnabled
 	if slices.Contains(disabled, p.Name) {
 		p.State = StateDisabled

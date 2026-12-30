@@ -38,6 +38,10 @@ const (
 // pluginEnviron is the environment of a plugin's program. Settings that
 // cannot be read are a warning: the program runs with its defaults.
 func pluginEnviron(store plugin.Store, p plugin.Plugin, stderr io.Writer) []string {
+	return append(os.Environ(), pluginSettingsVar(store, p, stderr))
+}
+
+func pluginSettingsVar(store plugin.Store, p plugin.Plugin, stderr io.Writer) string {
 	values, err := store.Values(p)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki plugin: settings of %s: %v; using the defaults\n", p.Name, err)
@@ -46,7 +50,7 @@ func pluginEnviron(store plugin.Store, p plugin.Plugin, stderr io.Writer) []stri
 	if err != nil {
 		raw = []byte("{}")
 	}
-	return append(os.Environ(), pluginSettingsEnv+"="+string(raw))
+	return pluginSettingsEnv + "=" + string(raw)
 }
 
 // runPluginStream is what Waybar runs for a live cell. It keeps the plugin's

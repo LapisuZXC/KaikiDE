@@ -41,6 +41,8 @@ type PluginPlan struct {
 	// from the pack, the panel's own file first.
 	Panel      *plugin.Panel `json:"panel,omitempty"`
 	PanelFiles []string      `json:"panel_files,omitempty"`
+	// Service is the program that runs all the time the plugin is on.
+	Service *plugin.Service `json:"service,omitempty"`
 }
 
 // packPlugin is one validated plugins/<name> of a pack.
@@ -252,6 +254,7 @@ func planPlugin(store plugin.Store, installed []plugin.Plugin, p packPlugin) (Pl
 		Settings:    p.manifest.Settings,
 		Panel:       p.manifest.Panel,
 		PanelFiles:  p.panel,
+		Service:     p.manifest.Service,
 	}
 	if err := errors.Join(refuseSymlink(store.Dir), refuseSymlink(dstDir), refuseSymlink(plan.Path)); err != nil {
 		return PluginPlan{}, err
