@@ -29,11 +29,16 @@ You need Go (the version is in `go.mod`), `make` and `git`. To run the desktop i
 
 ```sh
 make tools        # install the pinned golangci-lint, go-arch-lint and govulncheck
-make check smoke  # vet, lint, architecture lint, tests with -race, and a smoke test of the real binaries
+make check smoke  # vet, lint, architecture lint, QML lint, tests with -race, and a smoke test of the real binaries
 make help         # all targets
 ```
 
 `make check smoke` must pass before you open a pull request; CI runs the same command. Changes to installation or `deploy` should also pass the clean-Arch container check: `./tests/docker/arch-clean/run.sh`.
+
+`make qml-lint`, a part of `make check`, runs `qmllint` over the shell and the login theme. It fails on findings that `tools/qmlcheck/baseline.txt` does not list, such as a mistyped name.
+- It needs `qt6-declarative` and `quickshell`. Without them it says `SKIPPED`; the `arch-clean` check in CI always runs it.
+- The baseline holds what was there before the check and should only get shorter. After fixing a finding, run `make qml-baseline` and commit the result.
+- A new version of Qt can bring new findings. Fix them, or add them with `make qml-baseline` in a pull request of their own.
 
 **Do not test against your own home directory.** For anything that writes configuration, use `--dry-run`, or set `HOME` to an empty temporary directory.
 
@@ -45,7 +50,7 @@ make help         # all targets
   - `kaiki`, the command-line tool and keyboard TUI.
 - **QML shell (`shell/`).** Graphical panels in Quickshell. They only display state and send commands over `kaiki.sock`; business logic stays in Go.
 - **Module boundaries.**
-  - Domain modules in `internal/<module>/` do not import each other or `internal/app`; `internal/app` wires them together.
+  - Domain modules in `internal/<module>/` do not import `internal/app`, which wires them together. One imports another only where `.go-arch-lint.yml` lists it, for example `deploy` the `plugin` validator; a new edge needs a reason.
   - The allowed imports are enforced by `.go-arch-lint.yml`; banned imports are listed under `depguard` in `.golangci.yml`.
 - **No grab-bag packages.** Do not add `common`, `util` or `helpers` packages.
 - **No needless interfaces.** Add one only when there are two real implementations, or when it wraps external I/O (sockets, processes, D-Bus, Wayland) so it can be faked in tests.
@@ -66,7 +71,7 @@ make help         # all targets
 - **Compare against literals.** Assertions use literal values, not production constants.
 - **Theme lifecycle.** Changes to themes, targets, fonts, cursors or per-theme stores must keep the `import → apply → delete` zero-artifact tests green, and extend them for new artifacts.
 - **Critical logic** (WCAG math, atomic apply and rollback, the `hyprimate` ABI check, the `kaiki.sock` contract) gets table-driven tests that cover edge cases.
-- **Integration tests** live in `tests/integration/<module>/` behind the `integration` build tag, and their names start with `TestIntegration` (`make test-integration` runs exactly those). One that needs an adapter's library, which depguard keeps inside that adapter (godbus in `internal/platform/dbus`), sits next to the adapter instead. Each brings its own bus or socket and never touches the running desktop.
+- **Integration tests** sit next to the code they test, in `*_integration_test.go` behind the `integration` build tag, and their names start with `TestIntegration` (`make test-integration` runs exactly those). Each brings its own bus or socket and never touches the running desktop. CI runs neither them nor `make govulncheck`: run them yourself after a change to D-Bus, notifications or the dependencies.
 
 ## Common contributions
 

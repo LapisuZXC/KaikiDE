@@ -1,7 +1,8 @@
 # ADR-0007: Paranormal OSS Identity, HyDE-Style Packs, Lock Screen, and Quickshell Overlays
 
 - **Status:** Accepted
-  - **Not implemented:** reading the machine-local file (`local.json` since [ADR-0009](0009-xdg-config-state-cache.md), `local.yaml` before). Packs never export or overwrite it, but KaikiDE does not read it; machine-specific settings go in `hypr/user.lua`.
+  - **Machine-local file:** `local.json` since [ADR-0009](0009-xdg-config-state-cache.md), `local.yaml` before. Packs never export or overwrite it. KaikiDE reads only the sound files from it ([`config.md`](../config.md#localjson)); other machine-specific settings go in `hypr/user.lua`.
+  - **Changed later:** what a pack installed is recorded and can be removed ([ADR-0013](0013-packs-have-receipts.md)); `yomi` and `shiro` live in their own repository, only `kage` is built in ([ADR-0014](0014-base-themes-live-in-their-own-repository.md)).
 - **Date:** 2026-12-16
 - **Related:** [ADR-0004](0004-rice-first-priorities.md), [ADR-0005](0005-config-ownership-generated.md), [ADR-0006](0006-quickshell-pretty-ui-and-templates.md)
 

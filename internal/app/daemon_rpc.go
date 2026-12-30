@@ -108,21 +108,18 @@ func (d *daemonRuntime) rpcThemeSwitch(ctx context.Context, raw json.RawMessage)
 	}
 	d.themeMu.Lock()
 	defer d.themeMu.Unlock()
-	rep, err := d.themeSvc.Apply(ctx, p.Target, theme.ApplyOptions{
-		DryRun:   p.DryRun,
-		NoNotify: p.NoNotify,
-	})
+	rep, animSync, err := d.applyTheme(ctx, p.Target, theme.ApplyOptions{DryRun: p.DryRun, NoNotify: p.NoNotify})
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
 	if !p.DryRun {
-		d.notifyThemeSwitched(ctx, rep.ThemeID)
+		d.notifyThemeSwitched(ctx, rep.ThemeID, animSync)
 		d.soundSvc.Play(sound.EventThemeSwitch)
 	}
 	return rep, nil
 }
 
-func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string) {
+func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string, animSync *themeAnimSync) {
 	resolved, err := d.themeSvc.Load(themeID)
 	if err != nil {
 		return
@@ -134,7 +131,7 @@ func (d *daemonRuntime) notifyThemeSwitched(ctx context.Context, themeID string)
 		}
 		reportThemeSyncError(d.stderr, "kaikid", "clock", syncErr)
 	}
-	d.syncThemeAnimations(ctx, resolved)
+	d.finishThemeAnimations(ctx, resolved, animSync)
 	d.wantWallpaperCopies()
 	d.publishEvent(protocol.TopicTheme, "switched", themeWaybarPayload(resolved))
 }
@@ -147,13 +144,36 @@ func clockPresetFromTheme(c theme.ClockConfig) overlay.ClockPreset {
 	}
 }
 
-func (d *daemonRuntime) syncThemeAnimations(ctx context.Context, resolved theme.ResolvedTheme) {
+// applyTheme switches the theme together with its animations; what became of
+// those goes to notifyThemeSwitched.
+func (d *daemonRuntime) applyTheme(ctx context.Context, target string, opts theme.ApplyOptions) (theme.ApplyReport, *themeAnimSync, error) {
+	animSync := d.newThemeAnimSync()
+	if animSync != nil {
+		opts.SyncHypr = animSync.beforeReload
+	}
+	rep, err := d.themeSvc.Apply(ctx, target, opts)
+	return rep, animSync, err
+}
+
+// newThemeAnimSync returns nil when kaikid runs without animations.
+func (d *daemonRuntime) newThemeAnimSync() *themeAnimSync {
 	if d.animSvc == nil {
+		return nil
+	}
+	return &themeAnimSync{run: func(ctx context.Context, t theme.ResolvedTheme) (anim.ApplyReport, error) {
+		d.animMu.Lock()
+		defer d.animMu.Unlock()
+		return syncThemeAnim(ctx, d.animSvc, t)
+	}}
+}
+
+// finishThemeAnimations tells the clients only now, after the switch is saved:
+// they answer by asking for the current theme's animations.
+func (d *daemonRuntime) finishThemeAnimations(ctx context.Context, resolved theme.ResolvedTheme, animSync *themeAnimSync) {
+	if animSync == nil {
 		return
 	}
-	d.animMu.Lock()
-	rep, err := syncThemeAnim(ctx, d.animSvc, resolved)
-	d.animMu.Unlock()
+	rep, err := animSync.finish(ctx, resolved)
 	if err == nil {
 		d.publishEvent(protocol.TopicAnim, "theme_synced", rep)
 	}
@@ -392,12 +412,7 @@ func (d *daemonRuntime) handlePomodoroTick(ctx context.Context) {
 }
 
 func (d *daemonRuntime) notifyTransition(ctx context.Context, tr calendar.PomodoroTransition) {
-	if d.dbusClient == nil {
-		return
-	}
-	notifyCtx, cancel := context.WithTimeout(ctx, dbusNotifyTimeout)
-	defer cancel()
-	_, _ = d.dbusClient.Notify(notifyCtx, dbus.Notification{
+	_ = d.notices.send(ctx, dbus.Notification{
 		AppName: "kaiki",
 		Summary: tr.Summary,
 		Body:    tr.Body,

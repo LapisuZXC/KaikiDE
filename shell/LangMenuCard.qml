@@ -16,11 +16,12 @@ Rectangle {
     focus: true
 
     Keys.onPressed: function(ev) {
+        const key = card.owner.kaiki.shortcutKey(ev);
         if (ev.key === Qt.Key_Escape) {
             card.owner.hide();
-        } else if (ev.key === Qt.Key_Up || ev.key === Qt.Key_K || (ev.key === Qt.Key_Tab && (ev.modifiers & Qt.ShiftModifier))) {
+        } else if (ev.key === Qt.Key_Up || key === Qt.Key_K || (ev.key === Qt.Key_Tab && (ev.modifiers & Qt.ShiftModifier))) {
             card.owner.move(-1);
-        } else if (ev.key === Qt.Key_Down || ev.key === Qt.Key_J || ev.key === Qt.Key_Tab) {
+        } else if (ev.key === Qt.Key_Down || key === Qt.Key_J || ev.key === Qt.Key_Tab) {
             card.owner.move(1);
         } else if (ev.key === Qt.Key_Home) {
             card.owner.selectedIdx = 0;
@@ -48,7 +49,7 @@ Rectangle {
             Layout.margins: 6
             textFormat: Text.PlainText
             text: card.owner.errorText
-            color: card.owner.kaiki.muted
+            color: card.owner.kaiki.noteColor
             font.family: card.owner.kaiki.fontUI
             font.pixelSize: 12
             wrapMode: Text.Wrap
@@ -57,19 +58,17 @@ Rectangle {
         Repeater {
             model: card.owner.entries
 
-            delegate: Rectangle {
+            delegate: PanelRow {
                 id: row
                 required property var modelData
                 required property int index
-                readonly property bool selected: card.owner.selectedIdx === index
 
                 Layout.fillWidth: true
                 implicitHeight: card.owner.rowHeight
-                radius: Math.max(4, Math.min(card.owner.kaiki.uiRadius, 10))
-                color: selected ? card.owner.kaiki.bg2 : "transparent"
-                Behavior on color { enabled: !selected; ColorAnimation { duration: card.owner.kaiki.hoverMs } }
-                border.width: selected ? 1 : 0
-                border.color: card.owner.kaiki.accent1
+                kaiki: card.owner.kaiki
+                current: card.owner.selectedIdx === index
+                onEntered: card.owner.selectedIdx = index
+                onClicked: card.owner.choose(index)
 
                 RowLayout {
                     anchors.fill: parent
@@ -80,7 +79,7 @@ Rectangle {
                     Rectangle {
                         implicitWidth: 34
                         implicitHeight: 22
-                        radius: Math.max(4, Math.min(card.owner.kaiki.uiRadius, 6))
+                        radius: card.owner.kaiki.corner(6)
                         color: row.modelData.active ? card.owner.kaiki.accent1 : card.owner.kaiki.bg0
                         border.width: 1
                         border.color: card.owner.kaiki.borderIn
@@ -109,18 +108,10 @@ Rectangle {
 
                     Text {
                         text: row.index < 9 ? String(row.index + 1) : ""
-                        color: card.owner.kaiki.muted
+                        color: card.owner.kaiki.noteColor
                         font.family: card.owner.kaiki.fontMono
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                     }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: card.owner.selectedIdx = row.index
-                    onClicked: card.owner.choose(row.index)
                 }
             }
         }

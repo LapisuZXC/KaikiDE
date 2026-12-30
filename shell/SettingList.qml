@@ -22,14 +22,21 @@ FocusScope {
     signal activated(var row)
     signal removeAsked(var row)
     signal removeRequested(var row)
+    // A new model is in and the row restored: an owner that wants another row
+    // current moves there now.
+    signal rowsRead()
 
     // The row the first ask was for, or -1.
     property int removeArmed: -1
     property double removeArmedAt: 0
 
     // Delete and a row's own cross both come here. The second half of a double
-    // click does not confirm the first.
+    // click does not confirm the first. The row asked about becomes the current
+    // one: a cross takes no focus of its own, and the Delete that is to confirm
+    // it would otherwise act on another row or section.
     function askRemove(index, row) {
+        list.currentIndex = index;
+        list.forceActiveFocus();
         if (removeArmed === index) {
             if (Date.now() - removeArmedAt < Qt.styleHints.mouseDoubleClickInterval) return;
             removeArmed = -1;
@@ -56,6 +63,7 @@ FocusScope {
         removeArmed = -1;
         list.model = model;
         showRow(row);
+        rowsRead();
     }
 
     function showRow(index) {
@@ -76,36 +84,45 @@ FocusScope {
         color: box.kaiki.bg0
         border.width: 1
         border.color: box.activeFocus ? box.kaiki.accent1 : box.kaiki.borderIn
-        clip: true
 
-        ListView {
-            id: list
+        // Rows scrolled halfway out end short of the frame and its corners. The
+        // sides stay open: the scroll mark sits beside the rows.
+        Item {
             anchors.fill: parent
-            anchors.margins: 4
-            focus: true
-            spacing: 3
-            // A first row may carry a title above it, and after the rows
-            // change the view can rest a few pixels into it.
-            onCurrentIndexChanged: {
-                if (currentIndex !== box.removeArmed) box.removeArmed = -1;
-                if (currentIndex === 0) positionViewAtBeginning();
-            }
+            anchors.topMargin: 4
+            anchors.bottomMargin: 4
+            clip: true
 
-            Keys.onPressed: function(event) {
-                var key = box.kaiki.shortcutKey(event);
-                if (key === Qt.Key_J && currentIndex < count - 1) {
-                    incrementCurrentIndex();
-                } else if (key === Qt.Key_K && currentIndex > 0) {
-                    decrementCurrentIndex();
-                } else if (currentItem && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
-                    // A held key would switch the row back and forth.
-                    if (!event.isAutoRepeat) box.activated(currentItem.modelData);
-                } else if (currentItem && event.key === Qt.Key_Delete) {
-                    if (!event.isAutoRepeat) box.askRemove(currentIndex, currentItem.modelData);
-                } else {
-                    return;
+            ListView {
+                id: list
+                anchors.fill: parent
+                anchors.leftMargin: 4
+                anchors.rightMargin: 4
+                focus: true
+                spacing: 3
+                // A first row may carry a title above it, and after the rows
+                // change the view can rest a few pixels into it.
+                onCurrentIndexChanged: {
+                    if (currentIndex !== box.removeArmed) box.removeArmed = -1;
+                    if (currentIndex === 0) positionViewAtBeginning();
                 }
-                event.accepted = true;
+
+                Keys.onPressed: function(event) {
+                    var key = box.kaiki.shortcutKey(event);
+                    if (key === Qt.Key_J && currentIndex < count - 1) {
+                        incrementCurrentIndex();
+                    } else if (key === Qt.Key_K && currentIndex > 0) {
+                        decrementCurrentIndex();
+                    } else if (currentItem && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
+                        // A held key would switch the row back and forth.
+                        if (!event.isAutoRepeat) box.activated(currentItem.modelData);
+                    } else if (currentItem && event.key === Qt.Key_Delete) {
+                        if (!event.isAutoRepeat) box.askRemove(currentIndex, currentItem.modelData);
+                    } else {
+                        return;
+                    }
+                    event.accepted = true;
+                }
             }
         }
 

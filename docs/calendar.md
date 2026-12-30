@@ -21,7 +21,7 @@ flowchart LR
 - **A task is changed only as it was shown.** Every listed item carries its whole line (`line`). A toggle or delete sends that back beside `line_idx`, and is refused with `ErrNoteChanged`, before anything is written, when the note holds something else on that line by now (an edit in Obsidian, a sync, a second client). The panel and the TUI then read the day again. `kaiki calendar toggle` and `delete` take it as `--line=<text>` (the `line` of `kaiki calendar --json day`); without it only the line number is checked, so scripts should pass it. `add`, `toggle`, `delete` and `set-vault` take `--dry-run`: the change is checked as usual, printed with the note it would go to, and not made.
 - **Private notes protection:** any path with a `_private` segment and any path traversal outside the vault root is rejected (`ErrUnsafePath`), also when a symlink leads there. A month (`v1/calendar.month`) looks up each folder once for all its notes and forgets it with the request; every note itself is checked.
 - **Obsidian is opt-in.** Notes live in the `Local` vault (`~/.local/share/kaiki/calendar/daily_notes`) until the user picks an Obsidian vault; see [Where the notes live](#where-the-notes-live).
-- **Pomodoro and reminders:** the timer runs on an injected clock `Now()`, resets `sessions_today` automatically when the day changes, and is stored atomically in `~/.local/state/kaiki/pomodoro.json` (`$XDG_STATE_HOME`), next to `calendar.json` with the active vault. Reminders fire ahead of an event (`normal`; 10 minutes by default, see [Settings](#settings)) and at its start (`-1..0` minutes, `critical`), with deduplication and retry when D-Bus is temporarily unavailable.
+- **Pomodoro and reminders:** the timer runs on an injected clock `Now()`, resets `sessions_today` automatically when the day changes, and is stored atomically in `~/.local/state/kaiki/pomodoro.json` (`$XDG_STATE_HOME`), next to `calendar.json` with the active vault. Reminders fire ahead of an event (`normal`; 10 minutes by default, see [Settings](#settings)) and at its start (`-1..0` minutes, `critical`), with deduplication and retry when D-Bus is temporarily unavailable: `kaikid` connects to the session bus when it has something to show (`dbus.SessionClient`), again after the bus was away, and logs each outage once.
 
 ## Where the notes live
 
@@ -69,7 +69,10 @@ The folder and the date format come from the vault's `.obsidian/daily-notes.json
 ```sh
 kaiki calendar [--json] settings                               # the source and the reminder lead
 kaiki calendar settings [--dry-run] --reminder-lead=<0-120>    # "default" takes the key out of the file
+kaiki calendar [--json] vaults                                 # the vaults to choose from
+kaiki calendar add [--dry-run] [--day=YYYY-MM-DD] [--time=HH:MM[-HH:MM]] <title>
 kaiki pomodoro preset [--keep-timer] <focus-min> <break-min>
+kaiki pomodoro skip                                            # on to the next interval
 ```
 
 `kaiki pomodoro preset` starts the timer over at the new focus length, as the panel's `25/5` and `50/10` buttons do. With `--keep-timer` an interval that is running or paused goes on, and the new lengths start with the next one; this is what the settings hub sends.

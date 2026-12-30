@@ -134,7 +134,7 @@ SettingsSection {
             SettingChoice {
                 Layout.fillWidth: true
                 kaiki: tab.kaiki
-                options: ["liquid", "cloth", "paper", "bubble", "smoke", "swarm", "construction", "burn"]
+                options: ["liquid", "cloth", "paper", "bubble", "smoke", "swarm", "construction", "burn", "gaze"]
                 value: tab.cfg.window_style || ""
                 sourceKey: "window_style"
                 dim: tab.isNative

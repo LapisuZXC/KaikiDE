@@ -5,7 +5,7 @@
   "$defs": {
     "Topic": {
       "type": "string",
-      "enum": ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop", "packs"]
+      "enum": ["theme", "pomodoro", "calendar", "assets", "anim", "overlay", "notify", "sound", "desktop", "packs", "features", "shell"]
     },
     "Event": {
       "type": "object",

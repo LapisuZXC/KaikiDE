@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/kittyipc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -55,13 +56,13 @@ func buildThemeService() *theme.Service {
 		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
 		LoginDir:       buildLoginService().ActiveDataDir,
 		Hypr:           hypr,
-		Runner:         execRunner{},
+		Runner:         limitedRunner{limit: themeProgramLimit, grace: programOutputGrace},
 		Signaler:       osSignaler{},
 		Kitty:          kittySocketBroadcaster{},
 	})
 }
 
-func runTheme(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runTheme(ctx context.Context, args []string, in Input, stdout, stderr io.Writer) int {
 	asJSON, args := peelJSONFlag(args)
 	if isHelpArgs(args) {
 		printThemeUsage(stdout)
@@ -78,7 +79,7 @@ func runTheme(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		"ui":        func() int { return runThemeUI(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"export":    func() int { return runThemeExport(ctx, svc, args[1:], asJSON, stdout, stderr) },
 		"import":    func() int { return runThemeImport(ctx, svc, args[1:], asJSON, stdout, stderr) },
-		"delete":    func() int { return runThemeDelete(ctx, svc, args[1:], asJSON, stdout, stderr) },
+		"delete":    func() int { return runThemeDelete(ctx, svc, args[1:], in, asJSON, stdout, stderr) },
 	}
 	if fn, ok := dispatch[args[0]]; ok {
 		return fn()
@@ -89,7 +90,7 @@ func runTheme(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 func runThemeList(svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] list")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme list"))
 		return 2
 	}
 	items, err := svc.List()
@@ -101,7 +102,7 @@ func runThemeList(svc *theme.Service, args []string, asJSON bool, stdout, stderr
 
 func runThemeCurrent(svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] current")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme current"))
 		return 2
 	}
 	id, err := svc.CurrentID()
@@ -119,7 +120,7 @@ func runThemeCurrent(svc *theme.Service, args []string, asJSON bool, stdout, std
 
 func runThemeValidate(svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if len(args) > 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] validate [theme-id]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme validate"))
 		return 2
 	}
 	var results []theme.ValidationResult
@@ -160,12 +161,16 @@ func runThemeSwitch(ctx context.Context, svc *theme.Service, args []string, asJS
 		NoNotify: opts.NoNotify,
 	}, &rep)
 	if !used {
+		animSync := &themeAnimSync{run: func(ctx context.Context, t theme.ResolvedTheme) (anim.ApplyReport, error) {
+			return syncThemeAnim(ctx, buildAnimService(), t)
+		}}
+		opts.SyncHypr = animSync.beforeReload
 		rep, err = svc.Apply(ctx, target, opts)
 		if err == nil && !opts.DryRun {
 			if resolved, loadErr := svc.Load(rep.ThemeID); loadErr == nil {
 				_, clockErr := syncThemeClock(buildOverlayManager(), resolved)
 				reportThemeSyncError(stderr, "kaiki", "clock", clockErr)
-				_, animErr := syncThemeAnim(ctx, buildAnimService(), resolved)
+				_, animErr := animSync.finish(ctx, resolved)
 				reportThemeSyncError(stderr, "kaiki", "animations", animErr)
 			}
 		}
@@ -198,7 +203,7 @@ func parseThemeSwitchArgs(args []string, stderr io.Writer) (string, theme.ApplyO
 		}
 	}
 	if len(pos) > 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] switch [theme-id|next|prev] [--dry-run] [--no-notify]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme switch"))
 		return "", theme.ApplyOptions{}, false
 	}
 	if len(pos) == 1 {
@@ -246,7 +251,7 @@ func parseThemeWallpaperArgs(args []string, stderr io.Writer) (dir string, noNot
 		pos = append(pos, arg)
 	}
 	if len(pos) > 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] wallpaper [next|prev] [--no-notify]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme wallpaper"))
 		return "", false, false
 	}
 	if len(pos) == 1 {
@@ -255,11 +260,47 @@ func parseThemeWallpaperArgs(args []string, stderr io.Writer) (dir string, noNot
 	return dir, noNotify, true
 }
 
-func runThemeDelete(ctx context.Context, svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	id, opts, ok := parseThemeDeleteArgs(args, stderr)
+func runThemeDelete(ctx context.Context, svc *theme.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
+	id, opts, yes, ok := parseThemeDeleteArgs(args, stderr)
 	if !ok {
 		return 2
 	}
+	if !yes && !opts.DryRun {
+		if code, agreed := confirmThemeDelete(ctx, svc, id, opts, in, stderr); !agreed {
+			return code
+		}
+	}
+	rep, err := deleteTheme(ctx, svc, id, opts, stderr)
+	if err != nil {
+		return themeError(stderr, err)
+	}
+	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeleteReport(w, rep) })
+}
+
+func confirmThemeDelete(ctx context.Context, svc *theme.Service, id string, opts theme.DeleteOptions, in Input, stderr io.Writer) (int, bool) {
+	opts.DryRun = true
+	plan, err := deleteTheme(ctx, svc, id, opts, stderr)
+	if err != nil {
+		return themeError(stderr, err), false
+	}
+	if !in.Terminal {
+		_, _ = fmt.Fprintln(stderr, "kaiki theme delete: not running in a terminal; pass --yes to delete non-interactively (or --dry-run to preview)")
+		return 2, false
+	}
+	formatDeleteReport(stderr, plan)
+	question := "Delete this theme? Its files are copied to the backup first. [y/N] "
+	if plan.BackupPath == "" {
+		question = "Delete this theme? There is no backup, so this cannot be undone. [y/N] "
+	}
+	if !in.confirm(stderr, question) {
+		_, _ = fmt.Fprintln(stderr, "kaiki theme delete: aborted, nothing changed")
+		return 1, false
+	}
+	return 0, true
+}
+
+// deleteTheme goes through kaikid when it runs.
+func deleteTheme(ctx context.Context, svc *theme.Service, id string, opts theme.DeleteOptions, stderr io.Writer) (theme.DeleteReport, error) {
 	var rep theme.DeleteReport
 	used, err := tryDaemonCall(ctx, protocol.MethodThemeDelete, themeDeleteParams{
 		ID:             id,
@@ -278,14 +319,10 @@ func runThemeDelete(ctx context.Context, svc *theme.Service, args []string, asJS
 			}
 		}
 	}
-	if err != nil {
-		return themeError(stderr, err)
-	}
-	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeleteReport(w, rep) })
+	return rep, err
 }
 
-func parseThemeDeleteArgs(args []string, stderr io.Writer) (string, theme.DeleteOptions, bool) {
-	var opts theme.DeleteOptions
+func parseThemeDeleteArgs(args []string, stderr io.Writer) (id string, opts theme.DeleteOptions, yes, ok bool) {
 	var pos []string
 	for _, arg := range args {
 		switch arg {
@@ -295,19 +332,21 @@ func parseThemeDeleteArgs(args []string, stderr io.Writer) (string, theme.Delete
 			opts.NoBackup = true
 		case "--keep-wallpapers":
 			opts.KeepWallpapers = true
+		case "--yes":
+			yes = true
 		default:
 			if strings.HasPrefix(arg, "-") {
 				_, _ = fmt.Fprintf(stderr, "kaiki theme delete: unknown flag %q\n", arg)
-				return "", theme.DeleteOptions{}, false
+				return "", theme.DeleteOptions{}, false, false
 			}
 			pos = append(pos, arg)
 		}
 	}
 	if len(pos) != 1 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] delete <theme-id> [--dry-run] [--no-backup] [--keep-wallpapers]")
-		return "", theme.DeleteOptions{}, false
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme delete"))
+		return "", theme.DeleteOptions{}, false, false
 	}
-	return pos[0], opts, true
+	return pos[0], opts, yes, true
 }
 
 func themeError(stderr io.Writer, err error) int {

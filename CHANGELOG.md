@@ -5,12 +5,35 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 ## Unreleased
 
 - **The graphical login screen is part of KaikiDE.** `sddm` comes with the package and a new install turns the screen on, after asking; `--skip-login` keeps the text login, and a login screen you already have is left alone. An update installs `sddm` but changes nothing: turn the screen on with `kaiki login enable`.
+- **New window animation `gaze`:** black-and-white inked eyes that watch the pointer. A window opens as one great eye, crumbles into eyes when it closes, leaves them in its wake when it moves, and drives over them when it grows. Choose it under Animations or with `kaiki anim set --style gaze`; it needs the hyprimate engine. No theme uses it by default.
+- **A tiled kitty with blur plays its window animations again,** in every hyprimate style. Its shadow reached past the screen edge, and hyprimate then drops the effect; a tiled kitty now has no shadow while blur is on.
+- **`kaiki theme delete` asks first,** and shows what goes. A script has to pass `--yes`; without it and without a terminal nothing is deleted. The theme panel works as before.
+- **An access token in a pack or theme URL is no longer printed** when the download fails, nor in the report of `kaiki pack apply`.
+- **`--help` works on every subcommand,** for example `kaiki theme switch --help`: it prints the usage and does nothing else. Many answered with an error.
+- **A held Mute key mutes once** instead of switching back and forth. This is in the starter keybinds: in a config you already have, take `repeating = true` out of the `XF86AudioMute` line of `~/.config/hypr/keybinds/media.lua`.
+- **Delete after a click on ✕ in the font settings removes the row you clicked.** It acted on the row the keyboard was on before.
+- **Popups no longer run off the bottom of a low screen:** scroll with the mouse wheel to reach those that do not fit.
+- **`kaiki config files` and the Files tab list `lang.json`,** the order of your languages, and say when it cannot be read.
+- **An update no longer imports the base themes you declined.** `scripts/update.sh` forgot `install.sh --skip-theme-repos`. An install made before this version has not recorded the choice: run `install.sh --skip-theme-repos` once more.
+- **Reminders and the pomodoro timer keep notifying when the session bus was late or restarted.** `kaikid` connected to it once, at its start; without that connection a reminder counted as shown and was lost, without a word in the log.
+- **hyprimate's window animations work right after login.** Two programs load the plugin at login; when `kaiki` came second, it took the refusal for a broken plugin and switched to the native animations until the style was changed.
+- **A Repair button when an update breaks KaikiDE.** After an update that leaves Quickshell or hyprimate behind, a notification says so and offers the repair, as does the System tab. It builds in the background and asks for your password in a window.
+- **A theme switch is faster and lighter:** Hyprland reads its config once for the colors and the animations together, not twice.
+- **`kaiki anim set --dry-run`** shows the animation settings a change would lead to, without saving or applying them.
+- **`scripts/repair.sh` repairs what a system update breaks.** It rebuilds Quickshell when Qt has moved on without it, rebuilds hyprimate for a new Hyprland and restarts `kaikid` or the shell when they are down. `--check` only reports.
 - **A popup that is updated stays in place** and only its text changes, for example a download's progress. It was made anew each time, which could not be read at many updates a second and took half a core; now it takes a tenth of that.
+- **An unreadable copy of the notification history no longer stays for good.** `notifications.json.broken` is deleted when the history is turned off, and after 7 days, like the history itself.
 - **Sound settings changed at the same moment are all kept,** also when several commands and the settings hub write at once.
-- **`desktop.json` and `sounds.json` keep keys KaikiDE does not know,** such as those of a newer version.
+- **Animation, font, clock and language settings changed by two programs at once are all kept,** for example by a command while `kaikid` starts at login. The other settings files had this already.
+- **The settings files keep keys KaikiDE does not know,** such as those of a newer version: `desktop.json`, `sounds.json`, `anim.json`, `overlay.json`, `fonts.json`, `ui.json` and `lang.json`.
+- **`kaiki theme delete` backs up the cursor themes it removes** and counts them in its report; they used to go without a copy.
+- **`kaiki theme delete` backs up wallpapers in folders too.** It used to remove the folders you had made among a theme's wallpapers without a backup or a word. `--dry-run` and the report count them now.
+- **A sound setting changed right after login no longer jumps back** for a moment to its old value.
+- **Wipe in the clipboard panel asks for a second click,** and `Esc` takes it back. One click used to clear the whole history.
 - **`kaiki theme wallpaper` without `next` or `prev` shows the current wallpaper.** It used to switch to the next one.
 - **`kaiki notify dnd` in a terminal shows whether Do Not Disturb is on.** From a bar or a keybind it switches, as before.
 - **The apps hub and other window lists no longer fail** when many programs ask Hyprland at the same moment.
+- **A program that hangs no longer blocks theme changes.** What a theme, font or wallpaper change starts, your `reload_cmd` in `targets.json` included, is stopped after 30 seconds. Before, `kaikid` waited for it until it was restarted.
 - **The settings hub opens three to four times faster.** It builds a section when you first go to it, not all ten at once.
 - **Every wallpaper changes equally fast,** whatever its size. `kaikid` keeps an unpacked, screen-sized copy of each PNG or JPEG wallpaper in `~/.cache/kaiki/wallpapers`: 6 to 10 MB each on a 1080p screen, 512 MB at most in all. Your files are not changed, and the folder can be deleted at any time. The first change to a new wallpaper still reads the whole file.
 - **`kaiki assets list --json` no longer has `sha256`:** computing it read every wallpaper whole each time the hub showed them.
@@ -19,6 +42,15 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The order of input languages can be set:** `kaiki lang order xkb:ru xkb:us im:mozc` is the order of `SHIFT + ALT`, the bar's button and its menu. `kaiki lang order reset` goes back to the order of `kb_layout`.
 - **Yomi and Shiro have no delete button in the theme panel,** as before 0.5.0; `kaiki theme delete` still removes them. The button on the active theme's row is readable again.
 - **A fullscreen window is left in peace.** Popups wait in the notification hub while one is in view, with their sound and the unread count; critical ones still show. `Show over fullscreen windows` in the settings hub, or `kaiki notify settings --popup-fullscreen=true`, brings them back. The screen no longer locks or turns off over a fullscreen video or game; a maximized window does not count.
+- **Plugins switched at the same moment are all remembered,** and the button of a plugin turned off while `kaikid` starts no longer returns to the bar.
+- **The clipboard panel works from the keyboard alone:** `Shift + Delete` deletes an entry, `PageUp` and `PageDown` turn pages, `Tab` goes to Wipe, and a line at the foot names the keys. An entry that could not be copied, deleted or wiped now says why; the panel used to close as if it had been copied.
+- **The calendar panel works from the keyboard alone:** `Enter` goes to the day's tasks and ticks one, `Delete` deletes it, `A` adds one and `Tab` reaches every button. The letters work in a Russian layout too, and `Esc` in a half-typed task goes back to the month in place of closing the panel.
+- **Deleting a task in the calendar panel asks for a second press,** and a task that could not be added says why.
+- **The theme panel deletes a theme with `Delete`,** pressed twice, and `Tab` reaches its buttons. Its letters work in a Russian layout too. The mouse no longer moves the selection, so `E` exports the theme you chose with the keys.
+- **The apps and notification hubs work from the keyboard.** The arrows reach everything a click does: open, dismiss, reply, a notification's own buttons, an app's menu, a workspace, closing a window. The foot of the hub names the keys ([list](docs/panels.md#keys)).
+- **`Esc` in a reply goes back to the notification** and keeps the text, instead of closing the hub.
+- **The hubs are easier to read:** no text below 11 px, names on the plaques of the app shelf stand out in light themes, and a gate grows with its windows instead of letting them run over the title.
+- **Rows of a scrolled list no longer run over its frame** in the theme panel, the calendar and the settings.
 
 ## 0.5.0
 

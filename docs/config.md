@@ -17,8 +17,9 @@ An effective value comes from one of these layers. A later one wins over an earl
 | `local` | `~/.config/kaiki/local.json`: this machine only, never in a config pack | `sounds.events.<id>.file` |
 | `template` | a file in `~/.config/kaiki/templates/` that replaces a built-in template | `hyprlock.conf.tmpl` |
 
-Two rules follow from how the files are written:
+Three rules follow from how the files are written:
 
+- **Keys KaikiDE does not know are kept** when it writes a settings file, so one that a newer version wrote survives a downgrade. `plugins.json` is the exception: it is refused with such a key, and so never written.
 - **A theme switch writes the theme's look into `anim.json` and `overlay.json`.** The global keys there hold the look in force, so a key being present does not make it yours. A global key counts as `user` only when its value differs from what the theme and the defaults give.
 - **A change made in the hub or with `kaiki anim set`, `kaiki overlay clock` or `kaiki theme fonts set` is saved for the active theme** (`themes.<id>`, layer `user-theme`). In `anim.json` and `overlay.json` the entry holds the whole look, so here too the value decides: a field reads `user-theme` only when it differs from what the theme and the defaults give, and the fields you did not change keep reading `theme` or `default`. Theme Default (`R` in the hub) removes the entry.
 
@@ -89,7 +90,7 @@ Window animations ([`anim.md`](anim.md)). Set by the hub's Animations section an
 | Key | Values | Default | Set by |
 |---|---|---|---|
 | `engine` | `auto`, `hyprimate`, `native` | `auto` | hub, `--engine` |
-| `window_style` | `cloth`, `liquid`, `paper`, `bubble`, `smoke`, `swarm`, `construction`, `burn` | `cloth`; the theme's `anim.window_style` | hub, `--style` |
+| `window_style` | `cloth`, `liquid`, `paper`, `bubble`, `smoke`, `swarm`, `construction`, `burn`, `gaze` | `cloth`; the theme's `anim.window_style` | hub, `--style` |
 | `intensity` | `full`, `reduced`, `minimal` | `full` | hub, `--intensity` |
 | `speed` | `fast`, `normal`, `smooth` | `normal` | hub, `--speed` |
 | `drag_enabled` | `true`, `false` | `true` | hub, `--drag` |
@@ -165,15 +166,15 @@ Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Se
 
 ## `sounds.json`
 
-Event sounds ([`sound.md`](sound.md)). Set by `kaiki sound`; kaikid follows the file.
+Event sounds ([`sound.md`](sound.md)). Set by `kaiki sound` and the settings hub; kaikid follows the file.
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
-| `enabled` | `true`, `false`: the master switch | `true` | `kaiki sound on`, `off` |
-| `theme` | an installed freedesktop sound theme | `kaiki-shrine` | `kaiki sound theme <name>` |
-| `volume` | `0` to `100` | `60` | `kaiki sound volume <n>` |
+| `enabled` | `true`, `false`: the master switch | `true` | hub, `kaiki sound on`, `off` |
+| `theme` | an installed freedesktop sound theme | `kaiki-shrine` | hub, `kaiki sound theme <name>` |
+| `volume` | `0` to `100` | `60` | hub, `kaiki sound volume <n>` |
 | `events` | by event id, an object with `enabled` and `file` | none | |
-| `events.<id>.enabled` | `true`, `false` | per event, listed by `kaiki sound status` | `kaiki sound event <id> on`, `off` |
+| `events.<id>.enabled` | `true`, `false` | per event, listed by `kaiki sound status` | hub, `kaiki sound event <id> on`, `off` |
 | `events.<id>.file` | an absolute or `~/` path ending in `.oga`, `.ogg`, `.wav` or `.flac` | the sound theme's file | `kaiki sound event <id> file <path>` |
 
 A value equal to the default reads as `default` in `explain` even when the file spells it out, because the file is written whole.
@@ -219,6 +220,13 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 | Key | Values | Default | Set by |
 |---|---|---|---|
 | `source` | `local`, `obsidian` | `local` | the calendar panel's "Vault:" row, `kaiki calendar set-vault` ([`calendar.md`](calendar.md)) |
+| `reminder_lead_min` | `0` to `120`: how many minutes before an event its early reminder comes; `0` switches it off | `10` | hub, `kaiki calendar settings --reminder-lead` |
+
+## `lang.json`
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `order` | a list of language ids as `kaiki lang list` shows them, such as `xkb:ru` or `im:mozc` | Hyprland's layouts, then the input method's engines | `kaiki lang order` ([`lang.md`](lang.md)) |
 
 ## `features.json`
 
@@ -245,7 +253,7 @@ Which apps a theme switch writes to ([`theme.md`](theme.md#optional-app-targets)
 | `output` | where the result goes, under `$HOME` or `$XDG_CONFIG_HOME` | required |
 | `if_bin` | apply only when this program is installed | always |
 | `if_path` | apply only when this path exists | always |
-| `reload_cmd` | a command to run after writing, as a list of arguments | none |
+| `reload_cmd` | a command to run after writing, as a list of arguments; stopped after 30 seconds | none |
 | `font_apps` | a list of programs that get the theme's fonts ([`theme.md`](theme.md#fonts-in-other-apps)), each with the keys below | none |
 | `program` | the file name of the program's real executable, in its exact case | required |
 | `ui`, `mono` | names of further fonts the program asks for, to be replaced by the theme's text or monospace font | the common ones only |
@@ -302,7 +310,7 @@ These are fixed in the code. They are listed so that nobody searches for a key t
 
 - **Notification history:** 200 entries and 7 days; a critical popup stays until dismissed.
 - **System check** (failed units, `.pacnew` files) for the hub's System tab: once a minute.
-- **Panel sizes:** Settings 900×540, Calendar 840×520, Keybinds 760×500, Clipboard 680×460, Theme 480×440.
+- **Panel sizes:** Settings 900×620, Calendar 840×520, Keybinds 1040×736, Clipboard 680×460, Theme 480×440.
 - **Blur and shadow:** blur size 6, 3 passes, vibrancy 0.22, noise 0.015, contrast 0.95; shadow range 18. `blur_enabled` in `anim.json` is the only switch. They are Hyprland options, so `~/.config/hypr/user.lua`, which loads later, can set its own.
 - **Sound limits:** the same event at most once in 80 ms, at most 4 sounds at once, a sound is cut after 15 s.
 - **Pomodoro and reminders:** kaikid checks reminders every 20 s.

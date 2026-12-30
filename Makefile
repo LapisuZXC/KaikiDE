@@ -27,7 +27,11 @@ LDFLAGS := -X github.com/LapisuZXC/KaikiDE/internal/app.Version=$(VERSION)
 
 QSB ?= /usr/lib/qt6/bin/qsb
 
-.PHONY: shaders shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint test monitor-test monitor measure test-integration coverage govulncheck check tools clean
+QMLLINT   ?= /usr/lib/qt6/bin/qmllint
+QML_FILES := $(wildcard shell/*.qml packaging/sddm/kaiki/*.qml)
+QMLCHECK  := CGO_ENABLED=0 $(GO) run ./tools/qmlcheck -qmllint $(QMLLINT)
+
+.PHONY: shaders effects shell-parts sounds install-sounds script-test help build install install-pkg install-shell install-wallpapers smoke vet lint arch-lint qml-lint qml-baseline test monitor-test monitor measure test-integration coverage govulncheck check tools clean
 
 ## help: list available targets
 help:
@@ -45,11 +49,13 @@ build:
 install: build install-wallpapers install-sounds
 	install -Dm755 bin/kaiki $(BINDIR)/kaiki
 	install -Dm755 bin/kaikid $(BINDIR)/kaikid
+	install -Dm755 scripts/repair.sh $(PREFIX)/lib/kaiki/repair.sh
 
 ## install-pkg: install binaries, Quickshell QML, wallpapers, and systemd user units into $(DESTDIR)
 install-pkg: build
 	install -Dm755 bin/kaiki $(DESTDIR)/usr/bin/kaiki
 	install -Dm755 bin/kaikid $(DESTDIR)/usr/bin/kaikid
+	install -Dm755 scripts/repair.sh $(DESTDIR)/usr/lib/kaiki/repair.sh
 	install -dm755 $(DESTDIR)/etc/xdg/quickshell/kaiki
 	install -Dm644 shell/*.qml $(DESTDIR)/etc/xdg/quickshell/kaiki/
 	install -Dm644 shell/shaders/*.qsb -t $(DESTDIR)/etc/xdg/quickshell/kaiki/shaders/
@@ -75,6 +81,17 @@ install-shell:
 shaders:
 	for f in shell/shaders/*.frag; do $(QSB) --qt6 -o "$$f.qsb" "$$f" || exit 1; done
 	cd shell/shaders && sha256sum *.frag > sources.sha256
+
+## effects: compile the gaze window effects (needs the toolchain `kaiki anim build-hyprimate` downloads)
+HYPRIMATE_DIR ?= $(HOME)/.local/share/kaiki/hyprimate
+WASI_SDK ?= $(HYPRIMATE_DIR)/toolchain/wasi-sdk
+effects:
+	cd internal/anim/gaze && for e in open close move resize; do \
+		$(WASI_SDK)/bin/clang --target=wasm32-wasi --sysroot=$(WASI_SDK)/share/wasi-sysroot -O2 -ffreestanding -nostartfiles \
+			-Wall -Wextra -Werror -I $(HYPRIMATE_DIR)/src/sdk/include src/$$e.c -o $$e.wasm \
+			-Wl,--no-entry -Wl,--export-memory -Wl,--gc-sections -Wl,--strip-all && chmod 644 $$e.wasm || exit 1; \
+	done
+	cd internal/anim/gaze/src && sha256sum *.h *.c > sources.sha256
 
 ## shell-parts: write shell/PartsCatalog.qml from the registry of parts (internal/feature)
 shell-parts:
@@ -126,6 +143,14 @@ lint:
 arch-lint:
 	$(GO_ARCH_LINT) check
 
+## qml-lint: check the QML with qmllint against tools/qmlcheck/baseline.txt (QML_REQUIRE=1: fail without Quickshell)
+qml-lint:
+	$(QMLCHECK) $(if $(QML_REQUIRE),-require) $(QML_FILES)
+
+## qml-baseline: write the known QML findings anew, after fixing some
+qml-baseline:
+	$(QMLCHECK) -write $(QML_FILES)
+
 ## test: run unit tests with race detector (-race)
 test:
 	$(TEST_RUNNER) -race $(TEST_FLAGS) ./...
@@ -161,8 +186,8 @@ script-test:
 	./scripts/tests/run.sh
 	./scripts/check-changelog.sh
 
-## check: run full pre-commit checks (vet, lint, arch-lint, test, monitor-test, script-test)
-check: vet lint arch-lint test monitor-test script-test
+## check: run full pre-commit checks (vet, lint, arch-lint, qml-lint, test, monitor-test, script-test)
+check: vet lint arch-lint qml-lint test monitor-test script-test
 
 # Install tool of pinned version matching current Go toolchain.
 define ensure

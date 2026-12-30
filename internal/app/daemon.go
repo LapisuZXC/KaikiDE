@@ -52,23 +52,26 @@ type daemonRuntime struct {
 	overlayMgr         *overlay.Manager
 	notifySvc          *notify.Service
 	soundSvc           *sound.Service
-	soundNews          soundNews
-	hardware           Hardware
-	deviceGate         *sound.DeviceGate
-	notifyBus          notifyBusRelay
-	notifySaveCh       chan struct{}
-	system             systemWatch
-	notifyBarMu        sync.Mutex
-	notifyLastBar      notify.BarStatus
-	dbusClient         *dbus.Client
-	stderr             io.Writer
-	startedAt          time.Time
-	metrics            *daemonMetrics // nil unless monitored
-	parts              *daemonParts
-	themeMu            sync.Mutex
-	assetsMu           sync.Mutex
-	animMu             sync.Mutex
-	desktopMu          sync.Mutex
+	// soundLoad is held from reading the sound settings to putting them in
+	// force, so an older read never replaces a newer one.
+	soundLoad     sync.Mutex
+	soundNews     soundNews
+	hardware      Hardware
+	deviceGate    *sound.DeviceGate
+	notifyBus     notifyBusRelay
+	notifySaveCh  chan struct{}
+	system        systemWatch
+	notifyBarMu   sync.Mutex
+	notifyLastBar notify.BarStatus
+	notices       *sessionNotifier
+	stderr        io.Writer
+	startedAt     time.Time
+	metrics       *daemonMetrics // nil unless monitored
+	parts         *daemonParts
+	themeMu       sync.Mutex
+	assetsMu      sync.Mutex
+	animMu        sync.Mutex
+	desktopMu     sync.Mutex
 	// styleSent is the style the shell was last told, with the file it comes
 	// from. desktopMu guards it.
 	styleSent    string
@@ -125,10 +128,10 @@ func handleDaemonMetaArgs(args []string, stdout io.Writer) bool {
 }
 
 func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hardware) int {
-	dbusClient, closeDBus := connectOptionalDBus()
-	defer closeDBus()
+	sessionBus := dbus.SessionClient()
+	defer func() { _ = sessionBus.Close() }()
 
-	d := newDaemonRuntime(sockPath, dbusClient, stderr)
+	d := newDaemonRuntime(sockPath, sessionBus, stderr)
 	// On every way out, also when kaikid is stopped while it starts: a client can
 	// connect and play a sound before this goroutine sees that the socket is
 	// ready. A player kaikid left behind would be cut off by whatever ends the
@@ -198,6 +201,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runNotifyHistory,
 		d.runSettingsWatcher,
 		d.runSystemWatch,
+		d.runRepairs,
 		d.runDeviceWatch,
 		d.runPowerWatch,
 		d.runWineDPI,
@@ -234,11 +238,8 @@ func buildThemedOverlay(themeSvc *theme.Service) *overlay.Manager {
 	return mgr
 }
 
-func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer) *daemonRuntime {
-	var calNotifier calendar.Notifier
-	if dbusClient != nil {
-		calNotifier = dbusCalendarNotifier{client: dbusClient}
-	}
+func newDaemonRuntime(sockPath string, sessionBus *dbus.Client, stderr io.Writer) *daemonRuntime {
+	notices := &sessionNotifier{client: sessionBus, log: stderr}
 	themeSvc := buildThemeService()
 	overlayMgr := buildThemedOverlay(themeSvc)
 	hyprClient, _, _ := connectHyprFromEnv()
@@ -254,12 +255,12 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 		wallpaperCopyCh: make(chan struct{}, 1),
 		assetsSvc:       buildAssetsService(),
 		animSvc:         buildAnimService(),
-		calSvc:          buildCalendarService(calNotifier),
+		calSvc:          buildCalendarService(notices),
 		menuSvc:         menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu, BindPlaces: readBindPlaces}),
 		appsSvc:         appsSvc,
-		langSvc:         newLangService(hyprClient, dbusClient),
+		langSvc:         newLangService(hyprClient, sessionBus),
 		overlayMgr:      overlayMgr,
-		dbusClient:      dbusClient,
+		notices:         notices,
 		stderr:          stderr,
 		startedAt:       time.Now(),
 		pomoWakeCh:      make(chan struct{}, 1),
@@ -293,7 +294,9 @@ func newDaemonRuntime(sockPath string, dbusClient *dbus.Client, stderr io.Writer
 	})
 	d.reloadNotifyRules()
 	d.system.announcer = syshealth.NewAnnouncer()
-	d.system.report = syshealth.Report{Failed: []syshealth.Unit{}, Pacnew: []syshealth.Pacnew{}, Unanswered: []string{}}
+	d.system.report = syshealth.Report{Failed: []syshealth.Unit{}, Pacnew: []syshealth.Pacnew{}, Broken: []syshealth.Broken{}, Unanswered: []string{}}
+	d.system.repairs = make(chan []string, 1)
+	d.notifyBus.repair = func() { _ = d.requestRepair() } // nothing left to repair: a stale button
 	return d
 }
 

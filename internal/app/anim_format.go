@@ -56,14 +56,21 @@ func formatAnimApply(w io.Writer, rep anim.ApplyReport) {
 	if rep.Resolution.Fallback {
 		_, _ = fmt.Fprintf(w, "Fallback active: %s\n", rep.Resolution.FallbackReason)
 	}
+	if rep.Resolution.GazeError != "" {
+		_, _ = fmt.Fprintf(w, "Showing swarm, gaze could not be installed: %s\n", rep.Resolution.GazeError)
+	}
 	if rep.PluginAction != "" {
 		_, _ = fmt.Fprintf(w, "Plugin: %s (reloaded=%t)\n", rep.PluginAction, rep.Reloaded)
 	}
 }
 
-func formatAnimConfig(w io.Writer, cfg anim.Config) {
-	_, _ = fmt.Fprintf(w, "Saved anim config: engine=%s style=%s intensity=%s speed=%s drag=%t blur=%t\n",
-		cfg.Engine, cfg.WindowStyle, cfg.Intensity, cfg.Speed, cfg.DragEnabled, cfg.BlurEnabled)
+func formatAnimConfig(w io.Writer, cfg anim.Config, dryRun bool) {
+	did := "Saved"
+	if dryRun {
+		did = "Would save"
+	}
+	_, _ = fmt.Fprintf(w, "%s anim config: engine=%s style=%s intensity=%s speed=%s drag=%t blur=%t\n",
+		did, cfg.Engine, cfg.WindowStyle, cfg.Intensity, cfg.Speed, cfg.DragEnabled, cfg.BlurEnabled)
 }
 
 func formatAnimBuild(w io.Writer, res anim.BuildResult) {

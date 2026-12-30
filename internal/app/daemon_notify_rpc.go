@@ -222,6 +222,7 @@ type notifySystemParams struct {
 func (d *daemonRuntime) registerNotifySystemHandlers() {
 	d.srv.Handle(protocol.MethodNotifySystem, d.handleNotifySystem)
 	d.srv.Handle(protocol.MethodNotifyTerminal, d.handleNotifyTerminal)
+	d.srv.Handle(protocol.MethodNotifyRepair, d.handleNotifyRepair)
 }
 
 func (d *daemonRuntime) handleNotifySystem(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
@@ -235,6 +236,13 @@ func (d *daemonRuntime) handleNotifySystem(ctx context.Context, raw json.RawMess
 		return d.checkSystem(ctx, true), nil
 	}
 	return d.systemReport(), nil
+}
+
+func (d *daemonRuntime) handleNotifyRepair(context.Context, json.RawMessage) (any, *protocol.RPCError) {
+	if err := d.requestRepair(); err != nil {
+		return nil, invalidParams(err.Error())
+	}
+	return notifyAck(), nil
 }
 
 func (d *daemonRuntime) handleNotifyTerminal(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {

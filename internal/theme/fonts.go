@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 const maxFontFileBytes int64 = 64 << 20
@@ -109,11 +111,15 @@ func (s *Service) saveFontsStore(st fontsOverrideStore) error {
 	if s.deps.FontsFile == "" {
 		return nil
 	}
-	raw, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal fonts store: %w", err)
+	was, err := os.ReadFile(filepath.Clean(s.deps.FontsFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read fonts store: %w", err)
 	}
-	return writeFileAtomic(s.deps.FontsFile, append(raw, '\n'))
+	raw, err := jsonkeep.Marshal[fontsOverrideStore](was, st)
+	if err != nil {
+		return fmt.Errorf("fonts store: %w", err)
+	}
+	return writeFileAtomic(s.deps.FontsFile, raw)
 }
 
 // loadFontOverride treats a store it cannot read as "no override": a theme must
@@ -236,6 +242,11 @@ func (s *Service) ApplyFonts(ctx context.Context, themeID string, patch FontConf
 }
 
 func (s *Service) updateThemeFontStore(themeID string, patch FontConfig, reset FontsReset) error {
+	unlock, err := dirlock.Lock(s.deps.FontsFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	store, err := s.loadFontsStore()
 	if err != nil {
 		return err
@@ -389,6 +400,27 @@ func (s *Service) cleanupDeletedFontOverride(ctx context.Context, removedFamily 
 	if hasFontFamily(families, removedFamily) {
 		return false, nil
 	}
+	activeID, _ := s.CurrentID()
+	activeAffected, err := s.dropFontFamily(removedFamily, activeID)
+	if err != nil {
+		return false, err
+	}
+	if activeAffected {
+		if resolved, loadErr := s.Load(activeID); loadErr == nil {
+			_ = s.applyFontTargets(ctx, resolved)
+		}
+	}
+	return activeAffected, nil
+}
+
+// dropFontFamily takes a family that is no longer installed out of fonts.json
+// and reports whether the active theme used it.
+func (s *Service) dropFontFamily(family, activeID string) (activeAffected bool, err error) {
+	unlock, err := dirlock.Lock(s.deps.FontsFile)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	store, err := s.loadFontsStore()
 	if errors.Is(err, ErrInvalidFontsStore) {
 		// The font file is already gone. A store that cannot be parsed cannot be
@@ -398,20 +430,11 @@ func (s *Service) cleanupDeletedFontOverride(ctx context.Context, removedFamily 
 	if err != nil || len(store.Themes) == 0 {
 		return false, err
 	}
-	activeID, _ := s.CurrentID()
-	changed, activeAffected := pruneFontStoreFamily(&store, removedFamily, activeID)
+	changed, activeAffected := pruneFontStoreFamily(&store, family, activeID)
 	if !changed {
 		return false, nil
 	}
-	if err := s.saveFontsStore(store); err != nil {
-		return false, err
-	}
-	if activeAffected {
-		if resolved, loadErr := s.Load(activeID); loadErr == nil {
-			_ = s.applyFontTargets(ctx, resolved)
-		}
-	}
-	return activeAffected, nil
+	return activeAffected, s.saveFontsStore(store)
 }
 
 func hasFontFamily(families []FontFamilyInfo, name string) bool {

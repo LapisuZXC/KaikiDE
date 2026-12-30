@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 // UIRange is the inclusive range of a numeric look field.
@@ -154,7 +155,7 @@ func (s *Service) updateUIStore(base ResolvedTheme, patch UIOverride, reset UIRe
 	if s.deps.UIFile == "" {
 		return false, nil
 	}
-	unlock, err := s.lockUIStore()
+	unlock, err := dirlock.Lock(s.deps.UIFile)
 	if err != nil {
 		return false, err
 	}

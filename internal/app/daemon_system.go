@@ -44,8 +44,12 @@ type systemWatch struct {
 	check     sync.Mutex
 	logTime   time.Time
 	started   bool
-	lastErr   string
+	unitsLog  errLog
+	brokenLog errLog
 	announcer *syshealth.Announcer
+	// brokenDue stays set until the repair script could be asked.
+	brokenDue bool
+	repairs   chan []string
 
 	mu     sync.Mutex
 	report syshealth.Report
@@ -70,18 +74,21 @@ func (d *daemonRuntime) checkSystem(ctx context.Context, force bool) syshealth.R
 	defer op.End(nil)
 
 	failed, answered, err := syshealth.FailedUnits(ctx, runSystemCmd)
-	w.logOnce(d.stderr, err)
+	w.unitsLog.once(d.stderr, err)
 	prev := d.systemReport()
 	var pacnew []syshealth.Pacnew
 	_, walk := trace.Start(ctx, "system", "pacnew-files")
-	if force || !w.started || w.pacmanRan() {
+	look := w.pacmanRan() || force || !w.started
+	if look {
 		pacnew = syshealth.FindPacnew(etcDir)
 	} else {
 		pacnew = syshealth.StillThere(prev.Pacnew)
 	}
 	walk.End(nil)
 	next := syshealth.Merge(prev, failed, answered, pacnew)
+	next.Broken = d.findBroken(ctx, prev.Broken, look)
 	w.mu.Lock()
+	next.Repairing = w.report.Repairing // it can have started meanwhile
 	w.report = next
 	w.mu.Unlock()
 
@@ -92,6 +99,9 @@ func (d *daemonRuntime) checkSystem(ctx context.Context, force bool) syshealth.R
 	}
 	w.started = true
 	d.announceProblems(units, newPacnew)
+	if !next.Repairing {
+		d.announceBroken(syshealth.NewlyBroken(prev, next))
+	}
 	if !reportsEqual(prev, next) {
 		d.publishEvent(protocol.TopicNotify, "system", next)
 	}
@@ -106,19 +116,22 @@ func freshOnly(units, failed []syshealth.Unit) []syshealth.Unit {
 
 func reportsEqual(a, b syshealth.Report) bool {
 	samePath := func(x, y syshealth.Pacnew) bool { return x.Path == y.Path }
-	return slices.Equal(a.Failed, b.Failed) && slices.EqualFunc(a.Pacnew, b.Pacnew, samePath) && slices.Equal(a.Unanswered, b.Unanswered)
+	return slices.Equal(a.Failed, b.Failed) && slices.EqualFunc(a.Pacnew, b.Pacnew, samePath) && slices.Equal(a.Unanswered, b.Unanswered) &&
+		slices.Equal(a.Broken, b.Broken) && a.Repairing == b.Repairing
 }
 
-// logOnce reports a systemd error once, not every minute.
-func (w *systemWatch) logOnce(stderr io.Writer, err error) {
+// errLog reports an error once, not every minute.
+type errLog struct{ last string }
+
+func (l *errLog) once(stderr io.Writer, err error) {
 	msg := ""
 	if err != nil {
 		msg = err.Error()
 	}
-	if msg != "" && msg != w.lastErr {
+	if msg != "" && msg != l.last {
 		_, _ = fmt.Fprintf(stderr, "kaikid: system check: %v\n", err)
 	}
-	w.lastErr = msg
+	l.last = msg
 }
 
 // pacmanRan reports whether pacman's log changed since the last look.
@@ -132,11 +145,14 @@ func (w *systemWatch) pacmanRan() bool {
 	return ran
 }
 
+// notifySystem sends kaikid's own notification. event is the sound it makes;
+// empty means its urgency's.
+func (d *daemonRuntime) notifySystem(icon, summary, body, event string, actions ...notify.Action) {
+	d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: icon, Summary: summary, Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1, SoundEvent: event, Actions: actions})
+}
+
 func (d *daemonRuntime) announceProblems(units []syshealth.Unit, pacnew []syshealth.Pacnew) {
-	// event is the sound the notification makes; empty means its urgency's.
-	system := func(icon, summary, body, event string) {
-		d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: icon, Summary: summary, Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1, SoundEvent: event})
-	}
+	system := func(icon, summary, body, event string) { d.notifySystem(icon, summary, body, event) }
 	if len(units) > unitFold {
 		names := make([]string, 0, len(units))
 		for _, u := range units {

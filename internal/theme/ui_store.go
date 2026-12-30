@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 // ErrInvalidUI reports a look value outside what KaikiDE accepts: a radius out
@@ -165,40 +167,15 @@ func (s *Service) saveUIStore(st uiOverrideStore) error {
 	if s.deps.UIFile == "" {
 		return nil
 	}
-	raw, err := json.MarshalIndent(st, "", "  ")
+	was, err := os.ReadFile(filepath.Clean(s.deps.UIFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read ui store: %w", err)
+	}
+	raw, err := jsonkeep.Marshal[uiOverrideStore](was, st)
 	if err != nil {
-		return fmt.Errorf("marshal ui store: %w", err)
+		return fmt.Errorf("ui store: %w", err)
 	}
-	return writeFileAtomic(s.deps.UIFile, append(raw, '\n'))
-}
-
-// lockUIStore holds the one lock every writer of ui.json takes for its
-// read-change-write: kaikid for the hub, and `kaiki theme ui`, a theme delete
-// or an import run without it. Each writes the whole file, so without the
-// lock the slower of two writers puts back the file it read and the other's
-// entry is lost. The lock is on the directory, as for notifications.json, so
-// no lock file is left beside the settings. An editor does not take it.
-func (s *Service) lockUIStore() (func(), error) {
-	dir := filepath.Dir(s.deps.UIFile)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create parent dir: %w", err)
-	}
-	f, err := os.Open(filepath.Clean(dir))
-	if err != nil {
-		return nil, err
-	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("lock %s: %w", dir, err)
-	}
-	// Closing the directory drops the lock.
-	return func() { _ = f.Close() }, nil
+	return writeFileAtomic(s.deps.UIFile, raw)
 }
 
 // loadUIOverride treats a store it cannot read as "no override": a theme must
@@ -278,7 +255,7 @@ func (s *Service) clearThemeUIOverride(themeID string) error {
 	if _, err := os.Stat(s.deps.UIFile); err != nil {
 		return nil
 	}
-	unlock, err := s.lockUIStore()
+	unlock, err := dirlock.Lock(s.deps.UIFile)
 	if err != nil {
 		return err
 	}

@@ -16,7 +16,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 // Sentinel errors for the animation and hyprimate builder domain.
@@ -51,6 +53,8 @@ const (
 	StyleSwarm        WindowStyle = "swarm"
 	StyleConstruction WindowStyle = "construction"
 	StyleBurn         WindowStyle = "burn"
+	// StyleGaze is Kaiki's own: four effect packages from the gaze directory instead of a built-in style.
+	StyleGaze WindowStyle = "gaze"
 )
 
 // Intensity controls animation physics strength and motion phases.
@@ -116,7 +120,7 @@ func DefaultConfig() Config {
 func ValidStyles() []WindowStyle {
 	return []WindowStyle{
 		StyleCloth, StyleLiquid, StylePaper, StyleBubble,
-		StyleSmoke, StyleSwarm, StyleConstruction, StyleBurn,
+		StyleSmoke, StyleSwarm, StyleConstruction, StyleBurn, StyleGaze,
 	}
 }
 
@@ -364,7 +368,9 @@ func (s *Service) LoadConfig() (Config, error) {
 	return cfg, nil
 }
 
-// SaveConfig validates and atomically persists anim.json.
+// SaveConfig validates and atomically persists anim.json. Keys of the file that
+// Config does not have stay. A caller that changes what it read holds the
+// directory (dirlock) from before the read.
 func (s *Service) SaveConfig(cfg Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -373,11 +379,15 @@ func (s *Service) SaveConfig(cfg Config) error {
 	if path == "" {
 		return fmt.Errorf("%w: config directory is not configured", ErrInvalidConfig)
 	}
-	raw, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal anim config: %w", err)
+	was, err := os.ReadFile(filepath.Clean(path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read anim config: %w", err)
 	}
-	return writeFileAtomic(path, append(raw, '\n'), 0o600)
+	raw, err := jsonkeep.Marshal[Config](was, cfg)
+	if err != nil {
+		return fmt.Errorf("anim config: %w", err)
+	}
+	return writeFileAtomic(path, raw, 0o600)
 }
 
 // ResetThemeOverride removes any custom override for themeID and applies DefaultConfig overlaid with themeDefault.
@@ -385,6 +395,11 @@ func (s *Service) ResetThemeOverride(themeID string, themeDefault ThemePreset) (
 	if err := themeDefault.Validate(); err != nil {
 		return Config{}, err
 	}
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return Config{}, err
+	}
+	defer unlock()
 	cur, err := s.LoadConfig()
 	if err != nil {
 		return Config{}, err
@@ -409,6 +424,11 @@ func (s *Service) RemoveThemeOverride(themeID string) error {
 	if themeID == "" || s.ConfigPath() == "" {
 		return nil
 	}
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	cur, err := s.LoadConfig()
 	if err != nil || len(cur.Themes) == 0 {
 		return err

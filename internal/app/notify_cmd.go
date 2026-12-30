@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
 
@@ -254,37 +254,13 @@ func setNotifyLayout(path, layout string) error {
 	return writeNotifySettings(path, settings)
 }
 
-// lockSettingsFile holds the one lock every writer of notifications.json
-// takes for its read-change-write: kaikid for the two hubs, and the commands
-// that write the file themselves (`layout`, `rule`, and `settings` without
-// kaikid). Without it the slower of two writers puts back the file it read
-// and the other's change is lost. The lock is on the directory, so no lock
-// file is left beside the settings. An editor does not take it. A call that
-// only reads (a dry run) passes write false and takes none.
+// lockSettingsFile is dirlock.Lock for a write. A call that only reads (a dry
+// run) passes write false and takes no lock.
 func lockSettingsFile(path string, write bool) (func(), error) {
 	if !write {
 		return func() {}, nil
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	f, err := os.Open(filepath.Clean(dir))
-	if err != nil {
-		return nil, err
-	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("lock %s: %w", dir, err)
-	}
-	// Closing the directory drops the lock.
-	return func() { _ = f.Close() }, nil
+	return dirlock.Lock(path)
 }
 
 // writeNotifySettings replaces the file atomically, so the shell watching it

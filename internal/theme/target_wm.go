@@ -24,8 +24,12 @@ func (hyprlandTarget) Apply(ctx context.Context, t ResolvedTheme, env targetEnv)
 		return err
 	}
 	if env.waylandLive && env.deps.Hypr != nil {
+		var reloadErr error
+		if env.syncHypr == nil || !env.syncHypr(ctx, t) {
+			reloadErr = env.deps.Hypr.Reload(ctx)
+		}
 		return errors.Join(
-			env.deps.Hypr.Reload(ctx),
+			reloadErr,
 			env.deps.Hypr.SetCursor(ctx, env.cursor, t.CursorSize),
 		)
 	}

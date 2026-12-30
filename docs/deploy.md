@@ -32,7 +32,7 @@ flowchart LR
    - **`kaiki deploy pack` is gone** (0.5): it wrote a pack without showing a plan or asking. It exits 2 and names `kaiki pack apply <path>`, which applies the same packs, a directory without `pack.json` included, after the question below.
    - **Consent:** like `deploy apply`, `kaiki pack apply` without `--yes` prints the dry-run plan and asks `[y/N]`, and outside a terminal it refuses with exit 2. A pack can replace `hypr/user.lua` or add a file to `hypr/user.d/`, which Hyprland runs, can bring an app's config, can install a plugin whose bar buttons run programs (each program is named in the plan), and can bring theme targets in `apps/targets.json`, each of which writes a file of its choice in your home directory and may run a command at every theme switch, so nothing from a pack is written unasked.
    - **Your files are kept:** before a pack replaces a file outside KaikiDE's own directories that KaikiDE did not write (say a `hypr/user.lua` you wrote), the file is copied to `<file>.kaiki-backup` (then `.1`, `.2`, …; the first copy is never overwritten), and the plan and the report list each copy (`Would keep` / `Kept your previous … as …`). This is the same guard theme targets use (`internal/platform/writeguard`, [`theme.md`](theme.md)) with the same ledger (`~/.local/state/kaiki/written.json`), so re-applying a pack over its own output makes no new copy. It comes on top of the snapshot: `kaiki deploy rollback` restores the file and leaves the copy in place.
-   - **Switched built-in targets are named:** the pack's `targets.json` replaces yours, so the plan compares its `builtin` switches with your present ones, a switch the pack leaves out included: `Would switch on the built-in theme target "obsidian"` / `which writes .obsidian/snippets/kaiki.css and edits .obsidian/appearance.json in every Obsidian vault, at every theme switch` (`builtin_targets` in `--json`). For the three opt-in targets it says what they write to.
+   - **Switched built-in targets are named:** the pack's `targets.json` replaces yours, so the plan compares its `builtin` switches with your present ones, a switch the pack leaves out included: `Would switch on the built-in theme target "obsidian"` / `which writes .obsidian/snippets/kaiki.css and edits .obsidian/appearance.json in every Obsidian vault, at every theme switch` (`builtin_targets` in `--json`). For the opt-in targets it says what they write to.
    - **Theme targets are spelled out:** for each target in the pack's `targets.json` the plan prints the file it writes, with `~` expanded, and the command it runs, quoted like a plugin's: `Would add theme target "foot", writing "/home/you/.config/foot/theme.ini"` / `and running: pkill -USR1 foot` (`targets` in `--json`). They are not limited to the directories the `config` module may write, so read them. A `targets.json` that does not parse makes the pack invalid, because the plan could not show what is in it. `internal/targets` reads the file for the plan and for the theme switch alike.
    - **File names are printed, so they are checked:** a control character (an ANSI escape, a carriage return, a newline) in the name of any file or folder of a pack, in every module and in an archive, makes the whole pack invalid before a plan is printed. A name must not be able to hide a line of the plan you agree to.
    - **What the plan calls each file:** `[replace]` for a file that holds something else and will be overwritten, whatever the strategy of its module, and for every file of a `replace` module; `[additive]` for one that adds to what you have. An `additive` module keeps your files the pack has no counterpart for, but a theme, wallpaper or font of the same name is overwritten, and the plan says so. The snapshot taken before the apply holds the old file, and `kaiki deploy rollback` brings it back.
@@ -79,12 +79,33 @@ The default Hyprland config sets no `hl.env("EDITOR", …)`, and a config pack c
 
 1. It refuses when the checkout has uncommitted changes or local commits, or is not on a branch that tracks a remote.
 2. It fetches, lists the new commits and asks (`--yes` skips the question); `--check` only reports (exit 10 when there is an update or an unfinished one) and `--dry-run` shows the plan.
-3. It merges `--ff-only`, then runs the pulled `install.sh` with the install-time choices kept: `--skip-shell --skip-autostart --skip-login --skip-hyprimate --skip-wine`. Deploy still writes starter configs only where they are missing.
+3. It merges `--ff-only`, then runs the pulled `install.sh` with the install-time choices kept: `--skip-shell --skip-autostart --skip-login --skip-hyprimate --skip-wine`, and `--skip-theme-repos` if the last `install.sh` had it (it leaves the mark `~/.local/state/kaiki/skip-theme-repos`; an install without the flag removes it). Deploy still writes starter configs only where they are missing.
 4. It regenerates the active theme (`kaiki theme switch`) and prints any `Kept your previous …` lines, then the old and new version.
 
 A run that stops after the pull (a failed build, no network, a declined question) is picked up by the next one: `update.sh` installs again when the `kaiki-de` package is older than the checkout, or when the mark it leaves in the git directory until `install.sh` succeeds (`kaiki-update-pending`) is still there. Without the package (a `make install` copy) only the mark counts.
 
 The script runs as one function called on its last line, because the pull may rewrite the script while bash is reading it. It warns when another `kaiki` (a `make install` copy in `~/.local/bin`) comes before `/usr/bin/kaiki` in `PATH`.
+
+## Repair
+
+`scripts/repair.sh` finds and repairs what a system update breaks. It reports every check, asks, repairs, and checks again; `--check` only reports (exit 10 when something is broken) and `--dry-run` shows the plan. It is a script, not a `kaiki` command, because it must work when the rest does not, and because it installs a package.
+
+| Check | What is wrong | Repair |
+|---|---|---|
+| `quickshell` | It was built against another Qt than the installed one (`qs --private-check-compat`), or a library it needs is gone | Rebuild and install it, restart `kaiki-shell` |
+| `services` | `kaikid` or `kaiki-shell` is enabled but down in a graphical session | Reset and restart it |
+| `hyprimate` | It was built once, and no longer fits the installed Hyprland. This is seen right after the update, before the next login would show it | `kaiki anim rebuild-hyprimate` |
+
+How Quickshell is rebuilt:
+
+- **The same version from the Arch recipe,** as release `1.1` after `1`, so pacman replaces it as soon as Arch ships its own rebuild. A package from the AUR is rebuilt with `paru` or `yay`.
+- **Never a partial upgrade.** When the repositories already have a newer package, the script says so and leaves `sudo pacman -Syu` to you.
+- **The source is always verified** against the checksum in the recipe. The site that makes the archive changed its format once, so when the download does not match, the script makes the archive from the git tag, and `makepkg` checks that one against the same sum.
+- **It is built in `/var/tmp`** with as many jobs as fit in the free memory; `/tmp` is memory on Arch.
+
+kaikid runs the same check after every update and offers a **Repair** button: [`notifications.md`](notifications.md#the-repair-button). For it `--list` prints the faults tab-separated, and without a terminal the password is asked for with `pkexec` instead of `sudo`. The build tools a rebuild needs stay installed, marked as dependencies, so the next one asks only once.
+
+A new repair is three functions, `check_<name>`, `plan_<name>` and `fix_<name>`, and its name in `REPAIRS`.
 
 ## Uninstall and what stays behind
 
@@ -121,18 +142,20 @@ Do this before you delete `~/.local/share/kaiki`: the snapshots are in it. If yo
 ## Commands
 
 ```sh
-./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-login|--skip-login] [--with-hyprimate|--skip-hyprimate] [--with-wine|--skip-wine] [--skip-theme-repos] [--theme-repo=URL] [--skip-aur] [--only-packages|--skip-user-packages] [pkg_user.lst]
+./scripts/install.sh [--yes] [--dry-run] [--profile=base] [--with-shell|--skip-shell] [--with-autostart|--skip-autostart] [--with-login|--skip-login] [--with-hyprimate|--skip-hyprimate] [--with-wine|--skip-wine] [--skip-theme-repos] [--theme-repo=URL] [--skip-pkg] [--skip-aur] [--only-packages|--skip-user-packages] [pkg_user.lst]
 ./scripts/update.sh [--check] [--dry-run] [--yes] [--rebuild]
+./scripts/repair.sh [--check] [--dry-run] [--list] [--yes] [quickshell|services|hyprimate...]
 kaiki deploy [--json] status
 kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]
 kaiki pack [--json] export [--only=themes,wm,apps,packages,plugins] [--name=NAME] [--desc=DESC] <dir|out.tar.gz>
 kaiki pack [--json] remove|enable|disable [--dry-run] [--yes] <name>
 kaiki pack [--json] apply [--dry-run] [--yes] [--only=themes,wm,apps,packages,config,plugins] [--pack=NAME] [--replace-config=DIR[,DIR]] [--replace-edited=all|FILE[,FILE]] [--take-over] <dir|archive.tar.gz|git-url>
-kaiki plugin [--json] list | enable|disable [--dry-run] <name> | run <name> <button>
+kaiki plugin [--json] list | settings <name>
+kaiki plugin enable|disable [--dry-run] <name>   # and set, reset, run, stream: see plugins.md
 kaiki pack [--json] list [<dir|archive.tar.gz|git-url>]   # without a source: the installed packs
 kaiki deploy [--json] rollback [--snapshot=id | --all [--yes]] [--dry-run]
 ./tests/docker/arch-clean/run.sh
-KAIKI_DOCKER_HYPRIMATE=1 ./tests/docker/arch-clean/run.sh   # also builds hyprimate (slow; not run in CI)
+KAIKI_DOCKER_HYPRIMATE=1 ./tests/docker/arch-clean/run.sh   # also builds hyprimate (slow; CI runs it once a week, not per pull request)
 KAIKI_DOCKER_WINE=1 ./tests/docker/arch-clean/run.sh        # also installs Wine (large; not run in CI)
 ```
 
@@ -337,7 +360,7 @@ A pack cannot do everything itself: a Neovim config gets its colors only after a
 `plugins/<name>/plugin.json` installs a plugin: buttons on the bar, each running a program when clicked, without replacing your `waybar/config.jsonc`. The manifest, the bar file and the commands are in [`plugins.md`](plugins.md); what the pack side guarantees:
 
 - **The plan shows every command**, quoted so one argument cannot pass for two: `Would install plugin jp-ocr "Japanese OCR" …` / `adds bar button ocr "OCR a region" [󰊄], running: kaiki-ocr --region`. That plan is what the `[y/N]` question is about.
-- **Strict contents.** Under `plugins/`, only real folders with plugin names (`^[a-z0-9][a-z0-9-]*$`), each holding `plugin.json` and nothing else; no symlink anywhere; at most 16 plugins. One plugin that does not validate makes the whole pack invalid.
+- **Strict contents.** Under `plugins/`, only real folders with plugin names (`^[a-z0-9][a-z0-9-]*$`), each holding `plugin.json` and, for a plugin with a panel, the `.qml` and `.js` files of its window ([`plugins.md`](plugins.md)); no symlink anywhere; at most 16 plugins. One plugin that does not validate makes the whole pack invalid.
 - **Installed switched on; your switch is kept.** A plugin you disabled (`kaiki plugin disable`) stays disabled when the pack is applied again.
 - **Never through a symlink** on your side, as for `config/`.
 - **`kaiki deploy rollback`** removes the plugin and its buttons: the snapshot holds the manifest and the generated bar file.

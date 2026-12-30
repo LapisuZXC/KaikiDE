@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
@@ -26,9 +27,16 @@ var Version = "0.0.0-dev"
 type execRunner struct{}
 
 func (execRunner) Run(ctx context.Context, name string, args ...string) (string, string, error) {
+	return runProgram(ctx, 0, name, args...)
+}
+
+// runProgram waits for the program and its output; with a grace, for the output
+// no longer than that once the program ended or ctx is done.
+func runProgram(ctx context.Context, grace time.Duration, name string, args ...string) (string, string, error) {
 	ctx, op := trace.Start(ctx, "exec", filepath.Base(name))
 	//nolint:gosec // G204: adapter invokes fixed system binaries without a shell (args passed as slice).
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = grace
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf
@@ -85,8 +93,11 @@ func cliCommands(in Input) []cliCommand {
 	login := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runLogin(ctx, args, in, stdout, stderr)
 	}
+	theme := func(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+		return runTheme(ctx, args, in, stdout, stderr)
+	}
 	return []cliCommand{
-		{"theme", "Switch, list, import and export themes; wallpapers and fonts", runTheme},
+		{"theme", "Switch, list, import and export themes; wallpapers and fonts", theme},
 		{"anim", "Window animations: hyprimate physics or native fallback", runAnim},
 		{"ui", "Open a panel: theme, settings, calendar, clipboard, keybinds, lang, apps", runUI},
 		{"menu", "Power, Wi-Fi, clipboard and keybind menus in a launcher", runMenu},
@@ -127,9 +138,12 @@ func printRootUsage(w io.Writer) {
 func dispatchCLICommand(ctx context.Context, cmd string, args []string, in Input, stdout, stderr io.Writer) int {
 	for _, c := range cliCommands(in) {
 		if c.name == cmd && c.run != nil {
-			if part, ok := feature.ByCommand(cmd); ok && !asksForHelp(args) && partOff(part, stderr) {
+			if part, ok := feature.ByCommand(cmd); ok && !asksForHelp(args) && !wantsHelp(args) && partOff(part, stderr) {
 				refusePartOff(cmd, part, stderr)
 				return exitPartOff
+			}
+			if answerLeafHelp(ctx, cmd, args, c.run, stdout) {
+				return 0
 			}
 			return c.run(ctx, args, stdout, stderr)
 		}

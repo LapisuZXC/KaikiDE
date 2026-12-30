@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/origin"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 var errPluginLoadFailed = errors.New("hyprimate plugin load failed")
@@ -83,6 +84,9 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 		return ApplyReport{}, err
 	}
 	res := s.ResolveEngine(ctx, cfg)
+	if !opts.DryRun {
+		res = s.withGaze(cfg, res)
+	}
 	luaSrc := RenderAnimationsLua(cfg, res)
 	outPath := s.OutputLuaPath()
 
@@ -118,28 +122,46 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	return rep, nil
 }
 
+// planApply is the report of a dry run that would put cfg in force.
+func (s *Service) planApply(ctx context.Context, cfg Config) ApplyReport {
+	return ApplyReport{
+		Config:        cfg,
+		Resolution:    s.ResolveEngine(ctx, cfg),
+		OutputLuaPath: s.OutputLuaPath(),
+		DryRun:        true,
+	}
+}
+
 // ApplyThemePreset resolves the preset for themeID (saved user override first, otherwise themeDefault), saves it, and applies it to Hyprland.
 func (s *Service) ApplyThemePreset(ctx context.Context, themeID string, themeDefault ThemePreset, opts ApplyOptions) (ApplyReport, error) {
 	if err := themeDefault.Validate(); err != nil {
 		return ApplyReport{}, err
 	}
-	cfg, err := s.LoadConfig()
-	if err != nil {
-		return ApplyReport{}, err
-	}
-	next := cfg.lookOf(themeID, themeDefault)
 	if opts.DryRun {
-		return ApplyReport{
-			Config:        next,
-			Resolution:    s.ResolveEngine(ctx, next),
-			OutputLuaPath: s.OutputLuaPath(),
-			DryRun:        true,
-		}, nil
+		cfg, err := s.LoadConfig()
+		if err != nil {
+			return ApplyReport{}, err
+		}
+		return s.planApply(ctx, cfg.lookOf(themeID, themeDefault)), nil
 	}
-	if err := s.SaveConfig(next); err != nil {
+	if err := s.saveThemeLook(themeID, themeDefault); err != nil {
 		return ApplyReport{}, err
 	}
 	return s.Apply(ctx, opts)
+}
+
+// saveThemeLook puts the theme's look in force in anim.json.
+func (s *Service) saveThemeLook(themeID string, themeDefault ThemePreset) error {
+	unlock, err := dirlock.Lock(s.ConfigPath())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		return err
+	}
+	return s.SaveConfig(cfg.lookOf(themeID, themeDefault))
 }
 
 func (s *Service) fallbackToNativeOnLoadError(ctx context.Context, cfg Config, outPath string, rep ApplyReport, quiet bool, loadErr error) (ApplyReport, error) {
@@ -203,7 +225,9 @@ func (s *Service) loadHyprimateLive(ctx context.Context, soPath string) (string,
 	if err := s.deps.Hypr.Reload(ctx); err != nil {
 		return "", fmt.Errorf("pre-load reload hyprland: %w", err)
 	}
-	if err := s.deps.Hypr.PluginLoad(ctx, soPath); err != nil {
+	// At login animations.lua loads the plugin too. When it wins, Hyprland refuses
+	// this second load, but the plugin is there and only needs its settings.
+	if err := s.deps.Hypr.PluginLoad(ctx, soPath); err != nil && !s.isHyprimateLoaded(ctx) {
 		return "", fmt.Errorf("%w: %w", errPluginLoadFailed, err)
 	}
 	if err := s.deps.Hypr.Reload(ctx); err != nil {

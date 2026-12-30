@@ -7,11 +7,11 @@ import Quickshell.Services.SystemTray
 // hang as ema, wooden votive plaques, on a sacred rope; the workspaces stand
 // below as torii gates holding their windows. The paranormal layout, the
 // pair of the notification talismans.
-Item {
+FocusWalk {
     id: shelf
 
     required property var hub
-    required property var kaiki
+    board: true
 
     readonly property color wood: Qt.tint(Qt.darker(kaiki.warn, 2.6), Qt.rgba(kaiki.bg2.r, kaiki.bg2.g, kaiki.bg2.b, 0.35))
     readonly property color rope: Qt.tint(kaiki.warn, Qt.rgba(kaiki.muted.r, kaiki.muted.g, kaiki.muted.b, 0.45))
@@ -19,11 +19,19 @@ Item {
     // The menu open for a plaque, and where.
     property var menuItem: null
     property point menuAt: Qt.point(0, 0)
+    // The plaque it hangs from, which gets the keyboard back.
+    property Item menuFrom: null
+
+    // The name on a plaque reads on the wood of every theme.
+    readonly property color woodInk: kaiki.readable(Qt.tint(kaiki.fg0, Qt.rgba(kaiki.warn.r, kaiki.warn.g, kaiki.warn.b, 0.2)), ["#ffffff", "#000000"], [wood, Qt.lighter(wood, 1.25)])
+    // The streamers are white paper, also where the text is dark.
+    readonly property color paper: kaiki.themeVariant === "light" ? kaiki.accent1Fg : Qt.tint(kaiki.fg0, Qt.rgba(kaiki.warn.r, kaiki.warn.g, kaiki.warn.b, 0.15))
 
     function openMenu(item, plaque) {
         if (!item.hasMenu) return;
         const p = plaque.mapToItem(shelf, 0, plaque.height + 4);
         menuAt = p;
+        menuFrom = plaque;
         menuItem = item;
     }
 
@@ -32,6 +40,7 @@ Item {
         if (menuItem !== null) menuItem = null;
         else event.accepted = false;
     }
+    Keys.onPressed: event => { if (menuItem === null && walkKey(event)) event.accepted = true; }
     focus: true
 
     // A menu whose app quit goes with it.
@@ -63,12 +72,19 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: shelf.hub.trayItems.length + " in the background · " + shelf.hub.snapshot.count + " windows"
-                    color: shelf.kaiki.muted
+                    color: shelf.kaiki.noteColor
                     font.family: shelf.kaiki.fontUI
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     elide: Text.ElideRight
                 }
-                NotificationLink { kaiki: shelf.kaiki; text: "✕"; color: shelf.kaiki.muted; font.pixelSize: 13; onClicked: shelf.hub.setShown(false) }
+                SettingButton {
+                    kaiki: shelf.kaiki
+                    implicitHeight: 26
+                    padding: 8
+                    label: "✕"
+                    danger: true
+                    onClicked: shelf.hub.setShown(false)
+                }
             }
 
             Section { kanji: "裏"; label: "in the background" }
@@ -105,7 +121,7 @@ Item {
                     visible: shelf.hub.trayItems.length === 0
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 28 }
                     text: "Nothing runs in the background."
-                    color: shelf.kaiki.muted
+                    color: shelf.kaiki.noteColor
                     font.family: shelf.kaiki.fontUI
                     font.pixelSize: 11
                 }
@@ -117,7 +133,7 @@ Item {
                 visible: shelf.hub.windowsUnavailable
                 Layout.fillWidth: true
                 text: "Windows need Hyprland and kaikid."
-                color: shelf.kaiki.muted
+                color: shelf.kaiki.noteColor
                 font.family: shelf.kaiki.fontUI
                 font.pixelSize: 11
             }
@@ -137,11 +153,11 @@ Item {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
-                text: "Click a plaque to open the app, right click for its menu. Click a gate to go there, a window to focus it, middle click to close it."
+                text: "Click or Enter opens a plaque, goes to a gate or to a window. Right click or M is a plaque's menu, middle click or Delete closes a window. Arrows move, Esc closes."
                 wrapMode: Text.WordWrap
-                color: shelf.kaiki.muted
+                color: shelf.kaiki.noteColor
                 font.family: shelf.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
             }
         }
     }
@@ -155,6 +171,11 @@ Item {
     AppsMenu {
         id: menu
         visible: shelf.menuItem !== null
+        // Only what shows can take the keyboard, so not from menuItem itself.
+        onVisibleChanged: {
+            if (visible) forceActiveFocus();
+            else if (shelf.menuFrom) shelf.menuFrom.forceActiveFocus();
+        }
         // Kept inside the hub: below the plaque when it fits, else lifted. A
         // binding, since the entries arrive over D-Bus after it opens.
         x: Math.max(0, Math.min(shelf.menuAt.x, shelf.width - width))
@@ -172,23 +193,29 @@ Item {
         Layout.topMargin: 8
         spacing: 8
         Text { text: parent.kanji; color: shelf.kaiki.accent2; font.family: shelf.kaiki.fontCJK; font.pixelSize: 15 }
-        Text { textFormat: Text.PlainText; text: parent.label.toUpperCase(); color: shelf.kaiki.muted; font.family: shelf.kaiki.fontUI; font.pixelSize: 10; font.letterSpacing: 1 }
+        Text { textFormat: Text.PlainText; text: parent.label.toUpperCase(); color: shelf.kaiki.noteColor; font.family: shelf.kaiki.fontUI; font.pixelSize: 11; font.letterSpacing: 1 }
         Rectangle { Layout.fillWidth: true; height: 1; color: shelf.kaiki.borderIn }
     }
 
     component Shide: Canvas {
+        readonly property color paper: shelf.paper
+        onPaperChanged: requestPaint()
         width: 12; height: 24
         opacity: 0.85
         onPaint: {
             const c = getContext("2d");
             c.reset();
-            c.fillStyle = Qt.tint(shelf.kaiki.fg0, Qt.rgba(shelf.kaiki.warn.r, shelf.kaiki.warn.g, shelf.kaiki.warn.b, 0.15));
+            c.fillStyle = shelf.paper;
             c.beginPath();
             c.moveTo(0, 0); c.lineTo(12, 0); c.lineTo(12, 7); c.lineTo(5, 7); c.lineTo(5, 14);
             c.lineTo(12, 14); c.lineTo(12, 24); c.lineTo(0, 24); c.lineTo(0, 17); c.lineTo(7, 17);
             c.lineTo(7, 10); c.lineTo(0, 10);
             c.closePath();
             c.fill();
+            // White on a light board needs an edge.
+            if (shelf.kaiki.themeVariant !== "light") return;
+            c.strokeStyle = shelf.rope;
+            c.stroke();
         }
     }
 
@@ -197,10 +224,19 @@ Item {
         id: ema
         property var item
         property real tilt: 0
+        readonly property bool settingFocusable: true
+        readonly property bool lit: hover.hovered || activeFocus
+        Keys.onPressed: event => {
+            const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
+            if (event.key === Qt.Key_Menu || shelf.kaiki.shortcutKey(event) === Qt.Key_M || (enter && (event.modifiers & Qt.ShiftModifier))) shelf.openMenu(item, ema);
+            else if (!enter) return;
+            else if (!event.isAutoRepeat && !shelf.hub.activate(item)) shelf.openMenu(item, ema);
+            event.accepted = true;
+        }
         width: 66
         height: 92
         transformOrigin: Item.Top
-        rotation: hover.hovered ? 0 : tilt
+        rotation: lit ? 0 : tilt
         Behavior on rotation { NumberAnimation { duration: shelf.kaiki.ms(220); easing.type: Easing.OutBack } }
 
         Rectangle { x: ema.width / 2; y: 0; width: 1; height: 12; color: shelf.rope }
@@ -210,7 +246,7 @@ Item {
             y: 8
             width: ema.width
             height: 80
-            readonly property color fill: hover.hovered ? Qt.lighter(shelf.wood, 1.25) : shelf.wood
+            readonly property color fill: ema.lit ? Qt.lighter(shelf.wood, 1.25) : shelf.wood
             onFillChanged: requestPaint()
             onPaint: {
                 const c = getContext("2d");
@@ -240,11 +276,21 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
                 text: shelf.hub.itemName(ema.item)
-                color: Qt.tint(shelf.kaiki.fg0, Qt.rgba(shelf.kaiki.warn.r, shelf.kaiki.warn.g, shelf.kaiki.warn.b, 0.2))
+                color: shelf.woodInk
                 font.family: shelf.kaiki.fontUI
-                font.pixelSize: 9
+                font.pixelSize: 11
                 elide: Text.ElideRight
             }
+        }
+        Rectangle {
+            visible: ema.activeFocus
+            y: 20
+            width: ema.width
+            height: 68
+            radius: shelf.kaiki.corner(5)
+            color: "transparent"
+            border.width: 2
+            border.color: shelf.kaiki.accent1
         }
         // The app asks for attention.
         Rectangle {
@@ -275,8 +321,10 @@ Item {
         readonly property bool here: ws.id === shelf.hub.snapshot.active
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        implicitHeight: 90
-        radius: 9
+        // As high as its windows need, and its neighbours with it.
+        Layout.fillHeight: true
+        implicitHeight: Math.max(90, 30 + icons.implicitHeight + 26)
+        radius: shelf.kaiki.corner(9)
         color: here ? Qt.tint(shelf.kaiki.bg1, Qt.rgba(shelf.kaiki.accent2.r, shelf.kaiki.accent2.g, shelf.kaiki.accent2.b, 0.08)) : shelf.kaiki.bg1
         border.width: 1
         border.color: here ? shelf.kaiki.accent2 : (gateArea.containsMouse && ws.id > 0 ? shelf.kaiki.accent1 : shelf.kaiki.borderIn)
@@ -289,9 +337,27 @@ Item {
             anchors { right: parent.right; top: parent.top; rightMargin: 7; topMargin: 14 }
             textFormat: Text.PlainText
             text: gate.ws.id > 0 ? gate.ws.id : gate.ws.name
-            color: shelf.kaiki.muted
+            color: shelf.kaiki.noteColor
             font.family: shelf.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
+        }
+
+        // The focus stop of the gate itself is its lintel: the windows under it
+        // are stops of their own.
+        Item {
+            id: lintel
+            readonly property bool settingFocusable: gate.ws.id > 0
+            width: parent.width
+            height: 28
+            Keys.onPressed: event => {
+                if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space) return;
+                shelf.hub.switchTo(gate.ws.id);
+                event.accepted = true;
+            }
+        }
+        SettingFocusRing {
+            kaiki: shelf.kaiki
+            visible: lintel.activeFocus
         }
 
         // Under the window icons, which take their own clicks.
@@ -304,17 +370,38 @@ Item {
         }
 
         Flow {
+            id: icons
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 30; leftMargin: 6; rightMargin: 6 }
             spacing: 4
             Repeater {
                 model: gate.ws.windows
                 AppIcon {
+                    id: windowIcon
                     required property var modelData
+                    readonly property bool settingFocusable: true
+                    readonly property bool dismissable: true
+                    Keys.onPressed: event => {
+                        if (event.isAutoRepeat) return;
+                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) shelf.hub.focusWindow(modelData.address);
+                        else if (event.key === Qt.Key_Delete) shelf.hub.closeWindow(modelData.address);
+                        else return;
+                        event.accepted = true;
+                    }
                     kaiki: shelf.kaiki
                     source: shelf.hub.windowIcon(modelData.class)
                     label: modelData.class
                     size: 24
-                    opacity: winArea.containsMouse ? 1 : 0.85
+                    opacity: winArea.containsMouse || activeFocus ? 1 : 0.85
+                    Rectangle {
+                        visible: windowIcon.activeFocus
+                        anchors.fill: parent
+                        anchors.margins: -2
+                        z: 1
+                        radius: shelf.kaiki.corner(6)
+                        color: "transparent"
+                        border.width: 2
+                        border.color: shelf.kaiki.accent1
+                    }
                     MouseArea {
                         id: winArea
                         anchors.fill: parent
@@ -322,8 +409,8 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         cursorShape: Qt.PointingHandCursor
                         onClicked: mouse => {
-                            if (mouse.button === Qt.MiddleButton) shelf.hub.closeWindow(parent.modelData.address);
-                            else shelf.hub.focusWindow(parent.modelData.address);
+                            if (mouse.button === Qt.MiddleButton) shelf.hub.closeWindow(windowIcon.modelData.address);
+                            else shelf.hub.focusWindow(windowIcon.modelData.address);
                         }
                     }
                 }
@@ -343,9 +430,9 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             textFormat: Text.PlainText
             text: shelf.hub.workspaceTitle(gate.ws)
-            color: shelf.kaiki.muted
+            color: shelf.kaiki.noteColor
             font.family: shelf.kaiki.fontUI
-            font.pixelSize: 9
+            font.pixelSize: 11
             elide: Text.ElideRight
         }
     }

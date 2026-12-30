@@ -151,6 +151,7 @@ func settingsFiles() []File {
 		{ID: "notifications.json", Label: "Notifications", Purpose: "Notification layout, history, popups and per-app rules", Section: "notifications"},
 		{ID: "sounds.json", Label: "Event sounds", Purpose: "Event sounds: master switch, sound theme, volume, per-event switches", Section: "sounds"},
 		{ID: "calendar.json", Label: "Calendar notes", Purpose: "Where calendar notes live: the local folder or an Obsidian vault", Section: "calendar"},
+		{ID: "lang.json", Label: "Language order", Purpose: "The order in which the language key goes through your languages (kaiki lang order)"},
 		{ID: "features.json", Label: "Built-in parts", Purpose: "The built-in parts of KaikiDE that are switched off (kaiki feature)"},
 		{ID: "local.json", Label: "This machine only", Purpose: "Settings of this machine only; config packs never carry it"},
 		{ID: "targets.json", Label: "Themed apps", Purpose: "Which apps a theme switch writes to, and your own targets"},

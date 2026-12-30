@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The hub's System tab: failed systemd units (system and user) and .pacnew
-// files an update left in /etc. kaikid looks every minute (/etc again once
+// The hub's System tab: parts of KaikiDE an update broke, failed systemd units
+// (system and user) and .pacnew files an update left in /etc. kaikid looks every minute (/etc again once
 // pacman has run); a click opens the unit's journal or the diff in a terminal.
 Flickable {
     id: sys
@@ -10,6 +10,9 @@ Flickable {
     required property var center
     required property var kaiki
 
+    // A kaikid from before the repairs does not send broken.
+    readonly property var broken: sys.center.system.broken || []
+    readonly property bool repairing: sys.center.system.repairing || false
     readonly property var failed: sys.center.system.failed
     readonly property var pacnew: sys.center.system.pacnew
     readonly property var unanswered: sys.center.system.unanswered || []
@@ -19,18 +22,17 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
 
     // One clickable row: a title, a detail line and what a click does.
-    component ProblemRow: Rectangle {
+    component ProblemRow: PanelRow {
         id: prow
         property string title: ""
         property string detail: ""
         property string hint: ""
-        signal clicked()
+        // Sentences wrap; names and paths are cut in the middle.
+        property bool wrap: false
+        kaiki: sys.kaiki
+        settingFocusable: true
         width: col.width
         implicitHeight: prowCol.implicitHeight + 14
-        radius: Math.max(3, sys.kaiki.uiRadius * 0.5)
-        color: area.containsMouse ? sys.kaiki.bg2 : sys.kaiki.bg1
-        border.width: 1
-        border.color: sys.kaiki.borderIn
         RowLayout {
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
             spacing: 8
@@ -44,17 +46,19 @@ Flickable {
                     color: sys.kaiki.fg0
                     font.family: sys.kaiki.fontUI
                     font.pixelSize: 12
-                    elide: Text.ElideMiddle
+                    elide: prow.wrap ? Text.ElideNone : Text.ElideMiddle
+                    wrapMode: prow.wrap ? Text.Wrap : Text.NoWrap
                     Layout.fillWidth: true
                 }
                 Text {
                     visible: prow.detail !== ""
                     textFormat: Text.PlainText
                     text: prow.detail
-                    color: sys.kaiki.muted
+                    color: sys.kaiki.noteColor
                     font.family: sys.kaiki.fontUI
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
+                    font.pixelSize: 11
+                    elide: prow.wrap ? Text.ElideNone : Text.ElideRight
+                    wrapMode: prow.wrap ? Text.Wrap : Text.NoWrap
                     Layout.fillWidth: true
                 }
             }
@@ -63,15 +67,8 @@ Flickable {
                 text: prow.hint
                 color: sys.kaiki.accent1
                 font.family: sys.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
             }
-        }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: prow.clicked()
         }
     }
 
@@ -93,9 +90,9 @@ Flickable {
             spacing: 12
             Text {
                 text: "Checked every minute; .pacnew after pacman runs."
-                color: sys.kaiki.muted
+                color: sys.kaiki.noteColor
                 font.family: sys.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -103,6 +100,24 @@ Flickable {
                 kaiki: sys.kaiki
                 text: "check now"
                 onClicked: sys.center.refreshSystem()
+            }
+        }
+
+        Heading {
+            visible: sys.broken.length > 0
+            text: "Broken by an update · " + sys.broken.length
+        }
+        Repeater {
+            model: sys.broken
+            ProblemRow {
+                required property var modelData
+                wrap: true
+                title: modelData.problem
+                detail: modelData.plan
+                hint: modelData.manual ? "" : sys.repairing ? "repairing…" : "repair"
+                enabled: !modelData.manual && !sys.repairing
+                settingFocusable: enabled
+                onClicked: sys.center.repair()
             }
         }
 
@@ -115,7 +130,7 @@ Flickable {
             text: "Could not ask systemd (" + sys.unanswered.join(", ") + "): failed units there may be missing."
             color: sys.kaiki.warn
             font.family: sys.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
         }
 
         Heading {
@@ -141,9 +156,9 @@ Flickable {
             visible: sys.pacnew.length > 0
             width: col.width
             text: "An update left a new version beside a config you changed. Merge it with sudo pacdiff."
-            color: sys.kaiki.muted
+            color: sys.kaiki.noteColor
             font.family: sys.kaiki.fontUI
-            font.pixelSize: 10
+            font.pixelSize: 11
             wrapMode: Text.Wrap
         }
         Repeater {
@@ -158,7 +173,7 @@ Flickable {
         }
 
         Column {
-            visible: sys.failed.length === 0 && sys.pacnew.length === 0 && sys.unanswered.length === 0
+            visible: sys.broken.length === 0 && sys.failed.length === 0 && sys.pacnew.length === 0 && sys.unanswered.length === 0
             width: col.width
             topPadding: 60
             spacing: 6
@@ -172,7 +187,7 @@ Flickable {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "All quiet: no failed units, no .pacnew files."
-                color: sys.kaiki.muted
+                color: sys.kaiki.noteColor
                 font.family: sys.kaiki.fontUI
                 font.pixelSize: 11
             }

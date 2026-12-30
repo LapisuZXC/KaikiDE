@@ -1,33 +1,40 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 
 ColumnLayout {
     id: panel
-    property var kaiki: null
-    property var shellRoot: null
+    required property var kaiki
+    required property var shellRoot
     property var allItems: []
     property var filteredItems: []
     property int selectedIdx: 0
+    // The history was read once: an empty list then means there is none.
+    property bool loaded: false
     // Small pictures by the entry they show; "" for one that is on its way or
     // that kaikid cannot draw. The list asks only for the rows it creates.
     property var thumbs: ({})
+    // Wipe was clicked once and waits for the second click.
+    property bool confirmWipe: false
 
     spacing: 10
 
     function loadClip() {
-        if (!kaiki) return;
         kaiki.call("v1/clip.list", null, function(res, err) {
-            // What is on screen stays until kaikid is back.
-            if (err && !kaiki.connected) return;
+            if (err) {
+                // What is on screen stays until kaikid is back.
+                if (kaiki.connected) status.say("The history cannot be read: " + err.message, true);
+                return;
+            }
             allItems = res || [];
-            applyFilter();
+            loaded = true;
+            // The rows are the same list read again: the keyboard stays put.
+            applyFilter(selectedIdx);
         });
     }
 
     function loadThumb(entry) {
         const line = entry.raw_line;
-        if (!kaiki || thumbs[line] !== undefined) return;
+        if (thumbs[line] !== undefined) return;
         thumbs[line] = "";
         kaiki.call("v1/clip.thumb", { raw_line: line }, function(res, err) {
             // The panel may be closed before its last pictures arrive.
@@ -46,40 +53,70 @@ ColumnLayout {
         return (entry.dims || "").replace("x", "×") + " · " + (entry.format || "").toUpperCase() + " · " + (entry.size || "");
     }
 
-    function applyFilter() {
-        var q = searchField.text.trim().toLowerCase();
-        if (!q) {
-            filteredItems = allItems;
-            selectedIdx = 0;
-            return;
-        }
-        var out = [];
-        for (var i = 0; i < allItems.length; i++) {
-            var it = allItems[i];
-            if ((it.preview || "").toLowerCase().indexOf(q) >= 0) out.push(it);
-        }
-        filteredItems = out;
-        selectedIdx = 0;
+    // Shows what the field asks for, with the selection on `index` or on the
+    // last row before it.
+    function applyFilter(index) {
+        const q = searchField.text.trim().toLowerCase();
+        filteredItems = q === "" ? allItems : allItems.filter(function(it) {
+            return (it.preview || "").toLowerCase().indexOf(q) >= 0;
+        });
+        select(Math.max(0, Math.min(index, filteredItems.length - 1)));
+    }
+
+    function select(index) {
+        selectedIdx = index;
+        clipList.positionViewAtIndex(index, ListView.Contain);
     }
 
     function moveSelection(delta) {
-        if (!filteredItems || filteredItems.length === 0) return;
-        var len = filteredItems.length;
-        selectedIdx = (selectedIdx + delta + len) % len;
-        clipList.positionViewAtIndex(selectedIdx, ListView.Contain);
+        const len = filteredItems.length;
+        if (len > 0) select((selectedIdx + delta + len) % len);
+    }
+
+    // A page stops at the ends, where a step goes round.
+    function movePage(direction) {
+        const page = Math.max(1, Math.floor(clipList.height / 48) - 1);
+        select(Math.max(0, Math.min(selectedIdx + direction * page, filteredItems.length - 1)));
     }
 
     function copySelected() {
-        if (!kaiki || !filteredItems || selectedIdx < 0 || selectedIdx >= filteredItems.length) return;
-        kaiki.call("v1/clip.copy", { raw_line: filteredItems[selectedIdx].raw_line }, function(res, err) {
+        const entry = filteredItems[selectedIdx];
+        if (!entry) return;
+        kaiki.call("v1/clip.copy", { raw_line: entry.raw_line }, function(res, err) {
             // Nothing was copied: closing would say it was.
-            if (err && !kaiki.connected) return;
-            if (panel.shellRoot) panel.shellRoot.activePanel = "";
+            if (err) status.say("Not copied: " + err.message, true);
+            else panel.shellRoot.activePanel = "";
         });
     }
 
-    onKaikiChanged: {
-        if (kaiki) loadClip();
+    function deleteEntry(entry) {
+        if (!entry) return;
+        kaiki.call("v1/clip.delete", { raw_line: entry.raw_line }, function(res, err) {
+            status.say(err ? "Not deleted: " + err.message : "", true);
+            panel.loadClip();
+        });
+    }
+
+    // As in the theme panel: the rest of a double click falls into this pause
+    // and is not taken for the second click.
+    Timer {
+        id: wipePause
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+
+    function askWipe() {
+        if (!panel.confirmWipe) {
+            panel.confirmWipe = true;
+        } else if (!wipePause.running) {
+            panel.confirmWipe = false;
+            kaiki.call("v1/clip.wipe", null, function(res, err) {
+                status.say(err ? "Not wiped: " + err.message : "", true);
+                panel.loadClip();
+            });
+            searchField.forceActiveFocus();
+            return;
+        }
+        wipePause.restart();
     }
 
     Connections {
@@ -89,50 +126,62 @@ ColumnLayout {
         }
     }
 
-    Component.onCompleted: searchField.forceActiveFocus()
+    Component.onCompleted: {
+        searchField.forceActiveFocus();
+        loadClip();
+    }
     onActiveFocusChanged: {
         if (activeFocus) searchField.forceActiveFocus();
     }
+
+    // The open question claims Escape before the window closes on it, whether
+    // the field or the button has the keyboard.
+    Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape && panel.confirmWipe; }
+    Keys.onEscapePressed: panel.confirmWipe = false
 
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
 
-        TextField {
+        PanelField {
             id: searchField
             Layout.fillWidth: true
-            placeholderText: "Filter clipboard history... (↑↓ select · Enter copy)"
-            placeholderTextColor: kaiki ? kaiki.noteColor : "#a4a4ae"
-            color: kaiki ? kaiki.fg0 : "#ededf0"
-            font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
-            font.pixelSize: 13
-            background: Rectangle {
-                radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-                color: kaiki ? kaiki.bg0 : "#09090b"
-                border.width: 1
-                border.color: searchField.activeFocus ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
+            kaiki: panel.kaiki
+            placeholderText: "Filter clipboard history"
+            onTextChanged: {
+                panel.confirmWipe = false;
+                panel.applyFilter(0);
             }
-            onTextChanged: panel.applyFilter()
-            Keys.onUpPressed: function(ev) { panel.moveSelection(-1); ev.accepted = true; }
-            Keys.onDownPressed: function(ev) { panel.moveSelection(1); ev.accepted = true; }
-            Keys.onReturnPressed: function(ev) { panel.copySelected(); ev.accepted = true; }
-            Keys.onEnterPressed: function(ev) { panel.copySelected(); ev.accepted = true; }
-            Keys.onEscapePressed: function(ev) { if (panel.shellRoot) panel.shellRoot.activePanel = ""; ev.accepted = true; }
+            Keys.onPressed: function(event) {
+                switch (event.key) {
+                case Qt.Key_Up: panel.moveSelection(-1); break;
+                case Qt.Key_Down: panel.moveSelection(1); break;
+                case Qt.Key_PageUp: panel.movePage(-1); break;
+                case Qt.Key_PageDown: panel.movePage(1); break;
+                case Qt.Key_Return:
+                case Qt.Key_Enter: panel.copySelected(); break;
+                case Qt.Key_Delete:
+                    // Delete alone edits the text.
+                    if (!(event.modifiers & Qt.ShiftModifier)) return;
+                    if (!event.isAutoRepeat) panel.deleteEntry(panel.filteredItems[panel.selectedIdx]);
+                    break;
+                default: return;
+                }
+                event.accepted = true;
+            }
         }
 
-        Rectangle {
-            width: 82; height: 34; radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-            color: wipeM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : (kaiki ? kaiki.bg2 : "#19191e")
-            Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-            border.width: 1; border.color: kaiki ? kaiki.borderIn : "#27272e"
-            Text { anchors.centerIn: parent; text: "Wipe"; color: wipeM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.fg0 : "#ededf0"); font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"; font.pixelSize: 12; font.bold: true; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
-            MouseArea {
-                id: wipeM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    if (!kaiki) return;
-                    kaiki.call("v1/clip.wipe", null, function() { panel.loadClip(); });
-                }
-            }
+        SettingButton {
+            kaiki: panel.kaiki
+            Layout.preferredWidth: 88
+            Layout.preferredHeight: searchField.implicitHeight
+            activeFocusOnTab: true
+            danger: true
+            asking: panel.confirmWipe
+            label: panel.confirmWipe ? "Wipe all?" : "Wipe"
+            onClicked: panel.askWipe()
+            // Left with the question open: the next press asks anew.
+            onActiveFocusChanged: if (!activeFocus) panel.confirmWipe = false
         }
     }
 
@@ -144,27 +193,44 @@ ColumnLayout {
         spacing: 6
         model: panel.filteredItems
 
-        delegate: Rectangle {
+        SettingScrollMark {
+            id: mark
+            kaiki: panel.kaiki
+            pane: clipList
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: panel.loaded && clipList.count === 0
+            text: panel.allItems.length === 0 ? "Nothing has been copied yet" : "Nothing matches"
+            color: panel.kaiki.noteColor
+            font.family: panel.kaiki.fontUI
+            font.pixelSize: 12
+        }
+
+        delegate: PanelRow {
+            id: entry
             required property var modelData
             required property int index
-            property bool isFocused: panel.selectedIdx === index
-            width: clipList.width
+            kaiki: panel.kaiki
+            current: panel.selectedIdx === index
+            width: clipList.width - (mark.visible ? 8 : 0)
             height: modelData.is_image ? 76 : 42
             Component.onCompleted: if (modelData.is_image) panel.loadThumb(modelData)
-            radius: Math.max(4, Math.min(kaiki ? kaiki.uiRadius : 8, 10))
-            color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.bg2 : "#19191e") : (kaiki ? kaiki.bg0 : "#09090b")
-            Behavior on color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-            border.width: isFocused ? 2 : 1
-            border.color: (rowM.containsMouse || isFocused) ? (kaiki ? kaiki.accent1 : "#dcdcde") : (kaiki ? kaiki.borderIn : "#27272e")
-            Behavior on border.color { enabled: !isFocused; ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
+            onEntered: panel.selectedIdx = index
+            onClicked: {
+                panel.selectedIdx = index;
+                panel.copySelected();
+            }
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 8
+                anchors.leftMargin: 12
+                anchors.rightMargin: 10
                 spacing: 8
 
                 Item {
-                    visible: !!modelData.is_image
+                    visible: !!entry.modelData.is_image
                     Layout.preferredWidth: 104
                     Layout.preferredHeight: 60
 
@@ -172,15 +238,15 @@ ColumnLayout {
                         anchors.centerIn: parent
                         visible: thumb.status !== Image.Ready
                         text: "IMG"
-                        color: kaiki ? kaiki.accent2 : "#8e9099"
-                        font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                        color: panel.kaiki.accent2
+                        font.family: panel.kaiki.fontUI
                         font.pixelSize: 11
                         font.bold: true
                     }
                     Image {
                         id: thumb
                         anchors.fill: parent
-                        source: panel.thumbs[modelData.raw_line] || ""
+                        source: panel.thumbs[entry.modelData.raw_line] || ""
                         // A picture smaller than the box keeps its own size.
                         fillMode: sourceSize.width <= width && sourceSize.height <= height ? Image.Pad : Image.PreserveAspectFit
                         asynchronous: true
@@ -191,41 +257,27 @@ ColumnLayout {
 
                 Text {
                     textFormat: Text.PlainText
-                    text: panel.describe(modelData)
-                    color: kaiki ? kaiki.fg0 : "#ededf0"
-                    font.family: kaiki ? kaiki.fontUI : "JetBrainsMono Nerd Font"
+                    text: panel.describe(entry.modelData)
+                    color: panel.kaiki.fg0
+                    font.family: panel.kaiki.fontUI
                     font.pixelSize: 12
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
 
-                Rectangle {
-                    width: 24; height: 24; radius: 5; z: 2
-                    color: delClipM.containsMouse ? (kaiki ? kaiki.err : "#cf8c8c") : "transparent"
-                    Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } }
-                    Text { anchors.centerIn: parent; text: "✕"; color: delClipM.containsMouse ? (kaiki ? kaiki.accent1Fg : "#09090b") : (kaiki ? kaiki.muted : "#666670"); font.pixelSize: 11; Behavior on color { ColorAnimation { duration: kaiki ? kaiki.hoverMs : 0 } } }
-                    MouseArea {
-                        id: delClipM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (!kaiki) return;
-                            kaiki.call("v1/clip.delete", { raw_line: modelData.raw_line }, function() { panel.loadClip(); });
-                        }
-                    }
-                }
-            }
-
-            MouseArea {
-                id: rowM
-                anchors.fill: parent
-                anchors.rightMargin: 36
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onEntered: panel.selectedIdx = index
-                onClicked: {
-                    panel.selectedIdx = index;
-                    panel.copySelected();
+                PanelCross {
+                    kaiki: panel.kaiki
+                    onClicked: panel.deleteEntry(entry.modelData)
                 }
             }
         }
+    }
+
+    PanelStatus {
+        id: status
+        Layout.fillWidth: true
+        kaiki: panel.kaiki
+        hint: panel.confirmWipe ? "Press Wipe again to empty the whole history · Esc cancel"
+                                : "↑↓ select · Enter copy · Shift+Del delete · Tab to Wipe · Esc close"
     }
 }

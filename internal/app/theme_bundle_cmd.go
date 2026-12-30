@@ -68,7 +68,7 @@ func parseThemeExportArgs(args []string, stderr io.Writer) (id, outPath string, 
 		pos = append(pos, arg)
 	}
 	if len(pos) > 2 {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] export [theme-id] [out.tar.gz] [--raw]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme export"))
 		return "", "", false, false
 	}
 	if len(pos) >= 1 {
@@ -215,7 +215,7 @@ func parseThemeImportArgs(args []string, stderr io.Writer) (string, theme.Import
 		}
 	}
 	if len(pos) != 1 || (opts.Force && opts.Keep) {
-		_, _ = fmt.Fprintln(stderr, "Usage: kaiki theme [--json] import <archive|dir|git-url> [--force|--keep] [--as=<new-id>] [--dry-run]")
+		_, _ = fmt.Fprintln(stderr, leafUsage("theme import"))
 		return "", theme.ImportOptions{}, false
 	}
 	return pos[0], opts, true

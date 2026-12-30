@@ -271,7 +271,7 @@ func validateAnimConfig(id string, cfg *AnimConfig) error {
 		allowed    []string
 	}{
 		{"anim.engine", cfg.Engine, []string{"auto", "hyprimate", "native"}},
-		{"anim.window_style", cfg.WindowStyle, []string{"cloth", "liquid", "paper", "bubble", "smoke", "swarm", "construction", "burn"}},
+		{"anim.window_style", cfg.WindowStyle, []string{"cloth", "liquid", "paper", "bubble", "smoke", "swarm", "construction", "burn", "gaze"}},
 		{"anim.intensity", cfg.Intensity, []string{"full", "reduced", "minimal"}},
 		{"anim.speed", cfg.Speed, []string{"fast", "normal", "smooth"}},
 	}

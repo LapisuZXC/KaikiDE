@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +12,8 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
 )
 
 func langOrderFile() string { return filepath.Join(kaikiConfigRoot(), "kaiki", "lang.json") }
@@ -74,20 +75,36 @@ func execLangOrder(ctx context.Context, svc *lang.Service, a langArgs, stdout, s
 	return printLangOrder(stdout, prefix, o, a.asJSON)
 }
 
-// saveLangOrder removes the file for an empty order.
+// saveLangOrder removes the file for an empty order, unless it also holds keys
+// this version does not know.
 func saveLangOrder(o lang.Order) error {
 	path := langOrderFile()
-	if len(o.Order) == 0 {
+	unlock, err := dirlock.Lock(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	was, err := readIfExists(path)
+	if err != nil {
+		return err
+	}
+	if len(o.Order) == 0 && jsonkeep.HasUnknown[lang.Order](was) {
+		o.Order = []string{}
+	} else if len(o.Order) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	raw, err := json.MarshalIndent(o, "", "  ")
+	raw, err := jsonkeep.Marshal[lang.Order](was, o)
+	if err != nil {
+		// Setting an order is the way out of a file that does not parse.
+		raw, err = jsonkeep.Marshal[lang.Order](nil, o)
+	}
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, append(raw, '\n'), 0o600)
+	return atomicfile.Write(path, raw, 0o600)
 }
 
 func printLangOrder(w io.Writer, prefix string, o lang.Order, asJSON bool) error {

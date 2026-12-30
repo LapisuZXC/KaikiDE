@@ -28,6 +28,10 @@ components:
   platformJSONKeep:
     in: platform/jsonkeep
 
+  # The lock the writers of a settings file take: leaf package.
+  platformDirLock:
+    in: platform/dirlock
+
   # WCAG 2.1 contrast math, hex parsing, and palette transforms: leaf package.
   platformWCAG:
     in: platform/wcag
@@ -219,6 +223,7 @@ deps:
       - protocol
   app:
     mayDependOn:
+      - platformDirLock
       - hyprBinds
       - platformJSONKeep
       - metrics
@@ -274,7 +279,9 @@ deps:
       - wallpapers
   theme:
     mayDependOn:
+      - platformDirLock
       - platformAtomicFile
+      - platformJSONKeep
       - platformImgScale
       - configsFiles
       - platformWCAG
@@ -287,12 +294,16 @@ deps:
       - wallpapers
   anim:
     mayDependOn:
+      - platformDirLock
       - platformAtomicFile
+      - platformJSONKeep
       - platformHyprIPC
       - origin
   overlay:
     mayDependOn:
+      - platformDirLock
       - platformAtomicFile
+      - platformJSONKeep
       - origin
   sound:
     mayDependOn:
@@ -323,12 +334,14 @@ deps:
       - layout
   desktop:
     mayDependOn:
+      - platformDirLock
       - platformAtomicFile
       - platformJSONKeep
       - platformHypridle
       - origin
   deploy:
     mayDependOn:
+      - platformGitRepo
       - hyprBinds
       - platformAtomicFile
       - configsFiles
@@ -344,9 +357,11 @@ deps:
       - platformAtomicFile
   plugin:
     mayDependOn:
+      - platformDirLock
       - platformAtomicFile
   feature:
     mayDependOn:
+      - platformDirLock
       - platformAtomicFile
   receipt:
     mayDependOn:

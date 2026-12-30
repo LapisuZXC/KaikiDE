@@ -22,7 +22,12 @@ func RenderAnimationsLua(cfg Config, res Resolution) string {
 	}
 	writeDecorationBlock(&b, cfg.BlurEnabled, wobbleOn)
 	if useHyprimate {
-		writeHyprimatePluginConfig(&b, cfg.WindowStyle, cfg.Intensity != IntensityFull, dragOn, cfg.BlurEnabled)
+		style, effects := cfg.WindowStyle, ""
+		if style == StyleGaze {
+			// hyprimate has no such style. Swarm is the nearest it has, and all there is without the packages.
+			style, effects = StyleSwarm, gazeEffects(res.GazeDir, mult)
+		}
+		writeHyprimatePluginConfig(&b, style, effects, cfg.Intensity != IntensityFull, dragOn, cfg.BlurEnabled)
 	}
 	writeNativeCurvesAndAnimations(&b, mult, shimmerOn)
 	if cfg.BlurEnabled {
@@ -65,6 +70,8 @@ func scaleSpeed(base, mult float64) string {
 
 func writeHyprimateLoader(b *strings.Builder, soPath string) {
 	fmt.Fprintf(b, "local plugin_so = %q\n", soPath)
+	// The login command reloads also when its load is refused but the plugin is in
+	// the list: `kaiki theme switch` runs at login as well and may have loaded it first.
 	b.WriteString(`local function is_hyprimate_loaded()
 	local ok, plugins = pcall(hl.get_loaded_plugins)
 	if not ok or type(plugins) ~= "table" then
@@ -82,7 +89,7 @@ local hyprimate_loaded = is_hyprimate_loaded()
 
 hl.on("hyprland.start", function()
 	local escaped = plugin_so:gsub("'", "'\\''")
-	hl.exec_cmd("sh -c 'out=$(hyprctl plugin load \"$1\" 2>&1); if [ \"$out\" = \"ok\" ]; then hyprctl reload; elif command -v notify-send >/dev/null 2>&1; then notify-send -a kaiki-anim -u normal \"KaikiDE Animations · Native Fallback\" \"hyprimate failed to load: $out\"; fi' _ '" .. escaped .. "'")
+	hl.exec_cmd("sh -c 'out=$(hyprctl plugin load \"$1\" 2>&1); if [ \"$out\" = \"ok\" ] || hyprctl plugin list 2>/dev/null | grep -qi hyprimate; then hyprctl reload; elif command -v notify-send >/dev/null 2>&1; then notify-send -a kaiki-anim -u normal \"KaikiDE Animations · Native Fallback\" \"hyprimate failed to load: $out\"; fi' _ '" .. escaped .. "'")
 end)
 
 `)
@@ -157,12 +164,9 @@ func physicsPreset(reduced bool) hyprimatePhysics {
 	}
 }
 
-func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, reduced, dragOn, blurOn bool) {
+func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, effects string, reduced, dragOn, blurOn bool) {
 	p := physicsPreset(reduced)
-	noBlurClass := ".*"
-	if blurOn {
-		noBlurClass = "negative:^kitty$"
-	}
+	noBlurClass, kittyShadow := blurRules(blurOn)
 	// Gate plugin keys, inactive_opacity = 1.0, and no-blur rule behind hyprimate_loaded so an unloaded plugin never triggers unknown config key errors.
 	fmt.Fprintf(b, `if hyprimate_loaded then
 	hl.config({
@@ -173,7 +177,7 @@ func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, reduced, 
 			hyprimate = {
 				window = {
 					style = %q,
-					during_workspace_switch = false,
+%s					during_workspace_switch = false,
 					options = {
 						paper = {
 							move = {
@@ -209,9 +213,26 @@ func writeHyprimatePluginConfig(b *strings.Builder, style WindowStyle, reduced, 
 		match = { class = %q },
 		no_blur = true,
 	})
-end
+%send
 
-`, string(style), p.paper, dragOn, p.liquid, p.cloth, p.bubble, p.smoke, p.burn, noBlurClass)
+`, string(style), effects, p.paper, dragOn, p.liquid, p.cloth, p.bubble, p.smoke, p.burn, noBlurClass, kittyShadow)
+}
+
+// blurRules returns the class pattern of the windows that lose their blur under hyprimate, and
+// the rule that keeps the effects of the one that does not, kitty.
+func blurRules(blurOn bool) (noBlurClass, kittyShadow string) {
+	if !blurOn {
+		return ".*", ""
+	}
+	return "negative:^kitty$", `
+	-- Hyprimate drops the effect of a blurred window whose shadow reaches past the screen edge,
+	-- which a tiled one does with ordinary gaps.
+	hl.window_rule({
+		name = "hyprimate-no-tiled-kitty-shadow",
+		match = { class = "^kitty$", float = false },
+		no_shadow = true,
+	})
+`
 }
 
 func writeNativeCurvesAndAnimations(b *strings.Builder, mult float64, shimmerOn bool) {

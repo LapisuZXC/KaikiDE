@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "events": ["close"],
+  "helpers": ["kit.glsl"],
+  "mutable_parameters": ["place", "body_box", "boil", "eye_count", "veil", "solid", "grain_count"],
+  "wasm": {"path": "close.wasm", "abi": 1},
+  "window_lifecycle": {"version": 1, "partial_close_source": true},
+  "parameters": {
+    "place": {"type": "vec4", "default": [0, 0, 1, 1]},
+    "body_box": {"type": "vec4", "default": [0, 0, 1, 1]},
+    "boil": {"type": "float", "default": 0},
+    "eye_count": {"type": "int", "default": 0, "min": 0, "max": 160},
+    "over_window": {"type": "float", "default": 1, "min": 0, "max": 1},
+    "veil": {"type": "float", "default": 0, "min": 0, "max": 1},
+    "solid": {"type": "float", "default": 0, "min": 0, "max": 1},
+    "grain_count": {"type": "int", "default": 0, "min": 0, "max": 90}
+  },
+  "textures": {
+    "field": {"format": "rgba8", "scale": 0.25, "filter": "linear", "lifetime": "transient"}
+  },
+  "buffers": {
+    "eyes": {"bytes": 7680},
+    "clumps": {"bytes": 1440}
+  },
+  "meshes": {
+    "eyes": {"primitive": "triangle_strip", "count": 4, "instances": 160, "draw_instances": "eye_count", "attributes": [
+      {"location": 0, "buffer": "eyes", "components": 4, "stride": 48, "offset": 0, "divisor": 1},
+      {"location": 1, "buffer": "eyes", "components": 4, "stride": 48, "offset": 16, "divisor": 1},
+      {"location": 2, "buffer": "eyes", "components": 4, "stride": 48, "offset": 32, "divisor": 1}
+    ]},
+    "clumps": {"primitive": "triangle_strip", "count": 4, "instances": 90, "draw_instances": "grain_count", "attributes": [
+      {"location": 0, "buffer": "clumps", "components": 4, "stride": 16, "offset": 0, "divisor": 1}
+    ]}
+  },
+  "passes": [
+    {"name": "begin", "phase": "initialize", "cpu": "begin"},
+    {"name": "observe", "phase": "update", "cpu": "observe"},
+    {"name": "project", "phase": "update", "cpu": "project", "outputs": ["eyes", "clumps"], "parameters": ["place", "body_box", "boil", "eye_count", "veil", "solid", "grain_count"]},
+    {"name": "field", "phase": "render", "vertex": "clump.vert", "fragment": "clump.frag", "mesh": "clumps", "blend": "premultiplied", "outputs": ["field"]},
+    {"name": "crumble", "phase": "render", "fragment": "close.frag", "outputs": ["output"], "inputs": {"field": "field"}},
+    {"name": "pools", "phase": "render", "vertex": "eye.vert", "fragment": "pool.frag", "mesh": "eyes", "blend": "premultiplied", "clear": false, "outputs": ["output"]},
+    {"name": "eyes", "phase": "render", "vertex": "eye.vert", "fragment": "eye.frag", "mesh": "eyes", "blend": "premultiplied", "clear": false, "outputs": ["output"]}
+  ]
+}

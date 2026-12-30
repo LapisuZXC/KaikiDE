@@ -36,30 +36,32 @@ ColumnLayout {
             { tab: "system", kanji: "系", label: "System" }
         ]
 
-        Rectangle {
+        PanelRow {
             id: plaque
             required property var modelData
-            readonly property bool current: nook.center.tab === modelData.tab
+            readonly property bool chosen: nook.center.tab === modelData.tab
             Layout.fillWidth: true
             implicitHeight: 52
-            radius: Math.max(3, nook.kaiki.uiRadius * 0.5)
-            color: plaque.current ? nook.kaiki.bg1 : "transparent"
-            border.width: 1
-            border.color: plaque.current ? nook.kaiki.accent1 : nook.kaiki.borderIn
+            kaiki: nook.kaiki
+            settingFocusable: true
+            border.color: chosen ? nook.kaiki.accent1 : nook.kaiki.borderIn
+            onClicked: nook.center.tab = modelData.tab
             RowLayout {
                 anchors.fill: parent
                 anchors.margins: 8
                 spacing: 8
                 Text {
                     text: plaque.modelData.kanji
-                    color: plaque.current ? nook.kaiki.accent1 : nook.kaiki.muted
+                    color: plaque.chosen ? nook.kaiki.accent1 : nook.kaiki.noteColor
                     font.family: nook.kaiki.fontCJK
                     font.pixelSize: 20
                     font.bold: true
                 }
                 ColumnLayout {
                     spacing: 0
+                    Layout.fillWidth: true
                     Text {
+                        Layout.fillWidth: true
                         text: plaque.modelData.label
                         color: nook.kaiki.fg0
                         font.family: nook.kaiki.fontUI
@@ -72,16 +74,11 @@ ColumnLayout {
                             if (plaque.modelData.tab === "system") return nook.center.problems ? nook.center.problems + " to look at" : "all quiet";
                             return nook.center.history.length;
                         }
-                        color: nook.kaiki.muted
+                        color: nook.kaiki.noteColor
                         font.family: nook.kaiki.fontUI
-                        font.pixelSize: 10
+                        font.pixelSize: 11
                     }
                 }
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: nook.center.tab = plaque.modelData.tab
             }
         }
     }
@@ -93,7 +90,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 210
-        radius: Math.max(4, nook.kaiki.uiRadius * 0.6 + 4)
+        radius: nook.kaiki.corner(12)
         color: "transparent"
         border.width: 1
         border.color: Qt.tint(nook.kaiki.borderIn, Qt.rgba(nook.kaiki.accent1.r, nook.kaiki.accent1.g, nook.kaiki.accent1.b, 0.4))
@@ -101,7 +98,7 @@ ColumnLayout {
         Rectangle {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 8 }
             implicitHeight: bubbleTxt.implicitHeight + 10
-            radius: 10
+            radius: nook.kaiki.corner(10)
             color: nook.kaiki.bg1
             border.width: 1
             border.color: nook.kaiki.borderIn
@@ -111,7 +108,7 @@ ColumnLayout {
                 text: { nook.center.revision; nook.center.dnd; return nook.mascotLine(); }
                 color: nook.kaiki.fg0
                 font.family: nook.kaiki.fontUI
-                font.pixelSize: 10
+                font.pixelSize: 11
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -162,9 +159,9 @@ ColumnLayout {
         Text {
             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 6 }
             text: "mascot spot"
-            color: nook.kaiki.muted
+            color: nook.kaiki.noteColor
             font.family: nook.kaiki.fontUI
-            font.pixelSize: 9
+            font.pixelSize: 11
         }
     }
 

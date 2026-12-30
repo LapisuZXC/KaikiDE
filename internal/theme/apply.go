@@ -20,6 +20,10 @@ import (
 type ApplyOptions struct {
 	DryRun   bool
 	NoNotify bool
+	// SyncHypr, when set, runs once the theme's Hyprland file is written and
+	// before Hyprland reads it. It writes what else changes with the theme and
+	// says whether it has reloaded Hyprland, so that a switch needs one reload.
+	SyncHypr func(ctx context.Context, t ResolvedTheme) (reloaded bool)
 }
 
 // TargetResult describes the outcome of applying a theme to a single target.
@@ -57,6 +61,7 @@ type targetEnv struct {
 	wallpaper   string
 	themeIDs    []string
 	waylandLive bool
+	syncHypr    func(context.Context, ResolvedTheme) bool
 	// guard writes files outside KaikiDE's own directories; nil writes directly.
 	guard *writeguard.Guard
 }
@@ -94,6 +99,7 @@ func (s *Service) Apply(ctx context.Context, targetArg string, opts ApplyOptions
 
 	_, op = trace.Start(ctx, "theme", "prepare")
 	env := s.buildTargetEnv(resolved, s.LoadState())
+	env.syncHypr = opts.SyncHypr
 	op.End(nil)
 	results := runTargets(ctx, userTargets(env, allTargets()), resolved, env, opts.DryRun)
 

@@ -2,6 +2,7 @@ package theme
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -50,7 +51,11 @@ func (d declarativeTarget) Apply(ctx context.Context, t ResolvedTheme, env targe
 		return err
 	}
 	if len(d.spec.ReloadCmd) > 0 && env.waylandLive && env.deps.Runner != nil {
-		_, _, _ = env.deps.Runner.Run(ctx, d.spec.ReloadCmd[0], d.spec.ReloadCmd[1:]...)
+		// Its exit status says little: pkill fails when the app is not running.
+		// One that had to be stopped is worth a word.
+		if _, _, err := env.deps.Runner.Run(ctx, d.spec.ReloadCmd[0], d.spec.ReloadCmd[1:]...); errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("reload_cmd: %w", err)
+		}
 	}
 	return nil
 }

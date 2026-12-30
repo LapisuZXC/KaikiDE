@@ -32,6 +32,10 @@ for required in \
     fi
 done
 
+# The package just brought Quickshell and Qt, which the Ubuntu runner of the
+# other CI job lacks: this is where CI checks the QML.
+make --no-print-directory -C "$SRC_COPY" qml-lint QML_REQUIRE=1
+
 ver_out="$(/usr/bin/kaiki version)"
 # Step 1 builds the in-tree PKGBUILD as is, so the binary carries its pkgver;
 # install.sh is what stamps a checkout's git version (scripts/version.sh).

@@ -12,6 +12,11 @@ Rectangle {
     property bool on: false
     // The setting does nothing right now (another engine, a lower intensity).
     property bool dim: false
+    // It takes something away for good: lit in the error colour under the
+    // mouse, and with `asking` while it waits for the second press.
+    property bool danger: false
+    property bool asking: false
+    readonly property bool alarmed: danger && (asking || hovered)
     property color fill: kaiki.bg0
     property color textColor: kaiki.fg0
     property int textSize: 11
@@ -33,14 +38,15 @@ Rectangle {
     implicitHeight: 30
     radius: kaiki.corner(8)
     opacity: dim ? 0.55 : 1
-    color: on ? kaiki.accent1 : (hovered ? kaiki.bg2 : fill)
+    color: alarmed ? kaiki.err : on ? kaiki.accent1 : (hovered ? kaiki.bg2 : fill)
     Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }
     border.width: 1
     border.color: kaiki.borderIn
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-            btn.clicked();
+            // A key held down must not answer its own question.
+            if (!btn.danger || !event.isAutoRepeat) btn.clicked();
             event.accepted = true;
         }
     }
@@ -51,7 +57,7 @@ Rectangle {
         x: btn.alignLeft ? btn.padding : (btn.width - width) / 2
         textFormat: Text.PlainText
         text: btn.label
-        color: btn.on ? btn.kaiki.accent1Fg : btn.textColor
+        color: btn.alarmed ? btn.kaiki.errFg : btn.on ? btn.kaiki.accent1Fg : btn.textColor
         Behavior on color { ColorAnimation { duration: btn.kaiki.hoverMs } }
         font.family: btn.kaiki.fontUI
         font.pixelSize: btn.textSize
@@ -70,7 +76,7 @@ Rectangle {
     SettingFocusRing {
         kaiki: btn.kaiki
         visible: btn.activeFocus
-        onAccent: btn.on
+        onAccent: btn.on || btn.alarmed
     }
 
     MouseArea {

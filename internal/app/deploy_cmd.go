@@ -72,7 +72,7 @@ func runDeploy(ctx context.Context, args []string, in Input, stdout, stderr io.W
 }
 
 func runDeployStatus(ctx context.Context, svc *deploy.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
-	if !requireNoArgs(args, "Usage: kaiki deploy [--json] status", stderr) {
+	if !requireNoArgs(args, leafUsage("deploy status"), stderr) {
 		return 2
 	}
 	rep, err := svc.Status(ctx)
@@ -83,7 +83,7 @@ func runDeployStatus(ctx context.Context, svc *deploy.Service, args []string, as
 }
 
 func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
-	const usage = "Usage: kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]"
+	usage := leafUsage("deploy apply")
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	profile := fs.String("profile", "base", "comma-separated profiles (base; extras is deprecated and does nothing)")
@@ -151,7 +151,7 @@ func runDeployRollback(ctx context.Context, svc *deploy.Service, args []string, 
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if !requireNoArgs(fs.Args(), "Usage: kaiki deploy [--json] rollback [--snapshot=id | --all [--yes]] [--dry-run]", stderr) {
+	if !requireNoArgs(fs.Args(), leafUsage("deploy rollback"), stderr) {
 		return 2
 	}
 	if *all && *snapshot != "" {

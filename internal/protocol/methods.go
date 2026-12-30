@@ -1,6 +1,9 @@
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // Versioned JSON-RPC v1 method catalog for kaiki.sock.
 const (
@@ -96,6 +99,7 @@ const (
 	MethodNotifySound    = "v1/notify.sound"
 	MethodNotifySystem   = "v1/notify.system"
 	MethodNotifyTerminal = "v1/notify.terminal"
+	MethodNotifyRepair   = "v1/notify.repair"
 	MethodNotifySettings = "v1/notify.settings"
 
 	// Event sounds: the switches, the theme lookup and a play request.
@@ -144,15 +148,16 @@ const (
 	TopicShell Topic = "shell"
 )
 
-// ValidTopic reports whether a topic is part of the v1 protocol.
-func ValidTopic(t Topic) bool {
-	switch t {
-	case TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay, TopicNotify, TopicSound, TopicDesktop, TopicPacks, TopicFeatures, TopicShell:
-		return true
-	default:
-		return false
+// Topics lists every topic of the v1 protocol; events.schema.json names the same.
+func Topics() []Topic {
+	return []Topic{
+		TopicTheme, TopicPomodoro, TopicCalendar, TopicAssets, TopicAnim, TopicOverlay,
+		TopicNotify, TopicSound, TopicDesktop, TopicPacks, TopicFeatures, TopicShell,
 	}
 }
+
+// ValidTopic reports whether a topic is part of the v1 protocol.
+func ValidTopic(t Topic) bool { return slices.Contains(Topics(), t) }
 
 // PingResult describes the `v1/ping` reply containing daemon and protocol versions.
 type PingResult struct {

@@ -35,6 +35,10 @@ type Resolution struct {
 	SOPath          string               `json:"so_path,omitempty"`
 	Stamp           *ABIStamp            `json:"stamp,omitempty"`
 	HyprVersion     *hypripc.VersionInfo `json:"hypr_version,omitempty"`
+	// GazeDir holds the installed effect packages; empty, the gaze style renders as swarm.
+	GazeDir string `json:"gaze_dir,omitempty"`
+	// GazeError says why the packages could not be installed.
+	GazeError string `json:"gaze_error,omitempty"`
 }
 
 // ResolveEngine decides whether hyprimate can be loaded safely or falls back to native curves.

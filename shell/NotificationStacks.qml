@@ -77,6 +77,7 @@ Scope {
         shown: stacks.shown
         title: "Notifications"
         onClearRequested: stacks.leaveAll()
+        entryItem: ({ board: list, rules: rulesTab, system: systemTab })[stacks.center.tab]
 
         // Plain tabs: the piles, the rules and the system.
         Row {
@@ -85,19 +86,19 @@ Scope {
             spacing: 6
             Repeater {
                 model: [{ tab: "board", label: "Notifications" }, { tab: "rules", label: "Rules" }, { tab: "system", label: stacks.center.problems ? "System · " + stacks.center.problems : "System" }]
-                NotificationChip {
+                SettingButton {
                     required property var modelData
                     kaiki: stacks.kaiki
                     label: modelData.label
                     on: stacks.center.tab === modelData.tab
-                    implicitHeight: 24
-                    textSize: 11
+                    implicitHeight: 26
                     onClicked: stacks.center.tab = modelData.tab
                 }
             }
         }
 
         NotificationSystem {
+            id: systemTab
             visible: stacks.center.tab === "system"
             anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
             center: stacks.center
@@ -105,6 +106,7 @@ Scope {
         }
 
         NotificationRules {
+            id: rulesTab
             visible: stacks.center.tab === "rules"
             anchors { top: tabs.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: parent.bottom }
             center: stacks.center
@@ -154,7 +156,7 @@ Scope {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "No notifications. All quiet."
-                        color: stacks.kaiki.muted
+                        color: stacks.kaiki.noteColor
                         font.family: stacks.kaiki.fontUI
                         font.pixelSize: 11
                     }

@@ -7,7 +7,7 @@ flowchart TD
     subgraph Core["CGO-free · pure Go"]
         App["internal/app (wiring)"]
         Domains["Domain modules\ntheme · assets · calendar · overlay\nanim · diag · deploy · menu · power · osd · desktop · apps · sound · plugin · receipt · feature"]
-        Platform["internal/platform\nhypripc · kittyipc · imgmeta · imgscale · jsonkeep · xcursor\ndbus · uevent · ipc · config · logging"]
+        Platform["internal/platform\nhypripc · kittyipc · dirlock · imgmeta · imgscale · jsonkeep · xcursor\ndbus · uevent · ipc · config · logging"]
         Proto["internal/protocol\nNDJSON JSON-RPC 2.0 + events"]
     end
 
@@ -55,7 +55,7 @@ The volume and brightness keys call `kaiki osd`, which applies the change and ha
 
 ## Principles (`codebase-design` vocabulary)
 
-- **Deep modules:** most of the complexity hides behind a small interface. Domain modules in `internal/<module>/` know neither `app` nor each other; `.go-arch-lint.yml` enforces the boundaries.
+- **Deep modules:** most of the complexity hides behind a small interface. Domain modules in `internal/<module>/` do not know `app`, and know each other only along the few edges `.go-arch-lint.yml` lists and enforces.
 - **Real seams:** a port is introduced only where at least two adapters exist (several real targets, or production plus a test fake for external I/O). Examples:
   - `theme.Target` — many apps (`Available()` skips those not installed on a clean Arch; the rest apply in parallel);
   - `calendar.Notifier` — `org.freedesktop.Notifications` over D-Bus in production (the shell's hub since 0.3), a fake in tests;
@@ -68,9 +68,11 @@ The volume and brightness keys call `kaiki osd`, which applies the change and ha
 1. **Built-in OSS defaults (`configs/`, `embed`):** complete runnable desktop defaults, the theme `kage` (`yomi` and `shiro` come from `kaiki-theme-base`), config templates, and bundled wallpapers and logos with a source manifest, and the generated `kaiki-shrine` sound theme (`configs/sounds/`).
 2. **Settings (`~/.config/kaiki/`, `$XDG_CONFIG_HOME`):** what a user edits, one JSON file per feature: `theme.json` (`default_theme`), `anim.json`, `calendar.json`, `fonts.json`, `overlay.json`, `ui.json`, `desktop.json`, `notifications.json`, `sounds.json`, `targets.json`, `plugins.json` (the disabled plugins), `plugins/<name>/plugin.json`, `plugin-settings/<name>.json`, `templates/*.tmpl`, `themes/*.json`, `pkg_user.lst`, plus `hypr/user.lua`, `waybar/config.jsonc` and `hypridle.conf` in their apps' directories. `kaiki pack` exports and applies exactly these files (replace/override for single files, additive for themes, wallpapers, emblems, logos and the package list). A version 2 pack can also bring a Hyprland file of its own (`hypr/user.d/<name>.lua`) whole app config directories (`~/.config/<dir>/`, never where the user already has files) and plugins; see [`deploy.md`](deploy.md), "Pack format".
 3. **State (`~/.local/state/kaiki/`, `$XDG_STATE_HOME`):** what the desktop remembers between runs and a user does not edit: `state.json` (the active theme and the wallpaper chosen per theme), `pomodoro.json`, `calendar.json` (the name of the vault picked last; whether Obsidian is used at all is the setting `~/.config/kaiki/calendar.json`), `notifications.json` (the notification history), `dnd.json` (Do Not Disturb), and `written.json` (the theme write guard's ledger), and `packs/` (the receipts of installed config packs). The active theme is state, not a setting: a theme switch never rewrites a settings file, and on a new machine `default_theme` picks the first theme. Packs never carry state.
-4. **User data (`~/.local/share/kaiki/`):** the personal wallpaper collection (`wallpapers/<theme>/`, including files added by drag-and-drop), emblems and logos, theme asset manifests, deploy snapshots (`deploy/backups/`), the locally built `hyprimate.so`, and its `abi.json`.
-5. **Cache (`~/.cache/kaiki/`, `$XDG_CACHE_HOME`) and runtime (`$XDG_RUNTIME_DIR/kaiki.sock`):** only what KaikiDE rebuilds on demand: generated `animations.lua`, the PNG thumbnail cache (PNG rather than JPEG to avoid a `glycin` bug), the Chromium and Telegram theme files, and `showcase/` output. Deleting the cache loses nothing.
+4. **User data (`~/.local/share/kaiki/`):** the personal wallpaper collection (`wallpapers/<theme>/`, including files added by drag-and-drop), emblems and logos, theme asset manifests, deploy snapshots (`deploy/backups/`), the locally built `hyprimate.so` and its `abi.json`, and the installed `gaze` window effects (`effects/gaze/`).
+5. **Cache (`~/.cache/kaiki/`, `$XDG_CACHE_HOME`) and runtime (`$XDG_RUNTIME_DIR/kaiki.sock`):** only what KaikiDE rebuilds on demand: generated `animations.lua`, the PNG thumbnail cache (PNG rather than JPEG to avoid a `glycin` bug), and the Chromium and Telegram theme files. Deleting the cache loses nothing.
 6. **Reserved machine-local file (`~/.config/kaiki/local.json`):** packs never export or overwrite it, so it is safe for settings that belong to one machine. KaikiDE reads one thing from it, a personal sound file per event (`sounds.events.<id>.file`, see [`sound.md`](sound.md)), and keeps every other key when it writes there; monitors and other machine-specific Hyprland settings go in `hypr/user.lua`.
+
+A settings file is written whole, so `kaikid` and every command that changes one hold the lock of `platform/dirlock` from the read to the write; two changes at once are both kept. A hand edit in an editor does not take it.
 
 Every key of these files is listed in [`config.md`](config.md). A value in force can come from several of the layers above (a built-in default, the theme, a settings file, `local.json`); each status RPC says which one in `sources`, in the vocabulary of `internal/origin`, and `kaiki config explain` prints it.
 

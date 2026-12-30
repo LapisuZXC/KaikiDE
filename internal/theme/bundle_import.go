@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 )
 
 const (
@@ -582,6 +584,15 @@ func (s *Service) installTrackedCursors(stageRoot string, rels, prevOwned []stri
 }
 
 func (s *Service) clearThemeFontOverride(themeID string) error {
+	// Without the file there is no entry, and nothing to lock or create.
+	if _, err := os.Stat(s.deps.FontsFile); err != nil {
+		return nil
+	}
+	unlock, err := dirlock.Lock(s.deps.FontsFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	store, err := s.loadFontsStore()
 	if errors.Is(err, ErrInvalidFontsStore) {
 		// Import and delete call this as their last cleanup step. A store that
