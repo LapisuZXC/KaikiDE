@@ -233,7 +233,7 @@ func runPluginSwitch(ctx context.Context, on bool, args []string, stdout, stderr
 		_, _ = fmt.Fprintf(stdout, "Dry-run: %s would be %s\n", name, state)
 		return 0
 	}
-	if err := switchPlugin(ctx, name, on); err != nil {
+	if err := errors.Join(switchPlugin(ctx, name, on), settlePluginServices(ctx, nil)); err != nil {
 		return pluginError(stderr, err)
 	}
 	_, _ = fmt.Fprintf(stdout, "%s is %s\n", name, state)

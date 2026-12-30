@@ -103,11 +103,18 @@ func serviceArgs(store plugin.Store, p plugin.Plugin, stderr io.Writer) []string
 		// A program that ended well stays known, and is not started again.
 		"--property=RemainAfterExit=yes",
 		"--setenv=" + pluginSettingsVar(store, p, stderr),
-		// The arguments are the ones the user agreed to: systemd must not put
-		// variables into them.
-		"--expand-environment=no",
-		"--",
 	}
+	// The user manager may have an older idea of the session than kaikid. As a
+	// part of the mark they also replace a service left over from another
+	// session: without uwsm no target ends it at logout.
+	for _, key := range []string{"HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+		if value, ok := os.LookupEnv(key); ok {
+			args = append(args, "--setenv="+key+"="+value)
+		}
+	}
+	// The arguments are the ones the user agreed to: systemd must not put
+	// variables into them.
+	args = append(args, "--expand-environment=no", "--")
 	return append(args, p.Service.Run...)
 }
 
@@ -166,12 +173,6 @@ func (s pluginServices) stop(ctx context.Context, name string) error {
 
 func (s pluginServices) start(ctx context.Context, name string) error {
 	args := []string{"--user", "--quiet", "--no-block", "--unit=" + serviceUnitName(name), "--setenv=" + serviceMarkEnv + "=" + s.mark(name)}
-	// The user manager may have an older idea of the session than kaikid.
-	for _, key := range []string{"HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
-		if value, ok := os.LookupEnv(key); ok {
-			args = append(args, "--setenv="+key+"="+value)
-		}
-	}
 	_, err := runSystemCmd(ctx, "systemd-run", append(args, s.want[name]...)...)
 	if err == nil {
 		return nil

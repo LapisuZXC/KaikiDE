@@ -88,10 +88,26 @@ func TestDaemonRunsThePluginsServices(t *testing.T) {
 	sd := newFakeUserSystemd(t)
 	client, cfg := settingsDaemon(t)
 	up := func() bool { return sd.read(syncUnit) != "" }
+	// The hub shows what a plugin runs where the user switches it on.
+	named := func() string {
+		var list struct {
+			Plugins []struct {
+				Programs []string `json:"programs"`
+			} `json:"plugins"`
+		}
+		mustCall(t, client, protocol.MethodPluginsList, nil, &list)
+		if len(list.Plugins) != 1 {
+			return ""
+		}
+		return strings.Join(list.Plugins[0].Programs, "\n")
+	}
 
 	// Installed while kaikid runs, into a folder that was not there.
 	writeSyncPlugin(t, cfg, syncManifest)
 	sd.wait("the service", up)
+	if got := named(); got != `service, up to 64 MiB of memory, running: sync-notes "$HOME" "a b"` {
+		t.Errorf("programs = %q", got)
+	}
 	for _, want := range []string{"--property=MemoryMax=64M", "--property=StartLimitBurst=5", "--property=PartOf=graphical-session.target", "--expand-environment=no -- sync-notes $HOME a b", `{"deck":"Mining"}`} {
 		if !strings.Contains(sd.read("log"), want) {
 			t.Errorf("no %q in:\n%s", want, sd.read("log"))
@@ -147,6 +163,9 @@ func TestDaemonStartFindsTheServices(t *testing.T) {
 	if sd.count("run ") != 2 || sd.count("stop ") != 1 {
 		t.Errorf("a new kaikid touched what runs:\n%s", sd.read("log"))
 	}
+	// Left over from the session before: its program talks to a dead compositor.
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "next")
+	run(func() bool { return strings.Contains(sd.read(syncUnit), "HYPRLAND_INSTANCE_SIGNATURE=next") })
 	if sd.read("kaiki-plugin-other.service") != other {
 		t.Error("the service of another home is gone")
 	}

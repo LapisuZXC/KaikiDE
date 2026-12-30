@@ -175,7 +175,7 @@ kaikid starts it as a unit of your own systemd, `kaiki-plugin-<name>.service`. T
 - **A program that ends with exit code 0** has done its work and is not started again in this session.
 - **The memory limit** covers the program and all it starts, without swap. Over it the kernel ends the program, which counts as a failure. There may be 128 processes and threads.
 - **Its settings** are in `KAIKI_PLUGIN_SETTINGS`, as for the other programs. A changed setting or manifest starts it again with the new values, and so does an update of its pack: the scripts may be new.
-- **It ends** with `SIGTERM`, and five seconds later the hard way, when the plugin or its pack is switched off or removed, and at logout. The commands do that themselves, also when kaikid is not running. All that the program started ends with it.
+- **It ends** with `SIGTERM`, and five seconds later the hard way, when the plugin or its pack is switched off or removed, and at logout. The end at logout needs a session started by uwsm, as `kaiki` sets it up; under a bare Hyprland the program goes on until your last login ends, and the next session starts it anew. The commands do that themselves, also when kaikid is not running. All that the program started ends with it.
 - **A restart of kaikid** leaves it alone. While a manifest cannot be read, as halfway through a save, what runs goes on.
 - **To send it a message,** use a file or a socket of your own: a plugin adds no methods to `kaiki.sock`.
 
