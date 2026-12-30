@@ -14,7 +14,7 @@ import (
 var (
 	barModuleLine = regexp.MustCompile(`^\s*"([^"]+)"\s*:\s*\{`)
 	barActionLine = regexp.MustCompile(`^\s*"(on-[a-z-]+)"\s*:\s*"((?:[^"\\]|\\.)*)"`)
-	barExecLine   = regexp.MustCompile(`^\s*"exec"\s*:\s*"(?:[^"]*/)?kaiki waybar ([a-z]+)"`)
+	barExecLine   = regexp.MustCompile(`^\s*"exec"\s*:\s*"(?:[^"]*[/\s])?kaiki waybar ([a-z]+)[\s"]`)
 )
 
 // barCallsTo names the lines of the Waybar config that call an off part from

@@ -56,6 +56,12 @@ func TestDryRunNamesAnAppsButtonThatStays(t *testing.T) {
 	if _, out, _ := kaikiExit("feature", "off", "--dry-run", "apps-hub"); strings.Contains(out, "does nothing then") {
 		t.Errorf("the default bar has a leftover:\n%s", out)
 	}
+	for _, exec := range []string{"kaiki waybar pomodoro 2>/dev/null", "uwsm app -- ~/.local/bin/kaiki waybar pomodoro"} {
+		mustWriteAppFile(t, bar, "{\n  \"custom/x\": {\n    \"exec\": \""+exec+"\",\n    \"on-click\": \"kaiki pomodoro toggle\"\n  }\n}\n")
+		if _, out, _ := kaikiExit("feature", "off", "--dry-run", "calendar"); strings.Contains(out, "does nothing then") {
+			t.Errorf("a cell of %q hides itself and is named:\n%s", exec, out)
+		}
+	}
 	mustWriteAppFile(t, bar, "{\n  \"custom/apps\": {\n    \"format\": \"x\",\n    \"on-click\": \"kaiki ui apps\"\n  }\n}\n")
 	if _, out, _ := kaikiExit("feature", "off", "--dry-run", "apps-hub"); !strings.Contains(out, `on-click of "custom/apps" in `) || !strings.Contains(out, "config.jsonc:4") {
 		t.Errorf("the old button is not named:\n%s", out)

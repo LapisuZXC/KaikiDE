@@ -16,8 +16,8 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
-// pomodoro and theme stream updates from kaikid, lang streams on its own; battery
-// and notify print one line per run.
+// pomodoro and theme stream updates from kaikid, lang streams on its own; battery,
+// notify and apps print one line per run.
 const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|lang|battery|notify|apps>"
 
 const (
