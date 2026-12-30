@@ -170,25 +170,36 @@ func desktopSetFlags() map[string]func(p *desktop.Patch) **int {
 	}
 }
 
+// setDesktopWord fills the settings that take a word and not a number. It
+// reports whether the flag is one of them and, for a wrong word, what it wants.
+func setDesktopWord(p *desktop.Patch, name, val string) (isWord bool, wants string) {
+	switch name {
+	case "--style":
+		if !slices.Contains(desktop.Styles(), val) {
+			return true, "one of " + strings.Join(desktop.Styles(), ", ")
+		}
+		p.Style = &val
+	case "--osd-show":
+		if val != "on" && val != "off" {
+			return true, "on or off"
+		}
+		show := val == "on"
+		p.OSD.Show = &show
+	default:
+		return false, ""
+	}
+	return true, ""
+}
+
 func parseDesktopSetArgs(args []string, stderr io.Writer) (desktopSetParams, bool) {
 	var p desktopSetParams
 	for _, arg := range args {
 		name, val, _ := strings.Cut(arg, "=")
-		if name == "--style" {
-			if !slices.Contains(desktop.Styles(), val) {
-				_, _ = fmt.Fprintf(stderr, "kaiki desktop set: --style wants one of %s, got %q\n", strings.Join(desktop.Styles(), ", "), val)
+		if isWord, wants := setDesktopWord(&p.Patch, name, val); isWord {
+			if wants != "" {
+				_, _ = fmt.Fprintf(stderr, "kaiki desktop set: %s wants %s, got %q\n", name, wants, val)
 				return desktopSetParams{}, false
 			}
-			p.Style = &val
-			continue
-		}
-		if name == "--osd-show" {
-			if val != "on" && val != "off" {
-				_, _ = fmt.Fprintf(stderr, "kaiki desktop set: --osd-show wants on or off, got %q\n", val)
-				return desktopSetParams{}, false
-			}
-			show := val == "on"
-			p.OSD.Show = &show
 			continue
 		}
 		field, known := desktopSetFlags()[name]

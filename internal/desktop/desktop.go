@@ -222,11 +222,17 @@ func merge(cur, patch Patch, reset []string) Patch {
 			*dst = nil
 		}
 	}
-	if patch.OSD.Show != nil {
-		cur.OSD.Show = patch.OSD.Show
+	cur.OSD.Show = mergeShow(cur.OSD.Show, patch.OSD.Show, slices.Contains(reset, showField))
+	return cur
+}
+
+// mergeShow is merge for osd.show, the one setting that is no number.
+func mergeShow(cur, patch *bool, reset bool) *bool {
+	if patch != nil {
+		cur = patch
 	}
-	if slices.Contains(reset, showField) || (cur.OSD.Show != nil && *cur.OSD.Show == def.OSD.Show) {
-		cur.OSD.Show = nil
+	if reset || (cur != nil && *cur == Defaults().OSD.Show) {
+		return nil
 	}
 	return cur
 }

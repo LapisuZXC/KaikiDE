@@ -78,7 +78,7 @@ func TestStatusWithoutAFileIsTheDefaults(t *testing.T) {
 	want := desktop.Settings{
 		Style: "kaiki",
 		Idle:  desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
-		OSD:   desktop.OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		OSD:   desktop.OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 	if st.Values != want || st.Defaults != want || len(st.Overridden) != 0 || st.FileError != "" || st.File != e.file {
 		t.Errorf("status = %+v, want the defaults from %s", st, e.file)
@@ -363,14 +363,14 @@ func TestStatusNamesTheSourceOfEveryField(t *testing.T) {
 	mine, def := origin.Source{Layer: origin.User, File: e.file}, origin.Source{Layer: origin.Default}
 	want := origin.Sources{
 		"style": def, "idle.lock": mine, "idle.dpms": def, "idle.suspend": def,
-		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def,
+		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def,
 	}
 	if !reflect.DeepEqual(st.Sources, want) {
 		t.Errorf("sources = %+v, want %+v", st.Sources, want)
 	}
 
 	write(t, e.hypridle, "listener {\n    timeout = 42\n}\n")
-	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def}
+	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def}
 	if got := e.svc.Status().Sources; !reflect.DeepEqual(got, want) {
 		t.Errorf("sources with the user's hypridle.conf = %+v, want %+v", got, want)
 	}
@@ -405,7 +405,7 @@ func TestConcurrentWritersKeepEachOthersFields(t *testing.T) {
 	want := desktop.Settings{
 		Style: "kaiki",
 		Idle:  desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
-		OSD:   desktop.OSD{VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
+		OSD:   desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
 	}
 	if st.Values != want {
 		t.Errorf("after six writers = %+v, want every field", st.Values)
