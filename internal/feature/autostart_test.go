@@ -18,6 +18,7 @@ func TestAutostartKnowsTheRecordersWhateverTheirFlags(t *testing.T) {
 		"/usr/bin/wl-paste -w /usr/bin/cliphist store":             true,
 		"wl-paste --watch cliphist -max-items 50 store":            true,
 		"uwsm app -- wl-paste --type image --watch cliphist store": true,
+		"wl-paste --watch sh -c 'cliphist store'":                  true,
 		"wl-paste --watch cliphist list":                           false,
 		"wl-paste --watch my-recorder store":                       false,
 		"wl-paste":                                                 false,

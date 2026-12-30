@@ -92,6 +92,11 @@ func runFeatureSwitch(ctx context.Context, on bool, args []string, asJSON bool, 
 		if err := switchFeature(ctx, part, on, &res, stderr); err != nil {
 			return featureError(stderr, err)
 		}
+		for _, f := range res.Features {
+			if f.ID == part.ID && f.Problem != "" {
+				_, _ = fmt.Fprintf(stderr, "kaiki feature: %s\n", f.Problem)
+			}
+		}
 	}
 	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) { formatFeatureSwitch(w, part, was, on, dryRun) })
 }

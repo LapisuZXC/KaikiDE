@@ -184,7 +184,7 @@ if hl and hl.bind and hl.dsp and hl.dsp.exec_cmd then
 			for _, line in ipairs(kaiki_off_autostart) do
 				local found = base(words[at]) == line[1] and 2 or 0
 				for i = at + 1, #words do
-					if found > 1 and base(words[i]) == line[found] then
+					if found > 1 and base((words[i]:gsub("[\"']", ""))) == line[found] then
 						found = found + 1
 					end
 				end

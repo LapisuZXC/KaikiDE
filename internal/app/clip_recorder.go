@@ -59,9 +59,12 @@ func clipRecorders() []int {
 }
 
 func recordsClips(pid int) bool {
-	if !clipAutostart().Is(procStrings(pid, "cmdline")) {
-		return false
-	}
+	return clipAutostart().Is(procStrings(pid, "cmdline")) && sharesCache(pid)
+}
+
+// sharesCache reports whether a process has our cache directory, where
+// cliphist keeps the history.
+func sharesCache(pid int) bool {
 	// The environment of another user's process cannot be read.
 	env := procStrings(pid, "environ")
 	return len(env) > 0 && cacheHome(func(key string) string { return lastEnv(env, key) }) == cacheHome(os.Getenv)
@@ -133,8 +136,8 @@ func startClipRecorders(ctx context.Context) error {
 			return fmt.Errorf("the clipboard is not recorded: %w", err)
 		}
 	}
-	hypr, _, _ := connectHyprFromEnv()
-	if hypr == nil {
+	hypr, runtimeDir, signature := connectHyprFromEnv()
+	if hypr == nil || !recordsForUs(runtimeDir, signature) {
 		return errNoRecorder
 	}
 	for _, command := range start.Commands {
@@ -145,34 +148,68 @@ func startClipRecorders(ctx context.Context) error {
 	return nil
 }
 
-func (d *daemonRuntime) stopClips() {
-	if err := stopClipRecorders(); err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %v\n", err)
+// recordsForUs reports whether what this Hyprland starts writes to our
+// history. A kaiki with a HOME of its own may still have the session's
+// Hyprland in its environment.
+func recordsForUs(runtimeDir, signature string) bool {
+	lock, err := os.ReadFile(filepath.Join(runtimeDir, "hypr", signature, "hyprland.lock")) // #nosec G304 -- Hyprland's own file
+	if err != nil {
+		return false
 	}
+	line, _, _ := strings.Cut(string(lock), "\n")
+	pid, err := strconv.Atoi(strings.TrimSpace(line))
+	return err == nil && sharesCache(pid)
 }
 
-func (d *daemonRuntime) startClips() {
+func (d *daemonRuntime) stopClips() error {
+	select {
+	case d.clipsStopped <- struct{}{}:
+	default:
+	}
+	return stopClipRecorders()
+}
+
+func (d *daemonRuntime) startClips() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := startClipRecorders(ctx); err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %v\n", err)
-	}
+	return startClipRecorders(ctx)
 }
 
-// runClipGuard ends recorders that start after kaikid at a login with the
-// clipboard off: from a script, say, which the generated Hyprland file does
-// not see through.
+// clipGuardWaits are the pauses between the looks of runClipGuard.
+func clipGuardWaits() []time.Duration {
+	return []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, 40 * time.Second}
+}
+
+// runClipGuard looks again for about a minute after the clipboard went off,
+// which it also does when kaikid starts with it off. It ends recorders that
+// come later: from a script at login, say, which the generated Hyprland file
+// does not see through, or from something that starts them again.
 func (d *daemonRuntime) runClipGuard(ctx context.Context) {
-	for _, wait := range []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, 40 * time.Second} {
+	var waits []time.Duration
+	for {
+		var next <-chan time.Time
+		if len(waits) > 0 {
+			next = time.After(waits[0])
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-d.clipsStopped:
+			waits = clipGuardWaits()
+		case <-next:
+			waits = waits[1:]
+			d.endLateRecorders()
 		}
-		d.parts.mu.Lock()
-		if !d.parts.parts[feature.Clipboard].on && len(clipRecorders()) > 0 {
-			d.stopClips()
-		}
-		d.parts.mu.Unlock()
+	}
+}
+
+func (d *daemonRuntime) endLateRecorders() {
+	d.parts.mu.Lock()
+	defer d.parts.mu.Unlock()
+	if d.parts.parts[feature.Clipboard].on {
+		return
+	}
+	if err := stopClipRecorders(); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %v\n", err)
 	}
 }

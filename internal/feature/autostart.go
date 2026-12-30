@@ -29,9 +29,10 @@ func (a Autostart) Is(args []string) bool {
 	if a.Program == "" || len(args) == 0 || path.Base(args[0]) != a.Program {
 		return false
 	}
-	rest := args[1:]
+	// A shell between them has the rest in one argument: sh -c 'cliphist store'.
+	rest := strings.Fields(strings.Join(args[1:], " "))
 	for _, word := range a.Words {
-		i := slices.IndexFunc(rest, func(arg string) bool { return path.Base(arg) == word })
+		i := slices.IndexFunc(rest, func(arg string) bool { return path.Base(strings.Trim(arg, `'"`)) == word })
 		if i < 0 {
 			return false
 		}

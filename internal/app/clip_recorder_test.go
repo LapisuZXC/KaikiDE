@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,6 +49,25 @@ func startRecorder(t *testing.T, cache, script string) <-chan struct{} {
 		<-ended
 	})
 	return ended
+}
+
+// lockHypr has the fake Hyprland run as a process with this cache directory.
+func lockHypr(t *testing.T, runDir, cache string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "cat")
+	cmd.Env = []string{"XDG_CACHE_HOME=" + cache}
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	})
+	mustWriteAppFile(t, filepath.Join(runDir, "hypr", "apps-sig", "hyprland.lock"), strconv.Itoa(cmd.Process.Pid)+"\nwayland-1\n")
 }
 
 func isClosed(ch <-chan struct{}) bool {
@@ -100,6 +120,7 @@ func TestClipboardSwitch(t *testing.T) {
 				runDir = filepath.Join(setupIsolatedEnv(t), "run")
 			}
 			sent := startAppsFakeHypr(t, runDir)
+			lockHypr(t, runDir, t.TempDir())
 			if withKaikid {
 				cancel, done := startTestDaemon(t, filepath.Join(runDir, "kaiki.sock"))
 				t.Cleanup(func() { cancel(); <-done })
@@ -117,6 +138,11 @@ func TestClipboardSwitch(t *testing.T) {
 				t.Error("the recorder of another history was stopped")
 			}
 
+			// The session belongs to another home: nothing starts, and it is said.
+			if _, _, errOut := kaikiExit("feature", "on", "clipboard"); !strings.Contains(errOut, "not recorded") || recorderStarts(sent()) != 0 {
+				t.Errorf("on in a foreign session: %q, sent %q", errOut, sent())
+			}
+			lockHypr(t, runDir, cache)
 			setClipboard(t, true)
 			if n := recorderStarts(sent()); n != 2 {
 				t.Errorf("on started %d recorders, want 2: %q", n, sent())
@@ -133,7 +159,7 @@ func TestClipboardSwitch(t *testing.T) {
 func TestAnOffClipboardStaysOffWhenKaikidStarts(t *testing.T) {
 	putRecorderPrograms(t)
 	sockPath := setupTestDaemonSocket(t)
-	mustWriteAppFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "kaiki", "features.json"), `{"disabled": ["clipboard"]}`)
+	mustWriteAppFile(t, filepath.Join(filepath.Dir(filepath.Dir(sockPath)), "config", "kaiki", "features.json"), `{"disabled": ["clipboard"]}`)
 	atLogin := startRecorder(t, os.Getenv("XDG_CACHE_HOME"), quietRecorder)
 	cancel, done := startTestDaemon(t, sockPath)
 	t.Cleanup(func() { cancel(); <-done })
@@ -141,6 +167,11 @@ func TestAnOffClipboardStaysOffWhenKaikidStarts(t *testing.T) {
 	// One that a script starts later in the login.
 	late := startRecorder(t, os.Getenv("XDG_CACHE_HOME"), quietRecorder)
 	eventually(t, "the late recorder ends", func() bool { return isClosed(late) })
+	// So is one that comes back after a switch.
+	setClipboard(t, true)
+	setClipboard(t, false)
+	again := startRecorder(t, os.Getenv("XDG_CACHE_HOME"), quietRecorder)
+	eventually(t, "the recorder that came back ends", func() bool { return isClosed(again) })
 }
 
 func TestCommandsOfAnOffClipboard(t *testing.T) {

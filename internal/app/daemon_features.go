@@ -18,9 +18,9 @@ type partWiring struct {
 	// loops run while the part is on.
 	loops []func(context.Context)
 	// back runs when the part comes on again, not when kaikid starts with it on.
-	back func()
+	back func() error
 	// off runs once the loops and the calls of the part have ended.
-	off func()
+	off func() error
 	// announce tells clients that follow the part's own topic.
 	announce func(on bool)
 }
@@ -34,6 +34,9 @@ type partState struct {
 	on   bool
 	// settled says wiring.off has run since the part was last on.
 	settled bool
+	// problem is why the last switch did not do all of it; the next request
+	// tries again.
+	problem string
 	// stop ends the loops and waits for them; nil while none run.
 	stop func()
 }
@@ -75,6 +78,8 @@ type featureView struct {
 	Panels   []string `json:"panels"`
 	Sections []string `json:"sections"`
 	Enabled  bool     `json:"enabled"`
+	// Problem is what the last switch could not do.
+	Problem string `json:"problem,omitempty"`
 }
 
 func viewFeature(part feature.Part, enabled bool) featureView {
@@ -165,11 +170,8 @@ func (d *daemonRuntime) applyFeaturesLocked() {
 	}
 	for _, part := range feature.All() {
 		state := d.parts.parts[part.ID]
-		if state.set(!slices.Contains(off, part.ID), d.parts.loopCtx) {
+		if d.switchPart(part.ID, state, !slices.Contains(off, part.ID)) {
 			changed = true
-			if state.wiring.announce != nil {
-				state.wiring.announce(state.on)
-			}
 		}
 	}
 	// Before the word goes out: a client that then reads the binds has the new
@@ -180,6 +182,22 @@ func (d *daemonRuntime) applyFeaturesLocked() {
 	if changed {
 		d.publishEvent(protocol.TopicFeatures, "changed", d.parts.reply())
 	}
+}
+
+// switchPart reports whether clients have something new to hear about the part.
+func (d *daemonRuntime) switchPart(id feature.ID, state *partState, on bool) bool {
+	had := state.problem
+	switched := state.set(on, d.parts.loopCtx)
+	if switched && state.wiring.announce != nil {
+		state.wiring.announce(state.on)
+	}
+	if had == state.problem {
+		return switched
+	}
+	if state.problem != "" {
+		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: %s: %s\n", id, state.problem)
+	}
+	return true
 }
 
 // set switches the part and reports whether it was the other way before. Its
@@ -194,8 +212,8 @@ func (s *partState) set(on bool, loopCtx func() (context.Context, context.Cancel
 	if on {
 		s.settled = false
 		s.start(loopCtx)
-		if changed && s.wiring.back != nil {
-			s.wiring.back()
+		if (changed || s.problem != "") && s.wiring.back != nil {
+			s.note(s.wiring.back())
 		}
 		return changed
 	}
@@ -203,11 +221,18 @@ func (s *partState) set(on bool, loopCtx func() (context.Context, context.Cancel
 		s.stop()
 		s.stop = nil
 	}
-	if !s.settled && s.wiring.off != nil {
-		s.wiring.off()
+	if (!s.settled || s.problem != "") && s.wiring.off != nil {
+		s.note(s.wiring.off())
 	}
 	s.settled = true
 	return changed
+}
+
+func (s *partState) note(err error) {
+	s.problem = ""
+	if err != nil {
+		s.problem = err.Error()
+	}
 }
 
 func (s *partState) start(loopCtx func() (context.Context, context.CancelFunc)) {
@@ -249,17 +274,20 @@ func (d *daemonRuntime) runParts(ctx context.Context) {
 func (p *daemonParts) reply() featuresReply {
 	res := featuresReply{Features: []featureView{}, Problem: p.problem}
 	for _, part := range feature.All() {
-		res.Features = append(res.Features, viewFeature(part, p.parts[part.ID].on))
+		view := viewFeature(part, p.parts[part.ID].on)
+		view.Problem = p.parts[part.ID].problem
+		res.Features = append(res.Features, view)
 	}
 	return res
 }
 
 // pausePomodoro stops the clock of a running timer: without the scheduler
 // nothing would end it, and it would come back as long expired.
-func (d *daemonRuntime) pausePomodoro() {
+func (d *daemonRuntime) pausePomodoro() error {
 	if _, err := d.calSvc.PomodoroPause(); err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "kaikid: features: pause the timer: %v\n", err)
+		return fmt.Errorf("pause the timer: %w", err)
 	}
+	return nil
 }
 
 // announcePomodoro empties the bar cell when the calendar goes off and fills

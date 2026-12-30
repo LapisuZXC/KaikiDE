@@ -260,6 +260,7 @@ func TestTheSessionStartsNoRecorderOfAnOffClipboard(t *testing.T) {
 		"/usr/bin/wl-paste -w cliphist -max-items 9 store": false,
 		"uwsm app -- wl-paste --watch cliphist store":      false,
 		"wl-paste --watch my-recorder store":               true,
+		"wl-paste --watch sh -c 'cliphist store'":          false,
 		"wl-paste --watch cliphist list":                   true,
 		"waybar":                                           true,
 		"kaiki menu clip":                                  true,
