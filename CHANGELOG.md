@@ -4,6 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **The clipboard history can be switched off** (`kaiki feature off clipboard`, or Parts in the settings hub). Recording stops at once and does not return at the next login; the panel, its keybind and the menu go. What was recorded stays until you run `cliphist wipe`.
 - **Plugins can work in the background** (`service` in `plugin.json`, experimental `api: 2`). The program runs while the plugin is on, has a memory limit, is stopped when it keeps crashing, and ends with the plugin and at logout. The plan of `kaiki pack apply` names it before you agree. See [`docs/plugins.md`](docs/plugins.md#service).
 - **The graphical login screen is part of KaikiDE.** `sddm` comes with the package and a new install turns the screen on, after asking; `--skip-login` keeps the text login, and a login screen you already have is left alone. An update installs `sddm` but changes nothing: turn the screen on with `kaiki login enable`.
 - **New window animation `gaze`:** black-and-white inked eyes that watch the pointer. A window opens as one great eye, crumbles into eyes when it closes, leaves them in its wake when it moves, and drives over them when it grows. Choose it under Animations or with `kaiki anim set --style gaze`; it needs the hyprimate engine. No theme uses it by default.

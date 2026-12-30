@@ -27,7 +27,7 @@ func (s *Service) featureStore() feature.Store {
 // features.json that does not parse leaves the last choice in force.
 func (s *Service) renderHypr() []byte {
 	off, _ := s.featureStore().InForce()
-	return []byte(renderHyprKaikiLua(append(offLines(off), s.offPluginLines()...)))
+	return []byte(renderHyprKaikiLua(append(offLines(off), s.offPluginLines()...), offAutostart(off)))
 }
 
 // SyncHypr brings the generated Hyprland file in line with the parts that are
@@ -59,6 +59,18 @@ func offLines(off []feature.ID) [][]string {
 	return lines
 }
 
+// offAutostart marks the programs that the parts in off have the session start:
+// the first word and those that follow it.
+func offAutostart(off []feature.ID) [][]string {
+	var lines [][]string
+	for _, part := range feature.All() {
+		if start := part.Autostart; start.Program != "" && slices.Contains(off, part.ID) {
+			lines = append(lines, append([]string{start.Program}, start.Words...))
+		}
+	}
+	return lines
+}
+
 // offPluginLines are the clicks of the plugins that are switched off: a pack
 // may put the same on a key. A plugins.json that does not parse takes no bind;
 // the command itself refuses then.
@@ -80,7 +92,11 @@ func (s *Service) offPluginLines() [][]string {
 // file loads before every bind file, so a bind is skipped wherever it stands
 // and whatever key it was moved to, and no file of the user's changes. A bind
 // that runs a Lua function is not recognised and stays.
-func renderBindFilter(off [][]string) string {
+func renderBindFilter(off, autostart [][]string) string {
+	return fmt.Sprintf(bindFilterLua, luaLists(off), luaLists(autostart))
+}
+
+func luaLists(off [][]string) string {
 	var lines []string
 	for _, args := range off {
 		quoted := make([]string, 0, len(args))
@@ -89,7 +105,7 @@ func renderBindFilter(off [][]string) string {
 		}
 		lines = append(lines, "\t{ "+strings.Join(quoted, ", ")+" },\n")
 	}
-	return fmt.Sprintf(bindFilterLua, strings.Join(lines, ""))
+	return strings.Join(lines, "")
 }
 
 // bindFilterLua follows feature.Part.Runs. It puts the real functions back
@@ -99,38 +115,50 @@ const bindFilterLua = `
 -- only runs one of these commands is skipped, and its key stays free.
 local kaiki_off = {
 %s}
+-- What the session starts for them: hl.exec_cmd passes over a command with this first word and
+-- the others after it.
+local kaiki_off_autostart = {
+%s}
 if hl and hl.bind and hl.dsp and hl.dsp.exec_cmd then
 	local real = rawget(_G, "kaiki_real_hl")
 	if real then
 		hl.bind, hl.dsp.exec_cmd = real.bind, real.exec_cmd
+		hl.exec_cmd = real.start or hl.exec_cmd
 		kaiki_real_hl = nil
 	end
 	if #kaiki_off > 0 then
-		real = { bind = hl.bind, exec_cmd = hl.dsp.exec_cmd }
+		real = { bind = hl.bind, exec_cmd = hl.dsp.exec_cmd, start = hl.exec_cmd }
 		kaiki_real_hl = real
 		local commands = setmetatable({}, { __mode = "k" })
 
-		local function is_off(command)
+		local function base(word)
+			return (word or ""):match("([^/]*)$")
+		end
+
+		-- The words of one plain command and where its program stands, behind uwsm app or not.
+		local function plain(command)
 			if type(command) ~= "string" or command:find("[;|&<>()` + "`" + `\n]") then
-				return false
+				return {}, 1
 			end
 			local words = {}
 			for word in command:gmatch("%%S+") do
 				words[#words + 1] = word
 			end
-			local function base(i)
-				return (words[i] or ""):match("([^/]*)$")
-			end
 			local at = 1
-			if base(1) == "uwsm" and words[2] == "app" then
+			if base(words[1]) == "uwsm" and words[2] == "app" then
 				at = 3
-			elseif base(1) == "uwsm-app" then
+			elseif base(words[1]) == "uwsm-app" then
 				at = 2
 			end
 			if words[at] == "--" then
 				at = at + 1
 			end
-			if base(at) ~= "kaiki" then
+			return words, at
+		end
+
+		local function is_off(command)
+			local words, at = plain(command)
+			if base(words[at]) ~= "kaiki" then
 				return false
 			end
 			local args = {}
@@ -151,6 +179,29 @@ if hl and hl.bind and hl.dsp and hl.dsp.exec_cmd then
 			return false
 		end
 
+		local function is_off_autostart(command)
+			local words, at = plain(command)
+			for _, line in ipairs(kaiki_off_autostart) do
+				local found = base(words[at]) == line[1] and 2 or 0
+				for i = at + 1, #words do
+					if found > 1 and base((words[i]:gsub("[\"']", ""))) == line[found] then
+						found = found + 1
+					end
+				end
+				if found > #line then
+					return true
+				end
+			end
+			return false
+		end
+
+		if hl.exec_cmd and #kaiki_off_autostart > 0 then
+			hl.exec_cmd = function(command, ...)
+				if not is_off_autostart(command) then
+					return real.start(command, ...)
+				end
+			end
+		end
 		hl.dsp.exec_cmd = function(command, ...)
 			local dispatcher = real.exec_cmd(command, ...)
 			if dispatcher ~= nil and is_off(command) then

@@ -33,15 +33,18 @@ type daemonCheck struct {
 	exact bool
 }
 
-func expectedDaemons() []daemonCheck {
-	return []daemonCheck{
+func (s *Service) expectedDaemons() []daemonCheck {
+	checks := []daemonCheck{
 		{name: "waybar", exact: true},
 		// The KaikiDE shell: panels, the OSD and, since 0.3, the notifications.
 		{name: "qs -c kaiki", exact: false},
 		{name: "awww-daemon", exact: true},
 		{name: "kaikid", exact: true},
-		{name: "cliphist store", exact: false},
 	}
+	if !s.clipboardOff {
+		checks = append(checks, daemonCheck{name: "cliphist store", exact: false})
+	}
+	return checks
 }
 
 // Health gathers Hyprland, /proc daemons, kaikid socket, and awww state.
@@ -63,7 +66,7 @@ func (s *Service) Health(ctx context.Context) (HealthReport, error) {
 	}
 
 	procs := scanProcProcesses(s.procDir)
-	for _, d := range expectedDaemons() {
+	for _, d := range s.expectedDaemons() {
 		rep.Daemons[d.name] = hasMatchingProc(procs, d.name, d.exact)
 	}
 

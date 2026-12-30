@@ -92,6 +92,11 @@ func runFeatureSwitch(ctx context.Context, on bool, args []string, asJSON bool, 
 		if err := switchFeature(ctx, part, on, &res, stderr); err != nil {
 			return featureError(stderr, err)
 		}
+		for _, f := range res.Features {
+			if f.ID == part.ID && f.Problem != "" {
+				_, _ = fmt.Fprintf(stderr, "kaiki feature: %s\n", f.Problem)
+			}
+		}
 	}
 	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) { formatFeatureSwitch(w, part, was, on, dryRun) })
 }
@@ -109,17 +114,30 @@ func switchFeature(ctx context.Context, part feature.Part, on bool, res *feature
 	if _, err := featureStore().Set(part.ID, on); err != nil {
 		return err
 	}
-	if !on && part.ID == feature.Calendar {
-		// kaikid would do it when it starts, with less time left by then.
-		if _, err := buildCalendarService(nil).PomodoroPause(); err != nil {
-			_, _ = fmt.Fprintf(stderr, "kaiki feature: pause the timer: %v\n", err)
-		}
+	if err := settleWithoutKaikid(ctx, part.ID, on); err != nil {
+		_, _ = fmt.Fprintf(stderr, "kaiki feature: %v\n", err)
 	}
 	if err := syncFeatureBinds(ctx); err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki feature: keybinds: %v\n", err)
 	}
 	if old {
 		_, _ = fmt.Fprintln(stderr, "kaiki feature: the running kaikid is older; restart it to apply this: systemctl --user restart kaikid")
+	}
+	return nil
+}
+
+// settleWithoutKaikid does what cannot wait for kaikid to start: a timer would
+// have less time left by then, and the clipboard would be recorded meanwhile.
+func settleWithoutKaikid(ctx context.Context, id feature.ID, on bool) error {
+	switch {
+	case id == feature.Clipboard && on:
+		return startClipRecorders(ctx)
+	case id == feature.Clipboard:
+		return stopClipRecorders()
+	case id == feature.Calendar && !on:
+		if _, err := buildCalendarService(nil).PomodoroPause(); err != nil {
+			return fmt.Errorf("pause the timer: %w", err)
+		}
 	}
 	return nil
 }

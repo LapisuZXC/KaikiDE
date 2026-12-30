@@ -85,4 +85,5 @@ The OSD half never depends on any of this: the key steps and the display time wo
 
 - **What counts:** `kaiki` by any path, with flags, also behind `uwsm app --`. A command that does more (`kaiki pomodoro toggle && notify-send done`) or goes through `sh -c` stays, and so does a bind to a Lua function.
 - **Plugins:** a bind to `kaiki plugin run <name> <button>` or `kaiki ui plugin:<name>` goes the same way while that plugin is off.
+- **Programs of the clipboard:** while it is off, `hl.exec_cmd` passes over `wl-paste ... cliphist store` in the same way.
 - **It needs the `dofile` line** for `hypr-kaiki.lua` above your binds, as the starter `hyprland.lua` has it. Without it the bind stays, and pressing it does nothing.

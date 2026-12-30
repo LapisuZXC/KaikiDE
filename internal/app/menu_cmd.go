@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/trace"
 	"github.com/LapisuZXC/KaikiDE/internal/tui"
@@ -130,6 +131,10 @@ func runMenu(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if isHelpArgs(args) {
 		printMenuUsage(stdout)
 		return 0
+	}
+	if part, ok := feature.ByCommand("menu " + args[0]); ok && !wantsHelp(args[1:]) && partOff(part, stderr) {
+		refusePartOff("menu "+args[0], part, stderr)
+		return exitPartOff
 	}
 	switch args[0] {
 	case "power":

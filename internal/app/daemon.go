@@ -70,10 +70,12 @@ type daemonRuntime struct {
 	parts         *daemonParts
 	// servicesAsked has runPluginServices look again.
 	servicesAsked chan struct{}
-	themeMu       sync.Mutex
-	assetsMu      sync.Mutex
-	animMu        sync.Mutex
-	desktopMu     sync.Mutex
+	// clipsStopped has runClipGuard look for recorders that come later.
+	clipsStopped chan struct{}
+	themeMu      sync.Mutex
+	assetsMu     sync.Mutex
+	animMu       sync.Mutex
+	desktopMu    sync.Mutex
 	// styleSent is the style the shell was last told, with the file it comes
 	// from. desktopMu guards it.
 	styleSent    string
@@ -198,6 +200,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 	ctx = d.metrics.trace(ctx)
 	for _, loop := range []func(context.Context){
 		d.runParts,
+		d.runClipGuard,
 		d.keepMovedThemes,
 		d.runNotifyServer,
 		d.runNotifyHistory,
@@ -257,6 +260,7 @@ func newDaemonRuntime(sockPath string, sessionBus *dbus.Client, stderr io.Writer
 		themeSvc:        themeSvc,
 		wallpaperCopyCh: make(chan struct{}, 1),
 		servicesAsked:   make(chan struct{}, 1),
+		clipsStopped:    make(chan struct{}, 1),
 		assetsSvc:       buildAssetsService(),
 		animSvc:         buildAnimService(),
 		calSvc:          buildCalendarService(notices),

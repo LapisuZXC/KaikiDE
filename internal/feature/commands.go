@@ -12,7 +12,7 @@ import (
 func (p Part) CommandLines() [][]string {
 	var lines [][]string
 	for _, name := range p.Commands {
-		lines = append(lines, []string{name})
+		lines = append(lines, strings.Fields(name))
 	}
 	for _, name := range p.PanelNames() {
 		lines = append(lines, []string{"ui", name})

@@ -58,14 +58,16 @@ type ThemeValidator interface {
 
 // Deps supplies environment paths and adapters for Service.
 type Deps struct {
-	Hypr           HyprClient
-	Runner         CommandRunner
-	Signaler       SignalSender
-	Themes         ThemeValidator
-	ProcDir        string
-	ConfigDir      string
-	RuntimeDir     string
-	HyprSignature  string
+	Hypr          HyprClient
+	Runner        CommandRunner
+	Signaler      SignalSender
+	Themes        ThemeValidator
+	ProcDir       string
+	ConfigDir     string
+	RuntimeDir    string
+	HyprSignature string
+	// ClipboardOff says that nothing is meant to record the clipboard.
+	ClipboardOff   bool
 	WaitAfterFocus func(ctx context.Context) error
 }
 
@@ -76,6 +78,7 @@ type Service struct {
 	signaler       SignalSender
 	themes         ThemeValidator
 	procDir        string
+	clipboardOff   bool
 	configDir      string
 	runtimeDir     string
 	hyprSignature  string
@@ -98,6 +101,7 @@ func New(deps Deps) *Service {
 		signaler:       deps.Signaler,
 		themes:         deps.Themes,
 		procDir:        procDir,
+		clipboardOff:   deps.ClipboardOff,
 		configDir:      deps.ConfigDir,
 		runtimeDir:     deps.RuntimeDir,
 		hyprSignature:  deps.HyprSignature,

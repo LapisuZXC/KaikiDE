@@ -30,7 +30,11 @@ SettingsSection {
         function note(text, warn) { return { kind: "note", text: text, warn: !!warn }; }
         function rowsOf(kind, items) { return items.map(function(it) { return Object.assign({}, it, { kind: kind }); }); }
 
-        var parts = rowsOf("part", kaiki.features);
+        var parts = [];
+        rowsOf("part", kaiki.features).forEach(function(p) {
+            parts.push(p);
+            if (p.problem) parts.push(note(p.title + ": " + p.problem + ".", true));
+        });
         if (parts.length === 0) parts.push(note(kaiki.connected ? "The kaikid that runs is older than this shell and has no switches. Restart it: systemctl --user restart kaikid" : "Known once kaikid runs."));
         if (kaiki.featuresProblem !== "") parts.push(note(kaiki.featuresProblem + ". The last choice that could be read is in force.", true));
         group("Built in", parts);

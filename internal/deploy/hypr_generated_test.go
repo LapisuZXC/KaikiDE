@@ -196,13 +196,14 @@ func TestHyprlandAcceptsTheBindFilter(t *testing.T) {
 	if err != nil {
 		t.Skip("Hyprland is not installed")
 	}
-	_, _, path := hyprFor(t, feature.Calendar)
+	_, _, path := hyprFor(t, feature.Calendar, feature.Clipboard)
 	conf := filepath.Join(t.TempDir(), "hyprland.lua")
 	script := readStr(t, path) + `
 local off = hl.bind("SUPER + F1", hl.dsp.exec_cmd("~/.local/bin/kaiki ui calendar"), { description = "x" })
 local on = hl.bind("SUPER + F2", hl.dsp.exec_cmd("kaiki ui theme"), { description = "x" })
 hl.bind("SUPER + F3", function() end)
 hl.bind("SUPER + F4", hl.dsp.window.close())
+hl.on("hyprland.start", function() hl.exec_cmd("wl-paste --watch cliphist store") end)
 if type(off) ~= "table" then error("the bind of an off part was made") end
 if on == nil or type(on) == "table" then error("the bind of the rest was not") end
 `
@@ -248,5 +249,50 @@ for _, b in ipairs(bound) do print(b) end
 	}
 	if out := runLua(t, fakeHL+readStr(t, path)+binds); !strings.Contains(out, "A=") {
 		t.Errorf("on again: bound\n%s", out)
+	}
+}
+
+// The recorders stand in the user's own hyprland.lua, which no deploy rewrites.
+func TestTheSessionStartsNoRecorderOfAnOffClipboard(t *testing.T) {
+	t.Parallel()
+	commands := map[string]bool{ // whether it starts while the clipboard is off
+		"wl-paste --type text --watch cliphist store":      false,
+		"/usr/bin/wl-paste -w cliphist -max-items 9 store": false,
+		"uwsm app -- wl-paste --watch cliphist store":      false,
+		"wl-paste --watch my-recorder store":               true,
+		"wl-paste --watch sh -c 'cliphist store'":          false,
+		"wl-paste --watch cliphist list":                   true,
+		"waybar":                                           true,
+		"kaiki menu clip":                                  true,
+		"sleep 1; waybar":                                  true,
+	}
+	const starts = `
+started = {}
+hl.exec_cmd = function(command) started[#started + 1] = command end
+`
+	svc, store, path := hyprFor(t, feature.Clipboard)
+	var use strings.Builder
+	for command := range commands {
+		fmt.Fprintf(&use, "hl.exec_cmd(%q)\n", command)
+	}
+	use.WriteString("for _, c in ipairs(started) do print('=' .. c .. '=') end\nstarted = {}\nprint('--')\n")
+	off := readStr(t, path)
+	if _, err := store.Set(feature.Clipboard, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SyncHypr(); err != nil {
+		t.Fatal(err)
+	}
+	on := readStr(t, path)
+	// Off twice, as after a reload, then on in the same Lua state.
+	out := strings.Split(runLua(t, fakeHL+starts+off+off+use.String()+"do\n"+on+"end\n"+use.String()), "--\n")
+	for command, stays := range commands {
+		line := "=" + command + "=\n"
+		if strings.Contains(out[0], line) != stays {
+			t.Errorf("%q while off: started = %v", command, !stays)
+		}
+		if !strings.Contains(out[1], line) {
+			t.Errorf("%q does not start once the clipboard is on", command)
+		}
 	}
 }
