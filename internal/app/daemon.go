@@ -198,6 +198,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 	ctx = d.metrics.trace(ctx)
 	for _, loop := range []func(context.Context){
 		d.runParts,
+		d.runClipGuard,
 		d.keepMovedThemes,
 		d.runNotifyServer,
 		d.runNotifyHistory,

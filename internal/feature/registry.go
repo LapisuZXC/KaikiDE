@@ -114,8 +114,19 @@ func calendarPart() Part {
 
 func clipboardPart() Part {
 	return Part{
-		ID: "clipboard", Fixed: true, Title: "Clipboard history",
-		Panels: []Panel{{Name: "clip", Title: "Clipboard History", Width: 680, Height: 460, Source: "ClipPanel.qml"}},
+		ID:       Clipboard,
+		Title:    "Clipboard history",
+		Summary:  "What you copied, text and pictures, to paste again",
+		Off:      "the recording, the panel, its keybind and the clipboard menu",
+		Stays:    "the history recorded so far; cliphist wipe deletes it",
+		Commands: []string{"menu clip"},
+		Panels:   []Panel{{Name: "clip", Title: "Clipboard History", Width: 680, Height: 460, Source: "ClipPanel.qml"}},
+		TUI:      []string{"clip"},
+		Methods:  []string{"v1/clip."},
+		Autostart: Autostart{
+			Program: "wl-paste", Words: []string{"cliphist", "store"},
+			Commands: []string{"wl-paste --type text --watch cliphist store", "wl-paste --type image --watch cliphist store"},
+		},
 	}
 }
 

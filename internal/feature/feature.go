@@ -15,6 +15,9 @@ type ID string
 // Calendar is the calendar with its notes, reminders and the Pomodoro timer.
 const Calendar ID = "calendar"
 
+// Clipboard is the clipboard history and the programs that record it.
+const Clipboard ID = "clipboard"
+
 // Part describes one built-in part by the slots it fills. A name listed here
 // is what the core asks for before it lets a call through, so a part that
 // fills a new slot needs a line here and no check of its own.
@@ -29,7 +32,8 @@ type Part struct {
 	Off   string `json:"off"`
 	Stays string `json:"stays"`
 
-	// Commands are the kaiki commands that belong to the part.
+	// Commands are the kaiki commands that belong to the part, with a
+	// subcommand when only that one does.
 	Commands []string `json:"commands"`
 	// Panels are the windows kaiki ui opens; TUI the tabs of kaiki tui.
 	Panels []Panel  `json:"-"`
@@ -40,6 +44,8 @@ type Part struct {
 	BarCells []string `json:"bar_cells"`
 	// Methods are prefixes of RPC methods, up to and with the dot.
 	Methods []string `json:"-"`
+	// Autostart is what the session starts for the part.
+	Autostart Autostart `json:"-"`
 }
 
 // Panel is a window of the shell.

@@ -65,6 +65,10 @@ Based on a comparison of native Wayland launchers:
 - **Multilingual search:** substring filtering works on lowercase UTF-8 (EN, RU, JP, keys, category, command).
 
 ### Clipboard (`clip`)
+- **Recording:** the starter `hyprland.lua` runs `wl-paste --watch cliphist store` at login, once for text and once for pictures. kaikid has no part in it, so the history is kept without kaikid too.
+- **Switching it off:** `kaiki feature off clipboard` ends these programs at once, whether you started them with other flags or not. The panel, its keybind and the TUI tab go, and `kaiki menu clip` exits with 3. The next login skips them as well: `~/.config/kaiki/generated/hypr-kaiki.lua` lets `hl.exec_cmd` pass over them ([how](desktop.md#keybinds-of-a-part-that-is-off)), and one that a script starts is ended in the first minute after kaikid starts. A recorder started later by hand is left running.
+- **What stays:** the history recorded so far. `cliphist wipe` deletes it.
+- **Switching it on** has Hyprland start both programs again, unless one runs already. kaikid starting with the clipboard on starts none, so a `hyprland.lua` without them stays without.
 - **Graceful skip:** a missing `cliphist` or `wl-copy` returns `ErrUnavailable` instead of panicking or breaking the other menus.
 - **Binary pipeline:** image previews of the form `[[ binary data <size> <fmt> <WxH> ]]` are recognized without compiling a regex per line, and restoring to the clipboard passes raw bytes from `cliphist decode` directly to `wl-copy`'s `stdin`, without attaching Go pipes to `stdout`/`stderr` (so `wl-copy`'s background fork does not block the command from exiting).
 - **A failure is said, not hidden:** the panel closes only when the entry was copied; an error stays on its status line. Its keys are in [`panels.md`](panels.md#keys).

@@ -24,6 +24,7 @@ func buildDiagService() *diag.Service {
 		ConfigDir:     kaikiConfigRoot(),
 		RuntimeDir:    runtimeDir,
 		HyprSignature: sig,
+		ClipboardOff:  clipboardOff(),
 	})
 }
 

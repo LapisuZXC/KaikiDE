@@ -86,15 +86,15 @@ func (d *daemonRuntime) rpcClipThumb(ctx context.Context, raw json.RawMessage) (
 }
 
 func (d *daemonRuntime) registerClipHandlers() {
-	d.srv.Handle(protocol.MethodClipList, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodClipList, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		items, err := d.menuSvc.ClipList(ctx)
 		if err != nil {
 			return nil, mapDomainRPCError(err)
 		}
 		return items, nil
 	})
-	d.srv.Handle(protocol.MethodClipThumb, d.rpcClipThumb)
-	d.srv.Handle(protocol.MethodClipCopy, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodClipThumb, d.rpcClipThumb)
+	d.handle(protocol.MethodClipCopy, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p clipLineParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -104,7 +104,7 @@ func (d *daemonRuntime) registerClipHandlers() {
 		}
 		return map[string]bool{"copied": true}, nil
 	})
-	d.srv.Handle(protocol.MethodClipDelete, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodClipDelete, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p clipLineParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -114,7 +114,7 @@ func (d *daemonRuntime) registerClipHandlers() {
 		}
 		return map[string]bool{"deleted": true}, nil
 	})
-	d.srv.Handle(protocol.MethodClipWipe, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodClipWipe, func(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		if err := d.menuSvc.ClipWipe(ctx); err != nil {
 			return nil, mapDomainRPCError(err)
 		}

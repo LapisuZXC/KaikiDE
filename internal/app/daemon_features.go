@@ -17,6 +17,8 @@ import (
 type partWiring struct {
 	// loops run while the part is on.
 	loops []func(context.Context)
+	// back runs when the part comes on again, not when kaikid starts with it on.
+	back func()
 	// off runs once the loops and the calls of the part have ended.
 	off func()
 	// announce tells clients that follow the part's own topic.
@@ -56,6 +58,7 @@ func (d *daemonRuntime) newParts() *daemonParts {
 			off:      d.pausePomodoro,
 			announce: d.announcePomodoro,
 		},
+		feature.Clipboard: {back: d.startClips, off: d.stopClips},
 	}
 	p := &daemonParts{parts: map[feature.ID]*partState{}}
 	for _, part := range feature.All() {
@@ -191,6 +194,9 @@ func (s *partState) set(on bool, loopCtx func() (context.Context, context.Cancel
 	if on {
 		s.settled = false
 		s.start(loopCtx)
+		if changed && s.wiring.back != nil {
+			s.wiring.back()
+		}
 		return changed
 	}
 	if s.stop != nil {
