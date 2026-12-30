@@ -59,6 +59,10 @@ Scope {
     // Empty while no kaikid has said: every part then counts as on.
     property var features: []
     property string featuresProblem: ""
+    // kaikid has said which parts are on, or was given its time to. What
+    // cannot be taken back once it was built waits for this.
+    property bool featuresSettled: false
+    Timer { interval: 5000; running: !client.featuresSettled; onTriggered: client.featuresSettled = true }
     property var pomodoro: ({ status: "idle", phase: "focus", remaining_sec: 1500, focus_min: 25, break_min: 5, sessions_today: 0 })
     property var animConfig: ({ engine: "auto", window_style: "liquid", intensity: "full", speed: "smooth", drag_enabled: true, native_wobble: true, border_shimmer: true, blur_enabled: true })
     property string animEffective: "hyprimate"
@@ -417,6 +421,7 @@ Scope {
     function takeFeatures(reply) {
         features = reply.features;
         featuresProblem = reply.problem || "";
+        featuresSettled = true;
     }
 
     function refreshVaults() {

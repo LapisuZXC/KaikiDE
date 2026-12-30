@@ -14,7 +14,7 @@ func (p Part) CommandLines() [][]string {
 	for _, name := range p.Commands {
 		lines = append(lines, strings.Fields(name))
 	}
-	for _, name := range p.PanelNames() {
+	for _, name := range slices.Concat(p.PanelNames(), p.Overlays) {
 		lines = append(lines, []string{"ui", name})
 	}
 	for _, name := range p.SectionIDs() {

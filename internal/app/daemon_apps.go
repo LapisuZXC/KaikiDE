@@ -14,10 +14,10 @@ type appsWindowParams struct {
 }
 
 func (d *daemonRuntime) registerAppsHandlers() {
-	d.srv.Handle(protocol.MethodAppsWindows, d.handleAppsWindows)
-	d.srv.Handle(protocol.MethodAppsFocus, d.handleAppsWindow((*apps.Service).Focus))
-	d.srv.Handle(protocol.MethodAppsClose, d.handleAppsWindow((*apps.Service).Close))
-	d.srv.Handle(protocol.MethodAppsSwitch, d.handleAppsWorkspace)
+	d.handle(protocol.MethodAppsWindows, d.handleAppsWindows)
+	d.handle(protocol.MethodAppsFocus, d.handleAppsWindow((*apps.Service).Focus))
+	d.handle(protocol.MethodAppsClose, d.handleAppsWindow((*apps.Service).Close))
+	d.handle(protocol.MethodAppsSwitch, d.handleAppsWorkspace)
 }
 
 func (d *daemonRuntime) handleAppsWindows(ctx context.Context, _ json.RawMessage) (any, *protocol.RPCError) {

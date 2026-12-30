@@ -80,8 +80,11 @@ ShellRoot {
         notifications.showTab("rules");
     }
 
-    AppsHub {
-        kaiki: root.kaikiClient
+    LazyLoader {
+        // Reading the tray makes the shell one for as long as it runs, and apps
+        // then hide in it: with the hub off it must not be built even once.
+        active: kaiki.featuresSettled && root.slots.isOn("apps-hub")
+        AppsHub { kaiki: root.kaikiClient }
     }
 
     ShellCalls { kaiki: root.kaikiClient; handler: kaikiIpc }

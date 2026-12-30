@@ -18,6 +18,9 @@ const Calendar ID = "calendar"
 // Clipboard is the clipboard history and the programs that record it.
 const Clipboard ID = "clipboard"
 
+// AppsHub is the list of background apps and open windows, in place of a tray.
+const AppsHub ID = "apps-hub"
+
 // Part describes one built-in part by the slots it fills. A name listed here
 // is what the core asks for before it lets a call through, so a part that
 // fills a new slot needs a line here and no check of its own.
@@ -38,6 +41,9 @@ type Part struct {
 	// Panels are the windows kaiki ui opens; TUI the tabs of kaiki tui.
 	Panels []Panel  `json:"-"`
 	TUI    []string `json:"tui"`
+	// Overlays are the other surfaces kaiki ui opens, which the shell draws
+	// beside its window.
+	Overlays []string `json:"-"`
 	// Sections are the part's places in the settings hub.
 	Sections []Section `json:"-"`
 	// BarCells are the modules of kaiki waybar.
@@ -87,6 +93,12 @@ func (p Part) PanelNames() []string {
 	return names
 }
 
+// Opens reports whether kaiki ui opens a window or an overlay of the part by
+// this name.
+func (p Part) Opens(name string) bool {
+	return slices.Contains(p.PanelNames(), name) || slices.Contains(p.Overlays, name)
+}
+
 // SectionIDs are the names of the part's sections of the settings hub.
 func (p Part) SectionIDs() []string {
 	ids := make([]string, 0, len(p.Sections))
@@ -106,9 +118,9 @@ func ByCommand(name string) (Part, bool) {
 	return find(func(p Part) bool { return slices.Contains(p.Commands, name) })
 }
 
-// ByPanel finds the switchable part a panel of kaiki ui belongs to.
+// ByPanel finds the switchable part a panel or overlay of kaiki ui belongs to.
 func ByPanel(name string) (Part, bool) {
-	return find(func(p Part) bool { return slices.Contains(p.PanelNames(), name) })
+	return find(func(p Part) bool { return p.Opens(name) })
 }
 
 // ByTUI finds the part a tab of kaiki tui belongs to.

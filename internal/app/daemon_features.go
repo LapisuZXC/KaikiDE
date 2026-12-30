@@ -62,6 +62,7 @@ func (d *daemonRuntime) newParts() *daemonParts {
 			announce: d.announcePomodoro,
 		},
 		feature.Clipboard: {back: d.startClips, off: d.stopClips},
+		feature.AppsHub:   {announce: func(bool) { signalWaybar(waybarAppsSignal) }},
 	}
 	p := &daemonParts{parts: map[feature.ID]*partState{}}
 	for _, part := range feature.All() {

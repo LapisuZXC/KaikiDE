@@ -16,9 +16,9 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
-// pomodoro and theme stream updates from kaikid, lang streams on its own; battery
-// and notify print one line per run.
-const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|lang|battery|notify>"
+// pomodoro and theme stream updates from kaikid, lang streams on its own; battery,
+// notify and apps print one line per run.
+const waybarUsage = "Usage: kaiki waybar <pomodoro|theme|lang|battery|notify|apps>"
 
 const (
 	waybarInitialBackoff = 500 * time.Millisecond
@@ -40,6 +40,8 @@ func runWaybar(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return runWaybarBattery(stdout, stderr)
 	case "notify":
 		return runWaybarNotify(ctx, stdout)
+	case "apps":
+		return runWaybarApps(stdout, stderr)
 	case "lang":
 		return runWaybarLang(ctx, stdout, stderr)
 	case "pomodoro", "theme":
@@ -48,6 +50,23 @@ func runWaybar(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stderr, waybarUsage)
 		return 2
 	}
+}
+
+// waybarAppsSignal is the "signal" of custom/apps in the Waybar config: the
+// button comes and goes when the apps hub is switched.
+const waybarAppsSignal = 12
+
+// runWaybarApps prints the button of the apps hub, or an empty line that hides
+// it while the hub is off. It needs no kaikid: only the choice counts.
+func runWaybarApps(stdout, stderr io.Writer) int {
+	payload := protocol.WaybarPayload{Text: "󰀻", Tooltip: "Apps: background apps and open windows (SUPER + Tab)"}
+	if part, ok := feature.ByBarCell("apps"); ok && partOff(part, stderr) {
+		payload = offWaybarPayload()
+	}
+	if err := writeWaybarLine(stdout, payload); err != nil {
+		return 1
+	}
+	return 0
 }
 
 func streamWaybar(ctx context.Context, module string, stdout, stderr io.Writer) int {

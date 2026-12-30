@@ -11,6 +11,7 @@ func Registry() []Part {
 		soundsPart(),
 		calendarPart(),
 		clipboardPart(),
+		appsHubPart(),
 		keybindsPart(),
 		settingsPart(),
 	}
@@ -127,6 +128,19 @@ func clipboardPart() Part {
 			Program: "wl-paste", Words: []string{"cliphist", "store"},
 			Commands: []string{"wl-paste --type text --watch cliphist store", "wl-paste --type image --watch cliphist store"},
 		},
+	}
+}
+
+func appsHubPart() Part {
+	return Part{
+		ID:       AppsHub,
+		Title:    "Apps hub",
+		Summary:  "Background apps and open windows, in place of a tray",
+		Off:      "the hub, its keybind and its button on the bar; tray icons then have no place to show",
+		Stays:    "the apps themselves, those that run in the background too",
+		Overlays: []string{"apps"},
+		BarCells: []string{"apps"},
+		Methods:  []string{"v1/apps."},
 	}
 }
 

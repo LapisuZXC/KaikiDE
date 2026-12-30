@@ -104,6 +104,11 @@ QtObject {
             "sections": []
         },
         {
+            "id": "apps-hub",
+            "panels": [],
+            "sections": []
+        },
+        {
             "id": "keybinds",
             "panels": [
                 {

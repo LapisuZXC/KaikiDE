@@ -104,15 +104,15 @@ func isPluginPanel(req uiRequest) bool {
 	return ok && req.section == "" && plugin.ValidName(name)
 }
 
-// isValidUIPanel accepts the windows of the parts, the two overlays and the
-// settings hub's older name.
+// isValidUIPanel accepts the windows and overlays of the parts, the language
+// menu and the settings hub's older name.
 func isValidUIPanel(panel string) bool {
 	switch panel {
-	case "wallpaper", "lang", "apps":
+	case "wallpaper", "lang":
 		return true
 	}
 	return slices.ContainsFunc(feature.Registry(), func(p feature.Part) bool {
-		return slices.Contains(p.PanelNames(), panel)
+		return p.Opens(panel)
 	})
 }
 

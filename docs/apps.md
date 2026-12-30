@@ -37,6 +37,21 @@ Everything here has a key as well: [`panels.md`](panels.md#keys).
 An app whose icon the icon theme does not have gets a generic icon, or the first
 letter of its name (`AppIcon.qml`).
 
+## Switching it off
+
+`kaiki feature off apps-hub`, or Parts in the settings hub, takes the hub, its
+keybind and its button on the bar. `kaiki ui apps` then does nothing and exits
+with 0.
+
+- **Tray icons have no place then.** An app that closes to the tray keeps
+  running with nothing to click. Add Waybar's own `tray` module to the bar if
+  you need one; the shell may still count as a tray for the apps until it
+  restarts.
+- **The button** comes from `kaiki waybar apps`. A Waybar config from before it
+  has a fixed icon in `custom/apps`, which stays and does nothing;
+  `kaiki feature off --dry-run apps-hub` names the line. Take the block from
+  the default `config.jsonc` to have it go too.
+
 ## Where the data comes from
 
 - **The tray** is read by the shell itself through
