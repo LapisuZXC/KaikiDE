@@ -177,9 +177,13 @@
     "on-click-right": "kaiki notify dnd toggle"
   },
 
+  // The apps hub. Signal 12 (SIGRTMIN+12) comes when it is switched off or on
+  // (kaiki feature off apps-hub), and the button goes or is back.
   "custom/apps": {
-    "format": "󰀻",
-    "tooltip-format": "Apps: background apps and open windows (SUPER + Tab)",
+    "exec": "kaiki waybar apps",
+    "return-type": "json",
+    "interval": "once",
+    "signal": 12,
     "on-click": "kaiki ui apps"
   }
 }

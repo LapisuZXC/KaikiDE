@@ -31,7 +31,7 @@ func TestNoSlotNameBelongsToTwoParts(t *testing.T) {
 	seen := map[string]feature.ID{}
 	for _, p := range feature.Registry() {
 		slots := map[string][]string{
-			"command": p.Commands, "panel": p.PanelNames(), "tui": p.TUI,
+			"command": p.Commands, "panel": p.PanelNames(), "tui": p.TUI, "overlay": p.Overlays,
 			"section": p.SectionIDs(), "bar": p.BarCells, "method": p.Methods, "id": {string(p.ID)},
 		}
 		for slot, names := range slots {

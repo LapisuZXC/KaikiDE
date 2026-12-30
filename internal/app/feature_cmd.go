@@ -134,6 +134,8 @@ func settleWithoutKaikid(ctx context.Context, id feature.ID, on bool) error {
 		return startClipRecorders(ctx)
 	case id == feature.Clipboard:
 		return stopClipRecorders()
+	case id == feature.AppsHub:
+		signalWaybar(waybarAppsSignal)
 	case id == feature.Calendar && !on:
 		if _, err := buildCalendarService(nil).PomodoroPause(); err != nil {
 			return fmt.Errorf("pause the timer: %w", err)

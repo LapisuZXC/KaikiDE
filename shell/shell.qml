@@ -80,8 +80,9 @@ ShellRoot {
         notifications.showTab("rules");
     }
 
-    AppsHub {
-        kaiki: root.kaikiClient
+    LazyLoader {
+        active: root.slots.isOn("apps-hub")
+        AppsHub { kaiki: root.kaikiClient }
     }
 
     ShellCalls { kaiki: root.kaikiClient; handler: kaikiIpc }
