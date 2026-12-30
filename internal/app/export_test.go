@@ -6,9 +6,11 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
+	"github.com/LapisuZXC/KaikiDE/internal/syshealth"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
@@ -65,6 +67,19 @@ func (s SoundDesk) Change(ch sound.Change) error { return s.d.changeSoundSetting
 
 // Status is what v1/sound.status answers.
 func (s SoundDesk) Status() sound.Status { return s.d.soundStatus() }
+
+// AnnounceBrokenWithNotificationsOff is kaikid with the part off that finds a
+// broken engine, and looks twice more after retry: the check itself runs once a minute, too late for a test.
+func AnnounceBrokenWithNotificationsOff(bus *dbus.Client, broken syshealth.Broken, retry func()) (kept int) {
+	d := newDaemonRuntime("", bus, io.Discard)
+	d.parts.parts[feature.Notifications].set(false, nil)
+	d.announceBroken([]syshealth.Broken{broken})
+	retry()
+	d.sendUnsent()
+	d.sendUnsent()
+	d.soundSvc.Wait()
+	return len(d.notifySvc.State().History)
+}
 
 // FormatAnimApply is the text `kaiki anim apply` prints.
 func FormatAnimApply(w io.Writer, rep anim.ApplyReport) { formatAnimApply(w, rep) }

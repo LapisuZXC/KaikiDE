@@ -67,17 +67,22 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
-    NotificationCenter {
+    LazyLoader {
         id: notifications
-        kaiki: root.kaikiClient
-        onSettingsRequested: root.openPanel("settings", "notifications")
+        active: root.slots.isOn("notifications")
+        NotificationCenter {
+            kaiki: root.kaikiClient
+            onSettingsRequested: root.openPanel("settings", "notifications")
+        }
     }
 
     // The settings hub's link to the per-app rules, which stay in the
     // notification hub. The drawer takes the keyboard, so the panel closes.
     function openNotificationRules() {
+        const center = notifications.item as NotificationCenter;
+        if (!center) return;
         activePanel = "";
-        notifications.showTab("rules");
+        center.showTab("rules");
     }
 
     LazyLoader {

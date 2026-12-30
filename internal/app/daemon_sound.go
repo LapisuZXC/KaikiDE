@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
@@ -43,12 +44,13 @@ func (p notifySoundPlayer) PlaySender(sound, event string) {
 }
 
 // newSoundService builds the sound service; Do Not Disturb is the
-// notification service's.
+// notification service's. With notifications off nobody could switch it off, so
+// it does not count then.
 func (d *daemonRuntime) newSoundService() *sound.Service {
 	return sound.NewService(sound.Deps{
 		Player:   execSoundPlayer{},
 		Resolver: soundResolver(),
-		DND:      func() bool { return d.notifySvc.DND() },
+		DND:      func() bool { return d.parts.isOn(feature.Notifications) && d.notifySvc.DND() },
 		Log:      d.stderr,
 	})
 }

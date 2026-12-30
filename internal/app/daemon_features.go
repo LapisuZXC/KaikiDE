@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
@@ -23,15 +24,19 @@ type partWiring struct {
 	off func() error
 	// announce tells clients that follow the part's own topic.
 	announce func(on bool)
+	// away says what stands in for the part while it is off.
+	away func() string
 }
 
 // partState is one part inside a running kaikid.
 type partState struct {
 	wiring partWiring
 	// gate is held for reading by every call to the part, so switching it off
-	// waits for them and none writes afterwards. It guards on.
+	// waits for them and none writes afterwards.
 	gate sync.RWMutex
-	on   bool
+	// on changes under gate. It is atomic for those who may already be inside
+	// a call to the part and must not take gate again.
+	on atomic.Bool
 	// settled says wiring.off has run since the part was last on.
 	settled bool
 	// problem is why the last switch did not do all of it; the next request
@@ -63,10 +68,18 @@ func (d *daemonRuntime) newParts() *daemonParts {
 		},
 		feature.Clipboard: {back: d.startClips, off: d.stopClips},
 		feature.AppsHub:   {announce: func(bool) { signalWaybar(waybarAppsSignal) }},
+		feature.Notifications: {
+			loops:    []func(context.Context){d.runNotifyServer},
+			off:      d.closeNotifyHub,
+			announce: func(bool) { signalWaybar(waybarNotifySignal) },
+			away:     d.whoNotifies,
+		},
 	}
 	p := &daemonParts{parts: map[feature.ID]*partState{}}
 	for _, part := range feature.All() {
-		p.parts[part.ID] = &partState{wiring: wiring[part.ID], on: true}
+		state := &partState{wiring: wiring[part.ID]}
+		state.on.Store(true)
+		p.parts[part.ID] = state
 	}
 	return p
 }
@@ -81,6 +94,8 @@ type featureView struct {
 	Enabled  bool     `json:"enabled"`
 	// Problem is what the last switch could not do.
 	Problem string `json:"problem,omitempty"`
+	// Away says what stands in for a part that is off.
+	Away string `json:"away,omitempty"`
 }
 
 func viewFeature(part feature.Part, enabled bool) featureView {
@@ -106,8 +121,9 @@ func featureStore() feature.Store {
 func (d *daemonRuntime) registerFeatureHandlers() {
 	d.srv.Handle(protocol.MethodFeaturesList, func(context.Context, json.RawMessage) (any, *protocol.RPCError) {
 		d.parts.mu.Lock()
-		defer d.parts.mu.Unlock()
-		return d.parts.reply(), nil
+		res := d.parts.reply()
+		d.parts.mu.Unlock()
+		return d.parts.sayAway(res), nil
 	})
 	d.srv.Handle(protocol.MethodFeaturesSet, d.rpcFeaturesSet)
 }
@@ -120,10 +136,18 @@ func (d *daemonRuntime) rpcFeaturesSet(_ context.Context, raw json.RawMessage) (
 	if p.ID == "" || p.Enabled == nil {
 		return nil, &protocol.RPCError{Code: protocol.CodeInvalidParams, Message: "id and enabled are required"}
 	}
+	res, err := d.setFeature(p.ID, *p.Enabled)
+	if err != nil {
+		return nil, mapDomainRPCError(err)
+	}
+	return d.parts.sayAway(res), nil
+}
+
+func (d *daemonRuntime) setFeature(id feature.ID, on bool) (featuresReply, error) {
 	d.parts.mu.Lock()
 	defer d.parts.mu.Unlock()
-	if _, err := featureStore().Set(p.ID, *p.Enabled); err != nil {
-		return nil, mapDomainRPCError(err)
+	if _, err := featureStore().Set(id, on); err != nil {
+		return featuresReply{}, err
 	}
 	d.applyFeaturesLocked()
 	return d.parts.reply(), nil
@@ -141,7 +165,7 @@ func (d *daemonRuntime) handle(method string, h ipc.HandlerFunc) {
 	d.srv.Handle(method, func(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		state.gate.RLock()
 		defer state.gate.RUnlock()
-		if !state.on {
+		if !state.on.Load() {
 			return nil, mapDomainRPCError(partOffError(part))
 		}
 		return h(ctx, raw)
@@ -190,7 +214,7 @@ func (d *daemonRuntime) switchPart(id feature.ID, state *partState, on bool) boo
 	had := state.problem
 	switched := state.set(on, d.parts.loopCtx)
 	if switched && state.wiring.announce != nil {
-		state.wiring.announce(state.on)
+		state.wiring.announce(on)
 	}
 	if had == state.problem {
 		return switched
@@ -204,10 +228,10 @@ func (d *daemonRuntime) switchPart(id feature.ID, state *partState, on bool) boo
 // set switches the part and reports whether it was the other way before. Its
 // caller holds daemonParts.mu, the only place on is written.
 func (s *partState) set(on bool, loopCtx func() (context.Context, context.CancelFunc)) bool {
-	changed := s.on != on
+	changed := s.on.Load() != on
 	if changed {
 		s.gate.Lock()
-		s.on = on
+		s.on.Store(on)
 		s.gate.Unlock()
 	}
 	if on {
@@ -272,12 +296,26 @@ func (d *daemonRuntime) runParts(ctx context.Context) {
 	}
 }
 
+func (p *daemonParts) isOn(id feature.ID) bool { return p.parts[id].on.Load() }
+
 func (p *daemonParts) reply() featuresReply {
 	res := featuresReply{Features: []featureView{}, Problem: p.problem}
 	for _, part := range feature.All() {
-		view := viewFeature(part, p.parts[part.ID].on)
-		view.Problem = p.parts[part.ID].problem
+		state := p.parts[part.ID]
+		view := viewFeature(part, state.on.Load())
+		view.Problem = state.problem
 		res.Features = append(res.Features, view)
+	}
+	return res
+}
+
+// sayAway adds what stands in for the parts that are off. It may ask another
+// program, so its caller holds no lock.
+func (p *daemonParts) sayAway(res featuresReply) featuresReply {
+	for i, view := range res.Features {
+		if away := p.parts[view.ID].wiring.away; away != nil && !view.Enabled {
+			res.Features[i].Away = away()
+		}
 	}
 	return res
 }

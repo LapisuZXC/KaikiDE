@@ -6,6 +6,9 @@ Scope {
     id: client
 
     property bool connected: sock.connected
+    // The next kaikid counts its states from zero, and one with notifications
+    // off sends none: an old state would then outrank all of its own.
+    onConnectedChanged: if (!connected) notifyState = null
     // The window of a plugin follows the look and the plugins only. It must not
     // take the calls meant for the shell, which goes on in another process.
     property bool guest: false

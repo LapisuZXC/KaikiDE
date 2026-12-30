@@ -144,6 +144,8 @@ SettingsSection {
     }
 
     function load() {
+        // What stands in for an off part changes without a word from kaikid.
+        kaiki.refreshFeatures();
         kaiki.call("v1/plugins.list", null, function(res) {
             if (res) root.takePlugins(res);
         });

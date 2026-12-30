@@ -39,7 +39,7 @@ func runWaybar(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	case "battery":
 		return runWaybarBattery(stdout, stderr)
 	case "notify":
-		return runWaybarNotify(ctx, stdout)
+		return runWaybarNotify(ctx, stdout, stderr)
 	case "apps":
 		return runWaybarApps(stdout, stderr)
 	case "lang":

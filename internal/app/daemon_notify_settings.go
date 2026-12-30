@@ -18,7 +18,7 @@ import (
 // section: without params the call reads the settings, with a patch it
 // changes the fields the patch names.
 func (d *daemonRuntime) registerNotifySettingsHandlers() {
-	d.srv.Handle(protocol.MethodNotifySettings, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifySettings, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var patch notify.SettingsPatch
 		if rpcErr := decodeOptionalParams(raw, &patch); rpcErr != nil {
 			return nil, rpcErr

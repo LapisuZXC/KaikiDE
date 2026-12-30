@@ -21,6 +21,9 @@ const Clipboard ID = "clipboard"
 // AppsHub is the list of background apps and open windows, in place of a tray.
 const AppsHub ID = "apps-hub"
 
+// Notifications is the notification daemon with its hub, popups and bell.
+const Notifications ID = "notifications"
+
 // Part describes one built-in part by the slots it fills. A name listed here
 // is what the core asks for before it lets a call through, so a part that
 // fills a new slot needs a line here and no check of its own.

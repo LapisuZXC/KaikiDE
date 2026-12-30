@@ -156,7 +156,7 @@ Item {
                     visible: row.isPart
                     Layout.fillWidth: true
                     textFormat: Text.PlainText
-                    text: row.isPart ? "Off takes away " + row.modelData.off + ". It keeps " + row.modelData.stays + "." : ""
+                    text: row.isPart ? (row.modelData.away ? row.modelData.away + ". " : "") + "Off takes away " + row.modelData.off + ". It keeps " + row.modelData.stays + "." : ""
                     color: row.kaiki.noteColor
                     font.family: row.kaiki.fontUI
                     font.pixelSize: 11

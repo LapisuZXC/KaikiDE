@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dirlock"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
@@ -156,7 +157,13 @@ const waybarNotifyOff = `{"text":"󰂚","alt":"off","class":["off"],"tooltip":"N
 
 // runWaybarNotify prints one status line for the Waybar bell. Waybar reruns it
 // on signal 11, which kaikid sends whenever the bell changes, so nothing polls.
-func runWaybarNotify(ctx context.Context, stdout io.Writer) int {
+func runWaybarNotify(ctx context.Context, stdout, stderr io.Writer) int {
+	if part, ok := feature.ByBarCell("notify"); ok && partOff(part, stderr) {
+		if err := writeWaybarLine(stdout, offWaybarPayload()); err != nil {
+			return 1
+		}
+		return 0
+	}
 	line := waybarNotifyOff
 	var bar json.RawMessage
 	if reached, err := tryDaemonCall(ctx, protocol.MethodNotifyBar, nil, &bar); reached && err == nil && json.Valid(bar) {
