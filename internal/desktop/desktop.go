@@ -42,7 +42,10 @@ const (
 	StylePlain = "plain"
 )
 
-const styleField = "style"
+const (
+	styleField = "style"
+	showField  = "osd.show"
+)
 
 // Styles lists the styles, the default first.
 func Styles() []string { return []string{StyleKaiki, StylePlain} }
@@ -55,11 +58,13 @@ type Idle struct {
 }
 
 // OSD holds the size of one press of a volume or brightness key, in percent,
-// and how long the on-screen display stays, in milliseconds.
+// how long the on-screen display stays, in milliseconds, and whether a press
+// shows it at all.
 type OSD struct {
-	VolumeStep     int `json:"volume_step"`
-	BrightnessStep int `json:"brightness_step"`
-	TimeoutMS      int `json:"timeout_ms"`
+	Show           bool `json:"show"`
+	VolumeStep     int  `json:"volume_step"`
+	BrightnessStep int  `json:"brightness_step"`
+	TimeoutMS      int  `json:"timeout_ms"`
 }
 
 // Settings are the values in effect.
@@ -76,7 +81,7 @@ func Defaults() Settings {
 	return Settings{
 		Style: StyleKaiki,
 		Idle:  Idle{Lock: idle.Lock, DPMS: idle.DPMS, Suspend: idle.Suspend},
-		OSD:   OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		OSD:   OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 }
 
@@ -89,9 +94,10 @@ type IdlePatch struct {
 
 // OSDPatch is the OSD half of a Patch.
 type OSDPatch struct {
-	VolumeStep     *int `json:"volume_step,omitempty"`
-	BrightnessStep *int `json:"brightness_step,omitempty"`
-	TimeoutMS      *int `json:"timeout_ms,omitempty"`
+	Show           *bool `json:"show,omitempty"`
+	VolumeStep     *int  `json:"volume_step,omitempty"`
+	BrightnessStep *int  `json:"brightness_step,omitempty"`
+	TimeoutMS      *int  `json:"timeout_ms,omitempty"`
 }
 
 // Patch names the settings to change; a field left out keeps its value. It
@@ -129,7 +135,7 @@ func Fields() []string {
 	for _, f := range fields() {
 		names = append(names, f.name)
 	}
-	return names
+	return append(names, showField)
 }
 
 // validate checks every value a patch names against its range.
@@ -163,6 +169,9 @@ func (p Patch) over(base Settings) Settings {
 			*f.value(&base) = *v
 		}
 	}
+	if p.OSD.Show != nil {
+		base.OSD.Show = *p.OSD.Show
+	}
 	return base
 }
 
@@ -176,6 +185,9 @@ func (p Patch) names() []string {
 		if *f.patch(&p) != nil {
 			out = append(out, f.name)
 		}
+	}
+	if p.OSD.Show != nil {
+		out = append(out, showField)
 	}
 	return out
 }
@@ -209,6 +221,18 @@ func merge(cur, patch Patch, reset []string) Patch {
 		if slices.Contains(reset, f.name) || (*dst != nil && **dst == *f.value(&def)) {
 			*dst = nil
 		}
+	}
+	cur.OSD.Show = mergeShow(cur.OSD.Show, patch.OSD.Show, slices.Contains(reset, showField))
+	return cur
+}
+
+// mergeShow is merge for osd.show, the one setting that is no number.
+func mergeShow(cur, patch *bool, reset bool) *bool {
+	if patch != nil {
+		cur = patch
+	}
+	if reset || (cur != nil && *cur == Defaults().OSD.Show) {
+		return nil
 	}
 	return cur
 }

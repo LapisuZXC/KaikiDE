@@ -36,6 +36,10 @@ Column {
         return ready && status.overridden.indexOf(field) >= 0 && !(isIdle(field) && managedBy !== "");
     }
 
+    // A kaikid from before this setting always shows the level.
+    readonly property bool knowsShow: ready && status.values.osd.show !== undefined
+    readonly property bool showsLevel: !knowsShow || status.values.osd.show
+
     function isIdle(field) {
         return field.indexOf("idle.") === 0;
     }
@@ -48,6 +52,7 @@ Column {
 
     function show(field, v) {
         if (isIdle(field)) return idleText(v);
+        if (field === "osd.show") return v ? "on" : "off";
         return field === "osd.timeout_ms" ? (v / 1000).toFixed(1) + " s" : v + "%";
     }
 
@@ -238,7 +243,17 @@ Column {
         note: "For every theme"
         resetLabel: "Defaults"
         resettable: sys.anyChanged("osd.")
-        onResetRequested: sys.reset(["osd.volume_step", "osd.brightness_step", "osd.timeout_ms"], "key steps")
+        onResetRequested: sys.reset(["osd.volume_step", "osd.brightness_step", "osd.timeout_ms"].concat(sys.knowsShow ? ["osd.show"] : []), "key steps")
+    }
+
+    SettingToggle {
+        visible: sys.knowsShow
+        kaiki: sys.kaiki
+        title: "Show the level on screen"
+        checked: sys.showsLevel
+        sourceKey: "osd.show"
+        overridden: sys.overridden("osd.show")
+        onToggled: function(checked) { sys.set("osd.show", checked); }
     }
 
     Repeater {
@@ -253,7 +268,7 @@ Column {
             readonly property var lim: sys.ready ? sys.status.limits[modelData.limit] : ({ min: 0, max: 0 })
 
             kaiki: sys.kaiki
-            visible: sys.ready
+            visible: sys.ready && (modelData.field !== "osd.timeout_ms" || sys.showsLevel)
             title: modelData.label
             sourceKey: modelData.field
             overridden: sys.overridden(modelData.field)

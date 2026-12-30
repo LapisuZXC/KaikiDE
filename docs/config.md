@@ -157,10 +157,11 @@ Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Se
 | `idle.lock` | `30` to `86400` seconds, or `0` for never: idle time before the session locks | `300` | hub, `--idle-lock` |
 | `idle.dpms` | as `idle.lock`: before the screens switch off | `330` | hub, `--idle-dpms` |
 | `idle.suspend` | as `idle.lock`: before the machine suspends | `900` | hub, `--idle-suspend` |
-| `osd` | an object with `volume_step`, `brightness_step` and `timeout_ms` | | |
+| `osd` | an object with `volume_step`, `brightness_step`, `timeout_ms` and `show` | | |
 | `osd.volume_step` | `1` to `50`: percent per press of a volume key | `5` | hub, `--osd-volume-step` |
 | `osd.brightness_step` | `1` to `50`: percent per press of a brightness key | `10` | hub, `--osd-brightness-step` |
 | `osd.timeout_ms` | `300` to `10000`: how long the on-screen display stays, in ms | `1500` | hub, `--osd-timeout` |
+| `osd.show` | `true` or `false`: whether a volume or brightness key shows the level on screen | `true` | hub, `--osd-show` |
 
 `explain` shows these as `desktop.<key>`. While a fullscreen window is in view none of them runs out (a window rule in the generated Hyprland file). The idle times reach hypridle through `hypr/hypridle.conf`, which KaikiDE renders from them. While a `hypridle.conf` or a `templates/hypridle.conf.tmpl` of your own decides the times, `explain` lists no `desktop.idle.*` row: the value in this file is then not the one in force.
 

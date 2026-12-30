@@ -20,17 +20,18 @@ const desktopUsage = `Usage: kaiki desktop [--json] status
        kaiki desktop [--json] set [--dry-run] [--style=kaiki|plain]
                                   [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
                                   [--osd-volume-step=<1-50>] [--osd-brightness-step=<1-50>] [--osd-timeout=<ms>]
+                                  [--osd-show=on|off]
        kaiki desktop [--json] reset [--dry-run] [field...]
 
 Settings of the desktop that belong to no theme, saved in
 ~/.config/kaiki/desktop.json: when the idle session locks, the screens switch
 off and the machine suspends (30-86400 seconds, or off), how far one press of
-a volume or brightness key moves the level, and how long the on-screen display
-stays (300-10000 ms). The style is the look of the shell: kaiki, or plain
+a volume or brightness key moves the level, whether a press shows
+the level on screen, and how long it stays there (300-10000 ms). The style is the look of the shell: kaiki, or plain
 without kanji marks, talismans and the shrine; while it is not set, a
 notification layout you chose decides it. "reset" with no field restores every default. Fields:
 style, idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
-osd.timeout_ms.
+osd.timeout_ms, osd.show.
 
 The idle times are written to ~/.config/hypr/hypridle.conf. A hypridle.conf
 you wrote yourself is left alone, and the idle times then cannot be set here.`
@@ -169,16 +170,36 @@ func desktopSetFlags() map[string]func(p *desktop.Patch) **int {
 	}
 }
 
+// setDesktopWord fills the settings that take a word and not a number. It
+// reports whether the flag is one of them and, for a wrong word, what it wants.
+func setDesktopWord(p *desktop.Patch, name, val string) (isWord bool, wants string) {
+	switch name {
+	case "--style":
+		if !slices.Contains(desktop.Styles(), val) {
+			return true, "one of " + strings.Join(desktop.Styles(), ", ")
+		}
+		p.Style = &val
+	case "--osd-show":
+		if val != "on" && val != "off" {
+			return true, "on or off"
+		}
+		show := val == "on"
+		p.OSD.Show = &show
+	default:
+		return false, ""
+	}
+	return true, ""
+}
+
 func parseDesktopSetArgs(args []string, stderr io.Writer) (desktopSetParams, bool) {
 	var p desktopSetParams
 	for _, arg := range args {
 		name, val, _ := strings.Cut(arg, "=")
-		if name == "--style" {
-			if !slices.Contains(desktop.Styles(), val) {
-				_, _ = fmt.Fprintf(stderr, "kaiki desktop set: --style wants one of %s, got %q\n", strings.Join(desktop.Styles(), ", "), val)
+		if isWord, wants := setDesktopWord(&p.Patch, name, val); isWord {
+			if wants != "" {
+				_, _ = fmt.Fprintf(stderr, "kaiki desktop set: %s wants %s, got %q\n", name, wants, val)
 				return desktopSetParams{}, false
 			}
-			p.Style = &val
 			continue
 		}
 		field, known := desktopSetFlags()[name]
@@ -258,6 +279,11 @@ func formatDesktopValues(w io.Writer, st desktop.Status) {
 		}
 		_, _ = fmt.Fprintf(w, "  %-20s %s%s\n", r.field, r.text(r.val), note)
 	}
+	note := ""
+	if slices.Contains(st.Overridden, "osd.show") {
+		note = fmt.Sprintf("  (default: %s)", onOff(st.Defaults.OSD.Show))
+	}
+	_, _ = fmt.Fprintf(w, "  %-20s %s%s\n", "osd.show", onOff(st.Values.OSD.Show), note)
 }
 
 func formatDesktopStatus(w io.Writer, st desktop.Status) {

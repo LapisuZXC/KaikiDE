@@ -78,7 +78,7 @@ func TestStatusWithoutAFileIsTheDefaults(t *testing.T) {
 	want := desktop.Settings{
 		Style: "kaiki",
 		Idle:  desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
-		OSD:   desktop.OSD{VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		OSD:   desktop.OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 	if st.Values != want || st.Defaults != want || len(st.Overridden) != 0 || st.FileError != "" || st.File != e.file {
 		t.Errorf("status = %+v, want the defaults from %s", st, e.file)
@@ -125,7 +125,7 @@ func TestSetMergesPatchesAndWritesHypridle(t *testing.T) {
 	want := desktop.Settings{
 		Style: "kaiki",
 		Idle:  desktop.Idle{Lock: 600, DPMS: 330, Suspend: 0},
-		OSD:   desktop.OSD{VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
+		OSD:   desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
 	}
 	if st.Values != want || !slices.Equal(st.Overridden, []string{"idle.lock", "idle.suspend", "osd.volume_step", "osd.timeout_ms"}) {
 		t.Errorf("after four patches = %+v (overridden %v), want %+v", st.Values, st.Overridden, want)
@@ -363,14 +363,14 @@ func TestStatusNamesTheSourceOfEveryField(t *testing.T) {
 	mine, def := origin.Source{Layer: origin.User, File: e.file}, origin.Source{Layer: origin.Default}
 	want := origin.Sources{
 		"style": def, "idle.lock": mine, "idle.dpms": def, "idle.suspend": def,
-		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def,
+		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def,
 	}
 	if !reflect.DeepEqual(st.Sources, want) {
 		t.Errorf("sources = %+v, want %+v", st.Sources, want)
 	}
 
 	write(t, e.hypridle, "listener {\n    timeout = 42\n}\n")
-	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def}
+	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def}
 	if got := e.svc.Status().Sources; !reflect.DeepEqual(got, want) {
 		t.Errorf("sources with the user's hypridle.conf = %+v, want %+v", got, want)
 	}
@@ -405,7 +405,7 @@ func TestConcurrentWritersKeepEachOthersFields(t *testing.T) {
 	want := desktop.Settings{
 		Style: "kaiki",
 		Idle:  desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
-		OSD:   desktop.OSD{VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
+		OSD:   desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
 	}
 	if st.Values != want {
 		t.Errorf("after six writers = %+v, want every field", st.Values)
@@ -513,5 +513,28 @@ func TestSetKeepsTheKeysItDoesNotKnow(t *testing.T) {
 	}
 	if len(got.New) != 2 || got.OSD["colour"] != "red" || got.OSD["volume_step"] != 7.0 {
 		t.Errorf("desktop.json = %s", read(t, e.file))
+	}
+}
+
+func TestShowIsKeptOnlyWhenOff(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, false)
+	off, on := false, true
+	st, err := e.svc.Set(context.Background(), desktop.Patch{OSD: desktop.OSDPatch{Show: &off}}, nil)
+	if err != nil || st.Values.OSD.Show || !slices.Equal(st.Overridden, []string{"osd.show"}) || st.Sources["osd.show"].File != e.file {
+		t.Fatalf("off = %+v %v", st, err)
+	}
+	if got := read(t, e.file); !strings.Contains(got, `"show": false`) {
+		t.Errorf("desktop.json:\n%s", got)
+	}
+	st, err = e.svc.Set(context.Background(), desktop.Patch{OSD: desktop.OSDPatch{Show: &on}}, nil)
+	if err != nil || !st.Values.OSD.Show || len(st.Overridden) != 0 {
+		t.Errorf("on again = %+v %v", st, err)
+	}
+	if _, err := e.svc.Set(context.Background(), desktop.Patch{OSD: desktop.OSDPatch{Show: &off}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = e.svc.Set(context.Background(), desktop.Patch{}, []string{"osd.show"}); err != nil || !st.Values.OSD.Show {
+		t.Errorf("reset = %+v %v", st, err)
 	}
 }

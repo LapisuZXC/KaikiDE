@@ -35,7 +35,7 @@ Why the key applies the change instead of the shell watching for it:
 - **The shell stays a view.** Parsing `wpctl` and `brightnessctl` output lives in Go with tests (`internal/osd`), as for every other surface; the QML only draws what it is given.
 - **The same path for both keys.** Quickshell's PipeWire service could watch the volume alone, but it would also pop the OSD on changes from a mixer, at startup or on a device switch.
 
-The change counts, not the popup: without Quickshell, or with the shell down, the key still changes the level and `kaiki osd` exits 0. `kaiki osd --dry-run` prints the commands without running them. Brightness has moved to the keys alone: the default Waybar no longer has a `backlight` cell.
+The change counts, not the popup: without Quickshell, or with the shell down, the key still changes the level and `kaiki osd` exits 0. `osd.show` off in `desktop.json` leaves the popup out for good. `kaiki osd --dry-run` prints the commands without running them. Brightness has moved to the keys alone: the default Waybar no longer has a `backlight` cell.
 
 ```bash
 kaiki osd [--dry-run] <volume|brightness> <up|down|mute>   # brightness has no mute

@@ -190,6 +190,10 @@ func (p Patch) sources(file string, idleManaged bool) origin.Sources {
 			out[f.name] = origin.Source{Layer: origin.Default}
 		}
 	}
+	out[showField] = origin.Source{Layer: origin.Default}
+	if p.OSD.Show != nil {
+		out[showField] = origin.Source{Layer: origin.User, File: file}
+	}
 	return out
 }
 
