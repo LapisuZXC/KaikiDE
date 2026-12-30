@@ -14,7 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/feature"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 	"github.com/LapisuZXC/KaikiDE/internal/syshealth"
@@ -53,7 +55,19 @@ type systemWatch struct {
 
 	mu     sync.Mutex
 	report syshealth.Report
+	// unsent waits for a program that shows notifications, oldest first.
+	unsent []systemNotice
 }
+
+// systemNotice is a notification of kaikid's own. event is the sound it makes;
+// empty means its urgency's.
+type systemNotice struct {
+	icon, summary, body, event string
+	actions                    []notify.Action
+}
+
+// unsentMax bounds what waits when nobody shows notifications for days.
+const unsentMax = 20
 
 func runSystemCmd(ctx context.Context, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, systemCmdTimeout)
@@ -73,6 +87,7 @@ func (d *daemonRuntime) checkSystem(ctx context.Context, force bool) syshealth.R
 	ctx, op := trace.Start(ctx, "job", "system-check")
 	defer op.End(nil)
 
+	d.sendUnsent()
 	failed, answered, err := syshealth.FailedUnits(ctx, runSystemCmd)
 	w.unitsLog.once(d.stderr, err)
 	prev := d.systemReport()
@@ -148,7 +163,61 @@ func (w *systemWatch) pacmanRan() bool {
 // notifySystem sends kaikid's own notification. event is the sound it makes;
 // empty means its urgency's.
 func (d *daemonRuntime) notifySystem(icon, summary, body, event string, actions ...notify.Action) {
-	d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: icon, Summary: summary, Body: body, Urgency: notify.UrgencyNormal, ExpireMS: -1, SoundEvent: event, Actions: actions})
+	n := systemNotice{icon, summary, body, event, actions}
+	if !d.trySystemNotice(n) {
+		d.system.mu.Lock()
+		d.system.unsent = append(d.system.unsent, n)
+		if extra := len(d.system.unsent) - unsentMax; extra > 0 {
+			d.system.unsent = d.system.unsent[extra:]
+		}
+		d.system.mu.Unlock()
+	}
+}
+
+// sendUnsent tries again what found nobody: at login kaikid's first look may
+// come before the other notification daemon, and a problem is announced once.
+func (d *daemonRuntime) sendUnsent() {
+	d.system.mu.Lock()
+	waiting := d.system.unsent
+	d.system.unsent = nil
+	d.system.mu.Unlock()
+	for i, n := range waiting {
+		if !d.trySystemNotice(n) {
+			d.system.mu.Lock()
+			d.system.unsent = append(waiting[i:len(waiting):len(waiting)], d.system.unsent...)
+			d.system.mu.Unlock()
+			return
+		}
+	}
+}
+
+func (d *daemonRuntime) trySystemNotice(n systemNotice) bool {
+	if !d.parts.isOn(feature.Notifications) {
+		return d.sendSystemNotice(n)
+	}
+	d.notifySvc.Notify(notify.Incoming{AppName: "System", DesktopEntry: systemApp, AppIcon: n.icon, Summary: n.summary, Body: n.body, Urgency: notify.UrgencyNormal, ExpireMS: -1, SoundEvent: n.event, Actions: n.actions})
+	return true
+}
+
+// sendSystemNotice sends it over the bus, to whoever shows notifications
+// in kaikid's place. Nobody would answer a button there, so the text says what
+// Repair does. The sound stays kaikid's.
+func (d *daemonRuntime) sendSystemNotice(n systemNotice) bool {
+	body, event := n.body, n.event
+	if slices.ContainsFunc(n.actions, func(a notify.Action) bool { return a.ID == repairAction }) {
+		body += "\nTo repair it, run: " + repairScript()
+	}
+	err := d.notices.send(context.Background(), dbus.Notification{
+		AppName: "KaikiDE", Icon: n.icon, Summary: n.summary, Body: body, Urgency: dbus.UrgencyNormal, SuppressSound: true,
+	})
+	if err != nil {
+		return false // send has logged it
+	}
+	if event == "" {
+		event = sound.EventNotify
+	}
+	d.soundSvc.Play(event)
+	return true
 }
 
 func (d *daemonRuntime) announceProblems(units []syshealth.Unit, pacnew []syshealth.Pacnew) {

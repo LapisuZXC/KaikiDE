@@ -33,7 +33,7 @@ func TestReminderFailureIsReturnedAndLoggedOnce(t *testing.T) {
 			t.Fatalf("Notify = %v, want ErrUnavailable", err)
 		}
 	}
-	const line = "kaikid: could not show a reminder or timer notice: dbus notify: session dbus unavailable"
+	const line = "kaikid: could not show a notice: dbus notify: session dbus unavailable"
 	if got := log.String(); strings.Count(got, line) != 1 || strings.Contains(got, "Standup") {
 		t.Errorf("log = %q, want one line without the event", got)
 	}

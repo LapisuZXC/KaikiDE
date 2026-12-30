@@ -60,7 +60,14 @@ func desktopPart() Part {
 
 func notificationsPart() Part {
 	return Part{
-		ID: "notifications", Fixed: true, Title: "Notifications",
+		ID:       Notifications,
+		Title:    "Notifications",
+		Summary:  "What programs tell you: popups, the hub with its history, Do Not Disturb",
+		Off:      "the popups, the hub, its keybind and the bell on the bar; another notification daemon can take over",
+		Stays:    "the history, the rules and the settings; KaikiDE's own messages go to the daemon that takes over",
+		Commands: []string{"notify"},
+		BarCells: []string{"notify"},
+		Methods:  []string{"v1/notify."},
 		Sections: []Section{
 			{ID: "notifications", Title: "Notifications", Source: "NotificationsTab.qml", Terminal: []string{
 				"kaiki notify settings [--layout=follow|talismans|stacks] [--history=true|false] [--popup-low=<ms>] [--popup-normal=<ms>] [--popup-max=<n>] [--reset]",

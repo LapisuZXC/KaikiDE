@@ -98,7 +98,11 @@ func runFeatureSwitch(ctx context.Context, on bool, args []string, asJSON bool, 
 			}
 		}
 	}
-	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) { formatFeatureSwitch(w, part, was, on, dryRun) })
+	away := ""
+	if i := slices.IndexFunc(res.Features, func(f featureView) bool { return f.ID == part.ID }); i >= 0 {
+		away = res.Features[i].Away
+	}
+	return writeOutput(stdout, stderr, asJSON, res, func(w io.Writer) { formatFeatureSwitch(w, part, away, was, on, dryRun) })
 }
 
 // switchFeature asks kaikid, which applies the choice before it answers.
@@ -136,6 +140,8 @@ func settleWithoutKaikid(ctx context.Context, id feature.ID, on bool) error {
 		return stopClipRecorders()
 	case id == feature.AppsHub:
 		signalWaybar(waybarAppsSignal)
+	case id == feature.Notifications:
+		signalWaybar(waybarNotifySignal)
 	case id == feature.Calendar && !on:
 		if _, err := buildCalendarService(nil).PomodoroPause(); err != nil {
 			return fmt.Errorf("pause the timer: %w", err)
@@ -159,13 +165,16 @@ func storedFeatures() (featuresReply, error) {
 
 func formatFeatures(w io.Writer, res featuresReply) {
 	for _, f := range res.Features {
-		_, _ = fmt.Fprintf(w, "%-10s  %-3s  %s: %s\n", f.ID, onOff(f.Enabled), f.Title, f.Summary)
+		_, _ = fmt.Fprintf(w, "%-13s  %-3s  %s: %s\n", f.ID, onOff(f.Enabled), f.Title, f.Summary)
 	}
 }
 
-func formatFeatureSwitch(w io.Writer, part feature.Part, was, on, dryRun bool) {
+func formatFeatureSwitch(w io.Writer, part feature.Part, away string, was, on, dryRun bool) {
 	if was == on {
 		_, _ = fmt.Fprintf(w, "%s is already %s\n", part.Title, onOff(on))
+		if away != "" {
+			_, _ = fmt.Fprintln(w, away)
+		}
 		return
 	}
 	verb := "switched"
@@ -178,6 +187,9 @@ func formatFeatureSwitch(w io.Writer, part feature.Part, was, on, dryRun bool) {
 		for _, left := range barCallsTo(part) {
 			_, _ = fmt.Fprintf(w, "  does nothing then: %s\n", left)
 		}
+	}
+	if away != "" {
+		_, _ = fmt.Fprintf(w, "  now:   %s\n", away)
 	}
 	if dryRun {
 		_, _ = fmt.Fprintf(w, "  in %s\n", featureStore().Path)

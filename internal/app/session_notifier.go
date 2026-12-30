@@ -9,7 +9,8 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/platform/dbus"
 )
 
-// sessionNotifier shows kaikid's own notices (reminders, the pomodoro timer).
+// sessionNotifier shows kaikid's own notices (reminders, the pomodoro
+// timer, and system problems while the notifications are switched off).
 // Nobody waits for their result, so it logs a failure itself: once per kind of
 // failure, because a reminder is tried again every few seconds.
 type sessionNotifier struct {
@@ -33,7 +34,7 @@ func (n *sessionNotifier) send(ctx context.Context, msg dbus.Notification) error
 	}
 	if text := err.Error(); text != n.lastErr {
 		n.lastErr = text
-		_, _ = fmt.Fprintf(n.log, "kaikid: could not show a reminder or timer notice: %v\n", err)
+		_, _ = fmt.Fprintf(n.log, "kaikid: could not show a notice: %v\n", err)
 	}
 	return err
 }

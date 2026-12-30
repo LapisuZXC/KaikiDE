@@ -206,7 +206,7 @@ func (d *daemonRuntime) runClipGuard(ctx context.Context) {
 func (d *daemonRuntime) endLateRecorders() {
 	d.parts.mu.Lock()
 	defer d.parts.mu.Unlock()
-	if d.parts.parts[feature.Clipboard].on {
+	if d.parts.isOn(feature.Clipboard) {
 		return
 	}
 	if err := stopClipRecorders(); err != nil {

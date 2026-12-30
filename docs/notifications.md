@@ -172,6 +172,28 @@ A bare `kaiki notify dnd` switches Do Not Disturb when a bar or a keybind runs i
 
 Each `kaiki notify` command but `layout`, `settings`, `rules` and `rule` is one `v1/notify.*` call to kaikid, and fails with a hint when kaikid is not running; those four edit `notifications.json` and work without kaikid (`settings` goes through kaikid when it runs). `kaiki waybar notify` prints what `v1/notify.bar` returns: the bell glyph with the unread count, `alt` (`none`, `unread`, `dnd`) and the classes `unread`, `critical` and `dnd` for `style.css`. With kaikid down it prints the bell with `alt` `off`, never a stale count; the bell does not need the shell. Waybar runs it once and again on signal 11 (`SIGRTMIN+11`), so nothing polls.
 
+## Switching it off
+
+`kaiki feature off notifications`, or Parts in the settings hub, takes the
+popups, the hub, its keybind, its settings section and the bell on the bar.
+`kaiki notify …` then names the part and exits with 3.
+
+- **Another daemon can take over at once.** kaikid gives up
+  `org.freedesktop.Notifications` before it answers. KaikiDE does not
+  install one or start it at login; a daemon that D-Bus can activate starts
+  with the first message, from KaikiDE or any other program. Parts says who shows notifications now, or that
+  nobody does; `kaiki feature off notifications`, run again, says it too.
+- **KaikiDE's own messages** (reminders, the Pomodoro timer, system problems)
+  go over the session bus to that daemon. A button would reach nobody there, so
+  the message about a broken part gives the command to run instead. While no
+  daemon runs, reminders and system problems are tried again until one does; a
+  message of the timer is lost. `kaikid`'s log says so.
+- **What stays:** the history, the rules, the settings and Do Not Disturb. Do
+  Not Disturb does not hold back sounds while the part is off, as nothing could
+  switch it off then.
+- **Back on,** kaikid takes the name again. While the other daemon still holds
+  it, kaikid tries every 5 s: stop that daemon first.
+
 ## Upgrading from SwayNC
 
 Only one program can own `org.freedesktop.Notifications`. A fresh install starts no SwayNC, but a config written before 0.3 still does, and then kaikid cannot take the name (it keeps trying, and says so in `journalctl --user -u kaikid`). Remove `hl.exec_cmd("swaync")` from `~/.config/hypr/hyprland.lua`, point `SUPER + N` at `kaiki notify toggle` in `keybinds/system.lua`, and use the `custom/notification` module of the default `waybar/config.jsonc`; then `sudo pacman -Rns swaync`. The SwayNC theme target still themes SwayNC while it is installed. `kaiki diag health` lists the shell (`qs -c kaiki`) among the daemons.

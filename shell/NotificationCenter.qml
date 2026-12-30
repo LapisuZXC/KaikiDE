@@ -263,7 +263,11 @@ Scope {
         }
     }
 
-    Component.onCompleted: applyState(kaiki.notifyState)
+    // While the part was off kaikid answered none of this.
+    Component.onCompleted: {
+        applyState(kaiki.notifyState);
+        if (kaiki.connected) kaiki.refreshNotify();
+    }
 
     // An image or icon as a source: a path (kaikid accepts only paths and
     // icon names), encoded, since names like "Track #1" break a raw URL.

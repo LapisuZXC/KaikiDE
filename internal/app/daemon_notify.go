@@ -18,6 +18,9 @@ const (
 	// notifyRetryInterval is how often kaikid tries again to take the bus
 	// name while another daemon (an older shell, SwayNC) holds it.
 	notifyRetryInterval = 5 * time.Second
+	// whoNotifiesTimeout bounds the question to another notification daemon: the
+	// list of parts waits for the answer.
+	whoNotifiesTimeout = time.Second
 	// waybarNotifySignal is the bell module's "signal" in Waybar's config.
 	waybarNotifySignal = 11
 )
@@ -104,13 +107,9 @@ func (h notifyBusHandler) CloseNotification(id uint32) bool {
 }
 
 // runNotifyServer takes org.freedesktop.Notifications and holds it until
-// kaikid stops. While another daemon holds the name, or there is no session
+// kaikid stops or the part is switched off. While another daemon holds the name, or there is no session
 // bus yet, it tries again every few seconds and says so once.
 func (d *daemonRuntime) runNotifyServer(ctx context.Context) {
-	// Images from a previous run belong to notifications that are gone.
-	if dir := notifyImageDir(); dir != "" {
-		_ = os.RemoveAll(dir)
-	}
 	var lastErr string
 	for {
 		srv, err := d.startNotifyServer(ctx)
@@ -155,6 +154,28 @@ func (d *daemonRuntime) startNotifyServer(ctx context.Context) (*dbus.NotifyServ
 		return nil, fmt.Errorf("export the notification server: %w", err)
 	}
 	return srv, nil
+}
+
+// closeNotifyHub leaves no hub open for the day the part comes back. The
+// history needs nothing here: its writer runs with the part off too.
+func (d *daemonRuntime) closeNotifyHub() error {
+	d.notifySvc.SetHub(false)
+	return nil
+}
+
+// whoNotifies names the program that shows notifications in kaikid's place.
+func (d *daemonRuntime) whoNotifies() string {
+	ctx, cancel := context.WithTimeout(context.Background(), whoNotifiesTimeout)
+	defer cancel()
+	name, err := d.notices.client.NotificationServer(ctx)
+	switch {
+	case err != nil:
+		return ""
+	case name == "":
+		return "No program shows notifications now"
+	default:
+		return "Notifications are shown by " + printable(name) + " now"
+	}
 }
 
 // refreshWaybarNotify makes Waybar rerun the bell when it changed. Only the

@@ -233,7 +233,7 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
-| `disabled` | a list of built-in parts: `calendar`, `clipboard`, `apps-hub` | `[]` | `kaiki feature on\|off <part>` |
+| `disabled` | a list of built-in parts: `calendar`, `clipboard`, `apps-hub`, `notifications` | `[]` | `kaiki feature on\|off <part>` |
 
 Only what is off is listed, so a part that is new in a later version starts on. Names and keys KaikiDE does not know are kept. kaikid follows the file; while it does not parse, the last choice that could be read stays in force (kept in `~/.local/state/kaiki/features.json`), over a restart too, and `kaiki feature list` says why.
 

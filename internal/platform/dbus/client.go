@@ -14,6 +14,8 @@ const (
 	notifyDest   = "org.freedesktop.Notifications"
 	notifyPath   = "/org/freedesktop/Notifications"
 	notifyMethod = "org.freedesktop.Notifications.Notify"
+
+	notifyServerInfo = "org.freedesktop.Notifications.GetServerInformation"
 )
 
 // Sentinel errors for the D-Bus adapter.
@@ -131,6 +133,28 @@ func (c *Client) Notify(ctx context.Context, n Notification) (uint32, error) {
 		return 0, fmt.Errorf("%w: notify reply type %T, want uint32", ErrProtocol, body[0])
 	}
 	return id, nil
+}
+
+// NotificationServer names the program that shows notifications now, "" when
+// none does. It asks for the owner first: a call would start a program that
+// the bus can activate.
+func (c *Client) NotificationServer(ctx context.Context) (string, error) {
+	owned, err := c.hasOwner(ctx, notifyDest)
+	if err != nil || !owned {
+		return "", err
+	}
+	body, err := c.conn.CallWithContext(ctx, notifyDest, notifyPath, notifyServerInfo)
+	if err != nil {
+		return "", fmt.Errorf("dbus notification server: %w", err)
+	}
+	if len(body) == 0 {
+		return "", fmt.Errorf("%w: empty server information", ErrProtocol)
+	}
+	name, ok := body[0].(string)
+	if !ok || name == "" {
+		return "", fmt.Errorf("%w: server name %v", ErrProtocol, body[0])
+	}
+	return name, nil
 }
 
 type godbusConn struct {

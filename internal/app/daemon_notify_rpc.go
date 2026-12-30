@@ -78,15 +78,15 @@ func mapNotifyError(err error) *protocol.RPCError {
 func (d *daemonRuntime) registerNotifyHandlers() {
 	svc := d.notifySvc
 	state := func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) { return svc.State().Fit(), nil }
-	d.srv.Handle(protocol.MethodNotifyState, state)
-	d.srv.Handle(protocol.MethodNotifyBar, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyState, state)
+	d.handle(protocol.MethodNotifyBar, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		return svc.Bar(), nil
 	})
-	d.srv.Handle(protocol.MethodNotifyClear, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyClear, func(_ context.Context, _ json.RawMessage) (any, *protocol.RPCError) {
 		svc.DismissAll()
 		return notifyAck(), nil
 	})
-	d.srv.Handle(protocol.MethodNotifyDismiss, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyDismiss, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyIDsParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -97,7 +97,7 @@ func (d *daemonRuntime) registerNotifyHandlers() {
 		svc.Dismiss(p.IDs...)
 		return notifyAck(), nil
 	})
-	d.srv.Handle(protocol.MethodNotifyRelease, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyRelease, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyIDParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -114,7 +114,7 @@ func (d *daemonRuntime) registerNotifyHandlers() {
 
 func (d *daemonRuntime) registerNotifyActionHandlers() {
 	svc := d.notifySvc
-	d.srv.Handle(protocol.MethodNotifyInvoke, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyInvoke, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyInvokeParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -127,7 +127,7 @@ func (d *daemonRuntime) registerNotifyActionHandlers() {
 		}
 		return notifyAck(), nil
 	})
-	d.srv.Handle(protocol.MethodNotifyReply, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyReply, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifyReplyParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -140,7 +140,7 @@ func (d *daemonRuntime) registerNotifyActionHandlers() {
 		}
 		return notifyAck(), nil
 	})
-	d.srv.Handle(protocol.MethodNotifyOpen, d.handleNotifyOpen)
+	d.handle(protocol.MethodNotifyOpen, d.handleNotifyOpen)
 }
 
 func (d *daemonRuntime) handleNotifyOpen(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
@@ -172,8 +172,8 @@ func (d *daemonRuntime) registerNotifyModeHandlers() {
 			return notifyAck(), nil
 		}
 	}
-	d.srv.Handle(protocol.MethodNotifyDND, mode(svc.SetDNDMode))
-	d.srv.Handle(protocol.MethodNotifyHub, mode(svc.SetHubMode))
+	d.handle(protocol.MethodNotifyDND, mode(svc.SetDNDMode))
+	d.handle(protocol.MethodNotifyHub, mode(svc.SetHubMode))
 }
 
 type notifySoundParams struct {
@@ -185,7 +185,7 @@ type notifySoundParams struct {
 // reply carries the new state at once) and plays sound previews.
 func (d *daemonRuntime) registerNotifyRuleHandlers() {
 	svc := d.notifySvc
-	d.srv.Handle(protocol.MethodNotifyRule, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifyRule, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var ch notifyRuleChange
 		if rpcErr := decodeRequiredParams(raw, &ch); rpcErr != nil {
 			return nil, rpcErr
@@ -200,7 +200,7 @@ func (d *daemonRuntime) registerNotifyRuleHandlers() {
 		svc.SetRules(rules)
 		return svc.State().Fit(), nil
 	})
-	d.srv.Handle(protocol.MethodNotifySound, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
+	d.handle(protocol.MethodNotifySound, func(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 		var p notifySoundParams
 		if rpcErr := decodeRequiredParams(raw, &p); rpcErr != nil {
 			return nil, rpcErr
@@ -220,9 +220,9 @@ type notifySystemParams struct {
 // registerNotifySystemHandlers serves the System tab: the report (looked at
 // again on request) and terminals for a notification, a unit or a .pacnew.
 func (d *daemonRuntime) registerNotifySystemHandlers() {
-	d.srv.Handle(protocol.MethodNotifySystem, d.handleNotifySystem)
-	d.srv.Handle(protocol.MethodNotifyTerminal, d.handleNotifyTerminal)
-	d.srv.Handle(protocol.MethodNotifyRepair, d.handleNotifyRepair)
+	d.handle(protocol.MethodNotifySystem, d.handleNotifySystem)
+	d.handle(protocol.MethodNotifyTerminal, d.handleNotifyTerminal)
+	d.handle(protocol.MethodNotifyRepair, d.handleNotifyRepair)
 }
 
 func (d *daemonRuntime) handleNotifySystem(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {

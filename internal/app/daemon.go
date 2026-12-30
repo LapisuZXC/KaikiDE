@@ -146,7 +146,6 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 	// Its quiet period starts here, with the daemon.
 	d.deviceGate = sound.NewDeviceGate(hw.Now)
 	d.metrics = newDaemonMetrics(d)
-	d.parts = d.newParts()
 	// Before the socket opens: a part that is off then never answers.
 	d.applyFeatures()
 	d.registerHandlers()
@@ -169,6 +168,13 @@ func serveDaemon(ctx context.Context, sockPath string, stderr io.Writer, hw Hard
 		return 0
 	case <-ctx.Done():
 		return shutdownDaemonServer(d.srv, serveErrCh, stderr)
+	}
+
+	// Images from a previous run belong to notifications that are gone. Not in
+	// runNotifyServer: the history of a part switched off and on still has its own.
+	// The socket is ours by now, so they are not those of a running kaikid.
+	if dir := notifyImageDir(); dir != "" {
+		_ = os.RemoveAll(dir)
 	}
 
 	loopCtx, cancelLoops := context.WithCancel(ctx)
@@ -202,7 +208,6 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runParts,
 		d.runClipGuard,
 		d.keepMovedThemes,
-		d.runNotifyServer,
 		d.runNotifyHistory,
 		d.runSettingsWatcher,
 		d.runPluginServices,
@@ -305,6 +310,7 @@ func newDaemonRuntime(sockPath string, sessionBus *dbus.Client, stderr io.Writer
 	d.system.report = syshealth.Report{Failed: []syshealth.Unit{}, Pacnew: []syshealth.Pacnew{}, Broken: []syshealth.Broken{}, Unanswered: []string{}}
 	d.system.repairs = make(chan []string, 1)
 	d.notifyBus.repair = func() { _ = d.requestRepair() } // nothing left to repair: a stale button
+	d.parts = d.newParts()
 	return d
 }
 

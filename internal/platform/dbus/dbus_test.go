@@ -3,6 +3,7 @@ package dbus_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	godbus "github.com/godbus/dbus/v5"
@@ -165,5 +166,33 @@ func TestNotifyErrorHandling(t *testing.T) {
 	var nilClient *dbus.Client
 	if _, err := nilClient.Notify(context.Background(), dbus.Notification{}); !errors.Is(err, dbus.ErrUnavailable) {
 		t.Errorf("nil client err = %v, want ErrUnavailable", err)
+	}
+}
+
+type ownerConn struct {
+	owned bool
+	calls []string
+}
+
+func (c *ownerConn) CallWithContext(_ context.Context, _, _, method string, _ ...any) ([]any, error) {
+	c.calls = append(c.calls, method)
+	if strings.HasSuffix(method, "NameHasOwner") {
+		return []any{c.owned}, nil
+	}
+	return []any{"mako", "emersion", "1.10", "1.2"}, nil
+}
+
+func (*ownerConn) Close() error { return nil }
+
+// A call to a name nobody holds would start a program the bus can activate.
+func TestNotificationServerNamesTheOwnerAndStartsNobody(t *testing.T) {
+	t.Parallel()
+	conn := &ownerConn{owned: true}
+	if name, err := dbus.NewClient(conn).NotificationServer(context.Background()); err != nil || name != "mako" {
+		t.Errorf("owned: %q, %v", name, err)
+	}
+	conn = &ownerConn{}
+	if name, err := dbus.NewClient(conn).NotificationServer(context.Background()); err != nil || name != "" || len(conn.calls) != 1 {
+		t.Errorf("free: %q, %v, calls %v", name, err, conn.calls)
 	}
 }

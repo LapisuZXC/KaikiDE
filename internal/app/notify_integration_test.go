@@ -94,3 +94,64 @@ func TestIntegrationKaikidOwnsNotifications(t *testing.T) {
 		t.Errorf("after dismiss = %+v, %v", st, err)
 	}
 }
+
+// stand is another notification daemon: it keeps what it was sent.
+type stand struct{ got chan dbus.NotifyRequest }
+
+func (s stand) Notify(req dbus.NotifyRequest) uint32 {
+	s.got <- req
+	return 1
+}
+func (stand) CloseNotification(uint32) bool { return true }
+
+// Off gives the name away at once, the list names who took it, and on takes it
+// back once it is free.
+func TestIntegrationOffNotifications(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	startPrivateBus(t)
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	defer func() { cancelD(); <-doneD }()
+	client, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = client.Close() }()
+	bus, err := dbus.ConnectSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = bus.Close() }()
+	answers := func(want string) func() bool {
+		return func() bool {
+			name, err := bus.NotificationServer(context.Background())
+			return err == nil && name == want
+		}
+	}
+	eventually(t, "kaikid takes the name", answers("KaikiDE"))
+
+	setNotifications(t, client, false)
+	eventually(t, "the name is free", answers(""))
+	other := stand{got: make(chan dbus.NotifyRequest, 4)}
+	srv, err := dbus.ConnectNotifyServer(other, "", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Start(); err != nil {
+		t.Fatalf("take the freed name: %v", err)
+	}
+	var list struct {
+		Features []struct{ ID, Away string } `json:"features"`
+	}
+	mustCall(t, client, protocol.MethodFeaturesList, nil, &list)
+	named := false
+	for _, f := range list.Features {
+		named = named || f.ID == "notifications" && strings.Contains(f.Away, "KaikiDE")
+	}
+	if !named {
+		t.Errorf("the list does not say who answers: %+v", list)
+	}
+
+	_ = srv.Close()
+	setNotifications(t, client, true)
+	eventually(t, "kaikid takes the name back", answers("KaikiDE"))
+}
