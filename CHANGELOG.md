@@ -4,6 +4,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Firefox comes with KaikiDE.** A fresh Arch has no browser, and the desktop now brings one. Your default browser is not changed, and its colours follow the theme once the Pywalfox extension and `pywalfox` are installed.
 - **The notifications can be switched off** (`kaiki feature off notifications`, or Parts in the settings hub), for those who prefer another notification daemon. The popups, the hub, its keybind and the bell on the bar go, and the name on the session bus is free at once. The history, the rules and the settings stay. KaikiDE's own messages, such as reminders and system problems, go to the daemon that takes over, and Parts says which one that is.
 - **The level popup of the volume and brightness keys can be left out:** `kaiki desktop set --osd-show=off`, or Desktop in the settings hub. The keys still work and make their sounds.
 - **The apps hub can be switched off** (`kaiki feature off apps-hub`, or Parts in the settings hub), with its keybind and its button on the bar. Tray icons then have no place to show, unless you add Waybar's `tray` module. A bar config you edited keeps the old button, which does nothing then.

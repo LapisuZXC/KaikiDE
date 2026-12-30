@@ -10,6 +10,7 @@ provides=('kaiki-de')
 options=('!debug')
 # Everything the starter configs start or bind is required, so a fresh install never
 # references a missing program. Optional packages only enable extra theme targets or tools.
+# firefox is the browser of the desktop: a fresh Arch has none.
 # sddm is the login screen, and qt6-imageformats shows WebP wallpapers on it.
 depends=(
   'hyprland'
@@ -24,6 +25,7 @@ depends=(
   'kitty'
   'htop'
   'neovim'
+  'firefox'
   'thunar'
   'wl-clipboard'
   'grim'
