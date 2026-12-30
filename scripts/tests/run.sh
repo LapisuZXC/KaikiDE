@@ -130,7 +130,7 @@ git -C "$co" checkout -q -- scripts/version.sh
 
 out="$(upd --yes)"
 expect "--yes pulls" "$(git -C "$up" rev-parse HEAD)" "$(git -C "$co" rev-parse HEAD)"
-expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-hyprimate --skip-wine --skip-user-packages --yes" "$(sed -n 1p "$UPDATE_LOG")"
+expect "install.sh keeps install-time choices" "install --skip-shell --skip-autostart --skip-login --skip-hyprimate --skip-wine --skip-user-packages --yes" "$(sed -n 1p "$UPDATE_LOG")"
 expect "the active theme is regenerated" "kaiki theme switch" "$(sed -n 2p "$UPDATE_LOG")"
 expect_match "reports the new version" 'updated: 0\.1\.0 -> 0\.1\.0\.r1\.g' "$out"
 
@@ -375,7 +375,9 @@ if [[ -f /etc/arch-release ]]; then
     printf '#!/usr/bin/env bash\n[[ "$1" == -Si && ( "$2" == ripgrep || "$2" == fd ) ]] || [[ "$1" == -Sg && "$2" == fcitx5-im ]]\n' >"$istubs/pacman"
     printf '#!/usr/bin/env bash\necho "stub paru $*"\n' >"$istubs/paru"
     printf '#!/usr/bin/env bash\necho "stub kaiki $*"\n' >"$istubs/kaiki"
-    chmod +x "$istubs/pacman" "$istubs/paru" "$istubs/kaiki"
+    # No display manager is enabled, whatever this machine has.
+    printf '#!/usr/bin/env bash\nexit 1\n' >"$istubs/systemctl"
+    chmod +x "$istubs/pacman" "$istubs/paru" "$istubs/kaiki" "$istubs/systemctl"
     inst() { env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$ih" PATH="$istubs:$PATH" "$SCRIPTS/install.sh" --dry-run "$@" 2>&1; }
     lines() { grep -E "$1" <<<"$2" | tr '\n' '|' || true; }
 
@@ -416,11 +418,24 @@ if [[ -f /etc/arch-release ]]; then
     expect "XDG_CONFIG_HOME is honoured" "[dry-run] paru -S --needed yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
 
     # --yes answers questions about packages, never about rc files (ADR-0008).
-    deploy_line() { lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine "$@")"; }
+    deploy_line() { lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine --skip-login "$@")"; }
     expect "--yes leaves bash and TTY1 autostart alone" "stub kaiki deploy apply --profile=base --yes --dry-run|" "$(deploy_line --yes)"
     expect "--yes with --with-shell sets up bash only" "stub kaiki deploy apply --profile=base --with-shell --yes --dry-run|" "$(deploy_line --yes --with-shell)"
     expect "--yes with --with-autostart sets up autostart only" "stub kaiki deploy apply --profile=base --with-autostart --yes --dry-run|" "$(deploy_line --yes --with-autostart)"
-    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
+    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(inst --yes --skip-login --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
+
+    # The login screen is part of the core: on by default, instead of the TTY1
+    # autostart, and never over another one or in the way of the install.
+    login_run() { inst --yes --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine "$@"; }
+    out="$(login_run)"
+    expect "--yes turns the login screen on" "[dry-run] $istubs/kaiki login enable --yes|" "$(lines 'login enable' "$out")"
+    expect "and leaves TTY1 autostart out without naming it" "" "$(lines 'with-autostart' "$out")"
+    expect "TTY1 autostart asked for by its flag stays" "stub kaiki deploy apply --profile=base --with-autostart --yes --dry-run|" "$(lines 'stub kaiki deploy' "$(login_run --with-autostart)")"
+    expect "--skip-login leaves the text login" "kaiki-install: text login kept; for a graphical one in your theme: kaiki login enable|" "$(lines 'login' "$(login_run --skip-login)")"
+    printf '#!/usr/bin/env bash\n[[ "$*" == "is-enabled --quiet display-manager.service" ]]\n' >"$istubs/systemctl"
+    expect "another login screen is left alone" "" "$(lines 'dry-run.*login enable' "$(login_run)")"
+    expect_match "and the reason is given" 'a login screen is already on' "$(login_run)"
+    printf '#!/usr/bin/env bash\nexit 1\n' >"$istubs/systemctl"
 
     # Wine is an extra: on by default, declined with a flag, and never in the way
     # of the install. The last cases run for real, with sudo stubbed too.
@@ -446,7 +461,12 @@ if [[ -f /etc/arch-release ]]; then
     out="$(wine_real)"
     expect "without its packages Wine is not set up" "" "$(lines 'stub kaiki wine' "$out")"
     expect_match "a failed Wine download does not fail the install" 'retry later with: sudo pacman .* && kaiki wine setup.*exit 0' "$out"
-    rm "$tmp/sudo-fails"; touch "$tmp/wine-fails"
+    rm "$tmp/sudo-fails"
+    cp "$istubs/kaiki" "$tmp/kaiki-stub"
+    printf '#!/usr/bin/env bash\necho "stub kaiki $*"\n[[ "$1" != login ]]\n' >"$istubs/kaiki"
+    expect_match "a login screen that fails does not fail the install" 'stub kaiki login enable --yes.*text login stays.*exit 0' "$(wine_real)"
+    mv "$tmp/kaiki-stub" "$istubs/kaiki"
+    touch "$tmp/wine-fails"
     expect_match "nor does a failed setup" 'retry later with: .*kaiki wine setup.*exit 0' "$(wine_real)"
 
     # The choice about theme repositories is kept for update.sh, until an install

@@ -27,8 +27,8 @@ Each one must hold on a fresh install, not only on an existing setup.
   - An ABI drift after `pacman -Syu` falls back to native curves instead of breaking the session ([ADR-0003](0003-hyprimate-abi-fallback.md)).
   - The plugin itself is a third-party project that anyone can install by hand. KaikiDE's contribution is this integration.
 - **Safe to try.**
-  - Installing KaikiDE must not put an existing system at risk: by default only packages change outside the home directory, and the bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
-  - A system-level feature, such as the login screen (`kaiki login`), is its own command: plan first, never part of an install, undone by one command. KaikiDE never sets up a session that opens without a password.
+  - Installing KaikiDE must not put an existing system at risk: by default only packages and the login screen change outside the home directory, and the bootloader, initramfs, kernel command line and `pacman.conf` are never edited.
+  - A system-level feature is its own command: plan first, never part of an install, undone by one command. The login screen (`kaiki login`) is the one exception since December 2026: a desktop environment is expected to greet its user, so the installer turns it on. It asks first unless `--yes` is given, `--skip-login` declines it, a login screen the system already has is left alone, `scripts/update.sh` never turns it on, and `kaiki login disable` undoes it. KaikiDE never sets up a session that opens without a password.
   - `kaiki deploy rollback` restores the files deploy wrote. It is not a full undo: [`docs/deploy.md`](../deploy.md#uninstall-and-what-stays-behind) lists what stays. (Reworded in December 2026; the first version promised "fully reversible".)
   - HyDE's installer, by contrast, edits the bootloader, SDDM and `pacman.conf`, and its update path discards local changes.
 - **Own surfaces over one daemon.** Settings, theme switching, the keybind reference and the clipboard are Quickshell panels fed by `kaikid` over `kaiki.sock`, not separate scripts.

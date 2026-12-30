@@ -336,12 +336,8 @@ for gone in "$CASE_H/.bash_profile" "$CASE_H/.oh-my-bash" "$XDG_CONFIG_HOME/hypr
     fi
 done
 
-echo "==> [extra] Case G: kaiki login refuses without SDDM, then sets it up and undoes it"
-if login_out="$(kaiki login enable --dry-run 2>&1)" || ! grep -q 'pacman -S --needed sddm' <<<"$login_out"; then
-    echo "clean-arch: Case G expected a refusal that names the sddm package, got: $login_out" >&2
-    exit 1
-fi
-sudo pacman -S --noconfirm --needed sddm
+echo "==> [extra] Case G: the package brings SDDM; kaiki login sets it up and undoes it"
+pacman -Q sddm qt6-imageformats
 if kaiki login enable </dev/null; then
     echo "clean-arch: Case G enabled the login screen without consent" >&2
     exit 1

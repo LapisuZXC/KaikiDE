@@ -1,9 +1,8 @@
 # Login screen (`internal/login`, `packaging/sddm/`)
 
-`kaiki login enable` replaces the text login on TTY1 with a graphical one, [SDDM](https://github.com/sddm/sddm), in the look of the active theme. It is off by default, and no installer turns it on, not even with `--yes`.
+`kaiki login enable` replaces the text login on TTY1 with a graphical one, [SDDM](https://github.com/sddm/sddm), in the look of the active theme. `scripts/install.sh` turns it on: it asks first, `--yes` agrees, `--skip-login` keeps the text login, and a login screen the system already has is left alone. An update never turns it on. By hand:
 
 ```sh
-sudo pacman -S --needed sddm
 kaiki login enable --dry-run   # every command that needs sudo, and what it is for
 kaiki login enable             # shows the plan, asks, runs it
 kaiki login status
