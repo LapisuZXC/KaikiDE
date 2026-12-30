@@ -6,7 +6,7 @@ package deploy
 func corePackages() []string {
 	return []string{
 		"hyprland", "uwsm", "hyprlock", "hypridle", "quickshell", "waybar",
-		"rofi", "libnotify", "awww", "kitty", "htop", "neovim",
+		"rofi", "libnotify", "awww", "kitty", "htop", "neovim", "firefox",
 		"thunar", "wl-clipboard", "grim", "slurp", "cliphist", "wireplumber",
 		"brightnessctl", "starship", "bash", "git", "qt6ct", "qt5ct",
 		"adw-gtk-theme", "papirus-icon-theme", "ttf-jetbrains-mono-nerd", "noto-fonts", "noto-fonts-emoji", "ttf-nerd-fonts-symbols",
