@@ -58,6 +58,19 @@ func TestShellIsCalledThroughKaikid(t *testing.T) {
 			t.Errorf("%v sent %s %s, want call %s (%v)", tc.args, ev.Type, got.String(), tc.want, err)
 		}
 	}
+	// With the popup off the key works as before, and the next call is the panel's.
+	run("desktop", "set", "--osd-show=off")
+	if err := os.Remove(filepath.Join(dir, "other.log")); err != nil {
+		t.Fatal(err)
+	}
+	run("osd", "brightness", "down")
+	if raw, err := os.ReadFile(filepath.Join(dir, "other.log")); err != nil || !strings.Contains(string(raw), "brightnessctl") { // #nosec G304 -- the test's own file
+		t.Errorf("the key did not change the level: %q %v", raw, err)
+	}
+	run("ui", "--mode=pretty", "keybinds")
+	if ev, err := sub.Next(context.Background()); err != nil || strings.Contains(string(ev.Data), `"osd"`) {
+		t.Errorf("the level was shown with the popup off: %s %v", ev.Data, err)
+	}
 	if raw, err := os.ReadFile(filepath.Clean(log)); err == nil {
 		t.Errorf("qs ran although the shell was listening: %q", raw)
 	}

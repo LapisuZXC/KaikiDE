@@ -125,7 +125,7 @@ func TestRunCLIDesktopCoversEveryField(t *testing.T) {
 			}
 
 			run(0, "set", "--idle-lock=600")
-			st := run(0, "set", "--style=plain", "--idle-dpms=off", "--idle-suspend=1800", "--osd-volume-step=2", "--osd-brightness-step=5", "--osd-timeout=3000")
+			st := run(0, "set", "--style=plain", "--idle-dpms=off", "--idle-suspend=1800", "--osd-volume-step=2", "--osd-brightness-step=5", "--osd-timeout=3000", "--osd-show=off")
 			want := desktop.Settings{
 				Style: "plain",
 				Idle:  desktop.Idle{Lock: 600, DPMS: 0, Suspend: 1800},
@@ -152,6 +152,7 @@ func TestRunCLIDesktopCoversEveryField(t *testing.T) {
 			run(2, "set")
 			run(2, "set", "--style=grid")
 			run(2, "set", "--osd-timeout=soon")
+			run(2, "set", "--osd-show=maybe")
 			run(2, "reset", "idle.hibernate")
 			run(2, "frobnicate")
 		})

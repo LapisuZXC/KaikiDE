@@ -19,6 +19,7 @@ Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop
 | `osd.volume_step` | 5 | 1-50 % | How far one press of a volume key moves the level. |
 | `osd.brightness_step` | 10 | 1-50 % | The same for a brightness key. |
 | `osd.timeout_ms` | 1500 | 300-10000 ms | How long the on-screen display stays. |
+| `osd.show` | `true` | `true`, `false` (`--osd-show=on`, `off`) | Whether a key press shows the level. Off, the key still changes it and makes its sound. |
 
 ```sh
 kaiki desktop status                               # values, defaults, whose hypridle.conf it is

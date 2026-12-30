@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/osd"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
 )
@@ -30,39 +31,45 @@ func runOSD(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	kind, action := osd.Kind(fs.Arg(0)), osd.Action(fs.Arg(1))
-	steps := osdSteps(stderr)
+	settings := osdSettings(stderr)
+	steps := osd.Steps{Volume: settings.VolumeStep, Brightness: settings.BrightnessStep}
 	apply, read, err := osd.CommandsWith(kind, action, steps)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki osd: %v\n%s\n", err, osdUsage)
 		return 2
 	}
 	if *dryRun {
-		printOSDPlan(stdout, kind, apply, read)
+		printOSDPlan(stdout, kind, apply, read, settings.Show)
 		return 0
 	}
-	return applyOSD(ctx, kind, action, steps, stdout, stderr)
+	return applyOSD(ctx, kind, action, steps, settings.Show, stdout, stderr)
 }
 
-// osdSteps reads how far a key press moves the level from desktop.json. The
+// osdSettings reads from desktop.json how far a key press moves the level and
+// whether it shows it. The
 // file is read here, not asked of kaikid: a key press must not wait for the
 // daemon. A broken file costs the setting, never the key.
-func osdSteps(stderr io.Writer) osd.Steps {
+func osdSettings(stderr io.Writer) desktop.OSD {
 	settings, err := buildDesktopService().Settings()
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "kaiki osd: using the default steps: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "kaiki osd: using the defaults: %v\n", err)
 	}
-	return osd.Steps{Volume: settings.OSD.VolumeStep, Brightness: settings.OSD.BrightnessStep}
+	return settings.OSD
 }
 
-func printOSDPlan(w io.Writer, kind osd.Kind, apply, read []string) {
+func printOSDPlan(w io.Writer, kind osd.Kind, apply, read []string, show bool) {
 	_, _ = fmt.Fprintf(w, "would run: %s\n", strings.Join(apply, " "))
 	if read != nil {
 		_, _ = fmt.Fprintf(w, "would run: %s\n", strings.Join(read, " "))
 	}
+	if !show {
+		_, _ = fmt.Fprintln(w, "would show nothing: osd.show is off")
+		return
+	}
 	_, _ = fmt.Fprintf(w, "would show in the shell: osd level %s <percent> <muted>\n", kind)
 }
 
-func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, steps osd.Steps, stdout, stderr io.Writer) int {
+func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, steps osd.Steps, show bool, stdout, stderr io.Writer) int {
 	level, err := osd.Service{Runner: execRunner{}, Steps: steps}.Apply(ctx, kind, action)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki osd: %v\n", err)
@@ -75,8 +82,10 @@ func applyOSD(ctx context.Context, kind osd.Kind, action osd.Action, steps osd.S
 	_, _ = fmt.Fprintf(stdout, "%s %d%%%s\n", level.Kind, level.Percent, muted)
 	// The change already happened; a shell that is down or not installed only
 	// costs the popup, so the key press still succeeds.
-	if err := callShell(ctx, "osd", "level", osd.ShowArgs(level)...); err != nil && !errors.Is(err, errNoQuickshell) {
-		_, _ = fmt.Fprintf(stderr, "kaiki osd: the shell did not show the level: %v\n", err)
+	if show {
+		if err := callShell(ctx, "osd", "level", osd.ShowArgs(level)...); err != nil && !errors.Is(err, errNoQuickshell) {
+			_, _ = fmt.Fprintf(stderr, "kaiki osd: the shell did not show the level: %v\n", err)
+		}
 	}
 	if event := osdSoundEvent(level); event != "" {
 		playSoundEvent(ctx, event)
