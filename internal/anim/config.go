@@ -232,6 +232,7 @@ type HyprClient interface {
 	PluginLoad(ctx context.Context, path string) error
 	PluginUnload(ctx context.Context, path string) error
 	ConfigErrors(ctx context.Context) ([]string, error)
+	Eval(ctx context.Context, lua string) error
 	Reload(ctx context.Context) error
 }
 

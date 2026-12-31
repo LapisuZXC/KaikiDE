@@ -27,6 +27,8 @@ type fakeHypr struct {
 	unloaded   []string
 	reloads    int
 	reloadErr  error
+	evals      []string
+	evalErr    error
 }
 
 func (f *fakeHypr) Version(context.Context) (hypripc.VersionInfo, error) {
@@ -54,6 +56,12 @@ func (f *fakeHypr) PluginUnload(_ context.Context, path string) error {
 
 func (f *fakeHypr) ConfigErrors(context.Context) ([]string, error) {
 	return f.configErrs, nil
+}
+
+func (f *fakeHypr) Eval(_ context.Context, lua string) error {
+	f.ops = append(f.ops, "eval")
+	f.evals = append(f.evals, lua)
+	return f.evalErr
 }
 
 func (f *fakeHypr) Reload(context.Context) error {
@@ -308,6 +316,46 @@ func TestApplyDryRunDoesNotWriteOrReload(t *testing.T) {
 	}
 	if !dry.DryRun || dry.Written || hypr.reloads != 0 {
 		t.Fatalf("dry-run Apply = %+v, reloads=%d", dry, hypr.reloads)
+	}
+}
+
+func TestApplyReleasesOpenWindowsFromTheOldStyle(t *testing.T) {
+	t.Parallel()
+
+	hypr := &fakeHypr{
+		version: hypripc.VersionInfo{Tag: "v0.57.2", Commit: "abc1234567890"},
+		plugins: []hypripc.PluginInfo{{Name: "hyprimate"}},
+	}
+	svc := anim.New(anim.Deps{HomeDir: t.TempDir(), WaylandDisplay: "wayland-1", Hypr: hypr})
+	seedValidHyprimate(t, svc, []byte("elf-v057"))
+	apply := func(style anim.WindowStyle) []string {
+		t.Helper()
+		hypr.ops = nil
+		preset := anim.DefaultConfig().ToPreset()
+		preset.WindowStyle = style
+		if _, err := svc.ApplyThemePreset(context.Background(), string(style), preset, anim.ApplyOptions{}); err != nil {
+			t.Fatalf("apply %s: %v", style, err)
+		}
+		return hypr.ops
+	}
+	apply(anim.StyleSmoke)
+
+	want := []string{"eval", "reload"}
+	if got := apply(anim.StylePaper); !slices.Equal(got, want) {
+		t.Fatalf("IPC on a new style = %v, want %v", got, want)
+	}
+	last := hypr.evals[len(hypr.evals)-1]
+	for _, off := range []string{"open = { enabled = false }", "movement = { enabled = false }"} {
+		if !strings.Contains(last, off) {
+			t.Errorf("eval %q does not turn off %q", last, off)
+		}
+	}
+	if got := apply(anim.StylePaper); !slices.Equal(got, []string{"reload"}) {
+		t.Errorf("IPC without a change = %v, want only a reload: running effects are left alone", got)
+	}
+	hypr.evalErr = errFakeHypr
+	if got := apply(anim.StyleSmoke); !slices.Equal(got, want) {
+		t.Errorf("IPC when Hyprland refuses the eval = %v, want %v", got, want)
 	}
 }
 

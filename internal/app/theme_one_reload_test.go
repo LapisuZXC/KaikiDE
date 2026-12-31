@@ -39,6 +39,7 @@ func (*reloadCounter) Version(context.Context) (hypripc.VersionInfo, error) {
 func (*reloadCounter) PluginList(context.Context) ([]hypripc.PluginInfo, error) { return nil, nil }
 func (*reloadCounter) PluginLoad(context.Context, string) error                 { return nil }
 func (*reloadCounter) PluginUnload(context.Context, string) error               { return nil }
+func (*reloadCounter) Eval(context.Context, string) error                       { return nil }
 func (*reloadCounter) ConfigErrors(context.Context) ([]string, error)           { return nil, nil }
 
 func TestThemeSwitchReloadsHyprlandOnce(t *testing.T) {

@@ -255,6 +255,11 @@ func (c *Client) PluginUnload(ctx context.Context, path string) error {
 	return c.expectOK(ctx, "/plugin unload "+clean)
 }
 
+// Eval runs Lua in the live session (`/eval <lua>`). What it configures lasts until the next reload.
+func (c *Client) Eval(ctx context.Context, lua string) error {
+	return c.expectOK(ctx, "/eval "+lua)
+}
+
 func validatePluginPath(path string) (string, error) {
 	if path == "" || !filepath.IsAbs(path) || strings.ContainsAny(path, "\r\n\x00") {
 		return "", fmt.Errorf("%w: invalid plugin path %q", ErrCommandFailed, path)

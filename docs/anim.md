@@ -39,6 +39,8 @@ With `hyprimate` active, the generator guarantees six rules (without them the pl
 5. `suppress_event = "maximize"` in `~/.config/hypr/hyprland.lua` — checked by `kaiki anim status`.
 6. `hl.window_rule({ name = "hyprimate-no-tiled-kitty-shadow", match = { class = "^kitty$", float = false }, no_shadow = true })` when `blur_enabled = true` — hyprimate drops every effect of a blurred window whose shadow reaches past the screen edge, and with ordinary gaps the shadow of a tiled window does. A floating kitty keeps its shadow.
 
+hyprimate keeps the effect of a window in motion through a config reload, and every move that follows carries the old effect on. A theme switch moves windows itself, as the bar restarts. When `animations.lua` changed, `Apply` therefore turns `open` and `movement` off with `/eval` right before the reload, which frees those windows for the new style. The two are separate requests on purpose: in one `[[BATCH]]` the plugin sees only the final settings and frees nothing.
+
 ## ABI & runtime fallback layers
 
 1. **Full `abiHash` verification:** `abi.json` records `abi_hash` from `Hyprland --version` (`Version ABI string`), and `ResolveEngine` compares it against `j/version`'s `abiHash` (catching library ABI bumps such as `hyprgraphics` even when the Hyprland tag and commit stay unchanged).
