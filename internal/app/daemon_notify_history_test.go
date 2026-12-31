@@ -181,7 +181,7 @@ func TestDaemonDropsAnOldBrokenHistoryCopy(t *testing.T) {
 func TestDaemonSavesHistoryAfterTheLastRequest(t *testing.T) {
 	sockPath := setupTestDaemonSocket(t)
 	tmp := filepath.Dir(filepath.Dir(sockPath))
-	fakeSystemTools(t, tmp)
+	log := fakeSystemTools(t, tmp)
 	history := filepath.Join(tmp, "state", "kaiki", "notifications.json")
 
 	cancelD, doneD := startTestDaemon(t, sockPath)
@@ -191,9 +191,26 @@ func TestDaemonSavesHistoryAfterTheLastRequest(t *testing.T) {
 	}
 	defer func() { _ = c.Close() }()
 	refresh := map[string]any{"refresh": true}
-	if err := c.Call(context.Background(), protocol.MethodNotifySystem, refresh, nil); err != nil {
-		t.Fatal(err)
+	look := func() {
+		t.Helper()
+		if err := c.Call(context.Background(), protocol.MethodNotifySystem, refresh, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
+	look()
+	// kaikid looks once by itself at its start. That look must be over, or it reads
+	// the units before the failed one and then takes the pipe: checks run one at a
+	// time, so the second request ends after it.
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		raw, _ := os.ReadFile(filepath.Clean(log))
+		if strings.Count(string(raw), "systemctl --user") >= 2 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("kaikid did not look by itself: %s", raw)
+		}
+	}
+	look()
 
 	// The next check finds a failed system unit, then hangs on the user
 	// units for as long as this end of the pipe is open.
