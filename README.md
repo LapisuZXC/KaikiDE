@@ -1,85 +1,72 @@
 # KaikiDE (`怪奇`)
 
-A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired by [HyDE](https://github.com/HyDE-Project/HyDE): a complete, themed session built from Waybar, rofi, kitty, Neovim, hyprlock and its own Quickshell panels and notification hub.
+A Hyprland desktop for Arch Linux where one switch changes the colors, the wallpaper, the bar and the way windows move.
 
-![Yomi, the dusk violet theme with its default wallpaper: fastfetch with the theme's logo, kaiki help, and Neovim](docs/media/yomi.webp)
+![Switching between three themes: windows turn to smoke, open like an eye, and fold like paper](docs/media/themes.webp)
 
-| Kage · settings hub and notifications | Shiro · theme selector |
+| Windows that watch you | Settings, themes, notifications and apps |
 |---|---|
-| ![Kage, the dark monochrome theme: the settings hub next to the notification center](docs/media/kage-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
+| ![A window opens as a great eye, and small eyes follow it as it moves and closes](docs/media/gaze.webp) | ![The settings, the theme picker, the notifications and the open apps, one after another](docs/media/hubs.webp) |
 
-**In motion.** One switch changes the colors, the wallpaper, the bar and the way windows move, here from Kage to Yomi, Shiro and back:
-
-![Switching from Kage to Yomi, Shiro and back: windows turn to smoke, open like an eye, and fold like paper](docs/media/themes.webp)
-
-| Yomi · the `gaze` animation | Yomi · settings, themes, notifications and apps |
-|---|---|
-| ![Yomi: a window opens as a great eye, and small eyes follow it as it moves and closes](docs/media/gaze.webp) | ![Yomi: the settings hub, the theme selector switching to Shiro and back, the notification center and the apps hub, one after another](docs/media/hubs.webp) |
-
-<sub>Bundled art and its licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Yomi's wallpaper comes from [`kaiki-theme-base`](https://github.com/LapisuZXC/kaiki-theme-base).</sub>
+<sub>Art and its licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); the violet theme's wallpaper comes from [the themes repository](https://github.com/LapisuZXC/kaiki-theme-base). Inspired by [HyDE](https://github.com/HyDE-Project/HyDE); the window effects run on [this Hyprland plugin](https://github.com/JustinBacher/hyprimate).</sub>
 
 ## Why KaikiDE
 
-- **Physics animations out of the box.** Each theme picks its [`hyprimate`](https://github.com/JustinBacher/hyprimate) style; if a Hyprland update breaks the plugin, native animations take over.
-- **Safe to try.** Only packages and the login screen change outside your home directory. Starter configs are written only where you have none, a config KaikiDE has to replace is kept next to it as `<file>.kaiki-backup`, your shell rc files change only if you agree, and `kaiki deploy rollback` puts back the files the install wrote. The bootloader, initramfs and `pacman.conf` are never edited; the login screen is undone by one command ([`kaiki login disable`](docs/login.md)), and one you already have is left alone.
-- **One set of panels, not a pile of scripts:** themes, wallpapers, animations, fonts, keybinds and clipboard history. One theme switch recolors the whole desktop and [your apps](docs/theme.md), and a theme or a whole setup travels as one archive.
-
-## Themes
-
-| ID | Aesthetic |
-|---|---|
-| `kage` | Ink black surfaces, stark neutral white accent |
-| `yomi` | Twilight violet dusk, pale lavender & rose accents |
-| `shiro` | Sumi-e warm washi paper, slate charcoal & cinnabar (light) |
-
-`kage` is built in. The installer brings the other two from [kaiki-theme-base](https://github.com/LapisuZXC/kaiki-theme-base).
-
-More themes: `kaiki theme import https://github.com/LapisuZXC/kaiki-theme-extra` (fan themes). Add-on packs, such as Japanese input with screen OCR or a Neovim config: `kaiki pack list https://github.com/LapisuZXC/kaiki-extra`.
+- **Every theme moves differently.** Windows turn to smoke, look back at you or fold like paper. If a system update breaks the effects, plain animations take over.
+- **No config files to edit.** Wallpapers, animations, fonts, sounds and notifications are set from one window, and a theme recolors [your apps](docs/theme.md) too.
+- **Safe to try.** You can preview the install, your own configs are kept, and it can be [undone](#uninstall).
 
 ## Install
 
-You need an installed Arch Linux, a regular user with `sudo`, and network access.
+You need Arch Linux on x86_64, a regular user with `sudo`, and network access. Hyprland (0.57 or newer) is installed for you.
 
 ```sh
 git clone https://github.com/LapisuZXC/KaikiDE.git
 cd KaikiDE
-./scripts/install.sh --dry-run   # preview every step, change nothing
-./scripts/install.sh             # install; optional steps are asked first
+./scripts/install.sh --dry-run   # preview the steps, change nothing
+./scripts/install.sh             # install; asks before every optional step
 ```
 
-`sudo` is used only for `pacman` and the login screen; everything else stays in your home directory. The installer asks before turning on the graphical login screen (`--skip-login` keeps the text login, and it then offers to start Hyprland on TTY1 login), setting up your shell, building `hyprimate` (about 130 MB, several minutes) and installing Wine for Windows programs (up to 360 MB; `--skip-wine` leaves it out). With `--yes` it asks nothing, turns the login screen on and leaves your shell files alone unless you add `--with-shell` and `--with-autostart`. Details: [`docs/deploy.md`](docs/deploy.md).
+- **What it changes.** `sudo` is used only for packages and the login screen. If a config of yours has to be replaced, the original stays next to it as `<file>.kaiki-backup`.
+- **Already on Hyprland?** Your `hyprland.lua` is left alone, so KaikiDE's keybinds and window settings are not added. To get them, rename that file before you install.
+- **Optional steps:** the login screen, shell setup, window effects and Windows programs. With `--yes` it asks nothing and does all of them except the shell setup. A login screen you already have is left alone. [Sizes and flags](docs/deploy.md).
 
-Then reboot and log in on the login screen (session "Hyprland (uwsm-managed)"). With the text login, log in on TTY1 and run `uwsm start hyprland-uwsm.desktop` unless you chose autostart. `SUPER + /` lists every keybind (edit them in `~/.config/hypr/keybinds/`), and `kaiki help` every command.
+Then reboot and pick "Hyprland (uwsm-managed)" on the login screen. If you kept the text login, run `uwsm start hyprland-uwsm.desktop` after logging in.
+
+`SUPER + /` shows every keybind.
+
+## More themes and add-ons
+
+Three themes come with the install: dark monochrome, violet dusk and light paper. There are also [fan themes](https://github.com/LapisuZXC/kaiki-theme-extra) and [add-ons](https://github.com/LapisuZXC/kaiki-extra), such as Japanese input or a Neovim setup.
 
 ## Update
 
-```sh
-cd KaikiDE
-./scripts/update.sh --check   # anything new?
-./scripts/update.sh           # pull, reinstall, regenerate the theme
-```
+In the `KaikiDE` folder:
 
-Your configs and install-time choices are kept.
+```sh
+./scripts/update.sh --check   # anything new?
+./scripts/update.sh           # update; your configs and choices are kept
+```
 
 ## Repair
 
-After a system update the panels can crash or the animations change: Quickshell and hyprimate are tied to the exact version of Qt and Hyprland. KaikiDE notices this and sends a notification with a **Repair** button. When the panels do not start at all, use the terminal:
+A system update can break the panels or the window effects. KaikiDE notices and shows a notification with a **Repair** button. If the panels do not start at all, use the terminal, in the `KaikiDE` folder:
 
 ```sh
-./scripts/repair.sh --check    # what is broken?
-./scripts/repair.sh            # rebuild or restart it
+./scripts/repair.sh --check   # what is broken?
+./scripts/repair.sh           # fix it
 ```
 
 ## Uninstall
 
 ```sh
 kaiki login disable                 # back to the text login
-kaiki deploy rollback --all         # undo every install, update and pack; files you changed are kept and listed
+kaiki deploy rollback --all         # undo every install and update; files you changed are kept
 systemctl --user disable kaikid.service kaiki-shell.service hypridle.service
 sudo pacman -R kaiki-de
 rm -rf ~/.config/kaiki ~/.local/state/kaiki ~/.local/share/kaiki ~/.cache/kaiki
 ```
 
-Theme files written into app configs stay behind; [`docs/deploy.md`](docs/deploy.md#uninstall-and-what-stays-behind) lists them.
+App settings written by a theme stay. To get yours back, rename the `.kaiki-backup` files; [the full list](docs/deploy.md#uninstall-and-what-stays-behind).
 
-Documentation lives in [`docs/README.md`](docs/README.md); how to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
