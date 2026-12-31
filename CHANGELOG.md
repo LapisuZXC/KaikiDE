@@ -2,7 +2,7 @@
 
 All notable changes are recorded here. `0.1.0` is the first tagged release; the pre-release history below covers development before it.
 
-## Unreleased
+## 0.6.1
 
 - **A theme can bring colors for reading** (`reading` in `theme.json`): for text, new words, words being learned, furigana and words to review. Yomi has them; the reader of the Japanese pack uses them. Importing a theme again adds them to a copy you have not edited.
 - Fixed: after a theme switch, windows that were already open could keep the animation of the old theme, such as Kage's smoke in Shiro
