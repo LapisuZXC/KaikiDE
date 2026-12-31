@@ -8,6 +8,14 @@ A desktop environment for **Arch Linux + Hyprland 0.57+ (Lua config)**, inspired
 |---|---|
 | ![Kage, the dark monochrome theme: the settings hub next to the notification center](docs/media/kage-hub.webp) | ![Shiro theme, light: the theme selector](docs/media/shiro-themes.webp) |
 
+**In motion.** One switch changes the colors, the wallpaper, the bar and the way windows move, here from Kage to Yomi, Shiro and back:
+
+![Switching from Kage to Yomi, Shiro and back: windows turn to smoke, open like an eye, and fold like paper](docs/media/themes.webp)
+
+| Yomi · the `gaze` animation | Yomi · settings, themes, notifications and apps |
+|---|---|
+| ![Yomi: a window opens as a great eye, and small eyes follow it as it moves and closes](docs/media/gaze.webp) | ![Yomi: the settings hub, the theme selector switching to Shiro and back, the notification center and the apps hub, one after another](docs/media/hubs.webp) |
+
 <sub>Bundled art and its licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Yomi's wallpaper comes from [`kaiki-theme-base`](https://github.com/LapisuZXC/kaiki-theme-base).</sub>
 
 ## Why KaikiDE
