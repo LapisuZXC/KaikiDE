@@ -24,6 +24,20 @@ func (s *Service) isInstalledTheme(id string, bundled RawTheme) bool {
 	return ok && themeContent(id, installed) == themeContent(id, bundled)
 }
 
+// isThemeUpdate reports whether the bundle has a newer version of an installed
+// theme that nobody edited.
+func (s *Service) isThemeUpdate(id string, bundled RawTheme) bool {
+	if bundled.Reading != nil {
+		// Installed before the theme had these colors, or by a KaikiDE without them.
+		before := bundled
+		before.Reading = nil
+		if s.isInstalledTheme(id, before) {
+			return true
+		}
+	}
+	return s.isBaseThemeUpdate(id, bundled)
+}
+
 // isBaseThemeUpdate reports whether the installed theme is an unedited base theme
 // of an earlier release and the bundle carries the present one. Any other
 // difference may be the user's work.
@@ -36,9 +50,9 @@ func (s *Service) isBaseThemeUpdate(id string, bundled RawTheme) bool {
 	return err == nil && s.isInstalledTheme(id, former)
 }
 
-// updateBaseTheme replaces the definition and keeps what the user chose for the
+// updateTheme replaces the definition and keeps what the user chose for the
 // theme, which an overwrite would clear.
-func (s *Service) updateBaseTheme(ctx context.Context, stageRoot string, rep ImportReport, raw RawTheme, assets stagedBundleAssets) (ImportReport, error) {
+func (s *Service) updateTheme(ctx context.Context, stageRoot string, rep ImportReport, raw RawTheme, assets stagedBundleAssets) (ImportReport, error) {
 	rep.Updated = true
 	rep, err := s.addToInstalledTheme(ctx, stageRoot, rep, assets)
 	if err != nil || rep.DryRun {

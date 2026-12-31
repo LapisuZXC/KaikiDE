@@ -125,6 +125,10 @@ func applyChildScalars(merged *RawTheme, id string, child RawTheme, flipped bool
 	if child.Fastfetch != nil {
 		merged.Fastfetch = child.Fastfetch
 	}
+	// Chosen for one background, so a repainted child does not inherit them.
+	if child.Reading != nil || len(child.Colors) > 0 {
+		merged.Reading = child.Reading
+	}
 }
 
 func mergeClockConfig(parent, child *ClockConfig) *ClockConfig {

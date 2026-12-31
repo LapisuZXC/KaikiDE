@@ -204,6 +204,7 @@ func resolvedToRawTheme(r ResolvedTheme) RawTheme {
 		Colors:           paletteToMap(r.Colors),
 		ANSI:             slices.Clone(r.ANSI),
 		Clock:            &clk,
+		Reading:          r.Reading,
 		UI: &UIConfig{
 			Radius:        &rad,
 			BorderWidth:   &bw,
