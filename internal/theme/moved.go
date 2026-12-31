@@ -18,8 +18,9 @@ import (
 const BaseThemesRepo = "https://github.com/LapisuZXC/kaiki-theme-base"
 
 const (
-	movedThemes = "moved/themes/"
-	movedLogos  = "moved/logos/"
+	movedThemes  = "moved/themes/"
+	formerThemes = "moved/former/"
+	movedLogos   = "moved/logos/"
 	// builtinTheme is the theme every machine has.
 	builtinTheme = "kage"
 )

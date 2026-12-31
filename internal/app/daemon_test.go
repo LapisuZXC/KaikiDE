@@ -204,11 +204,11 @@ func TestDaemonThemeSwitchAppliesPerThemeAnimations(t *testing.T) {
 	}
 	defer func() { _ = client.Close() }()
 
-	// Switching to yomi applies bundled swarm anim + outline clock; switching to kage applies smoke anim + editorial clock.
+	// Switching to yomi applies bundled gaze anim + outline clock; switching to kage applies smoke anim + editorial clock.
 	mustRunCLIOK(t, "theme", "switch", "yomi", "--no-notify")
 	var st anim.StatusReport
-	if err := client.Call(context.Background(), protocol.MethodAnimStatus, nil, &st); err != nil || st.Config.WindowStyle != anim.StyleSwarm {
-		t.Fatalf("yomi anim status = (%+v, %v), want swarm", st, err)
+	if err := client.Call(context.Background(), protocol.MethodAnimStatus, nil, &st); err != nil || st.Config.WindowStyle != anim.StyleGaze {
+		t.Fatalf("yomi anim status = (%+v, %v), want gaze", st, err)
 	}
 	var ov overlay.Config
 	if err := client.Call(context.Background(), protocol.MethodOverlayStatus, nil, &ov); err != nil || ov.Clock.Style != overlay.StyleOutline {
@@ -238,8 +238,8 @@ func TestDaemonThemeSwitchAppliesPerThemeAnimations(t *testing.T) {
 	}
 
 	mustRunCLIOK(t, "theme", "switch", "yomi", "--no-notify")
-	if err := client.Call(context.Background(), protocol.MethodAnimStatus, nil, &st); err != nil || st.Config.WindowStyle != anim.StyleSwarm {
-		t.Fatalf("yomi anim status after kage override = (%+v, %v), want swarm", st, err)
+	if err := client.Call(context.Background(), protocol.MethodAnimStatus, nil, &st); err != nil || st.Config.WindowStyle != anim.StyleGaze {
+		t.Fatalf("yomi anim status after kage override = (%+v, %v), want gaze", st, err)
 	}
 	if err := client.Call(context.Background(), protocol.MethodOverlayStatus, nil, &ov); err != nil || ov.Clock.Style != overlay.StyleOutline {
 		t.Fatalf("yomi overlay status after kage override = (%+v, %v), want outline", ov, err)

@@ -81,6 +81,9 @@ func (s *Service) commitImportedBundle(
 	existing := s.existingThemeCopy(targetID)
 	exists := existing != ""
 	if exists && !opts.Force {
+		if s.isBaseThemeUpdate(targetID, raw) {
+			return s.updateBaseTheme(ctx, stageRoot, newImportReport(targetID, cleanSrc, assets, opts), raw, assets)
+		}
 		same := s.isInstalledTheme(targetID, raw)
 		if !same {
 			// Of a theme the user has changed, only the wallpapers fit.

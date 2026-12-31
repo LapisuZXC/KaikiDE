@@ -313,7 +313,7 @@ func TestDeriveANSIForegroundContrastOnBG0(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Load(%q) failed: %v", id, err)
 		}
-		wantAnim := map[string]string{"kage": "smoke", "yomi": "swarm", "shiro": "paper"}[id]
+		wantAnim := map[string]string{"kage": "smoke", "yomi": "gaze", "shiro": "paper"}[id]
 		if resolved.Anim.WindowStyle != wantAnim {
 			t.Errorf("%s Anim.WindowStyle = %q, want %q", id, resolved.Anim.WindowStyle, wantAnim)
 		}

@@ -4,6 +4,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **Yomi's windows open with `gaze`** in place of `swarm`. An update brings the new Yomi and you see it after the next switch to the theme; an animation you chose for Yomi yourself stays, and so does a Yomi you edited.
+- **An update renews a base theme you have not edited.** `kaiki theme import` used to refuse any version other than the installed one.
 - **Firefox comes with KaikiDE.** A fresh Arch has no browser, and the desktop now brings one. Your default browser is not changed, and its colours follow the theme once the Pywalfox extension and `pywalfox` are installed.
 - **The notifications can be switched off** (`kaiki feature off notifications`, or Parts in the settings hub), for those who prefer another notification daemon. The popups, the hub, its keybind and the bell on the bar go, and the name on the session bus is free at once. The history, the rules and the settings stay. KaikiDE's own messages, such as reminders and system problems, go to the daemon that takes over, and Parts says which one that is.
 - **The level popup of the volume and brightness keys can be left out:** `kaiki desktop set --osd-show=off`, or Desktop in the settings hub. The keys still work and make their sounds.
@@ -11,7 +13,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 - **The clipboard history can be switched off** (`kaiki feature off clipboard`, or Parts in the settings hub). Recording stops at once and does not return at the next login; the panel, its keybind and the menu go. What was recorded stays until you run `cliphist wipe`.
 - **Plugins can work in the background** (`service` in `plugin.json`, experimental `api: 2`). The program runs while the plugin is on, has a memory limit, is stopped when it keeps crashing, and ends with the plugin and at logout. The plan of `kaiki pack apply` names it before you agree. See [`docs/plugins.md`](docs/plugins.md#service).
 - **The graphical login screen is part of KaikiDE.** `sddm` comes with the package and a new install turns the screen on, after asking; `--skip-login` keeps the text login, and a login screen you already have is left alone. An update installs `sddm` but changes nothing: turn the screen on with `kaiki login enable`.
-- **New window animation `gaze`:** black-and-white inked eyes that watch the pointer. A window opens as one great eye, crumbles into eyes when it closes, leaves them in its wake when it moves, and drives over them when it grows. Choose it under Animations or with `kaiki anim set --style gaze`; it needs the hyprimate engine. No theme uses it by default.
+- **New window animation `gaze`:** black-and-white inked eyes that watch the pointer. A window opens as one great eye, crumbles into eyes when it closes, leaves them in its wake when it moves, and drives over them when it grows. Choose it under Animations or with `kaiki anim set --style gaze`; it needs the hyprimate engine. Yomi has it by default.
 - **A tiled kitty with blur plays its window animations again,** in every hyprimate style. Its shadow reached past the screen edge, and hyprimate then drops the effect; a tiled kitty now has no shadow while blur is on.
 - **`kaiki theme delete` asks first,** and shows what goes. A script has to pass `--yes`; without it and without a terminal nothing is deleted. The theme panel works as before.
 - **An access token in a pack or theme URL is no longer printed** when the download fails, nor in the report of `kaiki pack apply`.
