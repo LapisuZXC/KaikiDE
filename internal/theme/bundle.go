@@ -61,7 +61,10 @@ type ImportReport struct {
 	BackupPath  string `json:"backup_path,omitempty"`
 	// Kept is set when the same theme was installed already: its file stays and
 	// only the bundle's wallpapers, logos, fonts and cursors are added.
-	Kept       bool `json:"kept,omitempty"`
+	Kept bool `json:"kept,omitempty"`
+	// Updated is set with Kept when the installed theme was an unedited base theme
+	// of an earlier release: its definition is replaced, the user's choices stay.
+	Updated    bool `json:"updated,omitempty"`
 	Wallpapers int  `json:"wallpapers"`
 	Logos      int  `json:"logos"`
 	Fonts      int  `json:"fonts"`

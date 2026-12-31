@@ -31,7 +31,7 @@ The core's own are in `internal/deploy/core_packages.go` and `packaging/PKGBUILD
 
 ## What a change here can break there
 
-- **Theme schema:** both theme repositories ([`theme.md`](theme.md)). A change to `shiro` or `yomi` there must also go to `configs/moved/themes/` here, or an adopted copy no longer counts as the same theme.
+- **Theme schema:** both theme repositories ([`theme.md`](theme.md)). A change to `shiro` or `yomi` there must also go to `configs/moved/themes/` here, or an adopted copy no longer counts as the same theme. Put the definition of the last release into `configs/moved/former/` in the same change: an import then updates a copy that still equals it, and refuses only one the user has edited.
 - **Pack format:** `kaiki-extra` ([`deploy.md`](deploy.md#pack-format)).
 - **Plugin manifest, or the names a panel gets in `kaiki`:** the `screen-ocr` plugin of the `jp` pack ([`plugins.md`](plugins.md)).
 - **Address of `kaiki-theme-base`:** `THEME_REPOS` in `scripts/install.sh`.

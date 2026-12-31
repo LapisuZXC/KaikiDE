@@ -28,7 +28,7 @@
     "layout": "shrine"
   },
   "anim": {
-    "window_style": "swarm",
+    "window_style": "gaze",
     "intensity": "full",
     "speed": "smooth"
   },

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/LapisuZXC/KaikiDE/configs"
 )
 
 // isInstalledTheme reports whether the theme in effect under id is the one a
@@ -20,6 +22,39 @@ func (s *Service) isInstalledTheme(id string, bundled RawTheme) bool {
 	}
 	installed, ok := all.themes[id]
 	return ok && themeContent(id, installed) == themeContent(id, bundled)
+}
+
+// isBaseThemeUpdate reports whether the installed theme is an unedited base theme
+// of an earlier release and the bundle carries the present one. Any other
+// difference may be the user's work.
+func (s *Service) isBaseThemeUpdate(id string, bundled RawTheme) bool {
+	now, err := readRawTheme(configs.Moved, movedThemes+id+".json", id+".json")
+	if err != nil || themeContent(id, now) != themeContent(id, bundled) {
+		return false
+	}
+	former, err := readRawTheme(configs.Moved, formerThemes+id+".json", id+".json")
+	return err == nil && s.isInstalledTheme(id, former)
+}
+
+// updateBaseTheme replaces the definition and keeps what the user chose for the
+// theme, which an overwrite would clear.
+func (s *Service) updateBaseTheme(ctx context.Context, stageRoot string, rep ImportReport, raw RawTheme, assets stagedBundleAssets) (ImportReport, error) {
+	rep.Updated = true
+	rep, err := s.addToInstalledTheme(ctx, stageRoot, rep, assets)
+	if err != nil || rep.DryRun {
+		return rep, err
+	}
+	all, err := s.loadAllRaw()
+	if err != nil {
+		return rep, err
+	}
+	raw.ID = rep.ThemeID
+	raw.DefaultWallpaper = all.themes[rep.ThemeID].DefaultWallpaper
+	body, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return rep, err
+	}
+	return rep, writeFileAtomic(filepath.Join(s.deps.UserThemesDir, rep.ThemeID+".json"), append(body, '\n'))
 }
 
 func themeContent(id string, t RawTheme) string {

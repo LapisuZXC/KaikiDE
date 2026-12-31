@@ -179,6 +179,9 @@ func formatImportReport(w io.Writer, rep theme.ImportReport) {
 		}
 		return
 	}
+	if rep.Updated {
+		_, _ = fmt.Fprintf(w, "%s the new version of theme %s; your settings for it stay\n", mode, rep.ThemeID)
+	}
 	if rep.Kept {
 		_, _ = fmt.Fprintf(
 			w,
