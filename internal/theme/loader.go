@@ -307,6 +307,10 @@ func normalizeTheme(id string, raw RawTheme) (ResolvedTheme, error) {
 	if err != nil {
 		return ResolvedTheme{}, err
 	}
+	reading, err := resolveReadingConfig(id, raw.Reading)
+	if err != nil {
+		return ResolvedTheme{}, err
+	}
 	cursorSize := raw.CursorSize
 	if cursorSize <= 0 {
 		cursorSize = 24
@@ -329,7 +333,28 @@ func normalizeTheme(id string, raw RawTheme) (ResolvedTheme, error) {
 		Anim:             resolveAnimConfig(raw.Anim),
 		Fonts:            resolveFontConfig(raw.Fonts),
 		Fastfetch:        fastfetch,
+		Reading:          reading,
 	}, nil
+}
+
+func resolveReadingConfig(id string, raw *ReadingConfig) (*ReadingConfig, error) {
+	if raw == nil || *raw == (ReadingConfig{}) {
+		return nil, nil //nolint:nilnil // most themes have none, and that is no error
+	}
+	out := *raw
+	for name, c := range map[string]*string{
+		"text": &out.Text, "new": &out.New, "learning": &out.Learning, "note": &out.Note, "due": &out.Due,
+	} {
+		if *c == "" {
+			continue
+		}
+		rgb, err := wcag.ParseHex(*c)
+		if err != nil {
+			return nil, fmt.Errorf("%w: theme %q reading.%s: %w", ErrInvalidTheme, id, name, err)
+		}
+		*c = rgb.Hex()
+	}
+	return &out, nil
 }
 
 func resolveFontConfig(raw *FontConfig) ResolvedFonts {

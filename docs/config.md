@@ -289,6 +289,7 @@ Your own themes ([`theme.md`](theme.md)). `label`, `colors.bg0` and `colors.acce
 | `anim` | `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `border_shimmer`, `blur_enabled` as in `anim.json` | none: `anim.json`'s defaults |
 | `fonts` | `ui`, `mono`, `cjk`, `size`, `fallback`, `packages` as in `fonts.json` | see `fonts.json` |
 | `fastfetch` | `logo` (a `.png` name), `width` (columns, at most 120), `tint` | no logo, `22`, `false` |
+| `reading` | colors for long texts, each optional: `text`, `new`, `learning`, `note`, `due` ([theme.md](theme.md#structure-and-key-invariants)) | left out; the reading program derives them |
 
 ## Templates
 

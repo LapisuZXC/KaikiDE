@@ -91,6 +91,18 @@ type RawTheme struct {
 	Anim             *AnimConfig       `json:"anim,omitempty"`
 	Fonts            *FontConfig       `json:"fonts,omitempty"`
 	Fastfetch        *FastfetchConfig  `json:"fastfetch,omitempty"`
+	Reading          *ReadingConfig    `json:"reading,omitempty"`
+}
+
+// ReadingConfig holds a theme's own colors (#rrggbb) for long texts with marked
+// words. KaikiDE only carries them; a reading program picks its own color for
+// each one that is missing, so the block and any part of it may be left out.
+type ReadingConfig struct {
+	Text     string `json:"text,omitempty"`
+	New      string `json:"new,omitempty"`      // a word met for the first time
+	Learning string `json:"learning,omitempty"` // a word being learned
+	Note     string `json:"note,omitempty"`     // small text by a word, such as furigana
+	Due      string `json:"due,omitempty"`      // the line under a word to review
 }
 
 // FastfetchConfig is the theme's own fastfetch logo: separate from the
@@ -139,6 +151,7 @@ type ResolvedTheme struct {
 	Anim             AnimConfig      `json:"anim"`
 	Fonts            ResolvedFonts   `json:"fonts"`
 	Fastfetch        FastfetchConfig `json:"fastfetch"`
+	Reading          *ReadingConfig  `json:"reading,omitempty"`
 }
 
 // Summary holds compact theme metadata for lists, RPC, and CLI output.

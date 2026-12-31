@@ -58,5 +58,12 @@
     "err": "#d48292",
     "info": "#93b0cc",
     "purple": "#b8a3db"
+  },
+  "reading": {
+    "text": "#f4f2fa",
+    "new": "#f5bfca",
+    "learning": "#f5dca6",
+    "note": "#c8c2dc",
+    "due": "#a596cf"
   }
 }
