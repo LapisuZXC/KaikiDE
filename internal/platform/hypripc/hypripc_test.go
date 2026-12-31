@@ -404,6 +404,9 @@ func TestClientPlugins(t *testing.T) {
 	if err := c.PluginUnload(context.Background(), "/home/user/.local/share/kaiki/hyprimate/hyprimate.so"); err != nil {
 		t.Fatalf("PluginUnload failed: %v", err)
 	}
+	if err := c.Eval(context.Background(), "hl.config({})"); err != nil {
+		t.Fatalf("Eval failed: %v", err)
+	}
 
 	mu.Lock()
 	got := append([]string(nil), (*commands)...)
@@ -412,6 +415,7 @@ func TestClientPlugins(t *testing.T) {
 		"j/plugin list",
 		"/plugin load /home/user/.local/share/kaiki/hyprimate/hyprimate.so",
 		"/plugin unload /home/user/.local/share/kaiki/hyprimate/hyprimate.so",
+		"/eval hl.config({})",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("commands = %q, want %q", got, want)

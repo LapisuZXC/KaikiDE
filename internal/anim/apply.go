@@ -102,14 +102,15 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 	if outPath == "" {
 		return rep, fmt.Errorf("%w: cache directory is not configured", ErrInvalidConfig)
 	}
-	if err := writeFileAtomic(outPath, []byte(luaSrc), 0o600); err != nil {
+	changed, err := replaceFile(outPath, luaSrc)
+	if err != nil {
 		return rep, fmt.Errorf("write animations.lua: %w", err)
 	}
 	rep.Written = true
 	rep.Notified = s.maybeNotifyFallback(ctx, res, opts.Quiet)
 
 	if s.deps.WaylandDisplay != "" && s.deps.Hypr != nil {
-		action, syncErr := s.syncLiveHyprland(ctx, res, opts.ReloadPlugin)
+		action, syncErr := s.syncLiveHyprland(ctx, res, opts.ReloadPlugin, changed)
 		rep.PluginAction = action
 		if syncErr != nil {
 			if errors.Is(syncErr, errPluginLoadFailed) {
@@ -120,6 +121,13 @@ func (s *Service) Apply(ctx context.Context, opts ApplyOptions) (ApplyReport, er
 		rep.Reloaded = true
 	}
 	return rep, nil
+}
+
+// replaceFile writes content to path and tells whether that changed anything.
+func replaceFile(path, content string) (changed bool, err error) {
+	before, readErr := os.ReadFile(filepath.Clean(path))
+	changed = readErr != nil || string(before) != content
+	return changed, writeFileAtomic(path, []byte(content), 0o600)
 }
 
 // planApply is the report of a dry run that would put cfg in force.
@@ -192,7 +200,15 @@ func (s *Service) maybeNotifyFallback(ctx context.Context, res Resolution, quiet
 	return s.deps.Notifier.Notify(ctx, title, body) == nil
 }
 
-func (s *Service) syncLiveHyprland(ctx context.Context, res Resolution, reloadPlugin bool) (string, error) {
+// releaseWindowsLua makes hyprimate let go of the windows in motion. It keeps the effect of such a
+// window through a reload, and every move that follows carries the old effect on, so without this
+// the smoke of one theme goes into the next: a theme switch moves windows itself, as the bar
+// restarts. Only turning both events off ends it; the reload that comes after turns them on again.
+// Close stays on, so a window on its way out finishes. The two must be separate requests: in one
+// batch the plugin sees only the final settings.
+const releaseWindowsLua = "hl.config({ plugin = { hyprimate = { window = { open = { enabled = false }, movement = { enabled = false } } } } })"
+
+func (s *Service) syncLiveHyprland(ctx context.Context, res Resolution, reloadPlugin, changed bool) (string, error) {
 	loaded := s.isHyprimateLoaded(ctx)
 	if res.SOPath != "" {
 		switch {
@@ -204,10 +220,19 @@ func (s *Service) syncLiveHyprland(ctx context.Context, res Resolution, reloadPl
 			return s.unloadHyprimateLive(ctx, res.SOPath)
 		}
 	}
-	if err := s.deps.Hypr.Reload(ctx); err != nil {
-		return "", fmt.Errorf("reload hyprland: %w", err)
+	return "", s.reloadLive(ctx, changed && loaded)
+}
+
+// reloadLive has Hyprland read its config again, first freeing the open windows if release is set.
+func (s *Service) reloadLive(ctx context.Context, release bool) error {
+	if release {
+		// Not worth failing over: a refusal costs open windows the new look, nothing else.
+		_ = s.deps.Hypr.Eval(ctx, releaseWindowsLua)
 	}
-	return "", nil
+	if err := s.deps.Hypr.Reload(ctx); err != nil {
+		return fmt.Errorf("reload hyprland: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) unloadHyprimateLive(ctx context.Context, soPath string) (string, error) {
