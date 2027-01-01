@@ -324,11 +324,13 @@ func TestLaunchReadsTheQuotingOfTheShell(t *testing.T) {
 	d := newDesk(t)
 	d.app(d.system, "wine.desktop", "Wine", `Exec=env WINEPREFIX="/w/.wine" wine C:\\\\Start\\ Menu\\\\Foo.lnk`)
 	d.app(d.system, "single.desktop", "Single", `Exec=sh -c 'echo hi there'`)
+	d.app(d.system, "quoted.desktop", "Quoted", `Exec=app "C:\\\\Files\\\\x" "a\\"b\\$c"`)
 	d.app(d.system, "where.desktop", "Where", `Exec=start %k`)
 	d.app(d.system, "org.bus.App.desktop", "Bus", "Exec=\nDBusActivatable=true")
 	for id, want := range map[string]string{
 		"wine":        `exec env WINEPREFIX=/w/.wine wine 'C:\Start Menu\Foo.lnk'`,
 		"single":      `exec sh -c 'echo hi there'`,
+		"quoted":      `exec app 'C:\Files\x' 'a"b$c'`,
 		"where":       "exec start " + filepath.Join(d.system, "applications", "where.desktop"),
 		"org.bus.App": "exec gapplication launch org.bus.App",
 	} {
@@ -352,7 +354,18 @@ func TestLinkedSubfoldersAreRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wantIDs(t, d.list(), "own", "sub-tool")
+	// A folder with a link beside it keeps its name, whichever comes first.
+	d.app(d.user, "kde/real.desktop", "Real", "")
+	for _, link := range []string{"alias", "zalias"} {
+		if err := os.Symlink(filepath.Join(apps, "kde"), filepath.Join(apps, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.app(filepath.Dir(d.user), "stranger.desktop", "Stranger", "")
+	if err := os.Symlink(filepath.Dir(d.user), filepath.Join(apps, "up")); err != nil {
+		t.Fatal(err)
+	}
+	wantIDs(t, d.list(), "own", "kde-real", "sub-tool")
 }
 
 func TestAnEmptyMarkIsAnError(t *testing.T) {

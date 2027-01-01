@@ -2,6 +2,7 @@ package theme_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,5 +80,27 @@ func TestOfYomiAnEyeWatchesYou(t *testing.T) {
 	t.Parallel()
 	if !strings.Contains(movedFile(t, "themes/yomi.json"), `"oddities": true`) {
 		t.Error("the Yomi that comes with an upgrade allows no oddities")
+	}
+}
+
+// A field the former Yomi did not have was written by the user.
+func TestImportLeavesOdditiesOfTheUserAlone(t *testing.T) {
+	env := formerYomi(t, strings.Replace(movedFile(t, "former/yomi.json"), "{", `{"oddities":false,`, 1))
+	if _, err := env.svc.Import(context.Background(), env.pack, theme.ImportOptions{}); !errors.Is(err, theme.ErrAlreadyExists) {
+		t.Fatalf("err = %v, want ErrAlreadyExists", err)
+	}
+}
+
+func TestImportJoinsTheFieldsEachSideLacks(t *testing.T) {
+	env := newThemeBundle(t, `{"id":"dusk",`+duskColors+`,`+duskReading+`}`, nil)
+	if err := os.MkdirAll(filepath.Dir(env.themeFile("dusk")), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONFile(t, env.themeFile("dusk"), `{"oddities":true,`+duskColors+`}`)
+	if rep := env.mustImport(t, theme.ImportOptions{}); !rep.Updated {
+		t.Errorf("report = %+v, want updated", rep)
+	}
+	if got, err := env.svc.Load("dusk"); err != nil || !got.Oddities || got.Reading == nil {
+		t.Errorf("oddities %v, reading %v, %v; want both", got.Oddities, got.Reading, err)
 	}
 }

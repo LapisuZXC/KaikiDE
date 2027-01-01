@@ -156,9 +156,11 @@ func splitList(s string) []string {
 // specification knows double quotes only; entries written by Wine and by hand
 // have the rest of the shell's quoting too, and GLib reads them so.
 var (
-	part      = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\]`)
-	argument  = regexp.MustCompile(`(?s)(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\])+`)
-	escaped   = regexp.MustCompile(`(?s)\\(.)`)
+	part     = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\]`)
+	argument = regexp.MustCompile(`(?s)(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\])+`)
+	escaped  = regexp.MustCompile(`(?s)\\(.)`)
+	// Between double quotes a backslash before anything else is a backslash.
+	inQuotes  = regexp.MustCompile("\\\\([\"\\\\`$])")
 	fieldCode = regexp.MustCompile(`(?s)%.`)
 )
 
@@ -174,7 +176,7 @@ func commandLine(s string) ([]string, error) {
 			case '\'':
 				return p[1 : len(p)-1]
 			case '"':
-				p = p[1 : len(p)-1]
+				return inQuotes.ReplaceAllString(p[1:len(p)-1], "$1")
 			}
 			return escaped.ReplaceAllString(p, "$1")
 		})

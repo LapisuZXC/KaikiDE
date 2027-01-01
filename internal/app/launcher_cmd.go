@@ -183,19 +183,32 @@ func filesOpeningRofi() []string {
 	for _, rel := range []string{"hypr/hyprland.lua", "hypr/user.lua", "hypr/keybinds/apps.lua", "waybar/config.jsonc"} {
 		file := filepath.Join(root, rel)
 		raw, err := os.ReadFile(filepath.Clean(file))
-		if err == nil && rofiCommand.Match(raw) {
+		if err == nil && opensRofi(string(raw)) {
 			out = append(out, file)
 		}
 	}
 	return out
 }
 
-// rofiCommand is a line that is no comment and opens rofi's applications.
-var rofiCommand = regexp.MustCompile(`(?m)^\s*[^\s/-].*rofi -show drun`)
+// opensRofi reports whether a line that is no comment opens rofi's applications.
+func opensRofi(text string) bool {
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		comment := strings.HasPrefix(line, "--") || strings.HasPrefix(line, "//")
+		if !comment && rofiCommand.MatchString(line) && !strings.Contains(line, "kaiki ui launcher") {
+			return true
+		}
+	}
+	return false
+}
+
+var rofiCommand = regexp.MustCompile(`\brofi\b.* -show drun`)
 
 // blurLauncher renews an animations.lua from before the launcher: its rule to
 // blur what is behind the eyes is there.
 func (d *daemonRuntime) blurLauncher(ctx context.Context) {
+	d.animMu.Lock()
+	defer d.animMu.Unlock()
 	cfg, err := d.animSvc.LoadConfig()
 	if err != nil || !cfg.BlurEnabled {
 		return

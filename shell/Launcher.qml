@@ -52,7 +52,7 @@ Scope {
             }
             if (JSON.stringify(res.lines) !== JSON.stringify(lines)) lines = res.lines;
             if (JSON.stringify(res.apps) !== JSON.stringify(apps)) apps = res.apps;
-            if (open && scene && res.problem) scene.problem = res.problem;
+            if (open && scene && res.problem && !scene.problem) scene.problem = res.problem;
         });
     }
 

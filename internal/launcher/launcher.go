@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -195,40 +194,6 @@ func (s *Service) entries() []entry {
 		}
 	}
 	return out
-}
-
-// desktopFiles lists the entries below root, in linked folders too: dotfiles are
-// often kept so. A folder that was seen is not entered again, as a link may
-// lead back up.
-func desktopFiles(root string) []string {
-	var out []string
-	seen := map[string]bool{}
-	var walk func(dir string)
-	walk = func(dir string) {
-		place, err := filepath.EvalSymlinks(dir)
-		if err != nil || seen[place] {
-			return
-		}
-		seen[place] = true
-		items, _ := os.ReadDir(dir) // an unreadable folder costs itself
-		for _, item := range items {
-			path := filepath.Join(dir, item.Name())
-			switch {
-			case strings.HasSuffix(path, ".desktop"):
-				out = append(out, path)
-			case item.IsDir() || item.Type()&fs.ModeSymlink != 0:
-				walk(path)
-			}
-		}
-	}
-	walk(root)
-	return out
-}
-
-// entryID is the desktop file ID: the path below applications/, with dashes.
-func entryID(root, path string) string {
-	rel := strings.TrimPrefix(strings.TrimPrefix(path, root), string(filepath.Separator))
-	return strings.TrimSuffix(strings.ReplaceAll(rel, string(filepath.Separator), "-"), ".desktop")
 }
 
 func readEntry(path, id string, locales []string) (entry, error) {

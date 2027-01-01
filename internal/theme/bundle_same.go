@@ -47,8 +47,8 @@ func (s *Service) isThemeUpdate(id string, bundled RawTheme) bool {
 		return false
 	}
 	installed, ok := all.themes[id]
-	// Installed before the theme had these fields, or by a KaikiDE without them.
-	return ok && themeContent(id, installed) == themeContent(id, withoutNews(bundled, installed)) || s.isBaseThemeUpdate(id, bundled)
+	// Either may have been made before the theme had one of these fields.
+	return ok && themeContent(id, withoutNews(installed, bundled)) == themeContent(id, withoutNews(bundled, installed)) || s.isBaseThemeUpdate(id, bundled)
 }
 
 // isBaseThemeUpdate reports whether the installed theme is an unedited base theme
@@ -60,7 +60,12 @@ func (s *Service) isBaseThemeUpdate(id string, bundled RawTheme) bool {
 		return false
 	}
 	former, err := readRawTheme(configs.Moved, formerThemes+id+".json", id+".json")
-	return err == nil && s.isInstalledTheme(id, former)
+	if err != nil {
+		return false
+	}
+	all, err := s.loadAllRaw()
+	// To the letter: a field the former one lacks is the user's.
+	return err == nil && themeContent(id, all.themes[id]) == themeContent(id, former)
 }
 
 // updateTheme replaces the definition and keeps what the user chose for the
@@ -76,7 +81,15 @@ func (s *Service) updateTheme(ctx context.Context, stageRoot string, rep ImportR
 		return rep, err
 	}
 	raw.ID = rep.ThemeID
-	raw.DefaultWallpaper = all.themes[rep.ThemeID].DefaultWallpaper
+	installed := all.themes[rep.ThemeID]
+	raw.DefaultWallpaper = installed.DefaultWallpaper
+	// What the bundle is too old to have stays.
+	if raw.Oddities == nil {
+		raw.Oddities = installed.Oddities
+	}
+	if raw.Reading == nil {
+		raw.Reading = installed.Reading
+	}
 	body, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {
 		return rep, err

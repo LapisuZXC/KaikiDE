@@ -116,9 +116,12 @@ QtObject {
         return listed.map(function(a) { return taken.indexOf(a); }).filter(function(i) { return i >= 0; });
     }
 
-    // The application under a point: its eye, or else its name. The areas are
-    // the same at rest and chosen, so the pointer never flickers between two.
+    // The application under a point: its eye, or else its name. The chosen one
+    // is drawn larger and keeps the pointer on all of it, so that it never
+    // flickers between two; the others have the area of an eye at rest.
     function under(x, y) {
+        let c = place(selected), cw = places.apps[selected][2], high = cw * places.apps[selected][4];
+        if (at(selected) >= 0 && Math.pow((x - c.x) / (cw * 0.72), 2) + Math.pow((y - c.y) / high, 2) < 1) return selected;
         for (let i = 0; i < perPage; i++) {
             let p = place(i), w = places.apps[i][2];
             if (at(i) >= 0 && Math.pow((x - p.x) / (w * 0.55), 2) + Math.pow((y - p.y - 8) / (w * 0.34), 2) < 1) return i;
