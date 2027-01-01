@@ -106,8 +106,8 @@ func TestRunCLIThemeUICoversEveryField(t *testing.T) {
 			}
 
 			run(0, "set", "--theme=kage", "--radius=8")
-			st := run(0, "set", "--theme=kage", "--border-width=2", "--glow=0.4", "--layout=ledger", "--cursor=TestCursor", "--cursor-size=32")
-			want := theme.UISettings{Radius: 8, BorderWidth: 2, GlowIntensity: 0.4, Layout: "ledger", Cursor: "TestCursor", CursorSize: 32}
+			st := run(0, "set", "--theme=kage", "--border-width=2", "--glow=0.4", "--layout=ledger", "--cursor=TestCursor", "--cursor-size=32", "--launcher=eyes")
+			want := theme.UISettings{Radius: 8, BorderWidth: 2, GlowIntensity: 0.4, Layout: "ledger", Cursor: "TestCursor", CursorSize: 32, Launcher: "eyes"}
 			if st.Values != want || !slices.Equal(st.Overridden, theme.UIFields()) {
 				t.Errorf("after setting every field = %+v (overridden %v), want %+v", st.Values, st.Overridden, want)
 			}

@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 
-// The eye launcher, one of the two (`launcher` in desktop.json). `kaiki ui
+// The eye launcher, one of the two (`launcher` of the theme's look). `kaiki ui
 // launcher` opens it over the focused screen; kaikid lists the applications
 // (v1/launcher.list) and starts the chosen one by its id.
 Scope {
@@ -24,7 +24,7 @@ Scope {
     property bool tried: false
     // The scene stays loaded for whoever chose it: building it is what
     // would make the key feel slow.
-    readonly property bool preferred: !!(kaiki.desktopStatus && kaiki.desktopStatus.values.launcher === "eyes")
+    readonly property bool preferred: kaiki.uiLauncher === "eyes"
 
     function show() {
         let monitor = Hyprland.focusedMonitor, screens = Quickshell.screens;

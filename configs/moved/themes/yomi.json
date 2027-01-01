@@ -25,7 +25,8 @@
     "radius": 4,
     "border_width": 1,
     "glow_intensity": 0.24,
-    "layout": "shrine"
+    "layout": "shrine",
+    "launcher": "eyes"
   },
   "anim": {
     "window_style": "gaze",

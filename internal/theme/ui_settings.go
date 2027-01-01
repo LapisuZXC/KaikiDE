@@ -40,7 +40,9 @@ type UIStatus struct {
 	Limits  UILimits       `json:"limits"`
 	Layouts []string       `json:"layouts"`
 	Cursors []string       `json:"cursors"`
-	File    string         `json:"file"`
+	// Launchers is what the launcher field accepts.
+	Launchers []string `json:"launchers"`
+	File      string   `json:"file"`
 	// FileError says why ui.json is not in effect; Values are then the theme's own.
 	FileError string `json:"file_error,omitempty"`
 }
@@ -74,8 +76,9 @@ func (s *Service) UIStatus(themeID string) (UIStatus, error) {
 			GlowIntensity: UIRange{Min: 0, Max: 1},
 			CursorSize:    UIRange{Min: uiCursorSizeMin, Max: uiCursorSizeMax},
 		},
-		Layouts: UILayouts(),
-		File:    s.deps.UIFile,
+		Layouts:   UILayouts(),
+		Launchers: UILaunchers(),
+		File:      s.deps.UIFile,
 	}
 	store, storeErr := s.loadUIStore()
 	if storeErr != nil {
@@ -204,6 +207,7 @@ func mergeUIOverride(cur, patch UIOverride) UIOverride {
 	}
 	cur.Layout = fallbackStr(patch.Layout, cur.Layout)
 	cur.Cursor = fallbackStr(patch.Cursor, cur.Cursor)
+	cur.Launcher = fallbackStr(patch.Launcher, cur.Launcher)
 	if patch.CursorSize != nil {
 		cur.CursorSize = patch.CursorSize
 	}
@@ -225,6 +229,9 @@ func dropThemeOwnValues(ov UIOverride, own UISettings) UIOverride {
 	if ov.Cursor == own.Cursor {
 		ov.Cursor = ""
 	}
+	if ov.Launcher == own.Launcher {
+		ov.Launcher = ""
+	}
 	return ov
 }
 
@@ -242,7 +249,7 @@ func uiOverridesEqual(a, b UIOverride) bool {
 	intEq := func(x, y *int) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }
 	glowEq := (a.GlowIntensity == nil) == (b.GlowIntensity == nil) && (a.GlowIntensity == nil || sameGlow(*a.GlowIntensity, *b.GlowIntensity))
 	return intEq(a.Radius, b.Radius) && intEq(a.BorderWidth, b.BorderWidth) && glowEq &&
-		a.Layout == b.Layout && a.Cursor == b.Cursor && intEq(a.CursorSize, b.CursorSize)
+		intEq(a.CursorSize, b.CursorSize) && a.names() == b.names()
 }
 
 func (s *Service) applyUITargets(ctx context.Context, resolved ResolvedTheme) error {

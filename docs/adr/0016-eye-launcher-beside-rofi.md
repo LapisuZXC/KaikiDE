@@ -12,10 +12,10 @@ What rofi cannot do is belong to `gaze`, the window animation in which a window 
 
 ## Decision
 
-**KaikiDE has two launchers, and the user chooses.** rofi stays the default, a required package and the fallback. The eye launcher is an option in the settings hub.
+**KaikiDE has two launchers: a theme names one, and the user can choose the other for it.** rofi stays the one of a theme that names none, a required package and the fallback.
 
 1. **One command.** `kaiki ui launcher` opens the chosen launcher. The bar button and `SUPER + A` run it, so a change of launcher touches no keybind. Without the shell or kaikid it opens rofi, so that a desktop is not left without a launcher.
-2. **The setting belongs to the desktop, not to the theme:** `launcher` in `desktop.json`. Muscle memory should survive a theme switch.
+2. **The launcher is a part of the look:** `ui.launcher` in a theme, and the user's own choice per theme in `ui.json`, as for the corner radius. The eyes belong to a theme with a mood for them (Yomi) and would be strange in a plain one. The first design kept one setting for the whole desktop, so that muscle memory survives a theme switch; the key and the typing are the same in both launchers, and that is enough.
 3. **Go reads and starts applications, QML draws them.** `internal/launcher` reads the desktop entries, orders them and starts one by its id. The shell never sends a command line, and a program started from it lives outside the shell's cgroup, so restarting the shell closes nothing.
 4. **The place of an application does not move by itself.** No sorting by use: an eye is found by where it is. The user orders them in `launcher.json`.
 5. **The look is that of `gaze`, at rest.** The same cells, ink and paper, in every theme, as `gaze` itself has them. The grain does not boil: an animation lasts a second, a launcher is read for many, and the moving grain tired the eyes. The veil, the labels and the search box follow the theme.

@@ -1,19 +1,21 @@
 # The launchers (`internal/launcher`, `shell/Launcher.qml`)
 
-KaikiDE has two launchers, and the user chooses ([ADR-0016](adr/0016-eye-launcher-beside-rofi.md)):
+KaikiDE has two launchers. The theme names one, and the user can choose the other for it ([ADR-0016](adr/0016-eye-launcher-beside-rofi.md)):
 
-- **rofi**, the default: a list, themed by KaikiDE.
+- **rofi**, for a theme that names none: a list, themed by KaikiDE.
 - **The eyes:** every application is an eye over the blurred desktop. All of them look at the one you choose.
 
 ```sh
-kaiki desktop set --launcher=eyes     # or Settings, Desktop, Launcher
-kaiki desktop reset launcher
-kaiki ui launcher                     # opens the chosen one, or closes it
+kaiki theme ui set --launcher=eyes    # for the active theme; or Settings, Desktop, Launcher
+kaiki theme ui reset launcher         # what the theme names
+kaiki ui launcher                     # opens the one of the theme, or closes it
 kaiki ui --mode=pretty launcher       # the eyes, whatever was chosen
 kaiki ui --mode=fast launcher         # rofi, whatever was chosen
 ```
 
-The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves and are not changed by an upgrade: put `kaiki ui launcher` there. `kaiki desktop` and the settings hub name such files while the eyes are chosen. After an upgrade restart kaikid and the shell (`systemctl --user restart kaikid kaiki-shell`): a shell from before the eyes takes the call and opens nothing.
+A theme names its launcher in `"ui": {"launcher": "eyes"}`; Yomi has the eyes. A choice of your own is kept per theme in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)) and comes back with the theme.
+
+The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves and are not changed by an upgrade: put `kaiki ui launcher` there. `kaiki theme ui status` and the settings hub name such files while the eyes are in force. After an upgrade restart kaikid and the shell (`systemctl --user restart kaikid kaiki-shell`): a shell from before the eyes takes the call and opens nothing.
 
 The eyes start applications only. To run a command, open rofi with `kaiki ui --mode=fast launcher`.
 

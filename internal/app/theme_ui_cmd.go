@@ -15,13 +15,15 @@ import (
 const themeUIUsage = `Usage: kaiki theme [--json] ui [status] [--theme=<id>]
        kaiki theme [--json] ui set [--theme=<id>] [--radius=<0-48>] [--border-width=<0-8>] [--glow=<0-1>]
                                    [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<16-128>]
+                                   [--launcher=rofi|eyes]
        kaiki theme [--json] ui reset [--theme=<id>] [field...]
 
 The look of a theme: corner radius, border width, glow, notification card shape, cursor
-theme and cursor size. Changes are saved per theme in ~/.config/kaiki/ui.json;
+theme and cursor size, and the launcher that the bar button and SUPER + A open
+(kaiki ui launcher): rofi, or eyes, the one of KaikiDE. Changes are saved per theme in ~/.config/kaiki/ui.json;
 without --theme they apply to the active theme. "reset" with no field returns
 the whole theme to its own look. Fields: radius, border_width, glow_intensity,
-layout, cursor, cursor_size.`
+layout, cursor, cursor_size, launcher.`
 
 func runThemeUI(ctx context.Context, svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
 	if isHelpArgs(args) {
@@ -47,17 +49,26 @@ func runThemeUI(ctx context.Context, svc *theme.Service, args []string, asJSON b
 	if !ok {
 		return 2
 	}
-	// Through kaikid when it runs: it serializes the writers of ui.json and
-	// tells the shell, so open panels and the hub follow the change.
-	var st theme.UIStatus
-	used, err := tryDaemonCall(ctx, protocol.MethodThemeUISet, p, &st)
-	if !used {
-		st, err = svc.ApplyUI(ctx, p.ThemeID, p.UIOverride, p.reset())
-	}
+	st, err := saveThemeUI(ctx, svc, p)
 	if err != nil {
 		return themeError(stderr, err)
 	}
 	return writeOutput(stdout, stderr, asJSON, st, func(w io.Writer) { formatThemeUIStatus(w, st) })
+}
+
+func saveThemeUI(ctx context.Context, svc *theme.Service, p themeUISetParams) (themeUIReply, error) {
+	// Through kaikid when it runs: it serializes the writers of ui.json and
+	// tells the shell, so open panels and the hub follow the change.
+	var st themeUIReply
+	used, err := tryDaemonCall(ctx, protocol.MethodThemeUISet, p, &st)
+	if !used {
+		st.UIStatus, err = svc.ApplyUI(ctx, p.ThemeID, p.UIOverride, p.reset())
+		st = themeUIReplyOf(st.UIStatus)
+	}
+	if err == nil && p.Launcher != "" && len(st.Launchers) == 0 {
+		return st, errOldKaikid // it passes over what it does not know
+	}
+	return st, err
 }
 
 func runThemeUIStatus(ctx context.Context, svc *theme.Service, args []string, asJSON bool, stdout, stderr io.Writer) int {
@@ -70,10 +81,11 @@ func runThemeUIStatus(ctx context.Context, svc *theme.Service, args []string, as
 		}
 		p.ThemeID = id
 	}
-	var st theme.UIStatus
+	var st themeUIReply
 	used, err := tryDaemonCall(ctx, protocol.MethodThemeUIStatus, p, &st)
 	if !used {
-		st, err = svc.UIStatus(p.ThemeID)
+		st.UIStatus, err = svc.UIStatus(p.ThemeID)
+		st = themeUIReplyOf(st.UIStatus)
 	}
 	if err != nil {
 		return themeError(stderr, err)
@@ -114,6 +126,7 @@ func themeUISetFlags() map[string]func(p *themeUISetParams, val string) error {
 	return map[string]func(p *themeUISetParams, val string) error{
 		"--theme":        func(p *themeUISetParams, val string) error { p.ThemeID = val; return nil },
 		"--layout":       func(p *themeUISetParams, val string) error { p.Layout = val; return nil },
+		"--launcher":     func(p *themeUISetParams, val string) error { p.Launcher = val; return nil },
 		"--cursor":       func(p *themeUISetParams, val string) error { p.Cursor = val; return nil },
 		"--radius":       intFlag(func(p *themeUISetParams) **int { return &p.Radius }),
 		"--border-width": intFlag(func(p *themeUISetParams) **int { return &p.BorderWidth }),
@@ -143,7 +156,7 @@ func parseThemeUIResetArgs(args []string, stderr io.Writer) (themeUISetParams, b
 	return p, true
 }
 
-func formatThemeUIStatus(w io.Writer, st theme.UIStatus) {
+func formatThemeUIStatus(w io.Writer, st themeUIReply) {
 	_, _ = fmt.Fprintf(w, "Theme %s\n", st.ThemeID)
 	rows := []struct {
 		field    string
@@ -155,6 +168,7 @@ func formatThemeUIStatus(w io.Writer, st theme.UIStatus) {
 		{"layout", st.Values.Layout, st.Defaults.Layout},
 		{"cursor", st.Values.Cursor, st.Defaults.Cursor},
 		{"cursor_size", st.Values.CursorSize, st.Defaults.CursorSize},
+		{"launcher", st.Values.Launcher, st.Defaults.Launcher},
 	}
 	for _, r := range rows {
 		note := ""
@@ -162,6 +176,9 @@ func formatThemeUIStatus(w io.Writer, st theme.UIStatus) {
 			note = fmt.Sprintf("  (theme: %v)", r.own)
 		}
 		_, _ = fmt.Fprintf(w, "  %-15s %v%s\n", r.field, r.val, note)
+	}
+	if len(st.RofiIn) > 0 {
+		_, _ = fmt.Fprintf(w, "Still opens rofi: %s. Put `kaiki ui launcher` in place of its rofi command.\n", strings.Join(st.RofiIn, ", "))
 	}
 	if st.FileError != "" {
 		_, _ = fmt.Fprintf(w, "Not in effect: %s\n", st.FileError)

@@ -1,6 +1,6 @@
 # Desktop settings (`internal/desktop`, `internal/platform/hypridle`)
 
-Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop.json`: the style of the shell, which launcher opens, when the idle session locks, blanks and suspends, and how the volume and brightness keys behave. The Desktop section of Settings ([`settings-hub.md`](settings-hub.md)) and `kaiki desktop` change them. The look that does follow the theme (radius, borders, cursor) is `ui.json`, see [`theme.md`](theme.md#per-theme-look-uijson).
+Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop.json`: the style of the shell, when the idle session locks, blanks and suspends, and how the volume and brightness keys behave. The Desktop section of Settings ([`settings-hub.md`](settings-hub.md)) and `kaiki desktop` change them. The look that does follow the theme (radius, borders, cursor) is `ui.json`, see [`theme.md`](theme.md#per-theme-look-uijson).
 
 ```json
 {
@@ -13,7 +13,6 @@ Settings of the desktop that belong to no theme live in `~/.config/kaiki/desktop
 | Field | Default | Accepts | Meaning |
 | --- | --- | --- | --- |
 | `style` | `kaiki` | `kaiki`, `plain` | The look of the whole shell, see [Style](#style). |
-| `launcher` | `rofi` | `rofi`, `eyes` | What the bar button and `SUPER + A` open, see [`launcher.md`](launcher.md). |
 | `idle.lock` | 300 | 30-86400 s, or 0 | Idle time before the session locks. 0 is never. |
 | `idle.dpms` | 330 | 30-86400 s, or 0 | Idle time before the screens switch off. |
 | `idle.suspend` | 900 | 30-86400 s, or 0 | Idle time before the machine suspends. |

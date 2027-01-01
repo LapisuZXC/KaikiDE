@@ -80,7 +80,7 @@ func TestRunCLIUILauncher(t *testing.T) {
 	if got := run("--mode=pretty"); got != eyes {
 		t.Errorf("pretty: %q, want the eyes", got)
 	}
-	mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+	mustRunCLIOK(t, "theme", "ui", "set", "--launcher=eyes")
 	if got := run(); got != eyes {
 		t.Errorf("with the setting: %q, want the eyes", got)
 	}
@@ -98,7 +98,7 @@ func TestRunCLIUILauncherFallsBackToRofi(t *testing.T) {
 			} else {
 				setupIsolatedEnv(t)
 			}
-			mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+			mustRunCLIOK(t, "theme", "ui", "set", "--launcher=eyes")
 			log := noOpenRofi(t)
 			mustRunCLIOK(t, "ui", "launcher")
 			if raw, _ := os.ReadFile(log); string(raw) != "pkill -x rofi\nrofi -show drun\n" { //nolint:gosec // G304: the path is the test's own temp file.
@@ -216,7 +216,7 @@ func TestDaemonLauncher(t *testing.T) {
 // A kaikid that takes the call and says nothing must not hold rofi up for good.
 func TestRunCLIUILauncherDoesNotWaitForAHungDaemon(t *testing.T) {
 	setupIsolatedEnv(t)
-	mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+	mustRunCLIOK(t, "theme", "ui", "set", "--launcher=eyes")
 	log := noOpenRofi(t)
 	run := os.Getenv("XDG_RUNTIME_DIR")
 	if err := os.MkdirAll(run, 0o700); err != nil { //nolint:gosec // G703: the path is the test's own temp directory.
@@ -270,7 +270,7 @@ func TestDesktopNamesTheFilesThatStillOpenRofi(t *testing.T) {
 		t.Errorf("with rofi chosen: %s", out)
 	}
 	want := "Still opens rofi: " + filepath.Join(root, "hypr/hyprland.lua") + ". "
-	if _, out, _ := kaikiExit("desktop", "set", "--launcher=eyes"); !strings.Contains(out, want) {
+	if _, out, _ := kaikiExit("theme", "ui", "set", "--launcher=eyes"); !strings.Contains(out, want) {
 		t.Errorf("output = %s, want %q", out, want)
 	}
 }
@@ -287,7 +287,7 @@ func TestChoosingTheEyesRenewsTheBlurRules(t *testing.T) {
 	if err := os.WriteFile(lua, []byte("-- old\n"), 0o600); err != nil { //nolint:gosec // G703: the path is the test's own temp file.
 		t.Fatal(err)
 	}
-	mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+	mustRunCLIOK(t, "theme", "ui", "set", "--launcher=eyes")
 	if raw, err = os.ReadFile(lua); err != nil || !strings.Contains(string(raw), `"kaiki-launcher"`) { //nolint:gosec // G304: the path is the test's own temp file.
 		t.Errorf("animations.lua (%v) was not renewed: %.80s", err, raw)
 	}

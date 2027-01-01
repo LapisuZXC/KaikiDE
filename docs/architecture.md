@@ -32,7 +32,7 @@ flowchart TD
 
 ## UI modes
 
-Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <panel>` picks one per call; `auto` is the default, and there is no config setting for it, but for the launcher, where `auto` opens the one chosen in `desktop.json` ([ADR-0004](adr/0004-rice-first-priorities.md), [ADR-0006](adr/0006-quickshell-pretty-ui-and-templates.md)):
+Interactive surfaces come in two modes. `kaiki ui [--mode=auto|pretty|fast] <panel>` picks one per call; `auto` is the default, and there is no config setting for it, but for the launcher, where `auto` opens the one of the theme, or the one chosen for it in `ui.json` ([ADR-0004](adr/0004-rice-first-priorities.md), [ADR-0006](adr/0006-quickshell-pretty-ui-and-templates.md)):
 
 - **`pretty`** — Quickshell Qt6 QML panels triggered by the shell's `kaiki toggle <panel>`, through `kaikid` ([`v1/shell.call`](protocol.md#shell-calls)) or else `qs ipc call`;
 - **`fast`** — the keyboard TUI (`kaiki tui`) in a terminal.

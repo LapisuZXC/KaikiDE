@@ -250,6 +250,9 @@ func validateUIConfig(id string, ui *UIConfig) error {
 	if strings.ContainsAny(ui.Layout, "\r\n") {
 		return fmt.Errorf("%w: theme %q field ui.layout contains newline", ErrInvalidTheme, id)
 	}
+	if ui.Launcher != "" && !slices.Contains(UILaunchers(), ui.Launcher) {
+		return fmt.Errorf("%w: theme %q ui.launcher %q is not one of %s", ErrInvalidTheme, id, ui.Launcher, strings.Join(UILaunchers(), ", "))
+	}
 	if err := checkIntRange(id, "ui.radius", ui.Radius, 0, uiRadiusMax); err != nil {
 		return err
 	}
@@ -416,6 +419,7 @@ func resolveUIConfig(raw *UIConfig, variant string) ResolvedUI {
 		BorderWidth:   1,
 		GlowIntensity: 0.16,
 		Layout:        "glass",
+		Launcher:      LauncherRofi,
 	}
 	if variant == "light" {
 		out.GlowIntensity = 0.0
@@ -434,6 +438,7 @@ func resolveUIConfig(raw *UIConfig, variant string) ResolvedUI {
 		out.GlowIntensity = *raw.GlowIntensity
 	}
 	out.Layout = fallbackStr(raw.Layout, out.Layout)
+	out.Launcher = fallbackStr(raw.Launcher, out.Launcher)
 	return out
 }
 
