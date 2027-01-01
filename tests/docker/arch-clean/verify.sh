@@ -84,6 +84,9 @@ else
 fi
 orig_a_sha="$(sha256sum "$CASE_A/.bashrc" | awk '{print $1}')"
 
+sudo pacman -S --noconfirm --needed zsh fish zsh-autosuggestions zsh-syntax-highlighting
+"$(dirname -- "${BASH_SOURCE[0]}")/shells.sh"
+
 export HOME="$CASE_A"
 export XDG_CONFIG_HOME="$CASE_A/.config"
 export XDG_DATA_HOME="$CASE_A/.local/share"

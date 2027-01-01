@@ -418,11 +418,16 @@ if [[ -f /etc/arch-release ]]; then
     expect "XDG_CONFIG_HOME is honoured" "[dry-run] paru -S --needed yay-thing|" "$(lines 'pacman -S|paru -S' "$out")"
 
     # --yes answers questions about packages, never about rc files (ADR-0008).
-    deploy_line() { lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine --skip-login "$@")"; }
+    deploy_line() { local -x SHELL=/bin/bash; lines 'stub kaiki deploy' "$(inst --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine --skip-login "$@")"; }
     expect "--yes leaves bash and TTY1 autostart alone" "stub kaiki deploy apply --profile=base --yes --dry-run|" "$(deploy_line --yes)"
     expect "--yes with --with-shell sets up bash only" "stub kaiki deploy apply --profile=base --with-shell --yes --dry-run|" "$(deploy_line --yes --with-shell)"
     expect "--yes with --with-autostart sets up autostart only" "stub kaiki deploy apply --profile=base --with-autostart --yes --dry-run|" "$(deploy_line --yes --with-autostart)"
-    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(inst --yes --skip-login --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
+    expect_match "--yes names the flags it left out" 'not changed.*--with-shell.*--with-autostart' "$(SHELL=/bin/bash inst --yes --skip-login --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"
+
+    expect "a list of shells is passed on" "stub kaiki deploy apply --profile=base --with-shell=zsh,fish --yes --dry-run|" "$(deploy_line --yes --with-shell=zsh,fish)"
+    left_out() { lines 'not changed' "$(SHELL="$1" ZDOTDIR='' inst --yes --skip-login --skip-pkg --skip-user-packages --skip-theme-repos --skip-hyprimate --skip-wine)"; }
+    expect "zsh: the file of the login shell is named, and no autostart bash alone reads" "kaiki-install: not changed without its flag: ~/.zshrc (--with-shell)|" "$(left_out /usr/bin/zsh)"
+    expect "fish: the same" "kaiki-install: not changed without its flag: ~/.config/fish/conf.d/kaiki.fish (--with-shell)|" "$(left_out /usr/bin/fish)"
 
     # The login screen is part of the core: on by default, instead of the TTY1
     # autostart, and never over another one or in the way of the install.

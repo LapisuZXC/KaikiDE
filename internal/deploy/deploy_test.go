@@ -104,7 +104,7 @@ func TestApplyAndRollbackCleanHome(t *testing.T) {
 		},
 	})
 
-	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shell: true, Autostart: true, SkipSystemd: true})
+	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, Autostart: true, SkipSystemd: true})
 	if err != nil {
 		t.Fatalf("Apply failed: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestApplyAndRollbackExistingOMB(t *testing.T) {
 		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
 	})
 
-	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shell: true, Autostart: true, SkipSystemd: true})
+	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, Autostart: true, SkipSystemd: true})
 	if err != nil {
 		t.Fatalf("Apply 1 failed: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestApplyAndRollbackExistingOMB(t *testing.T) {
 		t.Errorf("OMBCloned = true, want false for pre-existing OMB")
 	}
 	// Re-apply should update the existing fenced block rather than duplicating it.
-	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shell: true, Autostart: true, SkipSystemd: true}); err != nil {
+	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, Autostart: true, SkipSystemd: true}); err != nil {
 		t.Fatalf("Apply 2 failed: %v", err)
 	}
 
@@ -258,7 +258,7 @@ func TestApplyDryRunTouchesNothing(t *testing.T) {
 		LookPath:  func(string) (string, error) { return "", os.ErrNotExist },
 	})
 
-	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{DryRun: true, Shell: true, Autostart: true, SkipSystemd: true})
+	rep, err := svc.Apply(context.Background(), deploy.ApplyOptions{DryRun: true, Shells: []deploy.Shell{deploy.Bash}, Autostart: true, SkipSystemd: true})
 	if err != nil {
 		t.Fatalf("dry-run Apply failed: %v", err)
 	}

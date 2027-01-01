@@ -27,6 +27,8 @@ func buildDeployService() *deploy.Service {
 		StateDir:       kaikiStateDir(),
 		RuntimeDir:     os.Getenv("XDG_RUNTIME_DIR"),
 		WaylandDisplay: os.Getenv("WAYLAND_DISPLAY"),
+		LoginShell:     os.Getenv("SHELL"),
+		ZDotDir:        os.Getenv("ZDOTDIR"),
 		OMBRepo:        os.Getenv("KAIKI_OMB_REPO"),
 		Version:        Version,
 		Runner:         execRunner{},
@@ -82,6 +84,29 @@ func runDeployStatus(ctx context.Context, svc *deploy.Service, args []string, as
 	return writeOutput(stdout, stderr, asJSON, rep, func(w io.Writer) { formatDeployStatus(w, rep) })
 }
 
+// shellsFlag is --with-shell: alone it means the login shell, with a value the
+// shells it names.
+type shellsFlag []deploy.Shell
+
+func (f *shellsFlag) String() string { return "" }
+
+// IsBoolFlag lets the flag stand without a value.
+func (f *shellsFlag) IsBoolFlag() bool { return true }
+
+func (f *shellsFlag) Set(value string) error {
+	switch value {
+	case "true":
+		*f = shellsFlag{deploy.LoginShell(os.Getenv("SHELL"))}
+		return nil
+	case "false":
+		*f = nil
+		return nil
+	}
+	shells, err := deploy.ParseShells(value)
+	*f = shells
+	return err
+}
+
 func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in Input, asJSON bool, stdout, stderr io.Writer) int {
 	usage := leafUsage("deploy apply")
 	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
@@ -89,9 +114,10 @@ func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in 
 	profile := fs.String("profile", "base", "comma-separated profiles (base; extras is deprecated and does nothing)")
 	dryRun := fs.Bool("dry-run", false, "plan deploy without modifying files")
 	yes := fs.Bool("yes", false, "apply without asking (required when not run from a terminal)")
-	withShell := fs.Bool("with-shell", false, "set up oh-my-bash and the ~/.bashrc block")
+	var withShell shellsFlag
+	fs.Var(&withShell, "with-shell", "set up your login shell, or a list: --with-shell=bash,zsh,fish")
 	withAutostart := fs.Bool("with-autostart", false, "start Hyprland on TTY1 login via ~/.bash_profile")
-	skipOMB := fs.Bool("skip-omb", false, "with --with-shell: do not clone oh-my-bash")
+	skipOMB := fs.Bool("skip-omb", false, "with bash in --with-shell: do not clone oh-my-bash")
 	skipSystemd := fs.Bool("skip-systemd", false, "skip systemd user unit enablement")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -102,7 +128,7 @@ func runDeployApply(ctx context.Context, svc *deploy.Service, args []string, in 
 	opts := deploy.ApplyOptions{
 		Profiles:    []string{*profile},
 		DryRun:      *dryRun,
-		Shell:       *withShell,
+		Shells:      withShell,
 		Autostart:   *withAutostart,
 		SkipOMB:     *skipOMB,
 		SkipSystemd: *skipSystemd,
@@ -205,7 +231,7 @@ func deployError(stderr io.Writer, err error) int {
 func formatDeployStatus(w io.Writer, rep deploy.StatusReport) {
 	_, _ = fmt.Fprintf(w, "Configured:     %v (profiles=%s)\n", rep.Configured, strings.Join(rep.Profiles, ","))
 	_, _ = fmt.Fprintf(w, "Snapshots:      %d (latest=%s)\n", rep.SnapshotCount, rep.LatestSnapshot)
-	_, _ = fmt.Fprintf(w, "Shell:          oh-my-bash=%v bashrc_fenced=%v\n", rep.OMBInstalled, rep.BashrcFenced)
+	_, _ = fmt.Fprintf(w, "Shell:          oh-my-bash=%v bashrc_fenced=%v zshrc_fenced=%v fish=%v\n", rep.OMBInstalled, rep.BashrcFenced, rep.ZshrcFenced, rep.FishConfigured)
 	units := make([]string, 0, len(rep.SystemdEnabled))
 	for k := range rep.SystemdEnabled {
 		units = append(units, k)

@@ -668,7 +668,7 @@ func TestAnEditDuringARunSurvives(t *testing.T) {
 func TestRollbackKeepsAnOhMyBashWithFilesOfTheUser(t *testing.T) {
 	t.Parallel()
 	svc, home := uninstallHome(t, "!! custom/themes/mine/\n")
-	mustApply(t, svc, deploy.ApplyOptions{Shell: true})
+	mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}})
 	if rep := rollback(t, svc, ""); rep.OMBRemoved {
 		t.Error("oh-my-bash is reported as removed")
 	}

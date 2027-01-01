@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,9 +57,7 @@ func (s *Service) managedTargetPaths(opts ApplyOptions) []string {
 		s.profileStatePath(),
 		s.pluginStore().BarFile,
 	}
-	if opts.Shell {
-		paths = append(paths, filepath.Join(s.deps.HomeDir, ".bashrc"))
-	}
+	paths = append(paths, s.shellPaths(opts.Shells)...)
 	if opts.Autostart {
 		paths = append(paths, filepath.Join(s.deps.HomeDir, ".bash_profile"))
 	}
@@ -88,6 +87,10 @@ func (s *Service) applyProfiles(ctx context.Context, opts ApplyOptions) (ApplyRe
 	profiles, err := ParseProfiles(opts.Profiles)
 	if err != nil {
 		return ApplyReport{}, err
+	}
+	if login := LoginShell(s.deps.LoginShell); opts.Autostart && login != Bash {
+		opts.Autostart = false
+		opts.autostartUnread = fmt.Sprintf("TTY1 autostart needs bash and your login shell is %s; use the login screen: kaiki login enable", login)
 	}
 	if err := s.checkFences(opts); err != nil {
 		return ApplyReport{}, err
@@ -124,6 +127,20 @@ func (s *Service) applyShell(ctx context.Context, opts ApplyOptions, rep *ApplyR
 	if err := s.applyBash(ctx, opts, rep); err != nil {
 		return err
 	}
+	if slices.Contains(opts.Shells, Zsh) {
+		if err := s.applyZshrc(opts.DryRun, rep); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(opts.Shells, Fish) {
+		if err := s.applyFish(opts.DryRun, rep); err != nil {
+			return err
+		}
+	}
+	if opts.autostartUnread != "" {
+		rep.Actions = append(rep.Actions, ActionResult{Name: "bash-profile", Status: "skipped", Detail: opts.autostartUnread})
+		return nil
+	}
 	if !opts.Autostart {
 		rep.Actions = append(rep.Actions, optInSkipped("bash-profile", "--with-autostart"))
 		return nil
@@ -136,8 +153,12 @@ func optInSkipped(name, flag string) ActionResult {
 }
 
 func (s *Service) applyBash(ctx context.Context, opts ApplyOptions, rep *ApplyReport) error {
-	if !opts.Shell {
-		rep.Actions = append(rep.Actions, optInSkipped("oh-my-bash", "--with-shell"), optInSkipped("bashrc", "--with-shell"))
+	if !slices.Contains(opts.Shells, Bash) {
+		flag := "--with-shell"
+		if len(opts.Shells) > 0 {
+			flag += "=bash"
+		}
+		rep.Actions = append(rep.Actions, optInSkipped("oh-my-bash", flag), optInSkipped("bashrc", flag))
 		return nil
 	}
 	if opts.SkipOMB {
@@ -427,14 +448,24 @@ func (s *Service) Status(ctx context.Context) (StatusReport, error) {
 			rep.Profiles = ps.Profiles
 		}
 	}
-	if raw, err := os.ReadFile(filepath.Clean(filepath.Join(s.deps.HomeDir, ".bashrc"))); err == nil {
-		rep.BashrcFenced = hasFencedBlock(string(raw))
-	}
+	s.shellStatus(&rep)
 	if ids, err := listSnapshots(s.backupsDir()); err == nil && len(ids) > 0 {
 		rep.SnapshotCount = len(ids)
 		rep.LatestSnapshot = ids[len(ids)-1]
 	}
 	return rep, nil
+}
+
+func (s *Service) shellStatus(rep *StatusReport) {
+	if content, _, err := s.bashrcFence().read(); err == nil {
+		rep.BashrcFenced = hasFencedBlock(content)
+	}
+	if content, _, err := s.zshrcFence().read(); err == nil {
+		rep.ZshrcFenced = hasFencedBlock(content)
+	}
+	if there, err := exists(s.fishPath()); err == nil {
+		rep.FishConfigured = there && editorEnvGenerated(s.fishPath())
+	}
 }
 
 func (s *Service) isUnitEnabled(unit string) bool {

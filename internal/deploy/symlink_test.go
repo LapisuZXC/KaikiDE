@@ -29,7 +29,7 @@ func TestApplyAndRollbackKeepALinkedBashrc(t *testing.T) {
 		HomeDir: home, ConfigDir: filepath.Join(home, ".config"), DataDir: filepath.Join(home, ".local", "share", "kaiki"),
 	})
 	ctx := context.Background()
-	if _, err := svc.Apply(ctx, deploy.ApplyOptions{Shell: true, SkipOMB: true, SkipSystemd: true}); err != nil {
+	if _, err := svc.Apply(ctx, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, SkipOMB: true, SkipSystemd: true}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if got := readStr(t, repo); !strings.Contains(got, "# >>> kaiki shell >>>") || !strings.Contains(got, mine) {

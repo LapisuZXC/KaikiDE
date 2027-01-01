@@ -54,6 +54,8 @@ optdepends=(
   'cmake: build the hyprimate physics animation plugin (kaiki anim build-hyprimate)'
   'tmux: terminal multiplexer theme target'
   'fastfetch: themed system info summary'
+  'zsh-autosuggestions: suggestions from the history in zsh (kaiki deploy apply --with-shell=zsh)'
+  'zsh-syntax-highlighting: colors on the command line in zsh (kaiki deploy apply --with-shell=zsh)'
   'zathura: document reader theme target'
   'swayimg: image viewer theme target'
   'mpv: media player and uosc theme target'

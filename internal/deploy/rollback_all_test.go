@@ -95,7 +95,7 @@ func TestRollbackAllUndoesInstallUpdateAndPacks(t *testing.T) {
 	mustWriteFile(t, bashrc, "alias a=1\n")
 	mustWriteFile(t, userLua, "-- mine\n")
 
-	mustApply(t, svc, deploy.ApplyOptions{Shell: true, Autostart: true})
+	mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, Autostart: true})
 	mustApply(t, svc, deploy.ApplyOptions{})
 	for _, body := range []string{"one", "two"} {
 		rep := applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "p", map[string]string{
@@ -148,7 +148,7 @@ func TestRollbackAllKeepsAndNamesFilesTheUserChanged(t *testing.T) {
 	t.Parallel()
 	svc, home := uninstallHome(t, "")
 	cfg := filepath.Join(home, ".config")
-	mustApply(t, svc, deploy.ApplyOptions{Shell: true, Autostart: true})
+	mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, Autostart: true})
 	rep := applyPack(t, svc, deploy.PackOptions{Path: v2Pack(t, "p", map[string]string{
 		"wm/hypr/user.lua": "-- pack\n", "wm/anim.json": "{}\n", "wm/overlay.json": "{}\n",
 	})})
@@ -212,7 +212,7 @@ func TestRollbackAllWithSnapshotsWithoutHashes(t *testing.T) {
 	t.Parallel()
 	svc, home := uninstallHome(t, "")
 	cfg := filepath.Join(home, ".config")
-	mustApply(t, svc, deploy.ApplyOptions{Shell: true, Autostart: true})
+	mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, Autostart: true})
 	manifests, err := filepath.Glob(filepath.Join(home, ".local/share/kaiki/deploy/backups/*/manifest.json"))
 	if err != nil || len(manifests) != 1 {
 		t.Fatalf("manifests = %v (%v)", manifests, err)
@@ -243,7 +243,7 @@ func TestRollbackAllKeepsOhMyBashWithFilesOfTheUser(t *testing.T) {
 	} {
 		svc, home := uninstallHome(t, status)
 		omb := filepath.Join(home, ".oh-my-bash")
-		mustApply(t, svc, deploy.ApplyOptions{Shell: true})
+		mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}})
 		rep := rollbackAll(t, svc, false)
 		if rep.OMBRemoved != removed {
 			t.Errorf("git status %q: OMBRemoved = %v, want %v", status, rep.OMBRemoved, removed)
@@ -262,7 +262,7 @@ func TestRollbackAllLeavesOhMyBashOfTheUser(t *testing.T) {
 	svc, home := uninstallHome(t, "")
 	entry := filepath.Join(home, ".oh-my-bash", "oh-my-bash.sh")
 	mustWriteFile(t, entry, "# mine\n")
-	mustApply(t, svc, deploy.ApplyOptions{Shell: true})
+	mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}})
 	rollbackAll(t, svc, false)
 	if got := readStr(t, entry); got != "# mine\n" {
 		t.Errorf("oh-my-bash.sh = %q", got)
@@ -273,7 +273,7 @@ func TestRollbackAllLeavesOhMyBashOfTheUser(t *testing.T) {
 func TestRollbackAllRefusesDamagedFence(t *testing.T) {
 	t.Parallel()
 	svc, home := uninstallHome(t, "")
-	mustApply(t, svc, deploy.ApplyOptions{Shell: true})
+	mustApply(t, svc, deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}})
 	mustWriteFile(t, filepath.Join(home, ".bashrc"), "# >>> kaiki shell >>>\nalias a=1\n")
 	before := homeFiles(t, home)
 	if _, err := svc.Rollback(t.Context(), deploy.RollbackOptions{All: true}); !errors.Is(err, deploy.ErrDamagedFence) {

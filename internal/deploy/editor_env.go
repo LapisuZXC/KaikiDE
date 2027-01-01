@@ -9,10 +9,13 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypridle"
 )
 
+// editorEnvFirstLine starts a file that is KaikiDE's for as long as it has the line.
+const editorEnvFirstLine = layout.EditorEnvMarker
+
 // editorEnvContent names Neovim as the session's editor (ADR-0011). systemd
 // reads environment.d for the user manager, so kaikid, which opens files from
 // the settings hub, and a session started through uwsm both see it.
-const editorEnvContent = layout.EditorEnvMarker + ": KaikiDE uses Neovim as the editor (ADR-0011).\n" +
+const editorEnvContent = editorEnvFirstLine + ": KaikiDE uses Neovim as the editor (ADR-0011).\n" +
 	"# Delete the first line to make this file yours, or set EDITOR in a file of your own.\n" +
 	"EDITOR=nvim\n" +
 	"VISUAL=nvim\n"
@@ -44,7 +47,7 @@ func editorEnvGenerated(path string) bool {
 // output, which the snapshot and the write ledger tell.
 func (s *Service) userTookOver(entry BackupEntry) bool {
 	switch entry.TargetPath {
-	case s.editorEnvPath():
+	case s.editorEnvPath(), s.fishPath():
 		return !editorEnvGenerated(entry.TargetPath)
 	case s.hypridlePath():
 		now, err := readVersion(entry.TargetPath)

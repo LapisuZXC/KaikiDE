@@ -128,10 +128,7 @@ func (f fence) read() (content string, exists bool, err error) {
 // checkFences refuses a run that would edit a file with a damaged block, before
 // the run writes anything.
 func (s *Service) checkFences(opts ApplyOptions) error {
-	var fences []fence
-	if opts.Shell {
-		fences = append(fences, s.bashrcFence())
-	}
+	fences := s.shellFences(opts.Shells)
 	if opts.Autostart {
 		fences = append(fences, s.bashProfileFence())
 	}

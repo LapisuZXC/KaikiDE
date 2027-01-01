@@ -11,7 +11,7 @@ func corePackages() []string {
 		"brightnessctl", "starship", "bash", "git", "qt6ct", "qt5ct",
 		"adw-gtk-theme", "papirus-icon-theme", "ttf-jetbrains-mono-nerd", "noto-fonts", "noto-fonts-emoji", "ttf-nerd-fonts-symbols",
 		"noto-fonts-cjk", "sddm", "qt6-imageformats", "networkmanager", "bibata-cursor-theme", "cmake",
-		"tmux", "fastfetch", "zathura", "swayimg", "mpv", "fuzzel",
+		"tmux", "fastfetch", "zsh-autosuggestions", "zsh-syntax-highlighting", "zathura", "swayimg", "mpv", "fuzzel",
 		"pavucontrol", "sound-theme-freedesktop", "pipewire", "upower", "mission-center",
 		"wine", "wine-mono", "wine-gecko", "winetricks", "gamescope",
 	}

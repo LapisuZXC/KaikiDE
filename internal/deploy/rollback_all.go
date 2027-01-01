@@ -117,11 +117,14 @@ func (s *Service) deleteSnapshots(ids []string) error {
 
 func (s *Service) planUndo(h runHistory) ([]undoStep, error) {
 	var steps []undoStep
-	for _, f := range []fence{s.bashrcFence(), s.bashProfileFence()} {
+	for _, f := range s.undoFences(h) {
 		step, err := planFenceUndo(f, h.earlier[f.path])
-		delete(h.earlier, f.path)
 		if err != nil {
 			return nil, err
+		}
+		// A .zshrc elsewhere may be a pack's: it is a fence only with a block in it.
+		if step.write || filepath.Dir(f.path) == s.deps.HomeDir {
+			delete(h.earlier, f.path)
 		}
 		if step.write {
 			steps = append(steps, step)
@@ -135,6 +138,23 @@ func (s *Service) planUndo(h runHistory) ([]undoStep, error) {
 		}
 	}
 	return steps, nil
+}
+
+// undoFences are the rc files KaikiDE may have put a block in. $ZDOTDIR may have
+// changed since, so the runs are asked for the .zshrc they wrote too.
+func (s *Service) undoFences(h runHistory) []fence {
+	dirs := []string{s.deps.HomeDir, s.zdotdir()}
+	for path := range h.earlier {
+		if filepath.Base(path) == zshrcName {
+			dirs = append(dirs, filepath.Dir(path))
+		}
+	}
+	slices.Sort(dirs)
+	fences := []fence{s.bashrcFence(), s.bashProfileFence()}
+	for _, dir := range slices.Compact(dirs) {
+		fences = append(fences, zshrcFenceIn(dir))
+	}
+	return fences
 }
 
 // planTakenUndo finds what an unfinished apply has not cleared of a pack it takes
@@ -322,8 +342,8 @@ func (s *Service) wrote(h runHistory, path string, v fileVersion) bool {
 		return true
 	case slices.Contains(h.written[path], sha256Hex(v.data)):
 		return true
-	case path == s.hypridlePath() || path == s.editorEnvPath():
-		// Both files carry the same first line.
+	case path == s.hypridlePath(), path == s.editorEnvPath(), path == s.fishPath():
+		// These files carry the same first line.
 		return bytes.Contains(v.data, []byte(hypridle.Marker))
 	default:
 		return s.isShippedDefault(path, v.data)
