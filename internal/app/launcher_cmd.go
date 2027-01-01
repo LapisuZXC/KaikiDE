@@ -1,18 +1,22 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/launcher"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
@@ -49,10 +53,12 @@ func messageLocale(getenv func(string) string) string {
 }
 
 func printLauncherUsage(w io.Writer) {
-	_, _ = fmt.Fprint(w, `Usage: kaiki launcher [--json] list
+	_, _ = fmt.Fprint(w, `Usage: kaiki launcher [--json] <list|marks>
 
-Lists the applications of the eye launcher in their order, by id. Those ids go
-into ~/.config/kaiki/launcher.json: first, hidden and marks.
+list   the applications of the eye launcher in their order, by id. Those ids go
+       into ~/.config/kaiki/launcher.json: first, hidden and marks
+marks  the names of the drawings an application can have there
+
 `+"`kaiki ui launcher` opens a launcher, `kaiki desktop set --launcher=rofi|eyes` picks it.\n")
 }
 
@@ -67,29 +73,54 @@ func runLauncher(_ context.Context, args []string, stdout, stderr io.Writer) int
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if fs.NArg() != 1 || fs.Arg(0) != "list" {
+	if fs.NArg() != 1 {
 		printLauncherUsage(stderr)
 		return 2
 	}
-	list, err := newLauncherService(nil).List()
+	var err error
+	switch fs.Arg(0) {
+	case "list":
+		err = printLauncherList(stdout, stderr, *asJSON)
+	case "marks":
+		err = printLauncherMarks(stdout, *asJSON)
+	default:
+		printLauncherUsage(stderr)
+		return 2
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki launcher: %v\n", err)
 		return 1
 	}
+	return 0
+}
+
+func printLauncherList(stdout, stderr io.Writer, asJSON bool) error {
+	list, err := newLauncherService(nil).List()
+	if err != nil {
+		return err
+	}
 	if list.Problem != "" {
 		_, _ = fmt.Fprintf(stderr, "Not in effect: %s\n", list.Problem)
 	}
-	if *asJSON {
-		if err := writeJSONLine(stdout, list); err != nil {
-			_, _ = fmt.Fprintf(stderr, "kaiki launcher: %v\n", err)
-			return 1
-		}
-		return 0
+	if asJSON {
+		return writeJSONLine(stdout, list)
 	}
 	for _, a := range list.Apps {
 		_, _ = fmt.Fprintf(stdout, "%-44s %s\n", a.ID, a.Name)
 	}
-	return 0
+	return nil
+}
+
+func printLauncherMarks(stdout io.Writer, asJSON bool) error {
+	names, err := newLauncherService(nil).Marks()
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		return writeJSONLine(stdout, names)
+	}
+	_, err = fmt.Fprintln(stdout, strings.Join(names, "\n"))
+	return err
 }
 
 // runUILauncher opens the launcher the user chose. rofi stands in for the
@@ -141,6 +172,41 @@ func toggleRofi(ctx context.Context, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// filesOpeningRofi lists the Hyprland and Waybar files with a command for rofi
+// of their own. They are the user's since they were installed, so an upgrade
+// leaves them, and the chosen launcher would never open from there.
+func filesOpeningRofi() []string {
+	var out []string
+	root := kaikiConfigRoot()
+	for _, rel := range []string{"hypr/hyprland.lua", "hypr/user.lua", "hypr/keybinds/apps.lua", "waybar/config.jsonc"} {
+		file := filepath.Join(root, rel)
+		raw, err := os.ReadFile(filepath.Clean(file))
+		if err == nil && rofiCommand.Match(raw) {
+			out = append(out, file)
+		}
+	}
+	return out
+}
+
+// rofiCommand is a line that is no comment and opens rofi's applications.
+var rofiCommand = regexp.MustCompile(`(?m)^\s*[^\s/-].*rofi -show drun`)
+
+// blurLauncher renews an animations.lua from before the launcher: its rule to
+// blur what is behind the eyes is there.
+func (d *daemonRuntime) blurLauncher(ctx context.Context) {
+	cfg, err := d.animSvc.LoadConfig()
+	if err != nil || !cfg.BlurEnabled {
+		return
+	}
+	raw, err := os.ReadFile(d.animSvc.OutputLuaPath()) //nolint:gosec // G703: KaikiDE's own cache directory.
+	if err != nil || bytes.Contains(raw, []byte(`"kaiki-launcher"`)) {
+		return
+	}
+	if _, err := d.animSvc.Apply(ctx, anim.ApplyOptions{}); err != nil {
+		slog.Warn("blur behind the launcher", "err", err)
+	}
 }
 
 type launcherLaunchParams struct {

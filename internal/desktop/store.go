@@ -65,7 +65,9 @@ type Status struct {
 	Styles []string `json:"styles"`
 	// Launchers lists what `launcher` takes.
 	Launchers []string `json:"launchers"`
-	File      string   `json:"file"`
+	// RofiIn lists the user's files that still open rofi whatever `launcher` says.
+	RofiIn []string `json:"rofi_in,omitempty"`
+	File   string   `json:"file"`
 	// FileError says why desktop.json is not in effect; Values are then the defaults.
 	FileError string `json:"file_error,omitempty"`
 }

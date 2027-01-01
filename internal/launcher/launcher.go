@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -98,6 +99,12 @@ func (s *Service) CheckConfig() error {
 	}
 	_, err = loadConfig(s.deps.ConfigFile, known.marks)
 	return err
+}
+
+// Marks lists the names a mark in launcher.json may have.
+func (s *Service) Marks() ([]string, error) {
+	known, err := s.catalog()
+	return slices.Sorted(maps.Keys(known.marks)), err
 }
 
 // List returns the applications in their order. A broken launcher.json costs the user's

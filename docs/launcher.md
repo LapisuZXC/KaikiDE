@@ -13,7 +13,7 @@ kaiki ui --mode=pretty launcher       # the eyes, whatever was chosen
 kaiki ui --mode=fast launcher         # rofi, whatever was chosen
 ```
 
-The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves: put `kaiki ui launcher` there.
+The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves and are not changed by an upgrade: put `kaiki ui launcher` there. `kaiki desktop` and the settings hub name such files while the eyes are chosen. After an upgrade restart kaikid and the shell (`systemctl --user restart kaikid kaiki-shell`): a shell from before the eyes takes the call and opens nothing.
 
 The eyes start applications only. To run a command, open rofi with `kaiki ui --mode=fast launcher`.
 
@@ -54,7 +54,7 @@ With the pointer: a click on an eye or its name starts it, the sides of the scre
 ```
 
 - **The order never changes by itself**, such as by how often something is used: an eye is found by where it is. Without `first` it goes by kind (browsers, terminals, files, editors, messengers and so on) and then by name.
-- **A mark** is a drawing in the same cells the eye is made of. Applications KaikiDE knows have one of their own, others that of their category. The names are in `internal/launcher/marks.txt`.
+- **A mark** is a drawing in the same cells the eye is made of. Applications KaikiDE knows have one of their own, others that of their category. `kaiki launcher marks` prints the names.
 - **The line** is drawn anew at each opening: a branch by its weight, then its first line three times out of five or one of the others.
 
 ## Where things are

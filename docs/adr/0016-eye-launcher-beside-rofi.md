@@ -14,7 +14,7 @@ What rofi cannot do is belong to `gaze`, the window animation in which a window 
 
 **KaikiDE has two launchers, and the user chooses.** rofi stays the default, a required package and the fallback. The eye launcher is an option in the settings hub.
 
-1. **One command.** `kaiki ui launcher` opens the chosen launcher. The bar button and `SUPER + A` run it, so a change of launcher touches no keybind. Without the shell it opens rofi, so a broken shell never leaves a desktop without a launcher.
+1. **One command.** `kaiki ui launcher` opens the chosen launcher. The bar button and `SUPER + A` run it, so a change of launcher touches no keybind. Without the shell or kaikid it opens rofi, so that a desktop is not left without a launcher.
 2. **The setting belongs to the desktop, not to the theme:** `launcher` in `desktop.json`. Muscle memory should survive a theme switch.
 3. **Go reads and starts applications, QML draws them.** `internal/launcher` reads the desktop entries, orders them and starts one by its id. The shell never sends a command line, and a program started from it lives outside the shell's cgroup, so restarting the shell closes nothing.
 4. **The place of an application does not move by itself.** No sorting by use: an eye is found by where it is. The user orders them in `launcher.json`.

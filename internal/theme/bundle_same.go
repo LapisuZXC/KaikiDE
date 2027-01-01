@@ -14,40 +14,41 @@ import (
 // isInstalledTheme reports whether the theme in effect under id is the one a
 // bundle carries, so that importing the bundle has nothing of the user's to
 // replace. The default wallpaper does not count: an import sets it itself when
-// the bundle names none of its own files.
+// the bundle names none of its own files. Nor does a field the bundle is too
+// old to have.
 func (s *Service) isInstalledTheme(id string, bundled RawTheme) bool {
 	all, err := s.loadAllRaw()
 	if err != nil {
 		return false
 	}
 	installed, ok := all.themes[id]
-	return ok && themeContent(id, installed) == themeContent(id, bundled)
+	return ok && themeContent(id, withoutNews(installed, bundled)) == themeContent(id, bundled)
+}
+
+// withoutNews is t without the fields themes got later, where other lacks them.
+func withoutNews(t, other RawTheme) RawTheme {
+	if other.Oddities == nil {
+		t.Oddities = nil
+	}
+	if other.Reading == nil {
+		t.Reading = nil
+	}
+	return t
 }
 
 // isThemeUpdate reports whether the bundle has a newer version of an installed
 // theme that nobody edited.
 func (s *Service) isThemeUpdate(id string, bundled RawTheme) bool {
+	if s.isInstalledTheme(id, bundled) {
+		return false
+	}
 	all, err := s.loadAllRaw()
 	if err != nil {
 		return false
 	}
 	installed, ok := all.themes[id]
-	if !ok {
-		return false
-	}
 	// Installed before the theme had these fields, or by a KaikiDE without them.
-	before := bundled
-	if installed.Oddities == nil {
-		before.Oddities = nil
-	}
-	if installed.Reading == nil {
-		before.Reading = nil
-	}
-	have := themeContent(id, installed)
-	if have == themeContent(id, bundled) {
-		return false
-	}
-	return have == themeContent(id, before) || s.isBaseThemeUpdate(id, bundled)
+	return ok && themeContent(id, installed) == themeContent(id, withoutNews(bundled, installed)) || s.isBaseThemeUpdate(id, bundled)
 }
 
 // isBaseThemeUpdate reports whether the installed theme is an unedited base theme
@@ -55,7 +56,7 @@ func (s *Service) isThemeUpdate(id string, bundled RawTheme) bool {
 // difference may be the user's work.
 func (s *Service) isBaseThemeUpdate(id string, bundled RawTheme) bool {
 	now, err := readRawTheme(configs.Moved, movedThemes+id+".json", id+".json")
-	if err != nil || themeContent(id, now) != themeContent(id, bundled) {
+	if err != nil || themeContent(id, withoutNews(now, bundled)) != themeContent(id, bundled) {
 		return false
 	}
 	former, err := readRawTheme(configs.Moved, formerThemes+id+".json", id+".json")

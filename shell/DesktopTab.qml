@@ -114,6 +114,17 @@ SettingsSection {
                     sourceKey: "launcher"
                     onPicked: function(id) { system.send({ launcher: id }, "Saving the launcher", "The launcher is " + (id === "eyes" ? "the eyes" : "rofi")); }
                 }
+                Text {
+                    readonly property var files: system.ready && system.status.rofi_in ? system.status.rofi_in : []
+                    visible: files.length > 0
+                    width: Math.min(parent.width, 780)
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: "Still opens rofi: " + files.join(", ") + ". Put kaiki ui launcher in place of its rofi command."
+                    color: tab.kaiki.warn
+                    font.family: tab.kaiki.fontUI
+                    font.pixelSize: 11
+                }
             }
 
             DesktopLook {

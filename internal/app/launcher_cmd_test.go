@@ -233,3 +233,62 @@ func TestRunCLIUILauncherDoesNotWaitForAHungDaemon(t *testing.T) {
 		t.Errorf("calls = %q, want rofi", raw)
 	}
 }
+
+// The key and the button of a new install open whichever launcher was chosen.
+func TestShippedFilesOpenTheChosenLauncher(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]string{
+		"hypr/hyprland.lua":      `local launcher = "kaiki ui launcher"`,
+		"hypr/keybinds/apps.lua": `hl.bind(k.mod .. " + A", hl.dsp.exec_cmd(k.launcher)`,
+		"waybar/config.jsonc":    `"on-click": "kaiki ui launcher"`,
+	} {
+		raw, err := os.ReadFile(filepath.Join("../../configs/defaults", file)) //nolint:gosec // G304: files of this repository.
+		if err != nil || !strings.Contains(string(raw), want) {
+			t.Errorf("%s (%v) lacks %s", file, err, want)
+		}
+	}
+}
+
+// Files from before the eyes open rofi themselves, and only their owner may change them.
+func TestDesktopNamesTheFilesThatStillOpenRofi(t *testing.T) {
+	setupIsolatedEnv(t)
+	root := os.Getenv("XDG_CONFIG_HOME")
+	for file, text := range map[string]string{
+		"hypr/hyprland.lua":   "local launcher = \"pkill rofi || rofi -show drun\"\n",
+		"hypr/user.lua":       "  -- rofi -show drun\n",
+		"waybar/config.jsonc": "  // \"on-click\": \"rofi -show drun\"\n  \"on-click\": \"kaiki ui launcher\"\n",
+	} {
+		path := filepath.Join(root, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil { //nolint:gosec // G703: the path is the test's own temp directory.
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil { //nolint:gosec // G703: the path is the test's own temp directory.
+			t.Fatal(err)
+		}
+	}
+	if _, out, _ := kaikiExit("desktop", "status"); strings.Contains(out, "Still opens rofi") {
+		t.Errorf("with rofi chosen: %s", out)
+	}
+	want := "Still opens rofi: " + filepath.Join(root, "hypr/hyprland.lua") + ". "
+	if _, out, _ := kaikiExit("desktop", "set", "--launcher=eyes"); !strings.Contains(out, want) {
+		t.Errorf("output = %s, want %q", out, want)
+	}
+}
+
+// An animations.lua from before the eyes has no rule to blur what is behind them.
+func TestChoosingTheEyesRenewsTheBlurRules(t *testing.T) {
+	settingsDaemon(t)
+	mustRunCLIOK(t, "anim", "set", "--blur=true")
+	lua := filepath.Join(os.Getenv("XDG_CACHE_HOME"), "kaiki", "animations.lua")
+	raw, err := os.ReadFile(lua) //nolint:gosec // G304: the path is the test's own temp file.
+	if err != nil || !strings.Contains(string(raw), `"kaiki-launcher"`) {
+		t.Fatalf("animations.lua (%v) has no rule for the launcher", err)
+	}
+	if err := os.WriteFile(lua, []byte("-- old\n"), 0o600); err != nil { //nolint:gosec // G703: the path is the test's own temp file.
+		t.Fatal(err)
+	}
+	mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+	if raw, err = os.ReadFile(lua); err != nil || !strings.Contains(string(raw), `"kaiki-launcher"`) { //nolint:gosec // G304: the path is the test's own temp file.
+		t.Errorf("animations.lua (%v) was not renewed: %.80s", err, raw)
+	}
+}

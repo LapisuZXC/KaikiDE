@@ -71,6 +71,7 @@ func (s *Service) singleFileEffects() []InForce {
 		{filepath.Join(kaiki, "overlay.json"), "your overlay settings"},
 		{filepath.Join(kaiki, "ui.json"), "your interface settings"},
 		{filepath.Join(kaiki, "desktop.json"), "your desktop settings"},
+		{filepath.Join(kaiki, "launcher.json"), "the order and the marks of your launcher"},
 		{filepath.Join(kaiki, "notifications.json"), "your notification settings"},
 		{filepath.Join(kaiki, "sounds.json"), "your sound settings"},
 		{filepath.Join(kaiki, "fonts.json"), "your font settings"},

@@ -1,8 +1,10 @@
 package theme_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -41,5 +43,41 @@ func TestImportAddsOddities(t *testing.T) {
 		if got, err := env.svc.Load("dusk"); err != nil || !got.Oddities {
 			t.Errorf("%s: oddities = %v, %v", name, got.Oddities, err)
 		}
+	}
+}
+
+// The published base themes may lag behind the copies this release carries, and
+// an import of them must neither fail nor take the newer field away.
+func TestImportOfAnOlderBundleKeepsOddities(t *testing.T) {
+	env := newThemeBundle(t, `{"id":"dusk",`+duskColors+`}`, nil)
+	if err := os.MkdirAll(filepath.Dir(env.themeFile("dusk")), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONFile(t, env.themeFile("dusk"), `{"oddities":true,`+duskColors+`}`)
+	if rep := env.mustImport(t, theme.ImportOptions{}); !rep.Kept || rep.Updated {
+		t.Errorf("report = %+v, want the installed one kept", rep)
+	}
+	if got, err := env.svc.Load("dusk"); err != nil || !got.Oddities {
+		t.Errorf("oddities = %v, %v; want them kept", got.Oddities, err)
+	}
+}
+
+func TestExportCarriesOddities(t *testing.T) {
+	svc := themesDir(t, map[string]string{"odd": `{"oddities":true,` + duskColors + `}`})
+	env := newThemeBundle(t, `{"id":"dusk",`+duskColors+`}`, nil)
+	env.pack = filepath.Join(t.TempDir(), "odd.tar.gz")
+	if _, err := svc.Export(context.Background(), "odd", env.pack, theme.ExportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	env.mustImport(t, theme.ImportOptions{})
+	if got, err := env.svc.Load("odd"); err != nil || !got.Oddities {
+		t.Errorf("after export and import: oddities = %v, %v", got.Oddities, err)
+	}
+}
+
+func TestOfYomiAnEyeWatchesYou(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(movedFile(t, "themes/yomi.json"), `"oddities": true`) {
+		t.Error("the Yomi that comes with an upgrade allows no oddities")
 	}
 }

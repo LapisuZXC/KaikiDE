@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -59,6 +60,9 @@ func desktopIdleTimeouts() hypridle.Timeouts {
 // the user's own hypridle.conf or template is listed, so the hub's Open
 // button asks `v1/config.open` for it and never names a path.
 func desktopStatus(st desktop.Status) desktop.Status {
+	if st.Values.Launcher == desktop.LauncherEyes {
+		st.RofiIn = filesOpeningRofi()
+	}
 	if st.Hypridle.ManagedBy == "" {
 		return st
 	}
@@ -113,18 +117,28 @@ func runDesktop(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if dryRun {
 		return previewDesktop(p, asJSON, stdout, stderr)
 	}
-	// Through kaikid when it runs: it serializes the writers of desktop.json
-	// and tells the shell, so the OSD and an open hub follow the change.
-	var st desktop.Status
-	used, err := tryDaemonCall(ctx, protocol.MethodDesktopSet, p, &st)
-	if !used {
-		st, err = setDesktop(ctx, p)
-	}
+	st, err := saveDesktop(ctx, p)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki desktop: %v\n", err)
 		return 1
 	}
 	return writeOutput(stdout, stderr, asJSON, st, func(w io.Writer) { formatDesktopStatus(w, st) })
+}
+
+var errOldKaikid = errors.New("the running kaikid has only rofi; restart it: systemctl --user restart kaikid")
+
+// saveDesktop goes through kaikid when it runs: it serializes the writers of
+// desktop.json and tells the shell, so the OSD and an open hub follow the change.
+func saveDesktop(ctx context.Context, p desktopSetParams) (desktop.Status, error) {
+	var st desktop.Status
+	used, err := tryDaemonCall(ctx, protocol.MethodDesktopSet, p, &st)
+	if !used {
+		return setDesktop(ctx, p)
+	}
+	if err == nil && p.Launcher != nil && len(st.Launchers) == 0 {
+		return st, errOldKaikid // it passes over what it does not know
+	}
+	return st, err
 }
 
 func previewDesktop(p desktopSetParams, asJSON bool, stdout, stderr io.Writer) int {
@@ -305,6 +319,9 @@ func formatDesktopStatus(w io.Writer, st desktop.Status) {
 	if st.Hypridle.Backup != "" {
 		_, _ = fmt.Fprintf(w, "Kept your previous hypridle.conf as %s\n", st.Hypridle.Backup)
 	}
+	if len(st.RofiIn) > 0 {
+		_, _ = fmt.Fprintf(w, "Still opens rofi: %s. Put `kaiki ui launcher` in place of its rofi command.\n", strings.Join(st.RofiIn, ", "))
+	}
 	if st.FileError != "" {
 		_, _ = fmt.Fprintf(w, "Not in effect: %s\n", st.FileError)
 		return
@@ -332,6 +349,9 @@ func (d *daemonRuntime) registerDesktopHandlers() {
 		d.styleSent = styleKey(st)
 		// A notification layout that follows the style changed with it.
 		d.publishNotifySettings()
+		if p.Launcher != nil && st.Values.Launcher == desktop.LauncherEyes {
+			d.blurLauncher(ctx)
+		}
 		return st, nil
 	})
 }

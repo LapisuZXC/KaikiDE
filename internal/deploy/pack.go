@@ -465,6 +465,7 @@ func (s *Service) packSingleFileSpecs() []singleFilePackSpec {
 		{"overlay-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "overlay.json"), "overlay.json"}, filepath.Join(kaiki, "overlay.json"), false},
 		{"ui-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "ui.json")}, filepath.Join(kaiki, "ui.json"), false},
 		{"desktop-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "desktop.json")}, filepath.Join(kaiki, "desktop.json"), false},
+		{"launcher-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "launcher.json")}, filepath.Join(kaiki, "launcher.json"), false},
 		{"notifications-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "notifications.json"), "notifications.json"}, filepath.Join(kaiki, "notifications.json"), false},
 		{"sounds-config", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "sounds.json"), "sounds.json"}, filepath.Join(kaiki, "sounds.json"), false},
 		{"hypridle", PackModuleWM, packStrategyReplace, []string{filepath.Join("wm", "hypridle.conf"), "hypridle.conf"}, s.hypridlePath(), false},
