@@ -34,7 +34,7 @@ func TestShellBlockRunsFastfetchOncePerKittyWindow(t *testing.T) {
 			return nil
 		},
 	})
-	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shell: true, SkipOMB: true, SkipSystemd: true}); err != nil {
+	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, SkipOMB: true, SkipSystemd: true}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 

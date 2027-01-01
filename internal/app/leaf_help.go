@@ -20,7 +20,7 @@ func leafUsages() map[string]string {
 		"anim status":            "Usage: kaiki anim [--json] status",
 		"assets import":          "Usage: kaiki assets [--json] import [--min-width=1920] [--min-height=1080] <theme-id> <file-path>",
 		"assets list":            "Usage: kaiki assets [--json] list <theme-id>",
-		"deploy apply":           "Usage: kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell] [--with-autostart] [--skip-omb] [--skip-systemd]",
+		"deploy apply":           "Usage: kaiki deploy [--json] apply [--profile=base] [--dry-run] [--yes] [--with-shell[=bash,zsh,fish]] [--with-autostart] [--skip-omb] [--skip-systemd]",
 		"deploy rollback":        "Usage: kaiki deploy [--json] rollback [--snapshot=id | --all [--yes]] [--dry-run]",
 		"deploy status":          "Usage: kaiki deploy [--json] status",
 		"diag asset-check":       "Usage: kaiki diag [--json] asset-check [--min-width=1920] [--min-height=1080] <dir>",

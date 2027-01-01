@@ -25,6 +25,7 @@ SKIP_THEME_REPOS=0
 HYPRIMATE="ask"
 WINE="ask"
 SHELL_SETUP="ask"
+SHELL_FLAG="--with-shell"
 AUTOSTART="ask"
 LOGIN="ask"
 
@@ -40,7 +41,7 @@ installed instead of them.
 
 Options:
   --yes               Non-interactive confirmation (passes --noconfirm to pacman/makepkg).
-                      Leaves ~/.bashrc and ~/.bash_profile alone: add --with-shell
+                      Leaves the files of your shell alone: add --with-shell
                       and --with-autostart to set them up
   --dry-run           Print planned commands and pass --dry-run to kaiki deploy apply
   --profile=LIST      Deploy profile(s): base (default; extras is deprecated and does nothing)
@@ -52,8 +53,9 @@ Options:
                       update.sh keeps to it until an install without this flag
   --theme-repo=URL    Also import this theme repository, e.g.
                       https://github.com/LapisuZXC/kaiki-theme-extra (fan themes)
-  --with-shell        Set up bash with oh-my-bash and Starship (edits ~/.bashrc) without asking
-  --skip-shell        Leave ~/.bashrc and ~/.oh-my-bash alone
+  --with-shell        Set up your login shell (bash, zsh or fish) with Starship without asking
+  --with-shell=LIST   Set up these shells instead, e.g. --with-shell=zsh,fish
+  --skip-shell        Leave the files of your shells alone
   --with-autostart    Start Hyprland on TTY1 login (edits ~/.bash_profile) without asking
   --skip-autostart    Leave ~/.bash_profile alone; start Hyprland yourself
   --with-login        Turn on the graphical login screen (SDDM) without asking
@@ -77,6 +79,7 @@ while [[ $# -gt 0 ]]; do
         --skip-theme-repos) THEME_REPOS=(); SKIP_THEME_REPOS=1 ;;
         --theme-repo=*) THEME_REPOS+=("${1#*=}") ;;
         --with-shell)   SHELL_SETUP="yes" ;;
+        --with-shell=*) SHELL_SETUP="yes"; SHELL_FLAG="$1" ;;
         --skip-shell)   SHELL_SETUP="no" ;;
         --with-autostart) AUTOSTART="yes" ;;
         --skip-autostart) AUTOSTART="no" ;;
@@ -304,13 +307,24 @@ else
 fi
 
 DEPLOY_ARGS=(deploy apply "--profile=$PROFILE")
+# kaiki sets up the login shell, so the question names the file of that one.
+LOGIN_SHELL="$(basename -- "${SHELL:-bash}")"
+case "$LOGIN_SHELL" in
+    zsh)  shell_file="${ZDOTDIR:-~}/.zshrc"; shell_question="Set up zsh with the Starship prompt? (edits $shell_file)" ;;
+    fish) shell_file="~/.config/fish/conf.d/kaiki.fish"; shell_question="Set up fish with the Starship prompt? (adds $shell_file)" ;;
+    *)    LOGIN_SHELL="bash"; shell_file="~/.bashrc"; shell_question="Set up bash with oh-my-bash and the Starship prompt? (edits $shell_file)" ;;
+esac
+# Only bash reads ~/.bash_profile.
+if [[ "$LOGIN_SHELL" != "bash" && "$AUTOSTART" == "ask" ]]; then
+    AUTOSTART="no"
+fi
 # Shell rc files and session autostart change only with consent (ADR-0008), and
 # --yes is not that consent: whoever passes it never saw the question.
 if [[ "$YES" -eq 1 ]]; then
     left_out=()
     if [[ "$SHELL_SETUP" == "ask" ]]; then
         SHELL_SETUP="no"
-        left_out+=("~/.bashrc (--with-shell)")
+        left_out+=("$shell_file (--with-shell)")
     fi
     if [[ "$AUTOSTART" == "ask" ]]; then
         AUTOSTART="no"
@@ -320,8 +334,8 @@ if [[ "$YES" -eq 1 ]]; then
         echo "kaiki-install: not changed without its flag: ${left_out[*]}"
     fi
 fi
-if want "$SHELL_SETUP" "Set up bash with oh-my-bash and the Starship prompt? (edits ~/.bashrc)"; then
-    DEPLOY_ARGS+=(--with-shell)
+if want "$SHELL_SETUP" "$shell_question"; then
+    DEPLOY_ARGS+=("$SHELL_FLAG")
 fi
 if want "$AUTOSTART" "Start Hyprland automatically when you log in on TTY1? (edits ~/.bash_profile)"; then
     DEPLOY_ARGS+=(--with-autostart)

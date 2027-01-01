@@ -40,6 +40,8 @@ const (
 var (
 	// ErrUnknownProfile is returned when an unsupported deploy profile is requested.
 	ErrUnknownProfile = errors.New("unknown deploy profile")
+	// ErrUnknownShell is returned for a shell KaikiDE has no setup for.
+	ErrUnknownShell = errors.New("unknown shell")
 	// ErrNoSnapshots is returned when rollback is requested with no recorded snapshots.
 	ErrNoSnapshots = errors.New("no deploy snapshots found")
 	// ErrSnapshotNotFound is returned when a requested snapshot ID does not exist.
@@ -98,12 +100,16 @@ type Deps struct {
 	RuntimeDir string
 	// WaylandDisplay is the compositor of the session deploy runs in, "" on a TTY or over ssh.
 	WaylandDisplay string
-	OMBRepo        string
-	Version        string
-	Runner         Runner
-	LookPath       func(string) (string, error)
-	ApplyTheme     func(ctx context.Context, dryRun bool) error
-	ApplyAnim      func(ctx context.Context, dryRun bool) error
+	// LoginShell is $SHELL, "" when unknown; ZDotDir is $ZDOTDIR, where zsh
+	// looks for its files instead of the home directory.
+	LoginShell string
+	ZDotDir    string
+	OMBRepo    string
+	Version    string
+	Runner     Runner
+	LookPath   func(string) (string, error)
+	ApplyTheme func(ctx context.Context, dryRun bool) error
+	ApplyAnim  func(ctx context.Context, dryRun bool) error
 	// Now names snapshots; nil means time.Now. Tests freeze it.
 	Now func() time.Time
 	// IdleTimeouts are the desktop settings hypridle.conf is rendered with;
@@ -112,16 +118,18 @@ type Deps struct {
 }
 
 // ApplyOptions controls deploy apply behavior.
-// Shell and Autostart are opt-in: shell rc files and session autostart change only on request.
+// Shells and Autostart are opt-in: shell rc files and session autostart change only on request.
 type ApplyOptions struct {
 	Profiles    []string
 	DryRun      bool
-	Shell       bool // oh-my-bash and the fenced ~/.bashrc block
-	Autostart   bool // TTY1 Hyprland autostart in ~/.bash_profile
+	Shells      []Shell // the shells to set up; none leaves every rc file alone
+	Autostart   bool    // TTY1 Hyprland autostart in ~/.bash_profile
 	SkipOMB     bool
 	SkipSystemd bool
 	// Shown is the dry run the user agreed to; another plan is ErrPlanChanged.
 	Shown *ApplyReport
+	// autostartUnread says why the autostart asked for is not written, "" when it is.
+	autostartUnread string
 }
 
 // RollbackOptions controls deploy rollback behavior.
@@ -372,6 +380,8 @@ type StatusReport struct {
 	SnapshotCount  int               `json:"snapshot_count"`
 	OMBInstalled   bool              `json:"omb_installed"`
 	BashrcFenced   bool              `json:"bashrc_fenced"`
+	ZshrcFenced    bool              `json:"zshrc_fenced"`
+	FishConfigured bool              `json:"fish_configured"`
 	SystemdEnabled map[string]bool   `json:"systemd_enabled"`
 	Fonts          map[string]string `json:"fonts,omitempty"`
 }

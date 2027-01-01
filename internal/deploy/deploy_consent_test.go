@@ -96,7 +96,7 @@ func TestApplyWithShellTouchesOnlyBashrc(t *testing.T) {
 	t.Parallel()
 
 	svc, runner, home := newConsentService(t)
-	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shell: true, SkipSystemd: true}); err != nil {
+	if _, err := svc.Apply(context.Background(), deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}, SkipSystemd: true}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if got := readFile(t, filepath.Join(home, ".bashrc")); !strings.Contains(got, "# >>> kaiki shell >>>") || !strings.Contains(got, "alias ll='ls -l'") {

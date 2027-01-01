@@ -21,19 +21,19 @@ func TestApplyRefusesDamagedFence(t *testing.T) {
 	}{
 		"begin without end": {
 			".bashrc", "alias a=1\n# >>> kaiki shell >>>\nold\nalias b=2\n",
-			deploy.ApplyOptions{Shell: true}, ".bashrc:2",
+			deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}}, ".bashrc:2",
 		},
 		"end without begin": {
 			".bashrc", "alias a=1\nold\n# <<< kaiki shell <<<\nalias b=2\n",
-			deploy.ApplyOptions{Shell: true}, ".bashrc:3",
+			deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}}, ".bashrc:3",
 		},
 		"orphan begin before a whole block": {
 			".bashrc", "# >>> kaiki shell >>>\nalias b=2\n# >>> kaiki shell >>>\nx\n# <<< kaiki shell <<<\n",
-			deploy.ApplyOptions{Shell: true}, ".bashrc:1",
+			deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}}, ".bashrc:1",
 		},
 		"orphan end after a whole block": {
 			".bashrc", "# >>> kaiki shell >>>\nx\n# <<< kaiki shell <<<\nalias b=2\n# <<< kaiki shell <<<\n",
-			deploy.ApplyOptions{Shell: true}, ".bashrc:5",
+			deploy.ApplyOptions{Shells: []deploy.Shell{deploy.Bash}}, ".bashrc:5",
 		},
 		"the autostart block": {
 			".bash_profile", "# >>> kaiki uwsm >>>\nexport A=1\n",
