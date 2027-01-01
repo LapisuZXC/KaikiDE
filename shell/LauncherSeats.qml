@@ -12,6 +12,8 @@ QtObject {
     property int pages: 1
     property int found: 0
     property int selected: 0
+    // Nobody has chosen or searched since the launcher opened.
+    property bool untouched: true
     // Everything there is to show, in order: all of them, or what was found.
     property var listed: []
     // The application in each place, as an index; -1 for an empty one.
@@ -45,12 +47,18 @@ QtObject {
         page = 0;
         fill();
         selected = 0;
+        untouched = true;
     }
 
     // The list was read again: whoever is chosen stays chosen, on whatever
-    // page that is now.
+    // page that is now. If nobody has chosen yet, it is the new first one.
     function relist(list) {
         let was = app(selected);
+        if (untouched) {
+            apps = list;
+            start();
+            return;
+        }
         apps = list;
         // The old seats hold indexes into the old list.
         taken = [];
@@ -69,6 +77,7 @@ QtObject {
     function search(text) {
         let was = at(selected);
         query = text;
+        untouched = false;
         page = searching ? 0 : Math.floor(Math.max(0, was) / perPage);
         fill();
         let best = searching ? listed[0] : was;
@@ -81,6 +90,7 @@ QtObject {
     function open(target, direction) {
         let row = place(selected).y, best = -1, cost = Infinity;
         page = target;
+        untouched = false;
         fill();
         for (let i = 0; direction && i < perPage; i++) {
             let p = place(i), c = (direction > 0 ? p.x : 1920 - p.x) + Math.abs(p.y - row) * 1.5;

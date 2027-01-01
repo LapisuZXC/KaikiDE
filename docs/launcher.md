@@ -13,7 +13,7 @@ kaiki ui --mode=pretty launcher       # the eyes, whatever was chosen
 kaiki ui --mode=fast launcher         # rofi, whatever was chosen
 ```
 
-The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves: put `kaiki ui launcher` there.
+The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves: put `kaiki ui launcher` there.
 
 The eyes start applications only. To run a command, open rofi with `kaiki ui --mode=fast launcher`.
 
@@ -62,6 +62,6 @@ With the pointer: a click on an eye or its name starts it, the sides of the scre
 - **`internal/launcher`** reads the desktop entries of `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, follows `NoDisplay`, `Hidden`, `OnlyShowIn`, `NotShowIn` and `TryExec`, and translates names by the locale. It starts an entry by its id through Hyprland, as a keybind does: the program belongs to neither kaikid nor the shell, and a restart of either closes nothing. Entries for a terminal open in kitty.
 - **`shell/Launcher.qml`** opens the window, asks kaikid and hands the chosen eye over. `LauncherSeats.qml` knows who sits where, `LauncherMotion.qml` moves the eyes, `LauncherFinder.qml` searches, `LauncherPlaces.qml` has the places, `LauncherKeys.qml` the keys.
 - **`shell/shaders/eye.frag`** draws an eye with the ink, the paper and the cells of `gaze` ([`anim.md`](anim.md)), which are the same in every theme. The veil, the names and the search box follow the theme. A change goes into the `.frag` and through `make shaders`.
-- **The handover** is for windows that open with `gaze`: the eye shuts on its way to the new window, where the great eye opens. It waits a second and a half for a window. With another animation the eye shuts where it is.
+- **The handover** is for windows that open with `gaze`: the eye shuts on its way to the new window, where the great eye opens. It waits a second and a half for a window. With another animation the eye shuts where it is. Over a floating window there is no great eye ([`anim.md`](anim.md)).
 - **Motion** follows the intensity of the animations: `reduced` leaves out what the eyes do by themselves, `minimal` does not animate. When everything has come to rest, no frame is drawn.
 - **A theme with `"oddities": true`** has one eye that looks at you, and not at what you choose.

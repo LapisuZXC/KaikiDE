@@ -22,6 +22,8 @@ import (
 var (
 	// ErrNoApp is an id no installed application has.
 	ErrNoApp = errors.New("no such application")
+	// ErrNoProgram is an entry whose program is gone.
+	ErrNoProgram = errors.New("the program is not there")
 	// ErrNoHyprland is a request only Hyprland can carry out.
 	ErrNoHyprland = errors.New("no connection to Hyprland")
 	// ErrNoWindow is a window that is not open, or not yet.
@@ -252,6 +254,13 @@ func (s *Service) Launch(ctx context.Context, id string) error {
 	i := slices.IndexFunc(entries, func(e entry) bool { return e.id == id })
 	if i < 0 {
 		return fmt.Errorf("%w: %s", ErrNoApp, id)
+	}
+	// Hyprland does not say that there was nothing to run. Only a full path is
+	// checked: its $PATH may be another one than ours.
+	if program := entries[i].argv[0]; filepath.IsAbs(program) && s.deps.LookPath != nil {
+		if _, err := s.deps.LookPath(program); err != nil {
+			return fmt.Errorf("%w: %s", ErrNoProgram, program)
+		}
 	}
 	return s.deps.Hypr.Exec(ctx, shellCommand(entries[i]))
 }

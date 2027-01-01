@@ -208,6 +208,17 @@ func TestLaunchRunsTheEntryAsTheShellReadsIt(t *testing.T) {
 	}
 }
 
+func TestLaunchSaysThatAProgramIsGone(t *testing.T) {
+	t.Parallel()
+
+	d := newDesk(t)
+	d.missingTryExe = "/opt/gone/run"
+	d.app(d.system, "gone.desktop", "Gone", "Exec=/opt/gone/run %U")
+	if err := d.service().Launch(context.Background(), "gone"); !errors.Is(err, launcher.ErrNoProgram) || len(d.hypr.ran) != 0 {
+		t.Errorf("Launch = %v, ran %q; want ErrNoProgram and nothing", err, d.hypr.ran)
+	}
+}
+
 func TestLaunchRefusesWhatIsNotInTheMenu(t *testing.T) {
 	t.Parallel()
 

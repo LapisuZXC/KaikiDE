@@ -106,6 +106,7 @@ Item {
         if (i < 0 || i === seating.selected || phase !== "open" || seating.at(i) < 0) return;
         let was = seating.selected;
         seating.selected = i;
+        seating.untouched = false;
         motion.settle(true);
         motion.tell(was);
     }
@@ -137,6 +138,7 @@ Item {
     function launch() {
         let app = seating.app(seating.selected);
         if (phase !== "open" || !app) return;
+        seating.untouched = false;
         phase = "launch";
         motion.settle(false);
         launched(app);

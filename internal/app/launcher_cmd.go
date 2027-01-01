@@ -134,7 +134,9 @@ func toggleRofi(ctx context.Context, stderr io.Writer) int {
 	}
 	// No pipe for its output: an application it starts would inherit that, and
 	// this command would then wait for the application to end.
-	if err := exec.CommandContext(ctx, "rofi", "-show", "drun").Run(); err != nil {
+	// Its exit code says only that nothing was chosen, or that it was closed.
+	var left *exec.ExitError
+	if err := exec.CommandContext(ctx, "rofi", "-show", "drun").Run(); err != nil && !errors.As(err, &left) {
 		_, _ = fmt.Fprintf(stderr, "kaiki ui launcher: rofi: %v\n", err)
 		return 1
 	}
@@ -180,7 +182,7 @@ func mapLauncherError(err error) *protocol.RPCError {
 	switch {
 	case errors.Is(err, launcher.ErrNoHyprland):
 		return errNoHyprland()
-	case errors.Is(err, launcher.ErrNoApp), errors.Is(err, launcher.ErrNoWindow):
+	case errorsIsAny(err, launcher.ErrNoApp, launcher.ErrNoProgram, launcher.ErrNoWindow):
 		return &protocol.RPCError{Code: protocol.CodeNotFound, Message: err.Error()}
 	}
 	return mapDomainRPCError(err)

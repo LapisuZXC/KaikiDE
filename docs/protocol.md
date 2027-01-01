@@ -183,7 +183,7 @@ What `kaiki pack list`, `enable`, `disable` and `remove` do ([`deploy.md`](deplo
 ```
 
 - **`v1/launcher.list`** takes no parameters and returns `{apps: [{id, name, words, mark}], lines: [{weight, lines}], problem?}`, the applications in the order of the launcher. `words` is what a search looks through besides the name, one a line, in lower case. `mark` is eleven numbers, a row of eleven cells each, the left cell in the highest bit. `problem` says why `launcher.json` is not in effect.
-- **`v1/launcher.launch`** takes an `id` from that list and returns `{ok}` once Hyprland has the command. **There is no command parameter, and none is read:** only an installed entry decides what runs. An id that is not listed is `-32001`.
+- **`v1/launcher.launch`** takes an `id` from that list and returns `{ok}` once Hyprland has the command. **There is no command parameter, and none is read:** only an installed entry decides what runs. An id that is not listed, or one whose program is gone, is `-32001`.
 - **`v1/launcher.window`** returns `{x, y, width, height, workspace}` of an open window, in the layout of all screens, or `-32001`.
 - Without Hyprland the last two answer `-32003`.
 
