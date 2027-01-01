@@ -11,6 +11,9 @@ ParallelAnimation {
     property real toY: 0
     property real toBase: 0
     readonly property int ms: 150
+    // Nothing is left to see some frames before the end: the window goes with
+    // the last frame it has shown.
+    readonly property int fadeMs: 110
 
     // goal is {x, y, width} in the pixels of the launcher's window; without
     // one the eye shuts where it is.
@@ -28,7 +31,7 @@ ParallelAnimation {
     NumberAnimation { target: glide.eye; property: "cy"; to: glide.toY; duration: glide.ms; easing.type: Easing.InOutQuad }
     NumberAnimation { target: glide.eye; property: "base"; to: glide.toBase; duration: glide.ms; easing.type: Easing.InOutQuad }
     NumberAnimation { target: glide.eye; property: "tilt"; to: 0; duration: glide.ms }
-    NumberAnimation { target: glide.eye; property: "open"; to: 0.05; duration: glide.ms * 0.8; easing.type: Easing.OutQuad }
-    NumberAnimation { target: glide.scene; property: "chosenOpacity"; to: 0; duration: glide.ms * 0.8; easing.type: Easing.InQuad }
-    NumberAnimation { target: glide.scene; property: "lift"; to: 1; duration: glide.ms }
+    NumberAnimation { target: glide.eye; property: "open"; to: 0.05; duration: glide.fadeMs; easing.type: Easing.OutQuad }
+    NumberAnimation { target: glide.scene; property: "chosenOpacity"; to: 0; duration: glide.fadeMs; easing.type: Easing.InQuad }
+    NumberAnimation { target: glide.scene; property: "lift"; to: 1; duration: glide.fadeMs }
 }
