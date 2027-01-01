@@ -43,7 +43,10 @@ QtObject {
             let fits = texts.map(function(t) { return rank(app, t); }).filter(function(r) { return r >= 0; });
             if (fits.length > 0) ranks[Math.min.apply(null, fits)].push(i);
         });
-        return ranks[0].concat(ranks[1], ranks[2], ranks[3]);
+        let starts = ranks[0].concat(ranks[1]);
+        // Two letters are inside half the names, too; they count there only
+        // when nothing starts with them.
+        return typed.length < 3 && starts.length > 0 ? starts : starts.concat(ranks[2], ranks[3]);
     }
 
     // Draws a branch by weight and a line of it, the first one more often than

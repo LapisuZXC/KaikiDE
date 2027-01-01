@@ -191,6 +191,7 @@ Item {
         dotEyes.forEach(function(e, i) {
             e.openTo = !open ? 0 : i === seats.page ? 1 : i === scene.dotHovered ? 0.6 : 0;
             e.sizeTo = i === scene.dotHovered ? 1.2 : 1;
+            e.dilateTo = 1; // these are to be used, not only seen
             busy = advance(e, dt, 20) || busy;
         });
         return busy;

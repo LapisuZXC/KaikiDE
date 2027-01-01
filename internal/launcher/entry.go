@@ -15,6 +15,8 @@ import (
 // Desktop Entry Specification 1.5).
 type entry struct {
 	id string
+	// file is where the entry was read from.
+	file string
 	// name is in the user's language, plain as the file has it without one.
 	name, plain string
 	// generic and keywords are only searched, in both languages.
@@ -98,7 +100,7 @@ func inMenus(keys map[string]string) bool {
 
 // parseEntry reads a desktop entry. locales are the suffixes of translated
 // keys, the best first.
-func parseEntry(id string, r io.Reader, locales []string) (entry, error) {
+func parseEntry(id, file string, r io.Reader, locales []string) (entry, error) {
 	keys, err := readKeys(r, locales)
 	if err != nil {
 		return entry{}, err
@@ -108,7 +110,7 @@ func parseEntry(id string, r io.Reader, locales []string) (entry, error) {
 		return entry{id: id, hidden: true}, nil
 	}
 	e := entry{
-		id: id, name: translated(keys, "Name", locales), plain: unescape(keys["Name"]),
+		id: id, file: file, name: translated(keys, "Name", locales), plain: unescape(keys["Name"]),
 		generic:    []string{unescape(keys["GenericName"]), translated(keys, "GenericName", locales)},
 		keywords:   append(splitList(keys["Keywords"]), splitList(translated(keys, "Keywords", locales))...),
 		icon:       unescape(keys["Icon"]),
@@ -119,14 +121,23 @@ func parseEntry(id string, r io.Reader, locales []string) (entry, error) {
 		onlyIn:     splitList(keys["OnlyShowIn"]),
 		notIn:      splitList(keys["NotShowIn"]),
 	}
+	e.argv, err = command(keys, e)
+	return e, err
+}
+
+// command is what starts the entry.
+func command(keys map[string]string, e entry) ([]string, error) {
+	if keys["Exec"] == "" && keys["DBusActivatable"] == "true" {
+		return []string{"gapplication", "launch", e.id}, nil
+	}
 	argv, err := commandLine(unescape(keys["Exec"]))
 	if err != nil {
-		return entry{}, err
+		return nil, err
 	}
-	if e.argv = expandCodes(argv, e); len(e.argv) == 0 || e.argv[0] == "" {
-		return entry{}, errNoCommand
+	if argv = expandCodes(argv, e); len(argv) == 0 || argv[0] == "" {
+		return nil, errNoCommand
 	}
-	return e, nil
+	return argv, nil
 }
 
 // unescape undoes the escapes of a string value.
@@ -141,23 +152,31 @@ func splitList(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ';' })
 }
 
-// Only double quotes quote, and inside them a backslash keeps the next character.
+// A word is made of plain characters, escaped ones and quoted parts. The
+// specification knows double quotes only; entries written by Wine and by hand
+// have the rest of the shell's quoting too, and GLib reads them so.
 var (
-	quotedPart = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"`)
-	argument   = regexp.MustCompile(`(?s)(?:[^\s"]|"(?:[^"\\]|\\.)*")+`)
-	escaped    = regexp.MustCompile(`(?s)\\(.)`)
-	fieldCode  = regexp.MustCompile(`(?s)%.`)
+	part      = regexp.MustCompile(`(?s)"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\]`)
+	argument  = regexp.MustCompile(`(?s)(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\])+`)
+	escaped   = regexp.MustCompile(`(?s)\\(.)`)
+	fieldCode = regexp.MustCompile(`(?s)%.`)
 )
 
 // commandLine splits an Exec value into arguments.
 func commandLine(s string) ([]string, error) {
-	if strings.Contains(quotedPart.ReplaceAllString(s, ""), `"`) {
+	if strings.TrimSpace(argument.ReplaceAllString(s, "")) != "" {
 		return nil, fmt.Errorf("%w: %s", errUnclosedQuote, s)
 	}
 	args := argument.FindAllString(s, -1)
 	for i, a := range args {
-		args[i] = quotedPart.ReplaceAllStringFunc(a, func(q string) string {
-			return escaped.ReplaceAllString(q[1:len(q)-1], "$1")
+		args[i] = part.ReplaceAllStringFunc(a, func(p string) string {
+			switch p[0] {
+			case '\'':
+				return p[1 : len(p)-1]
+			case '"':
+				p = p[1 : len(p)-1]
+			}
+			return escaped.ReplaceAllString(p, "$1")
 		})
 	}
 	return args, nil
@@ -166,21 +185,14 @@ func commandLine(s string) ([]string, error) {
 // expandCodes replaces the field codes. There is no file to open, so those for
 // files and addresses go, and an argument that was nothing else goes with them.
 func expandCodes(argv []string, e entry) []string {
+	codes := map[string]string{"%%": "%", "%c": e.name, "%k": e.file}
 	out := make([]string, 0, len(argv))
 	for _, arg := range argv {
 		if arg == "%i" && e.icon != "" {
 			out = append(out, "--icon", e.icon)
 			continue
 		}
-		full := fieldCode.ReplaceAllStringFunc(arg, func(code string) string {
-			switch code {
-			case "%%":
-				return "%"
-			case "%c":
-				return e.name
-			}
-			return ""
-		})
+		full := fieldCode.ReplaceAllStringFunc(arg, func(code string) string { return codes[code] })
 		if full != "" || arg == "" {
 			out = append(out, full)
 		}

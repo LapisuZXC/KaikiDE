@@ -9,6 +9,8 @@ Item {
     required property var kaiki
     property real k: 1
     property string greeting: ""
+    // Shown instead of the greeting, and above what is typed.
+    property string problem: ""
     property int found: 0
     property color quietColor: kaiki.fg1
     readonly property alias text: input.text
@@ -34,10 +36,14 @@ Item {
     height: 56 * k
 
     Text {
-        visible: !search.typing
-        anchors.centerIn: parent
+        visible: text !== "" && (search.problem !== "" || !search.typing)
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: search.typing ? -height - 8 * search.k : (parent.height - height) / 2
+        width: Math.min(implicitWidth, 1100 * search.k)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: search.greeting
+        text: search.problem || search.greeting
         color: search.quietColor
         font.family: search.kaiki.fontUI
         font.pixelSize: Math.max(12, Math.round(19 * search.k))

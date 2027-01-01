@@ -12,6 +12,8 @@ QtObject {
     property int pages: 1
     property int found: 0
     property int selected: 0
+    // Everything there is to show, in order: all of them, or what was found.
+    property var listed: []
     // The application in each place, as an index; -1 for an empty one.
     property var taken: []
 
@@ -26,17 +28,16 @@ QtObject {
     function app(i) { return at(i) < 0 ? null : apps[at(i)]; }
     function first() { return Math.max(0, taken.findIndex(function(a) { return a >= 0; })); }
 
-    // Fills the page and returns everything there is to show. While searching, those already on it keep their places.
+    // Fills the page. While searching, those already on it keep their places.
     function fill() {
-        let list = searching ? finder.find(apps, query) : apps.map(function(_, i) { return i; });
-        found = list.length;
+        listed = searching ? finder.find(apps, query) : apps.map(function(_, i) { return i; });
+        found = listed.length;
         pages = Math.max(1, Math.ceil(found / perPage));
         page = Math.min(page, pages - 1);
-        let show = list.slice(page * perPage, (page + 1) * perPage);
+        let show = listed.slice(page * perPage, (page + 1) * perPage);
         let next = places.apps.map(function(_, i) { return searching && show.indexOf(at(i)) >= 0 ? at(i) : -1; });
         let rest = show.filter(function(a) { return next.indexOf(a) < 0; });
         taken = next.map(function(a) { return a < 0 && rest.length > 0 ? rest.shift() : a; });
-        return list;
     }
 
     function start() {
@@ -46,13 +47,19 @@ QtObject {
         selected = 0;
     }
 
-    // The list was read again: whoever is chosen stays chosen.
+    // The list was read again: whoever is chosen stays chosen, on whatever
+    // page that is now.
     function relist(list) {
         let was = app(selected);
         apps = list;
         // The old seats hold indexes into the old list.
         taken = [];
         fill();
+        let now = was ? listed.findIndex(function(a) { return apps[a].id === was.id; }) : -1;
+        if (now >= 0 && Math.floor(now / perPage) !== page) {
+            page = Math.floor(now / perPage);
+            fill();
+        }
         let i = was ? taken.findIndex(function(a) { return a >= 0 && apps[a].id === was.id; }) : -1;
         selected = i >= 0 ? i : first();
     }
@@ -63,8 +70,9 @@ QtObject {
         let was = at(selected);
         query = text;
         page = searching ? 0 : Math.floor(Math.max(0, was) / perPage);
-        let list = fill(), best = searching ? list[0] : was;
-        let i = best === undefined ? -1 : taken.indexOf(best);
+        fill();
+        let best = searching ? listed[0] : was;
+        let i = best === undefined || best < 0 ? -1 : taken.indexOf(best);
         selected = i >= 0 ? i : first();
     }
 
@@ -92,18 +100,23 @@ QtObject {
         return best;
     }
 
-    // The places with somebody in them, in the order Tab walks.
+    // The places with somebody in them, in the order Tab walks: while
+    // searching the best match first, wherever it sits.
     function order() {
-        let list = taken.map(function(a, i) { return i; }).filter(function(i) { return at(i) >= 0; });
-        return searching ? list : list.sort(function(a, b) { return at(a) - at(b); });
+        return listed.map(function(a) { return taken.indexOf(a); }).filter(function(i) { return i >= 0; });
     }
 
-    // The application under a point. The area is that of the eye at rest: it
-    // does not grow, so the pointer never flickers between two.
+    // The application under a point: its eye, or else its name. The areas are
+    // the same at rest and chosen, so the pointer never flickers between two.
     function under(x, y) {
         for (let i = 0; i < perPage; i++) {
             let p = place(i), w = places.apps[i][2];
             if (at(i) >= 0 && Math.pow((x - p.x) / (w * 0.55), 2) + Math.pow((y - p.y - 8) / (w * 0.34), 2) < 1) return i;
+        }
+        for (let i = 0; i < perPage; i++) {
+            let p = place(i), w = places.apps[i][2], below = y - p.y;
+            let end = w * (1.34 * 0.46 * places.apps[i][4] + 0.005 * Math.abs(p.tilt)) + 40;
+            if (at(i) >= 0 && below > 0 && below < end && Math.abs(x - p.x) < w * 0.75) return i;
         }
         return -1;
     }

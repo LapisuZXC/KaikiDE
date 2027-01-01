@@ -19,6 +19,8 @@ Scope {
     // The launch that is under way, so that a late answer to an earlier one
     // does nothing.
     property int launches: 0
+    // A launch waits for its window.
+    property bool awaiting: false
     // Something was launched since the launcher opened.
     property bool tried: false
     // The scene stays loaded for whoever chose it: building it is what
@@ -35,6 +37,7 @@ Scope {
 
     function hide() {
         launches++;
+        awaiting = false;
         patience.stop();
         open = false;
     }
@@ -59,15 +62,20 @@ Scope {
     readonly property bool handsOver: kaiki.animConfig.window_style === "gaze" && kaiki.animEffective === "hyprimate" && kaiki.motion !== "minimal"
 
     function launch(app) {
-        let turn = ++launches;
+        let turn = ++launches, hands = handsOver;
         tried = true;
-        if (handsOver) patience.restart();
+        awaiting = hands;
+        patience.restart();
         kaiki.call("v1/launcher.launch", { id: app.id }, function(res, err) {
-            if (turn !== launches || !open) return;
-            if (err) {
+            if (turn !== launches || !open) {
+                // The launcher has left already, and a failure must not pass in silence.
+                if (err) Quickshell.execDetached(["notify-send", "-a", "kaiki", "--", app.name + " did not start", err.message]);
+            } else if (err) {
+                launches++;
+                awaiting = false;
                 patience.stop();
                 scene.failed(app.name + " did not start: " + err.message);
-            } else if (!handsOver) {
+            } else if (!hands) {
                 settle(null);
             }
         });
@@ -75,14 +83,16 @@ Scope {
 
     function settle(goal) {
         patience.stop();
+        awaiting = false;
         launches++;
         if (open && scene) scene.handOver(goal);
     }
 
-    // Where the window came up, if that is in sight on this screen.
+    // Where the window came up, if that is in sight on this screen. Patience
+    // goes on: the answer may be late too.
     function follow(address) {
         let turn = launches, monitor = Hyprland.focusedMonitor;
-        patience.stop();
+        awaiting = false;
         kaiki.call("v1/launcher.window", { address: address }, function(res) {
             if (turn !== launches) return;
             let x = res ? res.x + res.width / 2 - screen.x : -1, y = res ? res.y + res.height / 2 - screen.y : -1;
@@ -91,8 +101,8 @@ Scope {
         });
     }
 
-    // A program may be slow, or open no window at all. The launcher does not
-    // stand in the way until it does.
+    // A program may be slow, or open no window at all, and so may kaikid. The
+    // launcher does not stand in the way until they are done.
     Timer {
         id: patience
         interval: 1500
@@ -101,9 +111,9 @@ Scope {
 
     Connections {
         target: Hyprland
-        enabled: patience.running
+        enabled: launcher.awaiting
         function onRawEvent(event) {
-            if (event.name === "openwindow") launcher.follow("0x" + event.data.split(",")[0]);
+            if (launcher.awaiting && event.name === "openwindow") launcher.follow("0x" + event.data.split(",")[0]);
         }
     }
 

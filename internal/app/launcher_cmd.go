@@ -11,12 +11,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/launcher"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
 )
+
+// launcherPatience is how long the eyes may take to answer before rofi opens.
+const launcherPatience = 1500 * time.Millisecond
 
 var errNoShell = errors.New("the shell is not running (kaiki-shell.service)")
 
@@ -107,6 +111,9 @@ func runUILauncher(ctx context.Context, mode string, stderr io.Writer) int {
 // callEyeLauncher goes through kaikid only, unlike the calls of the panels:
 // a shell that has lost kaikid would open with no application to start.
 func callEyeLauncher(ctx context.Context) error {
+	// A kaikid that hangs must not cost the user every launcher.
+	ctx, cancel := context.WithTimeout(ctx, launcherPatience)
+	defer cancel()
 	var res shellCallResult
 	reached, err := tryDaemonCall(ctx, protocol.MethodShellCall, shellCallParams{Target: "launcher", Function: "toggle"}, &res)
 	switch {

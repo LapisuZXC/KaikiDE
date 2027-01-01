@@ -168,11 +168,7 @@ func (s *Service) entries() []entry {
 	seen := map[string]bool{}
 	locales := localeSuffixes(s.deps.Locale)
 	for _, dir := range s.deps.DataDirs {
-		// WalkDir does not enter a root that is a link, as one kept in a dotfiles repository is.
-		root, err := filepath.EvalSymlinks(filepath.Join(dir, "applications"))
-		if err != nil {
-			continue
-		}
+		root := filepath.Join(dir, "applications")
 		for _, path := range desktopFiles(root) {
 			id := entryID(root, path)
 			if seen[id] {
@@ -192,14 +188,31 @@ func (s *Service) entries() []entry {
 	return out
 }
 
+// desktopFiles lists the entries below root, in linked folders too: dotfiles are
+// often kept so. A folder that was seen is not entered again, as a link may
+// lead back up.
 func desktopFiles(root string) []string {
 	var out []string
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".desktop") {
-			out = append(out, path)
+	seen := map[string]bool{}
+	var walk func(dir string)
+	walk = func(dir string) {
+		place, err := filepath.EvalSymlinks(dir)
+		if err != nil || seen[place] {
+			return
 		}
-		return nil // an unreadable folder costs itself
-	})
+		seen[place] = true
+		items, _ := os.ReadDir(dir) // an unreadable folder costs itself
+		for _, item := range items {
+			path := filepath.Join(dir, item.Name())
+			switch {
+			case strings.HasSuffix(path, ".desktop"):
+				out = append(out, path)
+			case item.IsDir() || item.Type()&fs.ModeSymlink != 0:
+				walk(path)
+			}
+		}
+	}
+	walk(root)
 	return out
 }
 
@@ -215,7 +228,7 @@ func readEntry(path, id string, locales []string) (entry, error) {
 		return entry{}, err
 	}
 	defer func() { _ = f.Close() }()
-	return parseEntry(id, f, locales)
+	return parseEntry(id, path, f, locales)
 }
 
 func (s *Service) shown(e entry) bool {

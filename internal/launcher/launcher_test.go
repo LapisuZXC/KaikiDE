@@ -192,7 +192,7 @@ func TestLaunchRunsTheEntryAsTheShellReadsIt(t *testing.T) {
 		"icon":              {"Icon=pic\nExec=app %i", "exec app --icon pic"},
 		"no icon":           {"Exec=app %i", "exec app"},
 		"quotes":            {`Exec="/opt/My App/run" "a \\$b" ""`, `exec '/opt/My App/run' 'a $b' ''`},
-		"nothing runs":      {"Exec=app ; rm -rf /tmp/x $(id) 'q'", `exec app ';' rm -rf /tmp/x '$(id)' ''\''q'\'''`},
+		"nothing runs":      {"Exec=app ; rm -rf /tmp/x $(id) \\\\'q", `exec app ';' rm -rf /tmp/x '$(id)' ''\''q'`},
 		"folder":            {"Exec=game\nPath=/opt/A Game", "cd '/opt/A Game' && exec game"},
 		"terminal":          {"Exec=htop\nTerminal=true", "exec kitty htop"},
 	} {
@@ -303,5 +303,55 @@ func TestWindow(t *testing.T) {
 	}
 	if _, err := d.service().Window(context.Background(), "0xb2"); !errors.Is(err, launcher.ErrNoWindow) {
 		t.Errorf("a window that is not open: %v", err)
+	}
+}
+
+// Forms the specification does not have but files in the wild do.
+func TestLaunchReadsTheQuotingOfTheShell(t *testing.T) {
+	t.Parallel()
+
+	d := newDesk(t)
+	d.app(d.system, "wine.desktop", "Wine", `Exec=env WINEPREFIX="/w/.wine" wine C:\\\\Start\\ Menu\\\\Foo.lnk`)
+	d.app(d.system, "single.desktop", "Single", `Exec=sh -c 'echo hi there'`)
+	d.app(d.system, "where.desktop", "Where", `Exec=start %k`)
+	d.app(d.system, "org.bus.App.desktop", "Bus", "Exec=\nDBusActivatable=true")
+	for id, want := range map[string]string{
+		"wine":        `exec env WINEPREFIX=/w/.wine wine 'C:\Start Menu\Foo.lnk'`,
+		"single":      `exec sh -c 'echo hi there'`,
+		"where":       "exec start " + filepath.Join(d.system, "applications", "where.desktop"),
+		"org.bus.App": "exec gapplication launch org.bus.App",
+	} {
+		d.hypr.ran = nil
+		if err := d.service().Launch(context.Background(), id); err != nil || !slices.Equal(d.hypr.ran, []string{want}) {
+			t.Errorf("%s ran %q, %v; want %q", id, d.hypr.ran, err, want)
+		}
+	}
+}
+
+func TestLinkedSubfoldersAreRead(t *testing.T) {
+	t.Parallel()
+
+	d := newDesk(t)
+	kept := filepath.Join(t.TempDir(), "kept")
+	d.app(kept, "tool.desktop", "Tool", "")
+	d.app(d.user, "own.desktop", "Own", "")
+	apps := filepath.Join(d.user, "applications")
+	for link, to := range map[string]string{"sub": filepath.Join(kept, "applications"), "loop": apps} {
+		if err := os.Symlink(to, filepath.Join(apps, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantIDs(t, d.list(), "own", "sub-tool")
+}
+
+func TestAnEmptyMarkIsAnError(t *testing.T) {
+	t.Parallel()
+
+	for _, mark := range []string{`""`, `null`, `[]`} {
+		d := newDesk(t)
+		d.write(d.config, `{"marks":{"a":`+mark+`}}`)
+		if err := d.service().CheckConfig(); !errors.Is(err, launcher.ErrInvalidFile) {
+			t.Errorf("mark %s: %v, want ErrInvalidFile", mark, err)
+		}
 	}
 }

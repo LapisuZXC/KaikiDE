@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -209,5 +210,26 @@ func TestDaemonLauncher(t *testing.T) {
 	}
 	if cmds := sent(); len(cmds) != 1 {
 		t.Errorf("sent to Hyprland after refusals: %q", cmds)
+	}
+}
+
+// A kaikid that takes the call and says nothing must not hold rofi up for good.
+func TestRunCLIUILauncherDoesNotWaitForAHungDaemon(t *testing.T) {
+	setupIsolatedEnv(t)
+	mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+	log := noOpenRofi(t)
+	run := os.Getenv("XDG_RUNTIME_DIR")
+	if err := os.MkdirAll(run, 0o700); err != nil { //nolint:gosec // G703: the path is the test's own temp directory.
+		t.Fatal(err)
+	}
+	var lc net.ListenConfig
+	silent, err := lc.Listen(t.Context(), "unix", filepath.Join(run, "kaiki.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	mustRunCLIOK(t, "ui", "launcher")
+	if raw, _ := os.ReadFile(log); string(raw) != "pkill -x rofi\nrofi -show drun\n" { //nolint:gosec // G304: the path is the test's own temp file.
+		t.Errorf("calls = %q, want rofi", raw)
 	}
 }

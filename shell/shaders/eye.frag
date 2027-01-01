@@ -85,7 +85,7 @@ void main() {
     if (abs(q.x) > a) d = length(vec2(abs(q.x) - a, q.y));
     float raised = smoothstep(.25, .6, open), shut = 1. - smoothstep(0., .3, open);
 
-    vec3 paper = mix(PAPER_SMALL, mix(PAPER_REST, PAPER, dil), big);
+    vec3 paper = mix(mix(PAPER_SMALL, PAPER_REST, dil), mix(PAPER_REST, PAPER, dil), big);
     vec4 o = vec4(0.);
     if (d < 0. && open > .04) {
         float depth = yu - q.y;                                                     // below the upper lid, negative

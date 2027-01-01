@@ -65,12 +65,12 @@ Item {
         lift = 0;
         chosenOpacity = 1;
         problem = "";
-        pointerLeads = false;
-        pointer.rest = null;
+        keysLead();
         hovered = -1;
         edge = 0;
         dotHovered = -1;
         greeting = seating.finder.pickLine(lines, greeting);
+        seating.apps = apps;
         seating.start();
         motion.reset();
         // They open from the chosen one outwards.
@@ -79,9 +79,20 @@ Item {
     }
 
     // Who is on screen stays there when the list is read again.
-    onAppsChanged: {
+    // While one of them starts nobody moves.
+    onAppsChanged: if (phase === "open") relist()
+
+    function relist() {
+        if (seating.apps === apps) return;
         seating.relist(apps);
-        if (shown && phase === "open") motion.settle(false);
+        if (shown) motion.settle(false);
+    }
+
+    // The pointer has to move anew to choose: a nudge must not undo what was
+    // typed.
+    function keysLead() {
+        pointerLeads = false;
+        pointer.rest = null;
     }
 
     // The first time, the lines come after the launcher has opened.
@@ -116,30 +127,11 @@ Item {
 
     function searched(text) {
         if (phase !== "open" || !shown) return;
-        pointerLeads = false;
+        keysLead();
         problem = "";
         seating.search(text);
         motion.hurry();
         motion.settle(true);
-    }
-
-    function move(dx, dy) {
-        let next = seating.neighbour(dx, dy);
-        if (next >= 0) select(next);
-        else if (dx !== 0) turn(dx, true);
-        else motion.wake();
-    }
-
-    // Tab walks the applications in their order, over the pages too.
-    function walk(d) {
-        let list = seating.order(), n = list.indexOf(seating.selected) + d;
-        if (n >= 0 && n < list.length) {
-            select(list[n]);
-            return;
-        }
-        turn(d, false);
-        list = seating.order();
-        select(list[d > 0 ? 0 : list.length - 1]);
     }
 
     function launch() {
@@ -153,6 +145,7 @@ Item {
     // The application did not start: back to choosing, with the reason.
     function failed(message) {
         phase = "open";
+        relist();
         motion.settle(false);
         problem = message;
         search.focusInput();
@@ -164,30 +157,6 @@ Item {
         motion.stop();
         if (still) closed();
         else glide.go(motion.appEyes[seating.selected], goal);
-    }
-
-    function key(event) {
-        let k = event.key, ctrl = event.modifiers & Qt.ControlModifier, alt = event.modifiers & Qt.AltModifier;
-        if (phase !== "open") {
-            event.accepted = true;
-            return;
-        }
-        pointerLeads = false;
-        event.accepted = true;
-        if (k === Qt.Key_Escape) { if (search.text !== "") search.clear(); else closed(); }
-        else if (k === Qt.Key_Return || k === Qt.Key_Enter) launch();
-        else if (k === Qt.Key_PageDown || (ctrl && k === Qt.Key_Right)) turn(1, false);
-        else if (k === Qt.Key_PageUp || (ctrl && k === Qt.Key_Left)) turn(-1, false);
-        else if (k === Qt.Key_Home) turnTo(0, -1, false);
-        else if (k === Qt.Key_End) turnTo(seating.pages - 1, 1, false);
-        else if (alt && k >= Qt.Key_1 && k <= Qt.Key_9) turnTo(k - Qt.Key_1, k - Qt.Key_1 > seating.page ? 1 : -1, false);
-        else if (k === Qt.Key_Tab) walk(1);
-        else if (k === Qt.Key_Backtab) walk(-1);
-        else if (k === Qt.Key_Left) move(-1, 0);
-        else if (k === Qt.Key_Right) move(1, 0);
-        else if (k === Qt.Key_Up) move(0, -1);
-        else if (k === Qt.Key_Down) move(0, 1);
-        else event.accepted = false; // a letter: the field takes it
     }
 
     LauncherMotion {
@@ -289,6 +258,13 @@ Item {
         }
     }
 
+    LauncherKeys {
+        id: keys
+        scene: root
+        seats: seating
+        field: search
+    }
+
     LauncherPointer {
         id: pointer
         anchors.fill: parent
@@ -303,11 +279,12 @@ Item {
         visible: root.phase === "open"
         kaiki: root.kaiki
         k: root.k
-        greeting: root.problem || root.greeting
+        greeting: root.greeting
+        problem: root.problem
         found: seating.found
         quietColor: root.quietColor
         onEdited: root.searched(text)
-        onKeyPressed: function(event) { root.key(event); }
+        onKeyPressed: function(event) { keys.press(event); }
     }
 
     LauncherGlide {

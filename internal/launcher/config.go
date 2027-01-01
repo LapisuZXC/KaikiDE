@@ -47,7 +47,7 @@ type MarkChoice struct {
 
 // UnmarshalJSON reads either form.
 func (c *MarkChoice) UnmarshalJSON(raw []byte) error {
-	if json.Unmarshal(raw, &c.name) == nil {
+	if json.Unmarshal(raw, &c.name) == nil && c.name != "" {
 		return nil
 	}
 	var rows []string
