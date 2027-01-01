@@ -14,9 +14,19 @@ Item {
     readonly property alias text: input.text
 
     signal keyPressed(var event)
+    // The text is another one, and not because of reset().
+    signal edited()
 
     function clear() { input.clear(); }
+    function reset() {
+        resetting = true;
+        input.clear();
+        resetting = false;
+    }
     function focusInput() { input.forceActiveFocus(); }
+
+    property bool resetting: false
+    onTextChanged: if (!resetting) edited()
 
     readonly property bool typing: input.text !== "" || input.inputMethodComposing
 
@@ -34,7 +44,6 @@ Item {
     }
 
     Rectangle {
-        id: box
         anchors.fill: parent
         opacity: search.typing ? 1 : 0
         radius: search.kaiki.corner(8)

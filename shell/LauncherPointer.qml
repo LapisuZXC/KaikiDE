@@ -53,7 +53,7 @@ MouseArea {
         if (scene.edge !== 0) scene.turn(scene.edge, false);
         else if (scene.dotHovered >= 0) scene.turnTo(scene.dotHovered, scene.dotHovered > seats.page ? 1 : -1, false);
         else if (scene.hovered >= 0) scene.launch();
-        else scene.dismissed();
+        else scene.closed();
     }
     // One page a notch: a flick on a touchpad must not run through them all.
     onWheel: function(event) {

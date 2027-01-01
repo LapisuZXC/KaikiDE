@@ -27,8 +27,8 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | [`adr/0012-monitoring-is-a-development-tool.md`](adr/0012-monitoring-is-a-development-tool.md) | Metrics, traces and Grafana are for development, behind the build tag `monitor` and one command |
 | [`adr/0013-packs-have-receipts.md`](adr/0013-packs-have-receipts.md) | Every config pack leaves a receipt; a file has one owner; rollback keeps edits (amends 0007) |
 | [`adr/0014-base-themes-live-in-their-own-repository.md`](adr/0014-base-themes-live-in-their-own-repository.md) | The core has Kage alone; Yomi and Shiro come from `kaiki-theme-base`, and one in use survives the upgrade |
-| [`adr/0016-eye-launcher-beside-rofi.md`](adr/0016-eye-launcher-beside-rofi.md) | A first-party launcher is an option beside rofi |
 | [`adr/0015-wine-by-default.md`](adr/0015-wine-by-default.md) | Wine is installed by default, can be declined, and is not a dependency of the package |
+| [`adr/0016-eye-launcher-beside-rofi.md`](adr/0016-eye-launcher-beside-rofi.md) | A first-party launcher is an option beside rofi |
 
 ## Modules
 

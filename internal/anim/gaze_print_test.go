@@ -7,7 +7,7 @@ import (
 )
 
 // The eyes of the launcher are gaze's own eyes, standing still: the two
-// shaders share no file, so this keeps their ink and paper the same.
+// shaders share no file, so this keeps their ink, paper and chance the same.
 func TestLauncherEyeHasTheInkAndPaperOfGaze(t *testing.T) {
 	t.Parallel()
 
@@ -19,8 +19,8 @@ func TestLauncherEyeHasTheInkAndPaperOfGaze(t *testing.T) {
 		return string(raw)
 	}
 	kit, eye := read("gaze/kit.glsl"), read("../../shell/shaders/eye.frag")
-	for _, name := range []string{"INK", "PAPER"} {
-		line := regexp.MustCompile(`const vec3 ` + name + ` = [^;]*;`)
+	for _, name := range []string{"const vec3 INK", "const vec3 PAPER", "float h21"} {
+		line := regexp.MustCompile(name + `( =|\().*`)
 		if want, got := line.FindString(kit), line.FindString(eye); want == "" || got != want {
 			t.Errorf("%s: gaze has %q, the launcher %q", name, want, got)
 		}

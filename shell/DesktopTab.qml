@@ -15,20 +15,15 @@ SettingsSection {
     // The two halves name their fields differently ("radius", "idle.lock").
     sources: Object.assign({}, look.sources, system.sources)
 
-    readonly property bool styleChosen: system.ready && system.status.overridden.indexOf("style") >= 0
+    function chosen(field) { return system.ready && system.status.overridden.indexOf(field) >= 0; }
+    readonly property bool styleChosen: chosen("style")
+    readonly property bool launcherChosen: chosen("launcher")
     // Before there was a style the notification layout decided the look, and
     // it still does for whoever chose one and no style.
     readonly property bool styleDerived: !styleChosen && !!(system.sources.style && system.sources.style.layer === "user")
 
-    function resetStyle() {
-        if (styleChosen) system.reset(["style"], "style");
-        else tab.statusMessage("Nothing to reset: this is not your change", false);
-    }
-
-    readonly property bool launcherChosen: system.ready && system.status.overridden.indexOf("launcher") >= 0
-
-    function resetLauncher() {
-        if (launcherChosen) system.reset(["launcher"], "launcher");
+    function resetChoice(field) {
+        if (chosen(field)) system.reset([field], field);
         else tab.statusMessage("Nothing to reset: this is not your change", false);
     }
 
@@ -39,8 +34,7 @@ SettingsSection {
         for (var it = tab.Window.activeFocusItem; it && it !== tab; it = it.parent) {
             const field = it.sourceKey;
             if (field) {
-                if (field === "style") tab.resetStyle();
-                else if (field === "launcher") tab.resetLauncher();
+                if (field === "style" || field === "launcher") tab.resetChoice(field);
                 else look.reset(field);
                 return true;
             }
@@ -71,7 +65,7 @@ SettingsSection {
                     overridden: tab.styleChosen
                     resetLabel: "Defaults"
                     resettable: tab.styleChosen
-                    onResetRequested: tab.resetStyle()
+                    onResetRequested: tab.resetChoice("style")
                 }
                 Row {
                     spacing: 14
@@ -110,12 +104,12 @@ SettingsSection {
                     overridden: tab.launcherChosen
                     resetLabel: "Defaults"
                     resettable: tab.launcherChosen
-                    onResetRequested: tab.resetLauncher()
+                    onResetRequested: tab.resetChoice("launcher")
                 }
                 SettingChoice {
                     width: parent.width
                     kaiki: tab.kaiki
-                    options: [{ id: "rofi", label: "Rofi: a list" }, { id: "eyes", label: "Eyes: every application watches you" }]
+                    options: [{ id: "rofi", label: "Rofi: a list" }, { id: "eyes", label: "Eyes: every application is an eye" }]
                     value: system.ready && system.status.values.launcher ? system.status.values.launcher : "rofi"
                     sourceKey: "launcher"
                     onPicked: function(id) { system.send({ launcher: id }, "Saving the launcher", "The launcher is " + (id === "eyes" ? "the eyes" : "rofi")); }

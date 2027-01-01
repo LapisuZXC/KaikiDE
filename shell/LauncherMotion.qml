@@ -17,28 +17,34 @@ Item {
     property var smallEyes: []
     property var shyEyes: []
     property var edgeEyes: []
+    // One for a page: these come and go with the pages.
+    property var dotEyes: []
 
     property real clock: 0
     property real awakeUntil: 0
-    property real lingerAt: -1
     // A new page or a search: the lids are quicker for a moment.
     property real turnedAt: -9
+    property int watcher: 3
 
     // All shut, so that they open together.
     function reset() {
-        appEyes.concat(smallEyes, shyEyes, edgeEyes).forEach(function(e) {
+        let seated = appEyes.concat(smallEyes, shyEyes);
+        seated.concat(edgeEyes).forEach(function(e) {
             e.open = 0;
             e.size = 1;
             e.dilate = 0;
             e.wait = 0;
             e.blink = 0;
         });
-        appEyes.forEach(function(e, i) { e.app = null; sit(e, seats.places.apps[i]); });
-        smallEyes.forEach(function(e, i) { sit(e, seats.places.small[i]); });
-        shyEyes.forEach(function(e, i) { sit(e, seats.places.shy[i]); });
+        appEyes.forEach(function(e) { e.app = null; });
+        seated.forEach(sit);
     }
 
-    function stop() { loop.running = false; }
+    function stop() {
+        loop.running = false;
+        linger.stop();
+    }
+    function hurry() { turnedAt = clock; }
 
     // The eye that was chosen blinks, and the crowd hears of the new one: the
     // near ones at once, the far ones later.
@@ -62,7 +68,8 @@ Item {
     function wake() {
         if (!scene.shown) return;
         if (scene.still) {
-            tick(0);
+            // Once for however many moves of the pointer there were.
+            Qt.callLater(jump);
             return;
         }
         // Long enough for the slowest eye to notice.
@@ -71,6 +78,8 @@ Item {
         smallEyes.concat(shyEyes).forEach(function(e) { e.nextLook = clock + 0.02 + 0.2 * e.quickness; });
         loop.running = true;
     }
+
+    function jump() { tick(0); }
 
     // Lids, sizes and looks follow from the state, in this one place.
     function settle(ripple) {
@@ -86,18 +95,22 @@ Item {
             e.lookToY = t.y;
             if (ripple && !chosen) e.wait = Math.hypot(p.x - at.x, p.y - at.y) * 0.00022;
         });
-        smallEyes.forEach(function(e, i) { e.goal = calm && i % 6 !== 4 ? (watches(i) ? 1.15 : 1) : 0; });
+        smallEyes.forEach(function(e, i) { e.goal = calm && wakeful(i) ? (watches(i) ? 1.15 : 1) : 0; });
         shyEyes.forEach(function(e) { e.goal = 0; });
-        lingerAt = calm && scene.lively ? clock + 1 : -1;
+        if (calm && scene.lively) linger.restart();
+        else linger.stop();
         wake();
     }
 
+    // One small eye in six sleeps.
+    function wakeful(i) { return i % 6 !== 4; }
+
     // The one that looks at you and not at what you choose. Only in a theme
     // that allows such things.
-    function watches(i) { return i === scene.watcher && scene.kaiki.themeOddities && scene.phase === "open"; }
+    function watches(i) { return i === watcher && scene.kaiki.themeOddities && scene.phase === "open"; }
 
     // An eye changes its application or its place only behind shut lids.
-    function swap(e, from) {
+    function swap(e) {
         let other = e.wanted !== null && e.wanted !== e.app;
         if (!other && e.outline === seats.outline) {
             e.openTo = e.goal;
@@ -106,19 +119,19 @@ Item {
         e.openTo = 0;
         if (!scene.still && (e.open > 0.04 || e.wait > 0)) return true;
         if (other) e.app = e.wanted;
-        sit(e, from);
+        sit(e);
         e.openTo = e.goal;
         if (e.goal > 0) e.wait = 0.02 + 0.13 * e.drowsiness;
         return true;
     }
 
-    function sit(e, from) {
-        let p = seats.places.on(from, seats.outline);
+    function sit(e) {
+        let p = seats.places.on(e.seat, seats.outline);
         e.outline = seats.outline;
         e.cx = p.x;
         e.cy = p.y;
         e.tilt = p.tilt;
-        e.base = from[2];
+        e.base = e.seat[2];
     }
 
     function advance(e, dt, rate) {
@@ -130,10 +143,9 @@ Item {
     function tick(dt) {
         let busy = false, lidRate = clock - turnedAt < 0.6 ? 26 : 13;
         clock += dt;
-        if (lingerAt > 0 && clock > lingerAt) peek();
         appEyes.forEach(function(e, i) {
             e.lidRate = lidRate;
-            busy = swap(e, seats.places.apps[i]) || busy;
+            busy = swap(e) || busy;
             if (i === seats.selected && scene.phase === "open" && scene.pointerLeads) {
                 let t = toward(e.cx, e.cy, scene.pointerX, scene.pointerY);
                 e.lookToX = t.x * 0.55;
@@ -141,18 +153,18 @@ Item {
             }
             busy = advance(e, dt, 14) || busy;
         });
-        busy = tickCrowd(smallEyes, seats.places.small, dt, lidRate) || busy;
-        busy = tickCrowd(shyEyes, seats.places.shy, dt, lidRate) || busy;
+        busy = tickCrowd(smallEyes, dt, lidRate) || busy;
+        busy = tickCrowd(shyEyes, dt, lidRate) || busy;
         busy = tickTurners(dt) || busy;
-        if (!busy && lingerAt < 0 && clock > awakeUntil) loop.running = false;
+        if (!busy && clock > awakeUntil) loop.running = false;
     }
 
     // Each looks up at its own moments, so the crowd never turns as one.
-    function tickCrowd(eyes, from, dt, lidRate) {
+    function tickCrowd(eyes, dt, lidRate) {
         let busy = false, at = scene.pointerLeads ? { x: scene.pointerX, y: scene.pointerY } : seats.place(seats.selected);
         eyes.forEach(function(e, i) {
             e.lidRate = lidRate;
-            busy = swap(e, from[i]) || busy;
+            busy = swap(e) || busy;
             if (scene.still || clock >= e.nextLook) {
                 let t = eyes === smallEyes && watches(i) ? { x: 0, y: 0.05 } : toward(e.cx, e.cy, at.x, at.y);
                 e.lookToX = t.x;
@@ -167,8 +179,8 @@ Item {
     // The eyes that turn the pages: one at each side, and a dot for a page.
     function tickTurners(dt) {
         let busy = false, open = scene.phase === "open";
-        edgeEyes.forEach(function(e, i) {
-            let on = scene.edge === (i === 1 ? 1 : -1), t = on ? toward(e.cx, e.cy, scene.pointerX, scene.pointerY) : { x: 0, y: 0 };
+        edgeEyes.forEach(function(e) {
+            let on = scene.edge === e.side, t = on ? toward(e.cx, e.cy, scene.pointerX, scene.pointerY) : { x: 0, y: 0 };
             e.openTo = !open || seats.pages < 2 ? 0 : on ? 1 : 0.7;
             e.sizeTo = on ? 1.2 : 1;
             e.dilateTo = on ? 1 : 0;
@@ -176,7 +188,7 @@ Item {
             e.lookToY = t.y * 0.6;
             busy = advance(e, dt, 20) || busy;
         });
-        scene.pageDots().forEach(function(e, i) {
+        dotEyes.forEach(function(e, i) {
             e.openTo = !open ? 0 : i === seats.page ? 1 : i === scene.dotHovered ? 0.6 : 0;
             e.sizeTo = i === scene.dotHovered ? 1.2 : 1;
             busy = advance(e, dt, 20) || busy;
@@ -188,17 +200,23 @@ Item {
     function peek() {
         let at = seats.place(seats.selected);
         function distance(e) { return Math.hypot(e.cx - at.x, e.cy - at.y); }
-        lingerAt = -1;
         shyEyes.slice().sort(function(a, b) { return distance(a) - distance(b); }).slice(0, 5).forEach(function(e, i) {
             e.goal = 0.8;
             e.wait = 0.18 * i;
             e.nextLook = 0;
         });
+        wake();
     }
 
     FrameAnimation {
         id: loop
         onTriggered: motion.tick(Math.min(0.05, frameTime))
+    }
+
+    Timer {
+        id: linger
+        interval: 1000
+        onTriggered: motion.peek()
     }
 
     // A little life while nothing happens. Each of them wakes the loop for a
@@ -208,10 +226,13 @@ Item {
         repeat: true
         running: motion.scene.lively
         onTriggered: {
-            let eyes = Math.random() < 0.25 ? motion.appEyes : motion.smallEyes, e = eyes[Math.floor(Math.random() * eyes.length)];
-            if (e.openTo > 0) e.blink = 0.1;
+            for (let n = Math.random() < 0.3 ? 2 : 1; n > 0; n--) {
+                let eyes = Math.random() < 0.25 ? motion.appEyes : motion.smallEyes, e = eyes[Math.floor(Math.random() * eyes.length)];
+                if (e.openTo > 0) e.blink = 0.1;
+            }
             interval = 1100 + Math.random() * 2600;
-            motion.wake();
+            // Nobody looks elsewhere for a blink: it runs until that is over.
+            loop.running = true;
         }
     }
     // The one that looks at you is now another.
@@ -220,7 +241,8 @@ Item {
         repeat: true
         running: motion.scene.lively && motion.scene.kaiki.themeOddities && motion.seats.query === ""
         onTriggered: {
-            motion.scene.watcher = (motion.scene.watcher + 1 + Math.floor(Math.random() * (motion.smallEyes.length - 1))) % motion.smallEyes.length;
+            do motion.watcher = (motion.watcher + 1 + Math.floor(Math.random() * (motion.smallEyes.length - 1))) % motion.smallEyes.length;
+            while (!motion.wakeful(motion.watcher));
             motion.smallEyes.forEach(function(e, i) { if (e.goal > 0) e.goal = motion.watches(i) ? 1.15 : 1; });
             motion.wake();
         }

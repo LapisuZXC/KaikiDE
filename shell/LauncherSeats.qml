@@ -26,20 +26,17 @@ QtObject {
     function app(i) { return at(i) < 0 ? null : apps[at(i)]; }
     function first() { return Math.max(0, taken.findIndex(function(a) { return a >= 0; })); }
 
-    // Fills the page. While searching, those already on it keep their places.
+    // Fills the page and returns everything there is to show. While searching, those already on it keep their places.
     function fill() {
         let list = searching ? finder.find(apps, query) : apps.map(function(_, i) { return i; });
         found = list.length;
         pages = Math.max(1, Math.ceil(found / perPage));
         page = Math.min(page, pages - 1);
         let show = list.slice(page * perPage, (page + 1) * perPage);
-        if (!searching) {
-            taken = places.apps.map(function(_, i) { return i < show.length ? show[i] : -1; });
-            return;
-        }
-        let next = places.apps.map(function(_, i) { return show.indexOf(at(i)) >= 0 ? at(i) : -1; });
+        let next = places.apps.map(function(_, i) { return searching && show.indexOf(at(i)) >= 0 ? at(i) : -1; });
         let rest = show.filter(function(a) { return next.indexOf(a) < 0; });
         taken = next.map(function(a) { return a < 0 && rest.length > 0 ? rest.shift() : a; });
+        return list;
     }
 
     function start() {
@@ -66,8 +63,7 @@ QtObject {
         let was = at(selected);
         query = text;
         page = searching ? 0 : Math.floor(Math.max(0, was) / perPage);
-        fill();
-        let best = searching ? finder.find(apps, query)[0] : was;
+        let list = fill(), best = searching ? list[0] : was;
         let i = best === undefined ? -1 : taken.indexOf(best);
         selected = i >= 0 ? i : first();
     }

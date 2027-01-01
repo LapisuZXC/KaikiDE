@@ -23,7 +23,7 @@ var errNoShell = errors.New("the shell is not running (kaiki-shell.service)")
 // newLauncherService reads the applications of this session; hypr may be nil.
 func newLauncherService(hypr *hypripc.Client) *launcher.Service {
 	deps := launcher.Deps{
-		DataDirs:   applicationDataDirs(os.Getenv),
+		DataDirs:   dataDirs(),
 		ConfigFile: filepath.Join(kaikiDirs().Config, launcher.FileName),
 		Locale:     messageLocale(os.Getenv),
 		Desktops:   strings.Split(os.Getenv("XDG_CURRENT_DESKTOP"), ":"),
@@ -33,26 +33,6 @@ func newLauncherService(hypr *hypripc.Client) *launcher.Service {
 		deps.Hypr = hypr
 	}
 	return launcher.New(deps)
-}
-
-// applicationDataDirs are the directories applications/ is looked for in, the
-// user's own first (XDG Base Directory Specification).
-func applicationDataDirs(getenv func(string) string) []string {
-	home := getenv("XDG_DATA_HOME")
-	if home == "" {
-		home = filepath.Join(getenv("HOME"), ".local", "share")
-	}
-	system := getenv("XDG_DATA_DIRS")
-	if system == "" {
-		system = "/usr/local/share:/usr/share"
-	}
-	dirs := []string{home}
-	for _, d := range filepath.SplitList(system) {
-		if filepath.IsAbs(d) {
-			dirs = append(dirs, d)
-		}
-	}
-	return dirs
 }
 
 func messageLocale(getenv func(string) string) string {

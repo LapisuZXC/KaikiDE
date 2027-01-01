@@ -44,17 +44,16 @@ Scope {
     function refresh() {
         kaiki.call("v1/launcher.list", null, function(res, err) {
             if (!res) {
-                if (open && scene()) scene().problem = (err && err.message) || "kaikid does not answer";
+                if (open && scene) scene.problem = (err && err.message) || "kaikid does not answer";
                 return;
             }
             if (JSON.stringify(res.lines) !== JSON.stringify(lines)) lines = res.lines;
             if (JSON.stringify(res.apps) !== JSON.stringify(apps)) apps = res.apps;
-            if (open && scene() && res.problem) scene().problem = res.problem;
+            if (open && scene && res.problem) scene.problem = res.problem;
         });
     }
 
-    readonly property var window: loader.item
-    function scene() { return window ? window.scene : null; }
+    readonly property var scene: loader.item ? loader.item.scene : null
 
     // gaze opens a window as an eye: the chosen one goes there and becomes it.
     readonly property bool handsOver: kaiki.animConfig.window_style === "gaze" && kaiki.animEffective === "hyprimate" && kaiki.motion !== "minimal"
@@ -67,7 +66,7 @@ Scope {
             if (turn !== launches || !open) return;
             if (err) {
                 patience.stop();
-                scene().failed(app.name + " did not start: " + err.message);
+                scene.failed(app.name + " did not start: " + err.message);
             } else if (!handsOver) {
                 settle(null);
             }
@@ -77,7 +76,7 @@ Scope {
     function settle(goal) {
         patience.stop();
         launches++;
-        if (open && scene()) scene().handOver(goal);
+        if (open && scene) scene.handOver(goal);
     }
 
     // Where the window came up, if that is in sight on this screen.
@@ -96,7 +95,7 @@ Scope {
     // stand in the way until it does.
     Timer {
         id: patience
-        interval: 1200
+        interval: 1500
         onTriggered: launcher.settle(null)
     }
 
@@ -169,8 +168,7 @@ Scope {
                 apps: launcher.apps
                 onShownChanged: if (shown) start()
                 onLaunched: function(app) { launcher.launch(app); }
-                onDismissed: launcher.hide()
-                onGone: launcher.hide()
+                onClosed: launcher.hide()
                 Component.onCompleted: if (shown) start()
             }
         }

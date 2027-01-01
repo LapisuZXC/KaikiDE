@@ -89,7 +89,7 @@ void main() {
     vec4 o = vec4(0.);
     if (d < 0. && open > .04) {
         float depth = yu - q.y;                                                     // below the upper lid, negative
-        float tone = max(1.15 * (1. + depth / max(.30 * (D - U), 1.)), .9 * (abs(t) - .62) / .38) * mix(.0, 1., big);
+        float tone = max(1.15 * (1. + depth / max(.30 * (D - U), 1.)), .9 * (abs(t) - .62) / .38) * big;
         o = vec4(screen4(cell) < tone ? INK : paper, 1.);
 
         float rim = mix(W * .2, min(min(op * W * .45, W * .19) * (1. + .27 * dil), 24.), big);
@@ -109,7 +109,9 @@ void main() {
         // A still shadow instead of the boiling cloud: it only keeps the drawing off a bright window.
         float s = clamp(1. - d / mix(6., 11., big), 0., 1.);
         o = vec4(INK, 1.) * floor(s * s * 6. + .5) / 6. * .8 * mix(.5, 1., open);
-        if (big > .5 && lashes(q, a, up ? U : D, (up ? .085 * W * raised : .07 * W * shut), up ? -1. : 1.) > .5) o = vec4(paper, 1.);
+        // Most of the quad is far from any lash, and the strokes are the dear part.
+        float len = up ? .085 * W * raised : .07 * W * shut;
+        if (big > .5 && d < len * 1.4 + 4. && lashes(q, a, up ? U : D, len, up ? -1. : 1.) > .5) o = vec4(paper, 1.);
     }
     // The lid itself: one cell, two where the upper one is heavy.
     if (abs(q.x) <= a && d > -.5 && d < .55 + (up ? .9 * big * pr * raised : 0.)) o = vec4(paper, 1.);

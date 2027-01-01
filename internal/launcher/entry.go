@@ -51,7 +51,7 @@ func (e entry) shownIn(desktops []string) bool {
 }
 
 // readKeys reads the group [Desktop Entry]; the groups after it are actions.
-func readKeys(r io.Reader) (map[string]string, error) {
+func readKeys(r io.Reader, locales []string) (map[string]string, error) {
 	keys := map[string]string{}
 	inside := false
 	sc := bufio.NewScanner(r)
@@ -66,12 +66,19 @@ func readKeys(r io.Reader) (map[string]string, error) {
 			}
 			inside = line == "[Desktop Entry]"
 		case inside:
-			if key, value, ok := strings.Cut(line, "="); ok {
+			if key, value, ok := strings.Cut(line, "="); ok && wantedKey(key, locales) {
 				keys[strings.TrimSpace(key)] = strings.TrimSpace(value)
 			}
 		}
 	}
 	return keys, sc.Err()
+}
+
+// wantedKey passes over the translations nobody here reads: most of a file is
+// those, and every entry is read each time the launcher opens.
+func wantedKey(key string, locales []string) bool {
+	_, locale, ok := strings.Cut(strings.TrimSpace(key), "[")
+	return !ok || slices.Contains(locales, strings.TrimSuffix(locale, "]"))
 }
 
 // translated reads a key in the first of the locales that has it, or as it stands.
@@ -92,7 +99,7 @@ func inMenus(keys map[string]string) bool {
 // parseEntry reads a desktop entry. locales are the suffixes of translated
 // keys, the best first.
 func parseEntry(id string, r io.Reader, locales []string) (entry, error) {
-	keys, err := readKeys(r)
+	keys, err := readKeys(r, locales)
 	if err != nil {
 		return entry{}, err
 	}
@@ -124,6 +131,9 @@ func parseEntry(id string, r io.Reader, locales []string) (entry, error) {
 
 // unescape undoes the escapes of a string value.
 func unescape(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s // nearly every value, and a replacer is dear to make
+	}
 	return strings.NewReplacer(`\s`, " ", `\n`, "\n", `\t`, "\t", `\r`, "\r", `\\`, `\`).Replace(s)
 }
 

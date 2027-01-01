@@ -90,6 +90,8 @@ func TestGoldenSettingsPatchRequests(t *testing.T) {
 		{"request_calendar_delete.golden.json", 14, protocol.MethodCalendarDelete, `{"day":"2026-12-11","line_idx":7,"line":"- [ ] 14:00-15:30 Review"}`},
 		// kaikid opens a file link: it decides whether the file may be opened.
 		{"request_notify_open.golden.json", 15, protocol.MethodNotifyOpen, `{"link":"file:///tmp/shot.png"}`},
+		// An application is started by its id; the request has no command.
+		{"request_launcher_launch.golden.json", 16, protocol.MethodLauncherLaunch, `{"id":"firefox"}`},
 	} {
 		req, err := protocol.NewRequest(tc.id, tc.method, json.RawMessage(tc.params))
 		if err != nil {

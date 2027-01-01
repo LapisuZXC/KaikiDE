@@ -14,9 +14,8 @@ Item {
     property bool shown: false
 
     signal launched(var app)
-    signal dismissed()
-    // The chosen eye has shut: the window can go.
-    signal gone()
+    // Dismissed, or the chosen eye has shut: the window can go.
+    signal closed()
 
     readonly property real k: Math.max(0.01, Math.min(width / 1920, height / 1080))
     // What a wider or taller screen has left at two sides, in layout pixels.
@@ -34,7 +33,6 @@ Item {
     property int edge: 0
     property int dotHovered: -1
     property int hovered: -1
-    property int watcher: 3
 
     // 1: the veil is gone, and the eyes with it.
     property real lift: 0
@@ -54,20 +52,16 @@ Item {
 
     LauncherSeats { id: seating }
 
-    function pageDots() { return all(dots); }
-
     function all(repeater) {
         let out = [];
         for (let i = 0; i < repeater.count; i++) out.push(repeater.itemAt(i));
-        // While a repeater fills, the later ones are not there yet.
-        return out.filter(Boolean);
+        return out;
     }
 
     function start() {
         glide.stop();
-        phase = "launch"; // clearing the field is not a search
-        search.clear();
         phase = "open";
+        search.reset();
         lift = 0;
         chosenOpacity = 1;
         problem = "";
@@ -79,7 +73,8 @@ Item {
         greeting = seating.finder.pickLine(lines, greeting);
         seating.start();
         motion.reset();
-        motion.settle(false);
+        // They open from the chosen one outwards.
+        motion.settle(true);
         search.focusInput();
     }
 
@@ -88,6 +83,10 @@ Item {
         seating.relist(apps);
         if (shown && phase === "open") motion.settle(false);
     }
+
+    // The first time, the lines come after the launcher has opened.
+    onLinesChanged: if (greeting === "") greeting = seating.finder.pickLine(lines, "")
+    onShownChanged: if (!shown) motion.stop()
 
     // The pointer moved.
     function stir() { motion.wake(); }
@@ -106,7 +105,7 @@ Item {
         seating.open(page, fromEdge ? direction : 0);
         hovered = pointerLeads ? seating.under(pointerX, pointerY) : -1;
         if (hovered >= 0) seating.selected = hovered;
-        motion.turnedAt = motion.clock;
+        motion.hurry();
         motion.settle(false);
         motion.sweep(direction);
     }
@@ -120,7 +119,7 @@ Item {
         pointerLeads = false;
         problem = "";
         seating.search(text);
-        motion.turnedAt = motion.clock;
+        motion.hurry();
         motion.settle(true);
     }
 
@@ -163,7 +162,7 @@ Item {
     // the pixels of this one), or where it is when there is none.
     function handOver(goal) {
         motion.stop();
-        if (still) gone();
+        if (still) closed();
         else glide.go(motion.appEyes[seating.selected], goal);
     }
 
@@ -175,7 +174,7 @@ Item {
         }
         pointerLeads = false;
         event.accepted = true;
-        if (k === Qt.Key_Escape) { if (search.text !== "") search.clear(); else dismissed(); }
+        if (k === Qt.Key_Escape) { if (search.text !== "") search.clear(); else closed(); }
         else if (k === Qt.Key_Return || k === Qt.Key_Enter) launch();
         else if (k === Qt.Key_PageDown || (ctrl && k === Qt.Key_Right)) turn(1, false);
         else if (k === Qt.Key_PageUp || (ctrl && k === Qt.Key_Left)) turn(-1, false);
@@ -211,20 +210,24 @@ Item {
             id: shyEyes
             model: seating.places.shy
             LauncherEye {
+                required property var modelData
                 required property int index
                 k: root.k
+                seat: modelData
                 seed: 200 + index
                 openTo: 0
                 visible: open > 0.02
-                opacity: 1 - root.lift
+                opacity: Math.min(1, open * 3) * (1 - root.lift)
             }
         }
         Repeater {
             id: smallEyes
             model: seating.places.small
             LauncherEye {
+                required property var modelData
                 required property int index
                 k: root.k
+                seat: modelData
                 seed: 50 + index
                 opacity: 1 - root.lift
             }
@@ -237,6 +240,7 @@ Item {
                 required property int index
                 scene: root
                 chosen: index === seating.selected
+                seat: modelData
                 op: modelData[4]
                 seed: index + 1
             }
@@ -245,7 +249,10 @@ Item {
         Repeater {
             id: dots
             model: seating.pages > 1 ? seating.pages : 0
-            onItemAdded: motion.wake()
+            onCountChanged: {
+                motion.dotEyes = root.all(dots);
+                motion.wake();
+            }
             LauncherEye {
                 required property int index
                 k: root.k
@@ -259,18 +266,24 @@ Item {
         }
         Repeater {
             id: edgeEyes
-            model: 2
+            // The arrows are `left` and `right` of internal/launcher/marks.txt.
+            model: [
+                { side: -1, arrow: [0, 24, 56, 112, 224, 448, 224, 112, 56, 24, 0] },
+                { side: 1, arrow: [0, 192, 224, 112, 56, 28, 56, 112, 224, 192, 0] }
+            ]
             LauncherEye {
-                required property int index
+                required property var modelData
+                readonly property int side: modelData.side
                 k: root.k
                 base: 210
                 op: 0.44
-                seed: 400 + index
-                mark: index === 1 ? [0, 192, 224, 112, 56, 28, 56, 112, 224, 192, 0] : [0, 24, 56, 112, 224, 448, 224, 112, 56, 24, 0]
-                tilt: index === 1 ? -90 : 90
+                seed: 400 + side
+                mark: modelData.arrow
+                tilt: -90 * side
+                opacity: root.edge === side ? 1 : 0.75
                 openTo: 0
                 visible: root.phase === "open" && seating.pages > 1
-                cx: index === 1 ? 1868 + root.spareX : 52 - root.spareX
+                cx: 960 + side * (908 + root.spareX)
                 cy: 520
             }
         }
@@ -293,14 +306,14 @@ Item {
         greeting: root.problem || root.greeting
         found: seating.found
         quietColor: root.quietColor
-        onTextChanged: root.searched(text)
+        onEdited: root.searched(text)
         onKeyPressed: function(event) { root.key(event); }
     }
 
     LauncherGlide {
         id: glide
         scene: root
-        onFinished: root.gone()
+        onFinished: root.closed()
     }
 
     Component.onCompleted: {

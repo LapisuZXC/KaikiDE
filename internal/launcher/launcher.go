@@ -4,6 +4,7 @@
 package launcher
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -112,40 +113,46 @@ func (s *Service) List() (List, error) {
 	if len(out.Lines) == 0 {
 		out.Lines = defaultLines()
 	}
-	entries := slices.DeleteFunc(s.entries(), func(e entry) bool { return slices.Contains(cfg.Hidden, e.id) })
-	known.order(entries, cfg.First)
-	for _, e := range entries {
-		name, _ := known.drawing(e)
-		mark := known.marks[name]
+	for _, e := range known.inOrder(s.entries(), cfg) {
+		mark := known.marks[e.mark]
 		if own, ok := cfg.Marks[e.id]; ok {
 			if mark = own.mark; own.name != "" {
 				mark = known.marks[own.name]
 			}
 		}
-		out.Apps = append(out.Apps, App{ID: e.id, Name: e.name, Words: searchWords(e), Mark: mark})
+		out.Apps = append(out.Apps, App{ID: e.id, Name: e.name, Words: searchWords(e.entry), Mark: mark})
 	}
 	return out, nil
 }
 
-// order puts the ids in first at the front and the rest by kind, then by name.
-// How often something is used plays no part: an eye is found by its place.
-func (c catalog) order(entries []entry, first []string) {
-	place := func(e entry) int {
-		if i := slices.Index(first, e.id); i >= 0 {
-			return i
+// placed is an entry with its drawing and its place before names decide.
+type placed struct {
+	entry
+	mark string
+	rank int
+}
+
+// inOrder leaves out the hidden ones and puts the ids in First at the front, the
+// rest by kind, then by name. How often something is used plays no part: an eye is
+// found by its place.
+func (c catalog) inOrder(entries []entry, cfg Config) []placed {
+	var out []placed
+	for _, e := range entries {
+		if slices.Contains(cfg.Hidden, e.id) {
+			continue
 		}
-		_, rank := c.drawing(e)
-		return len(first) + rank
+		mark, rank := c.drawing(e)
+		if i := slices.Index(cfg.First, e.id); i >= 0 {
+			rank = i
+		} else {
+			rank += len(cfg.First)
+		}
+		out = append(out, placed{entry: e, mark: mark, rank: rank})
 	}
-	slices.SortStableFunc(entries, func(a, b entry) int {
-		if d := place(a) - place(b); d != 0 {
-			return d
-		}
-		if d := strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)); d != 0 {
-			return d
-		}
-		return strings.Compare(a.id, b.id)
+	slices.SortFunc(out, func(a, b placed) int {
+		return cmp.Or(a.rank-b.rank, strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)), strings.Compare(a.id, b.id))
 	})
+	return out
 }
 
 func searchWords(e entry) string {

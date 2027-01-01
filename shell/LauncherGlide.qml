@@ -10,10 +10,11 @@ ParallelAnimation {
     property real toX: 0
     property real toY: 0
     property real toBase: 0
-    readonly property int ms: 150
+    // Never longer than this, whatever the motion speed: `gaze` opens next.
+    readonly property int ms: Math.min(150, scene.kaiki.ms(150))
     // Nothing is left to see some frames before the end: the window goes with
     // the last frame it has shown.
-    readonly property int fadeMs: 110
+    readonly property int fadeMs: ms * 0.73
 
     // goal is {x, y, width} in the pixels of the launcher's window; without
     // one the eye shuts where it is.

@@ -10,6 +10,8 @@ Item {
     property real k: 1
     property real cx: 0
     property real cy: 0
+    // Its place in LauncherPlaces.qml; an eye never changes it for another.
+    property var seat: []
     // The width between the corners, at rest.
     property real base: 100
     property real tilt: 0
@@ -60,10 +62,12 @@ Item {
     x: Math.round(cx * k - width / 2)
     y: Math.round(cy * k - height / 2)
 
-    // Exponential approach: no overshoot, the same feel at any frame rate.
+    // Exponential approach: no overshoot, the same feel at any frame rate. It
+    // ends when what is left is less than a drawn cell shows.
     function near(v, to, rate, dt) {
+        if (v === to) return v;
         let n = to + (v - to) * Math.exp(-rate * dt);
-        return Math.abs(n - to) < 0.002 ? to : n;
+        return Math.abs(n - to) < 0.006 ? to : n;
     }
 
     // Puts it where it is going at once.
@@ -88,7 +92,8 @@ Item {
         lookX = near(lookX, lookToX, rate, dt);
         lookY = near(lookY, lookToY, rate, dt);
         open = near(open, lids, blink > 0 ? 34 : lidRate, dt);
-        size = near(size, sizeTo, 11, dt);
+        // The name under the eye moves with its size, by less than a cell.
+        size = Math.abs(size - sizeTo) < 0.002 ? sizeTo : sizeTo + (size - sizeTo) * Math.exp(-11 * dt);
         dilate = near(dilate, dilateTo, 9, dt);
         return blink > 0 || lookX !== lookToX || lookY !== lookToY || open !== lids || size !== sizeTo || dilate !== dilateTo;
     }

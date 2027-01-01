@@ -26,8 +26,9 @@ func TestOdditiesAreAThemesChoice(t *testing.T) {
 // A copy installed before the theme had either field is not the user's work.
 func TestImportAddsOddities(t *testing.T) {
 	for name, installed := range map[string]string{
-		"without both":     `{` + duskColors + `}`,
-		"with its reading": `{` + duskColors + `,` + duskReading + `}`,
+		"without both":      `{` + duskColors + `}`,
+		"with its reading":  `{` + duskColors + `,` + duskReading + `}`,
+		"with its oddities": `{"oddities":true,` + duskColors + `}`,
 	} {
 		env := newThemeBundle(t, `{"id":"dusk","oddities":true,`+duskColors+`,`+duskReading+`}`, nil)
 		if err := os.MkdirAll(filepath.Dir(env.themeFile("dusk")), 0o750); err != nil {

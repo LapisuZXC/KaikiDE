@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/LapisuZXC/KaikiDE/internal/platform/atomicfile"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/jsonkeep"
@@ -39,14 +40,20 @@ func soundLocalPath() string { return filepath.Join(kaikiDirs().Config, "local.j
 
 // soundResolver looks sounds up under $XDG_DATA_HOME, then $XDG_DATA_DIRS.
 func soundResolver() sound.Resolver {
-	// Data is $XDG_DATA_HOME/kaiki; sound themes live beside it.
-	dirs := []string{filepath.Dir(kaikiDirs().Data)}
-	dataDirs := os.Getenv("XDG_DATA_DIRS")
-	if dataDirs == "" {
-		dataDirs = "/usr/local/share:/usr/share"
-	}
 	home, _ := os.UserHomeDir()
-	return sound.Resolver{Finder: sound.Finder{DataDirs: append(dirs, filepath.SplitList(dataDirs)...)}, Home: home}
+	return sound.Resolver{Finder: sound.Finder{DataDirs: dataDirs()}, Home: home}
+}
+
+// dataDirs are $XDG_DATA_HOME and $XDG_DATA_DIRS. A relative one does not count
+// (XDG Base Directory Specification).
+func dataDirs() []string {
+	system := os.Getenv("XDG_DATA_DIRS")
+	if system == "" {
+		system = "/usr/local/share:/usr/share"
+	}
+	// Data is $XDG_DATA_HOME/kaiki.
+	dirs := append([]string{filepath.Dir(kaikiDirs().Data)}, filepath.SplitList(system)...)
+	return slices.DeleteFunc(dirs, func(d string) bool { return !filepath.IsAbs(d) })
 }
 
 // readIfExists returns nil for a missing file.
