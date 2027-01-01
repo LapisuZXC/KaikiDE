@@ -182,11 +182,8 @@ func notCleared(guard *writeguard.Guard, f receipt.File) undoStep {
 
 // planFenceUndo takes KaikiDE's block out of an rc file and leaves every other
 // line, unlike a snapshot, which would also undo the user's later edits.
-func planFenceUndo(f fence, earlier []fileVersion) (undoStep, error) {
-	content, _, err := f.read()
-	if err != nil {
-		return undoStep{}, err
-	}
+func planFenceUndo(f fence, now fileVersion, earlier []fileVersion) (undoStep, error) {
+	content := string(now.data)
 	rest, err := f.strip(content)
 	if err != nil || rest == content {
 		return undoStep{}, err
@@ -198,12 +195,9 @@ func planFenceUndo(f fence, earlier []fileVersion) (undoStep, error) {
 	if existed && strings.TrimRight(rest, "\n") == strings.TrimRight(original, "\n") {
 		rest = original
 	}
-	step := undoStep{path: f.path, now: fileVersion{exists: true, data: []byte(content)}, write: true}
+	step := undoStep{path: f.path, now: now, write: true}
 	if existed || strings.TrimSpace(rest) != "" {
-		step.to = fileVersion{exists: true, data: []byte(rest)}
-		if info, err := os.Stat(f.path); err == nil {
-			step.to.mode = info.Mode().Perm()
-		}
+		step.to = fileVersion{exists: true, data: []byte(rest), mode: now.mode}
 	}
 	return step, nil
 }

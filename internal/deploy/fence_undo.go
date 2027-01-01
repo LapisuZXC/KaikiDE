@@ -1,15 +1,18 @@
 package deploy
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// rcFile is a file with a block of KaikiDE's, and its versions from before each
-// run, the newest run first.
+// rcFile is a file with KaikiDE's blocks, and its versions from before each run,
+// the newest run first.
 type rcFile struct {
-	fence
+	path string
+	// fences are more than one when ~/.bash_profile is a link to ~/.bashrc.
+	fences []fence
 	// names are the paths the runs know the file by: ~/.zshrc is often a link to
 	// the one in $ZDOTDIR.
 	names   []string
@@ -35,9 +38,9 @@ func (s *Service) rcFiles(h runHistory) []rcFile {
 		f.path = realPath(f.path)
 		i := slices.IndexFunc(files, func(known rcFile) bool { return known.path == f.path })
 		if i < 0 {
-			i, files = len(files), append(files, rcFile{fence: f})
+			i, files = len(files), append(files, rcFile{path: f.path, names: []string{f.path}})
 		}
-		files[i].names = append(files[i].names, f.path)
+		files[i].fences = append(files[i].fences, f)
 	}
 	for path := range h.earlier {
 		at := realPath(path)
@@ -60,9 +63,30 @@ func (f *rcFile) addName(path string, versions []fileVersion) {
 	f.earlier = append(f.earlier, versions...)
 }
 
-func (f fence) hasBlock(v fileVersion) bool {
-	blocks, err := f.find(string(v.data))
-	return err != nil || len(blocks) > 0
+func (f rcFile) hasBlock(v fileVersion) bool {
+	return slices.ContainsFunc(f.fences, func(fc fence) bool {
+		blocks, err := fc.find(string(v.data))
+		return err != nil || len(blocks) > 0
+	})
+}
+
+// planBlocksUndo takes every block of KaikiDE's out in one step.
+func (f rcFile) planBlocksUndo() (undoStep, error) {
+	now, err := readVersion(f.path)
+	if err != nil {
+		return undoStep{}, err
+	}
+	whole := undoStep{path: f.path, now: now, to: now}
+	for _, fc := range f.fences {
+		step, err := planFenceUndo(fc, whole.to, f.earlier)
+		if err != nil {
+			return undoStep{}, err
+		}
+		if step.write {
+			whole.to, whole.write = step.to, true
+		}
+	}
+	return whole, nil
 }
 
 // realPath is where the links of path lead, or path itself when that cannot be told.
@@ -73,10 +97,10 @@ func realPath(path string) string {
 	return path
 }
 
-// planRcUndo takes the block out and, where a pack wrote the file below it, goes
+// planRcUndo takes the blocks out and, where a pack wrote the file below it, goes
 // on to what the pack had replaced. claimed says no other step may touch the file.
 func (s *Service) planRcUndo(h runHistory, f rcFile) (step undoStep, claimed bool, err error) {
-	step, err = planFenceUndo(f.fence, f.earlier)
+	step, err = f.planBlocksUndo()
 	if err != nil {
 		return undoStep{}, false, err
 	}
@@ -111,8 +135,10 @@ func (s *Service) undoPackBelow(h runHistory, f rcFile, step undoStep) undoStep 
 // withoutBlock is v before KaikiDE's block went in. strip cannot tell whether the
 // newline before the block was the file's own; a recorded version can.
 func (f rcFile) withoutBlock(v fileVersion) fileVersion {
-	if rest, err := f.strip(string(v.data)); err == nil {
-		v.data = []byte(rest)
+	for _, fc := range f.fences {
+		if rest, err := fc.strip(string(v.data)); err == nil {
+			v.data = []byte(rest)
+		}
 	}
 	for _, known := range f.earlier {
 		if v.exists && known.exists && !f.hasBlock(known) && sameLines(string(known.data), string(v.data)) {
@@ -142,30 +168,47 @@ func (s *Service) rcFenceOf(entry BackupEntry) (fence, bool) {
 
 // undoEditedRc undoes one run in an rc file the user has changed since: only the
 // block goes back to what it was. done is false for a file without such changes,
-// which goes back byte for byte.
+// which goes back byte for byte. One that was not there before and is reached by a
+// link goes here too: the file behind the link is KaikiDE's, the link is not.
 func (r *fileRestorer) undoEditedRc(entry BackupEntry, before fileVersion) (done bool, err error) {
 	f, isRc := r.s.rcFenceOf(entry)
 	if !isRc {
 		return false, nil
 	}
 	now, err := readVersion(entry.TargetPath)
-	if err != nil || !now.exists || now.same(before) || sha256Hex(now.data) == entry.WrittenSHA256 {
+	if err != nil {
 		return false, err
 	}
+	linked := !before.exists && isLink(entry.TargetPath)
+	if !now.exists || now.same(before) {
+		return linked, nil // a link to nothing is as it was
+	}
+	if sha256Hex(now.data) == entry.WrittenSHA256 && !linked {
+		return false, nil
+	}
+	return true, r.putBlockBack(f, entry, now, before)
+}
+
+func (r *fileRestorer) putBlockBack(f fence, entry BackupEntry, now, before fileVersion) error {
 	step, err := planBlockBack(f, now, before)
 	if err != nil {
 		r.skip(entry, "its KaikiDE block is damaged, and it has changes of yours")
-		return true, nil //nolint:nilerr // the reason is reported; the file stays whole
+		return nil //nolint:nilerr // the reason is reported; the file stays whole
 	}
 	if !step.write {
 		r.skip(entry, "changed since, and KaikiDE's block is no longer in it")
-		return true, nil
+		return nil
 	}
 	if err := step.run(r.guard, r.rep.DryRun, r.rep); err != nil {
-		return true, err
+		return err
 	}
 	r.back[entry.TargetPath] = step.to
-	return true, nil
+	return nil
+}
+
+func isLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
 // planBlockBack puts the block of before in place of the one in now, or takes it
@@ -177,7 +220,7 @@ func planBlockBack(f fence, now, before fileVersion) (undoStep, error) {
 	}
 	if len(blocks) == 0 {
 		f.path = realPath(f.path)
-		return planFenceUndo(f, []fileVersion{before})
+		return planFenceUndo(f, now, []fileVersion{before})
 	}
 	here, err := f.find(string(now.data))
 	if err != nil || len(here) == 0 {
