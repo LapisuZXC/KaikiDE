@@ -221,21 +221,17 @@ func opensRofi(text string) bool {
 
 var rofiCommand = regexp.MustCompile(`\brofi\b.* -show drun`)
 
-// blurLauncher renews an animations.lua from before the launcher: its rule to
-// blur what is behind the eyes is there.
-func (d *daemonRuntime) blurLauncher(ctx context.Context) {
+// renewLauncherRules renews an animations.lua from before the launcher had windows: without
+// their rules Hyprland would tile them. One that is not there yet comes with the theme.
+func (d *daemonRuntime) renewLauncherRules(ctx context.Context) {
 	d.animMu.Lock()
 	defer d.animMu.Unlock()
-	cfg, err := d.animSvc.LoadConfig()
-	if err != nil || !cfg.BlurEnabled {
-		return
-	}
 	raw, err := os.ReadFile(d.animSvc.OutputLuaPath())
-	if err != nil || bytes.Contains(raw, []byte(`"kaiki-launcher"`)) {
+	if err != nil || bytes.Contains(raw, []byte(`"kaiki-launcher-veil"`)) {
 		return
 	}
 	if _, err := d.animSvc.Apply(ctx, anim.ApplyOptions{}); err != nil {
-		slog.Warn("blur behind the launcher", "err", err)
+		slog.Warn("window rules of the launcher", "err", err)
 	}
 }
 

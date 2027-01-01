@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/app"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
@@ -275,20 +276,29 @@ func TestDesktopNamesTheFilesThatStillOpenRofi(t *testing.T) {
 	}
 }
 
-// An animations.lua from before the eyes has no rule to blur what is behind them.
-func TestChoosingTheEyesRenewsTheBlurRules(t *testing.T) {
-	settingsDaemon(t)
-	mustRunCLIOK(t, "anim", "set", "--blur=true")
+// An animations.lua from before the launcher's windows has no rules for them, and Hyprland
+// would tile them. kaikid renews it as it starts, without waiting for a theme switch.
+func TestKaikidRenewsTheWindowRulesOfTheLauncher(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
 	lua := filepath.Join(os.Getenv("XDG_CACHE_HOME"), "kaiki", "animations.lua")
-	raw, err := os.ReadFile(lua) //nolint:gosec // G304: the path is the test's own temp file.
-	if err != nil || !strings.Contains(string(raw), `"kaiki-launcher"`) {
-		t.Fatalf("animations.lua (%v) has no rule for the launcher", err)
+	if err := os.MkdirAll(filepath.Dir(lua), 0o750); err != nil { //nolint:gosec // G703: the path is the test's own temp directory.
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(lua, []byte("-- old\n"), 0o600); err != nil { //nolint:gosec // G703: the path is the test's own temp file.
 		t.Fatal(err)
 	}
-	mustRunCLIOK(t, "theme", "ui", "set", "--launcher=eyes")
-	if raw, err = os.ReadFile(lua); err != nil || !strings.Contains(string(raw), `"kaiki-launcher"`) { //nolint:gosec // G304: the path is the test's own temp file.
-		t.Errorf("animations.lua (%v) was not renewed: %.80s", err, raw)
+	cancel, done := startTestDaemon(t, sockPath)
+	defer func() { cancel(); <-done }()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(lua) //nolint:gosec // G304: the path is the test's own temp file.
+		if err == nil && strings.Contains(string(raw), `"kaiki-launcher-veil"`) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("animations.lua (%v) was not renewed: %.80s", err, raw)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

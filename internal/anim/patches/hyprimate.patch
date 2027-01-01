@@ -1,0 +1,117 @@
+diff --git a/src/compositors/hyprland/window/HyprWindowPort.cpp b/src/compositors/hyprland/window/HyprWindowPort.cpp
+index cda8169..fbe5375 100644
+--- a/src/compositors/hyprland/window/HyprWindowPort.cpp
++++ b/src/compositors/hyprland/window/HyprWindowPort.cpp
+@@ -414,6 +414,16 @@ std::optional<Observation> CHyprWindowPort::observe(const WindowRef &ref) const
+     result.goal_body = box_of(WINDOW->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL));
+     result.screen = box_of(MONITOR->logicalBox());
+     result.work_area = box_of(MONITOR->logicalBoxMinusReserved());
++    // Hyprland pads every window by 2 px, even one without a border. Around a window that fills
++    // its output that padding lies outside the snapshot, and styles that need the whole source
++    // would decline the close. Nothing is drawn there, so drop it.
++    constexpr double PADDING = 2;
++    if (detail::same_box(result.body, result.screen) &&
++        result.capture.x >= result.screen.x - PADDING &&
++        result.capture.y >= result.screen.y - PADDING &&
++        result.capture.w <= result.screen.w + 2 * PADDING &&
++        result.capture.h <= result.screen.h + 2 * PADDING)
++        result.capture = result.screen;
+     result.workspace_offset = vec_of(PRESENTATION.workspaceOffset);
+     result.floating_offset = vec_of(PRESENTATION.floatingOffset);
+     result.scale = MONITOR->m_scale;
+@@ -425,6 +435,8 @@ std::optional<Observation> CHyprWindowPort::observe(const WindowRef &ref) const
+     result.fullscreen = Fullscreen::controller()->isFullscreen(WINDOW);
+     result.hidden = WINDOW->isHidden();
+     result.floating = WINDOW->isFloating();
++    result.native_style =
++        WINDOW->m_ruleApplicator && WINDOW->m_ruleApplicator->animationStyle().hasValue();
+     result.animating_in = WINDOW->presentation().animatingIn();
+     result.layout_animated = WINDOW->positionAnimation()->isBeingAnimated() ||
+                              WINDOW->sizeAnimation()->isBeingAnimated();
+diff --git a/src/window/WindowAnimationPort.hpp b/src/window/WindowAnimationPort.hpp
+index f833b42..9533f2c 100644
+--- a/src/window/WindowAnimationPort.hpp
++++ b/src/window/WindowAnimationPort.hpp
+@@ -36,6 +36,8 @@ namespace hyprimate::animation {
+         bool workspace_visible = true, workspace_moving = false, pinned = false;
+         bool no_screen_share = false;
+         bool resize_held = false;
++        // A window rule (animation) picked one of the compositor's own animations.
++        bool native_style = false;
+         std::uint32_t output_transform = 0;
+     };
+     template <class Canvas>
+diff --git a/src/window/WindowAnimationsMapped.tpp b/src/window/WindowAnimationsMapped.tpp
+index be63d58..f4e5b51 100644
+--- a/src/window/WindowAnimationsMapped.tpp
++++ b/src/window/WindowAnimationsMapped.tpp
+@@ -325,7 +325,7 @@ namespace hyprimate::animation {
+         };
+         std::optional<Handle> admission_expected = window->handle;
+         MappedAdmissionFacts admission_facts{
+-            .floating = observation.floating,
++            .native_style = observation.native_style,
+             .animating_in = observation.animating_in,
+             .no_screen_share = observation.no_screen_share,
+             .driven = window->driven,
+diff --git a/src/window/WindowCloseAdmission.cpp b/src/window/WindowCloseAdmission.cpp
+index 1266e89..3c88f7a 100644
+--- a/src/window/WindowCloseAdmission.cpp
++++ b/src/window/WindowCloseAdmission.cpp
+@@ -15,7 +15,7 @@ namespace hyprimate::animation {
+ 
+     namespace {
+         bool usable_capture(const Observation &observation) {
+-            return observation.mapped && !observation.fullscreen &&
++            return observation.mapped && !observation.fullscreen && !observation.native_style &&
+                    is_usable(observation.capture) && is_usable(observation.body) &&
+                    std::isfinite(observation.scale) && observation.scale > 0;
+         }
+diff --git a/src/window/WindowMappedAdmission.cpp b/src/window/WindowMappedAdmission.cpp
+index 5c0b1bb..26bbafe 100644
+--- a/src/window/WindowMappedAdmission.cpp
++++ b/src/window/WindowMappedAdmission.cpp
+@@ -2,8 +2,8 @@
+ 
+ namespace hyprimate::animation {
+     bool TrackedAdmissionState::note_observation(
+-        bool floating, bool animating_in, const Box &goal) noexcept {
+-        const bool opening = !floating && animating_in && !opening_seen;
++        bool native_style, bool animating_in, const Box &goal) noexcept {
++        const bool opening = !native_style && animating_in && !opening_seen;
+         if (opening) {
+             opening_edge.reset();
+             native_open_goal = goal;
+@@ -90,7 +90,7 @@ namespace hyprimate::animation {
+             plan.aborted = true;
+             return plan;
+         }
+-        plan.opening = state->note_observation(facts.floating, facts.animating_in, facts.goal_body);
++        plan.opening = state->note_observation(facts.native_style, facts.animating_in, facts.goal_body);
+         plan.open_kind = facts.open_style.value_or(facts.policy_style);
+         plan.open_override = plan.opening && facts.policy_opening && facts.policy_enabled &&
+                              !facts.policy_inert && facts.open_style.has_value();
+diff --git a/src/window/WindowMappedAdmission.hpp b/src/window/WindowMappedAdmission.hpp
+index c26c95e..b3187b6 100644
+--- a/src/window/WindowMappedAdmission.hpp
++++ b/src/window/WindowMappedAdmission.hpp
+@@ -25,8 +25,8 @@ namespace hyprimate::animation {
+         TrackedAdmissionState &operator=(TrackedAdmissionState &&) = default;
+ 
+         // Applies the entry opening writes and reports whether this observation
+-        // begins a native opening (floating windows never do).
+-        bool note_observation(bool floating, bool animating_in, const Box &goal) noexcept;
++        // begins a native opening (windows with a native style never do).
++        bool note_observation(bool native_style, bool animating_in, const Box &goal) noexcept;
+         void clear_rejected_unless(std::optional<MotionKind> active) noexcept;
+         void reject(std::optional<MotionKind> motion) noexcept;
+         void clear_exclusive() noexcept;
+@@ -78,7 +78,7 @@ namespace hyprimate::animation {
+     // Record borrow crosses a hook; fresh phase state is re-read through the
+     // borrow hooks above at the original read points.
+     struct MappedAdmissionFacts {
+-        bool floating = false;
++        bool native_style = false;
+         bool animating_in = false;
+         bool no_screen_share = false;
+         bool driven = false;

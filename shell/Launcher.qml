@@ -66,6 +66,7 @@ Scope {
         tried = true;
         awaiting = hands;
         patience.restart();
+        holdFocus(false);
         kaiki.call("v1/launcher.launch", { id: app.id }, function(res, err) {
             if (turn !== launches || !open) {
                 // The launcher has left already, and a failure must not pass in silence.
@@ -74,11 +75,18 @@ Scope {
                 launches++;
                 awaiting = false;
                 patience.stop();
+                holdFocus(true);
                 scene.failed(app.name + " did not start: " + err.message);
             } else if (!hands) {
                 settle(null);
             }
         });
+    }
+
+    // The window rule keeps the keyboard here, whatever opens meanwhile. The window of a launch
+    // is to have it, and it comes up before the launcher has left.
+    function holdFocus(hold) {
+        Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "stay_focused", value = "' + (hold ? "unset" : "0") + '", window = "title:^KaikiDE launcher$" })');
     }
 
     function settle(goal) {
@@ -117,7 +125,11 @@ Scope {
             let [address, , program, title] = event.data.split(",");
             if (launcher.awaiting) launcher.follow("0x" + address);
             // A plugin's panel is a process of its own: only its window tells of it.
-            else if (program === "org.quickshell" && title.startsWith("KaikiDE · ")) launcher.hide();
+            else if (program === "org.quickshell" && title.startsWith("KaikiDE · ")) {
+                launcher.holdFocus(false);
+                Hyprland.dispatch('hl.dsp.focus({ window = "address:0x' + address + '" })');
+                launcher.hide();
+            }
         }
     }
 
@@ -143,50 +155,48 @@ Scope {
         active: launcher.preferred || launcher.open
 
         Scope {
-            id: both
-
             readonly property alias scene: eyes
 
-        // The blur behind the eyes: hyprimate does not animate a window that is blurred itself.
-        FloatingWindow {
-            id: veil
-            screen: launcher.screen
-            visible: launcher.open
-            color: "#03000000"
-            title: "KaikiDE launcher veil"
-            implicitWidth: win.implicitWidth
-            implicitHeight: win.implicitHeight
-            minimumSize: Qt.size(implicitWidth, implicitHeight)
-            maximumSize: Qt.size(implicitWidth, implicitHeight)
-        }
-
-        FloatingWindow {
-            id: win
-
-            screen: launcher.screen
-            // After its veil, to lie above it.
-            visible: launcher.open && veil.backingWindowVisible
-            color: "transparent"
-            title: "KaikiDE launcher"
-            implicitWidth: launcher.screen ? launcher.screen.width : 1920
-            implicitHeight: launcher.screen ? launcher.screen.height : 1080
-            minimumSize: Qt.size(implicitWidth, implicitHeight)
-            maximumSize: Qt.size(implicitWidth, implicitHeight)
-            onClosed: launcher.hide()
-
-            LauncherScene {
-                id: eyes
-                anchors.fill: parent
-                kaiki: launcher.kaiki
-                shown: launcher.open
-                lines: launcher.lines
-                apps: launcher.apps
-                onShownChanged: if (shown) start()
-                onLaunched: function(app) { launcher.launch(app); }
-                onClosed: launcher.hide()
-                Component.onCompleted: if (shown) start()
+            // The blur behind the eyes: hyprimate does not animate a window that is blurred itself.
+            FloatingWindow {
+                id: veil
+                screen: launcher.screen
+                visible: launcher.open
+                color: "#03000000"
+                title: "KaikiDE launcher veil"
+                implicitWidth: win.implicitWidth
+                implicitHeight: win.implicitHeight
+                minimumSize: Qt.size(implicitWidth, implicitHeight)
+                maximumSize: Qt.size(implicitWidth, implicitHeight)
             }
-        }
+
+            FloatingWindow {
+                id: win
+
+                screen: launcher.screen
+                // After its veil, to lie above it.
+                visible: launcher.open && veil.backingWindowVisible
+                color: "transparent"
+                title: "KaikiDE launcher"
+                implicitWidth: launcher.screen ? launcher.screen.width : 1920
+                implicitHeight: launcher.screen ? launcher.screen.height : 1080
+                // No minimumSize: an effect that shrinks the window as it opens (liquid) would
+                // have Hyprland grow it back, in the wrong place.
+                onClosed: launcher.hide()
+
+                LauncherScene {
+                    id: eyes
+                    anchors.fill: parent
+                    kaiki: launcher.kaiki
+                    shown: launcher.open
+                    lines: launcher.lines
+                    apps: launcher.apps
+                    onShownChanged: if (shown) start()
+                    onLaunched: function(app) { launcher.launch(app); }
+                    onClosed: launcher.hide()
+                    Component.onCompleted: if (shown) start()
+                }
+            }
         }
     }
 }

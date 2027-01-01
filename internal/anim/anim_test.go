@@ -210,7 +210,7 @@ func TestRenderAnimationsLuaEnforcesAllHyprimateInvariants(t *testing.T) {
 	if !strings.Contains(noBlurLua, "blur = {\n\t\t\tenabled = false,") || !strings.Contains(noBlurLua, `match = { class = ".*" },`) {
 		t.Errorf("BlurEnabled=false must disable global blur and match all windows in hyprimate-no-window-blur")
 	}
-	if strings.Contains(noBlurLua, "no_shadow") {
+	if strings.Contains(noBlurLua, "hyprimate-no-tiled-kitty-shadow") {
 		t.Errorf("without blur kitty animates with its shadow, so it must keep it")
 	}
 
@@ -657,7 +657,7 @@ func TestRenderBlursNotificationLayers(t *testing.T) {
 	cfg := anim.DefaultConfig()
 	cfg.BlurEnabled = true
 	lua := anim.RenderAnimationsLua(cfg, anim.Resolution{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineNative})
-	for _, ns := range []string{`"kaiki-notifications"`, `"kaiki-notification-hub"`, `"kaiki-apps-hub"`, `"kaiki-launcher"`} {
+	for _, ns := range []string{`"kaiki-notifications"`, `"kaiki-notification-hub"`, `"kaiki-apps-hub"`} {
 		if !strings.Contains(lua, ns) {
 			t.Errorf("layer blur rules miss %s", ns)
 		}
@@ -674,8 +674,12 @@ func TestRenderLeavesWindowGeometryToTheTheme(t *testing.T) {
 		{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineHyprimate, SOPath: "/tmp/hyprimate.so"},
 	} {
 		lua := anim.RenderAnimationsLua(cfg, res)
+		windows, _, found := strings.Cut(lua, "local function launcher_window(")
+		if !found {
+			t.Fatalf("%s engine: no rules for the launcher", res.EffectiveEngine)
+		}
 		for _, banned := range []string{"rounding = ", "border_size"} {
-			if strings.Contains(lua, banned) {
+			if strings.Contains(windows, banned) {
 				t.Errorf("%s engine: animations.lua sets %q:\n%s", res.EffectiveEngine, banned, lua)
 			}
 		}
@@ -698,5 +702,28 @@ func TestBorderShimmerRunsOnlyWhenAskedFor(t *testing.T) {
 	cfg.BorderShimmer = true
 	if lua := anim.RenderAnimationsLua(cfg, res); !strings.Contains(lua, `leaf = "borderangle", enabled = true`) {
 		t.Error("border_shimmer: true does not turn the border animation on")
+	}
+}
+
+// The launcher's rules give its veil the blur that the rule for hyprimate takes from every
+// window, so they come after it, and with every engine: the launcher is tiled without them.
+func TestRenderPlacesTheLauncherAfterTheBlurRules(t *testing.T) {
+	t.Parallel()
+	for _, res := range []anim.Resolution{
+		{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineNative},
+		{RequestedEngine: anim.EngineAuto, EffectiveEngine: anim.EngineHyprimate, SOPath: "/tmp/hyprimate.so"},
+	} {
+		for _, blur := range []bool{true, false} {
+			cfg := anim.DefaultConfig()
+			cfg.BlurEnabled = blur
+			lua := anim.RenderAnimationsLua(cfg, res)
+			veil := strings.Index(lua, `"kaiki-launcher-veil"`)
+			if veil < 0 || veil < strings.Index(lua, `"hyprimate-no-window-blur"`) {
+				t.Errorf("%s engine, blur %t: the veil's rule is at %d, want it after the blur rule", res.EffectiveEngine, blur, veil)
+			}
+			if !strings.Contains(lua, `hl.on("window.update_state"`) {
+				t.Errorf("%s engine, blur %t: nothing brings the launcher back", res.EffectiveEngine, blur)
+			}
+		}
 	}
 }

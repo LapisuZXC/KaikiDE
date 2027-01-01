@@ -2,6 +2,7 @@ package anim
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,6 +32,13 @@ const (
 	// WasmtimeSHA256 pins the Wasmtime C API archive for the same reason.
 	WasmtimeSHA256 = "515694e57d8b376f536280a7343a69b976e83d1ce6fb57bdb87c658b18b356d3"
 )
+
+// hyprimatePatch is ours, against HyprimateRef: the effects play for a floating window as it
+// opens, a window with an animation of its own by a window rule keeps that one, and a window
+// that fills the screen closes with the effect in every style.
+//
+//go:embed patches/hyprimate.patch
+var hyprimatePatch []byte
 
 var (
 	hyprVersionTagRe     = regexp.MustCompile(`v\d+\.\d+\.\d+`)
@@ -199,8 +207,23 @@ func (s *Service) syncHyprimateRepo(ctx context.Context, srcDir, ref string) err
 	if _, stderr, err := s.deps.Runner.Run(ctx, "git", "-C", srcDir, "fetch", "--depth", "1", "origin", ref); err != nil {
 		return fmt.Errorf("%w: git fetch: %s (%w)", ErrBuildFailed, strings.TrimSpace(stderr), err)
 	}
-	if _, stderr, err := s.deps.Runner.Run(ctx, "git", "-C", srcDir, "checkout", "FETCH_HEAD"); err != nil {
+	if _, stderr, err := s.deps.Runner.Run(ctx, "git", "-C", srcDir, "checkout", "--force", "FETCH_HEAD"); err != nil {
 		return fmt.Errorf("%w: git checkout: %s (%w)", ErrBuildFailed, strings.TrimSpace(stderr), err)
+	}
+	if ref != HyprimateRef {
+		return nil // The patch fits the pinned commit only.
+	}
+	return s.patchHyprimate(ctx, srcDir)
+}
+
+func (s *Service) patchHyprimate(ctx context.Context, srcDir string) error {
+	// In .git, where the next checkout does not see it.
+	path := filepath.Join(srcDir, ".git", "kaiki.patch")
+	if err := os.WriteFile(path, hyprimatePatch, 0o600); err != nil {
+		return fmt.Errorf("%w: write patch: %w", ErrBuildFailed, err)
+	}
+	if _, stderr, err := s.deps.Runner.Run(ctx, "git", "-C", srcDir, "apply", path); err != nil {
+		return fmt.Errorf("%w: git apply: %s (%w)", ErrBuildFailed, strings.TrimSpace(stderr), err)
 	}
 	return nil
 }

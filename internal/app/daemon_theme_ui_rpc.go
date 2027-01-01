@@ -78,9 +78,6 @@ func (d *daemonRuntime) rpcThemeUISet(ctx context.Context, raw json.RawMessage) 
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	if p.Launcher == theme.LauncherEyes {
-		d.blurLauncher(ctx)
-	}
 	return themeUIReplyOf(st), nil
 }
 

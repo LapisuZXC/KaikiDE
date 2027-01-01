@@ -210,6 +210,7 @@ func (d *daemonRuntime) startLoops(ctx context.Context, wg *sync.WaitGroup) {
 		d.runParts,
 		d.runClipGuard,
 		d.keepMovedThemes,
+		d.renewLauncherRules,
 		d.runNotifyHistory,
 		d.runSettingsWatcher,
 		d.runPluginServices,

@@ -132,7 +132,7 @@ Font choices per theme ([`theme.md`](theme.md)). Set by the hub's Fonts section 
 
 ## `ui.json`
 
-The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, the notification card shape and cursor. Set by the hub's Desktop section (the card shape: by its Notifications section) and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
+The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, the notification card shape, cursor and launcher. Set by the hub's Desktop section (the card shape: by its Notifications section) and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
 
 | Key | Values | Default | Set by |
 |---|---|---|---|

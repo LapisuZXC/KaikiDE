@@ -77,8 +77,6 @@ shell/LangMenu.qml import HyprlandFocusGrab 1
 shell/LangMenu.qml missing-property left 1
 shell/LangMenu.qml missing-property top 1
 shell/LangMenu.qml uncreatable-type PanelWindow 1
-shell/Launcher.qml import HyprlandFocusGrab 1
-shell/Launcher.qml uncreatable-type PanelWindow 1
 shell/NotificationBody.qml unqualified modelData 1
 shell/NotificationDrawer.qml Quick.layout-positioning 1 1
 shell/NotificationDrawer.qml missing-property bottom 1
