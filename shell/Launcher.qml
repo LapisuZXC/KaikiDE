@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import Quickshell.Wayland
 
 // The eye launcher, one of the two (`launcher` in desktop.json). `kaiki ui
 // launcher` opens it over the focused screen; kaikid lists the applications
@@ -36,6 +35,7 @@ Scope {
     }
 
     function hide() {
+        if (!open) return;
         launches++;
         awaiting = false;
         patience.stop();
@@ -111,9 +111,13 @@ Scope {
 
     Connections {
         target: Hyprland
-        enabled: launcher.awaiting
+        enabled: launcher.open
         function onRawEvent(event) {
-            if (launcher.awaiting && event.name === "openwindow") launcher.follow("0x" + event.data.split(",")[0]);
+            if (event.name !== "openwindow") return;
+            let [address, , program, title] = event.data.split(",");
+            if (launcher.awaiting) launcher.follow("0x" + address);
+            // A plugin's panel is a process of its own: only its window tells of it.
+            else if (program === "org.quickshell" && title.startsWith("KaikiDE · ")) launcher.hide();
         }
     }
 
@@ -138,36 +142,37 @@ Scope {
         id: loader
         active: launcher.preferred || launcher.open
 
-        PanelWindow {
-            id: win
+        Scope {
+            id: both
 
             readonly property alias scene: eyes
-            // While the application starts the keyboard is free for it.
-            readonly property bool choosing: launcher.open && eyes.phase === "open"
 
+        // The blur behind the eyes: hyprimate does not animate a window that is blurred itself.
+        FloatingWindow {
+            id: veil
             screen: launcher.screen
             visible: launcher.open
+            color: "#03000000"
+            title: "KaikiDE launcher veil"
+            implicitWidth: win.implicitWidth
+            implicitHeight: win.implicitHeight
+            minimumSize: Qt.size(implicitWidth, implicitHeight)
+            maximumSize: Qt.size(implicitWidth, implicitHeight)
+        }
+
+        FloatingWindow {
+            id: win
+
+            screen: launcher.screen
+            // After its veil, to lie above it.
+            visible: launcher.open && veil.backingWindowVisible
             color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.namespace: "kaiki-launcher"
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: choosing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
-            }
-
-            HyprlandFocusGrab {
-                windows: [win]
-                // Not again after a launch that failed: the end of the grab
-                // that the launch gave up is heard of only then, and would
-                // close the launcher with its message.
-                active: win.choosing && !launcher.tried
-                onCleared: if (win.choosing && !launcher.tried) launcher.hide()
-            }
+            title: "KaikiDE launcher"
+            implicitWidth: launcher.screen ? launcher.screen.width : 1920
+            implicitHeight: launcher.screen ? launcher.screen.height : 1080
+            minimumSize: Qt.size(implicitWidth, implicitHeight)
+            maximumSize: Qt.size(implicitWidth, implicitHeight)
+            onClosed: launcher.hide()
 
             LauncherScene {
                 id: eyes
@@ -181,6 +186,7 @@ Scope {
                 onClosed: launcher.hide()
                 Component.onCompleted: if (shown) start()
             }
+        }
         }
     }
 }

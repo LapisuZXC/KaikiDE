@@ -36,6 +36,7 @@ ShellRoot {
         if (!panelMeta[panel]) return;
         if (panel === "settings" && section) settingsSection = section;
         activePanel = panel;
+        launcher.hide();
     }
 
     // With a section this is what a section's keybind runs: it closes the hub
@@ -46,7 +47,8 @@ ShellRoot {
             panel = alias.panel;
             section = alias.section;
         }
-        var showing = activePanel === panel && (!section || panel !== "settings" || settingsSection === section);
+        // Under the launcher nothing shows: the panel is asked for, not sent away.
+        var showing = !launcher.open && activePanel === panel && (!section || panel !== "settings" || settingsSection === section);
         if (showing) activePanel = "";
         else openPanel(panel, section);
     }
@@ -67,7 +69,10 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
+    // It lies over the panels' windows and keeps the keyboard, so whatever opens
+    // after it sends it away. What was open before it stays, and waits under it.
     Launcher {
+        id: launcher
         kaiki: root.kaikiClient
     }
 
@@ -77,6 +82,7 @@ ShellRoot {
         NotificationCenter {
             kaiki: root.kaikiClient
             onSettingsRequested: root.openPanel("settings", "notifications")
+            onHubOpenChanged: if (hubOpen) launcher.hide()
         }
     }
 
@@ -93,7 +99,10 @@ ShellRoot {
         // Reading the tray makes the shell one for as long as it runs, and apps
         // then hide in it: with the hub off it must not be built even once.
         active: kaiki.featuresSettled && root.slots.isOn("apps-hub")
-        AppsHub { kaiki: root.kaikiClient }
+        AppsHub {
+            kaiki: root.kaikiClient
+            onShownChanged: if (shown) launcher.hide()
+        }
     }
 
     ShellCalls { kaiki: root.kaikiClient; handler: kaikiIpc }
