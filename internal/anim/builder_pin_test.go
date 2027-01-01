@@ -68,3 +68,25 @@ func hasFetchOf(calls [][]string, ref string) bool {
 		return slices.Contains(c, "fetch") && c[len(c)-1] == ref
 	})
 }
+
+// The patch is written against the pinned commit, so another one is built as it is.
+func TestBuildHyprimatePatchesThePinnedCommitOnly(t *testing.T) {
+	t.Parallel()
+
+	for ref, patched := range map[string]bool{"": true, anim.HyprimateRef: true, "main": false} {
+		runner := &fakeBuildRunner{createSO: true, hyprOut: "Hyprland 0.57.2 at commit 11cbc6c577b84ffb (tag: v0.57.2)\nVersion ABI string: abi\n"}
+		svc := newPinTestService(t, runner, &fakeHTTP{})
+		if _, err := svc.BuildHyprimate(context.Background(), stubBuildOptions(anim.BuildOptions{RepoRef: ref})); err != nil {
+			t.Fatalf("BuildHyprimate(%q): %v", ref, err)
+		}
+		checkout := slices.IndexFunc(runner.calls, func(c []string) bool { return slices.Contains(c, "checkout") })
+		apply := slices.IndexFunc(runner.calls, func(c []string) bool { return slices.Contains(c, "apply") })
+		if (apply >= 0) != patched || (patched && apply < checkout) {
+			t.Errorf("ref %q: git apply is call %d after checkout %d, want patched = %t", ref, apply, checkout, patched)
+		}
+		// A second build meets the patched files of the first.
+		if !slices.Contains(runner.calls[checkout], "--force") {
+			t.Errorf("ref %q: checkout %v would stop at the patched files", ref, runner.calls[checkout])
+		}
+	}
+}

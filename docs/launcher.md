@@ -1,19 +1,21 @@
 # The launchers (`internal/launcher`, `shell/Launcher.qml`)
 
-KaikiDE has two launchers, and the user chooses ([ADR-0016](adr/0016-eye-launcher-beside-rofi.md)):
+KaikiDE has two launchers. The theme names one, and the user can choose the other for it ([ADR-0016](adr/0016-eye-launcher-beside-rofi.md)):
 
-- **rofi**, the default: a list, themed by KaikiDE.
+- **rofi**, for a theme that names none: a list, themed by KaikiDE.
 - **The eyes:** every application is an eye over the blurred desktop. All of them look at the one you choose.
 
 ```sh
-kaiki desktop set --launcher=eyes     # or Settings, Desktop, Launcher
-kaiki desktop reset launcher
-kaiki ui launcher                     # opens the chosen one, or closes it
+kaiki theme ui set --launcher=eyes    # for the active theme; or Settings, Desktop, Launcher
+kaiki theme ui reset launcher         # what the theme names
+kaiki ui launcher                     # opens the one of the theme, or closes it
 kaiki ui --mode=pretty launcher       # the eyes, whatever was chosen
 kaiki ui --mode=fast launcher         # rofi, whatever was chosen
 ```
 
-The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves and are not changed by an upgrade: put `kaiki ui launcher` there. `kaiki desktop` and the settings hub name such files while the eyes are chosen. After an upgrade restart kaikid and the shell (`systemctl --user restart kaikid kaiki-shell`): a shell from before the eyes takes the call and opens nothing.
+A theme names its launcher in `"ui": {"launcher": "eyes"}`; Yomi has the eyes. A choice of your own is kept per theme in `ui.json` ([`theme.md`](theme.md#per-theme-look-uijson)) and comes back with the theme.
+
+The launcher button of the bar and `SUPER + A` run `kaiki ui launcher`. When kaikid or the shell is not running, it opens rofi, unless `--mode=pretty` asked for the eyes alone. A `hyprland.lua` and a Waybar config from before 0.7 call rofi themselves and are not changed by an upgrade: put `kaiki ui launcher` there. `kaiki theme ui status` and the settings hub name such files while the eyes are in force. After an upgrade restart kaikid and the shell (`systemctl --user restart kaikid kaiki-shell`): a shell from before the eyes takes the call and opens nothing.
 
 The eyes start applications only. To run a command, open rofi with `kaiki ui --mode=fast launcher`.
 
@@ -62,6 +64,9 @@ With the pointer: a click on an eye or its name starts it, the sides of the scre
 - **`internal/launcher`** reads the desktop entries of `$XDG_DATA_HOME` and `$XDG_DATA_DIRS`, follows `NoDisplay`, `Hidden`, `OnlyShowIn`, `NotShowIn` and `TryExec`, and translates names by the locale. It starts an entry by its id through Hyprland, as a keybind does: the program belongs to neither kaikid nor the shell, and a restart of either closes nothing. Entries for a terminal open in kitty.
 - **`shell/Launcher.qml`** opens the window, asks kaikid and hands the chosen eye over. `LauncherSeats.qml` knows who sits where, `LauncherMotion.qml` moves the eyes, `LauncherFinder.qml` searches, `LauncherPlaces.qml` has the places, `LauncherKeys.qml` the keys.
 - **`shell/shaders/eye.frag`** draws an eye with the ink, the paper and the cells of `gaze` ([`anim.md`](anim.md)), which are the same in every theme. The veil, the names and the search box follow the theme. A change goes into the `.frag` and through `make shaders`.
-- **The handover** is for windows that open with `gaze`: the eye shuts on its way to the new window, where the great eye opens. It waits a second and a half for a window. With another animation the eye shuts where it is. Over a floating window there is no great eye ([`anim.md`](anim.md)).
+- **It is two windows,** so that the window animation plays for the launcher as for any other, whatever the style. The effects of hyprimate skip a window with blur, so the blur is in a window of its own, the veil, below the eyes. `animations.lua` has their rules (`internal/anim/launcher_lua.go`): floating, pinned, over the whole screen. It also brings the launcher back when a key for windows, such as `SUPER + V`, takes it out of its place. kaikid renews an `animations.lua` without these rules when it starts.
+- **Styles.** `paper` and `cloth` do not take the launcher, and it fades. All others need the plugin with our patch: after an upgrade run `kaiki anim rebuild-hyprimate` ([`anim.md`](anim.md#reproducible-user-space-build)).
+- **A panel of KaikiDE that opens closes the launcher:** a hub, the theme switcher, the notifications or the window of a plugin. The launcher closes nothing.
+- **The handover** is for windows that open with `gaze`: the eye shuts on its way to the new window, where the great eye opens. It waits a second and a half for a window. With another animation the eye shuts where it is.
 - **Motion** follows the intensity of the animations: `reduced` leaves out what the eyes do by themselves, `minimal` does not animate. When everything has come to rest, no frame is drawn.
 - **A theme with `"oddities": true`** has one eye that looks at you, and not at what you choose.

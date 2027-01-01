@@ -33,6 +33,7 @@ func RenderAnimationsLua(cfg Config, res Resolution) string {
 	if cfg.BlurEnabled {
 		writeLayerBlurRules(&b)
 	}
+	writeLauncherRules(&b)
 	return b.String()
 }
 
@@ -272,7 +273,6 @@ for _, ns in ipairs({
 	"kaiki-notifications",
 	"kaiki-notification-hub",
 	"kaiki-apps-hub",
-	"kaiki-launcher",
 	"kaiki-calendar",
 	"kaiki-wallpaper",
 	"kaiki-clip",

@@ -1,6 +1,6 @@
 // Package desktop owns the settings of the desktop that belong to no theme:
 // the idle timeouts (lock, screens off, suspend) and the on-screen display of
-// the volume and brightness keys, the style of the shell, and the launcher. They live in ~/.config/kaiki/desktop.json;
+// the volume and brightness keys, and the style of the shell. They live in ~/.config/kaiki/desktop.json;
 // hypridle.conf is rendered from the idle half.
 package desktop
 
@@ -42,23 +42,13 @@ const (
 	StylePlain = "plain"
 )
 
-// The launchers: rofi (the default), and Eyes, the shell's own.
 const (
-	LauncherRofi = "rofi"
-	LauncherEyes = "eyes"
-)
-
-const (
-	styleField    = "style"
-	launcherField = "launcher"
-	showField     = "osd.show"
+	styleField = "style"
+	showField  = "osd.show"
 )
 
 // Styles lists the styles, the default first.
 func Styles() []string { return []string{StyleKaiki, StylePlain} }
-
-// Launchers lists the launchers, the default first.
-func Launchers() []string { return []string{LauncherRofi, LauncherEyes} }
 
 // Idle holds the idle times in seconds; 0 means never.
 type Idle struct {
@@ -81,20 +71,17 @@ type OSD struct {
 type Settings struct {
 	// Style is the look every surface of the shell follows.
 	Style string `json:"style"`
-	// Launcher is the one `kaiki ui launcher` opens.
-	Launcher string `json:"launcher"`
-	Idle     Idle   `json:"idle"`
-	OSD      OSD    `json:"osd"`
+	Idle  Idle   `json:"idle"`
+	OSD   OSD    `json:"osd"`
 }
 
 // Defaults are the values KaikiDE ships.
 func Defaults() Settings {
 	idle := hypridle.DefaultTimeouts()
 	return Settings{
-		Style:    StyleKaiki,
-		Launcher: LauncherRofi,
-		Idle:     Idle{Lock: idle.Lock, DPMS: idle.DPMS, Suspend: idle.Suspend},
-		OSD:      OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		Style: StyleKaiki,
+		Idle:  Idle{Lock: idle.Lock, DPMS: idle.DPMS, Suspend: idle.Suspend},
+		OSD:   OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 }
 
@@ -117,10 +104,9 @@ type OSDPatch struct {
 // is also the shape of desktop.json, which holds only what differs from the
 // defaults.
 type Patch struct {
-	Style    *string   `json:"style,omitempty"`
-	Launcher *string   `json:"launcher,omitempty"`
-	Idle     IdlePatch `json:"idle,omitzero"`
-	OSD      OSDPatch  `json:"osd,omitzero"`
+	Style *string   `json:"style,omitempty"`
+	Idle  IdlePatch `json:"idle,omitzero"`
+	OSD   OSDPatch  `json:"osd,omitzero"`
 }
 
 // field ties a setting's name to where it lives in a Patch and in Settings.
@@ -145,24 +131,17 @@ func fields() []field {
 
 // Fields lists the names of the settings, as `reset` takes them.
 func Fields() []string {
-	names := []string{styleField, launcherField}
+	names := []string{styleField}
 	for _, f := range fields() {
 		names = append(names, f.name)
 	}
 	return append(names, showField)
 }
 
-func oneOf(field string, v *string, allowed []string) error {
-	if v == nil || slices.Contains(allowed, *v) {
-		return nil
-	}
-	return fmt.Errorf("%w: %s %q (one of %s)", ErrInvalidValue, field, *v, strings.Join(allowed, ", "))
-}
-
 // validate checks every value a patch names against its range.
 func (p Patch) validate() error {
-	if err := errors.Join(oneOf(styleField, p.Style, Styles()), oneOf(launcherField, p.Launcher, Launchers())); err != nil {
-		return err
+	if p.Style != nil && !slices.Contains(Styles(), *p.Style) {
+		return fmt.Errorf("%w: style %q (one of %s)", ErrInvalidValue, *p.Style, strings.Join(Styles(), ", "))
 	}
 	for _, f := range fields() {
 		v := *f.patch(&p)
@@ -185,9 +164,6 @@ func (p Patch) over(base Settings) Settings {
 	if p.Style != nil {
 		base.Style = *p.Style
 	}
-	if p.Launcher != nil {
-		base.Launcher = *p.Launcher
-	}
 	for _, f := range fields() {
 		if v := *f.patch(&p); v != nil {
 			*f.value(&base) = *v
@@ -204,9 +180,6 @@ func (p Patch) names() []string {
 	out := []string{}
 	if p.Style != nil {
 		out = append(out, styleField)
-	}
-	if p.Launcher != nil {
-		out = append(out, launcherField)
 	}
 	for _, f := range fields() {
 		if *f.patch(&p) != nil {
@@ -249,17 +222,16 @@ func merge(cur, patch Patch, reset []string) Patch {
 			*dst = nil
 		}
 	}
-	cur.OSD.Show = mergeOne(cur.OSD.Show, patch.OSD.Show, slices.Contains(reset, showField), def.OSD.Show)
-	cur.Launcher = mergeOne(cur.Launcher, patch.Launcher, slices.Contains(reset, launcherField), def.Launcher)
+	cur.OSD.Show = mergeShow(cur.OSD.Show, patch.OSD.Show, slices.Contains(reset, showField))
 	return cur
 }
 
-// mergeOne is merge for a setting that is no number.
-func mergeOne[T comparable](cur, patch *T, reset bool, def T) *T {
+// mergeShow is merge for osd.show, the one setting that is no number.
+func mergeShow(cur, patch *bool, reset bool) *bool {
 	if patch != nil {
 		cur = patch
 	}
-	if reset || (cur != nil && *cur == def) {
+	if reset || (cur != nil && *cur == Defaults().OSD.Show) {
 		return nil
 	}
 	return cur

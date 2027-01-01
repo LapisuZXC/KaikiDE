@@ -17,7 +17,7 @@ SettingsSection {
 
     function chosen(field) { return system.ready && system.status.overridden.indexOf(field) >= 0; }
     readonly property bool styleChosen: chosen("style")
-    readonly property bool launcherChosen: chosen("launcher")
+    readonly property bool launcherChosen: look.overridden("launcher")
     // Before there was a style the notification layout decided the look, and
     // it still does for whoever chose one and no style.
     readonly property bool styleDerived: !styleChosen && !!(system.sources.style && system.sources.style.layer === "user")
@@ -34,7 +34,7 @@ SettingsSection {
         for (var it = tab.Window.activeFocusItem; it && it !== tab; it = it.parent) {
             const field = it.sourceKey;
             if (field) {
-                if (field === "style" || field === "launcher") tab.resetChoice(field);
+                if (field === "style") tab.resetChoice(field);
                 else look.reset(field);
                 return true;
             }
@@ -93,29 +93,29 @@ SettingsSection {
 
             Column {
                 // A kaikid from before this setting has no list of launchers.
-                visible: system.ready && !!system.status.launchers
+                visible: look.ready && !!look.status.launchers
                 width: parent.width
                 spacing: 6
 
                 SettingHeading {
                     kaiki: tab.kaiki
                     title: "Launcher"
-                    note: "What the bar button and SUPER + A open"
+                    note: "For this theme: the bar button and SUPER + A"
                     overridden: tab.launcherChosen
-                    resetLabel: "Defaults"
+                    resetLabel: "Theme default"
                     resettable: tab.launcherChosen
-                    onResetRequested: tab.resetChoice("launcher")
+                    onResetRequested: look.reset("launcher")
                 }
                 SettingChoice {
                     width: parent.width
                     kaiki: tab.kaiki
                     options: [{ id: "rofi", label: "Rofi: a list" }, { id: "eyes", label: "Eyes: every application is an eye" }]
-                    value: system.ready && system.status.values.launcher ? system.status.values.launcher : "rofi"
+                    value: look.ready && look.status.values.launcher ? look.status.values.launcher : "rofi"
                     sourceKey: "launcher"
-                    onPicked: function(id) { system.send({ launcher: id }, "Saving the launcher", "The launcher is " + (id === "eyes" ? "the eyes" : "rofi")); }
+                    onPicked: function(id) { look.send({ launcher: id }, "Saving the launcher", "The launcher is " + (id === "eyes" ? "the eyes" : "rofi")); }
                 }
                 Text {
-                    readonly property var files: system.ready && system.status.rofi_in ? system.status.rofi_in : []
+                    readonly property var files: look.ready && look.status.rofi_in ? look.status.rofi_in : []
                     visible: files.length > 0
                     width: Math.min(parent.width, 780)
                     wrapMode: Text.Wrap

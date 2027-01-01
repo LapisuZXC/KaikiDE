@@ -27,6 +27,21 @@ func (p themeUISetParams) reset() theme.UIReset {
 	return theme.UIReset{Theme: p.ResetTheme, Fields: p.Reset}
 }
 
+// themeUIReply is the look of a theme and what keeps a part of it from showing.
+type themeUIReply struct {
+	theme.UIStatus
+	// RofiIn names the user's files whose own command opens rofi whatever is chosen.
+	RofiIn []string `json:"rofi_in,omitempty"`
+}
+
+func themeUIReplyOf(st theme.UIStatus) themeUIReply {
+	r := themeUIReply{UIStatus: st}
+	if st.Values.Launcher == theme.LauncherEyes {
+		r.RofiIn = filesOpeningRofi()
+	}
+	return r
+}
+
 func (d *daemonRuntime) rpcThemeUIStatus(_ context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
 	var p themeUIStatusParams
 	if rpcErr := decodeOptionalParams(raw, &p); rpcErr != nil {
@@ -36,7 +51,7 @@ func (d *daemonRuntime) rpcThemeUIStatus(_ context.Context, raw json.RawMessage)
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	return st, nil
+	return themeUIReplyOf(st), nil
 }
 
 func (d *daemonRuntime) rpcThemeUISet(ctx context.Context, raw json.RawMessage) (any, *protocol.RPCError) {
@@ -63,7 +78,7 @@ func (d *daemonRuntime) rpcThemeUISet(ctx context.Context, raw json.RawMessage) 
 	if err != nil {
 		return nil, mapDomainRPCError(err)
 	}
-	return st, nil
+	return themeUIReplyOf(st), nil
 }
 
 // themeCursorsReply lists the installed cursor themes with the PNGs that show

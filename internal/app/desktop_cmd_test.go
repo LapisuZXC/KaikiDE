@@ -125,12 +125,11 @@ func TestRunCLIDesktopCoversEveryField(t *testing.T) {
 			}
 
 			run(0, "set", "--idle-lock=600")
-			st := run(0, "set", "--style=plain", "--launcher=eyes", "--idle-dpms=off", "--idle-suspend=1800", "--osd-volume-step=2", "--osd-brightness-step=5", "--osd-timeout=3000", "--osd-show=off")
+			st := run(0, "set", "--style=plain", "--idle-dpms=off", "--idle-suspend=1800", "--osd-volume-step=2", "--osd-brightness-step=5", "--osd-timeout=3000", "--osd-show=off")
 			want := desktop.Settings{
-				Style:    "plain",
-				Launcher: "eyes",
-				Idle:     desktop.Idle{Lock: 600, DPMS: 0, Suspend: 1800},
-				OSD:      desktop.OSD{VolumeStep: 2, BrightnessStep: 5, TimeoutMS: 3000},
+				Style: "plain",
+				Idle:  desktop.Idle{Lock: 600, DPMS: 0, Suspend: 1800},
+				OSD:   desktop.OSD{VolumeStep: 2, BrightnessStep: 5, TimeoutMS: 3000},
 			}
 			if st.Values != want || !slices.Equal(st.Overridden, desktop.Fields()) {
 				t.Errorf("after setting every field = %+v (overridden %v), want %+v", st.Values, st.Overridden, want)
@@ -152,7 +151,6 @@ func TestRunCLIDesktopCoversEveryField(t *testing.T) {
 			run(1, "set", "--idle-lock=5")
 			run(2, "set")
 			run(2, "set", "--style=grid")
-			run(2, "set", "--launcher=wofi")
 			run(2, "set", "--osd-timeout=soon")
 			run(2, "set", "--osd-show=maybe")
 			run(2, "reset", "idle.hibernate")

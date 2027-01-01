@@ -29,6 +29,10 @@ The `kage` and `shiro` fastfetch logos are derived from sketches by David Revoy 
 
 `internal/anim/gaze/` (manifests, shaders and C sources) is original KaikiDE work under the project's MIT license; no artwork or code of hyprimate is copied. The compiled `*.wasm` files are built with WASI SDK 25.0 against hyprimate's public SDK headers (Apache-2.0) and link math and memory functions of wasi-libc, which come from musl (MIT, Copyright © 2005-2020 Rich Felker, et al.).
 
+## hyprimate patch — Apache-2.0
+
+`internal/anim/patches/hyprimate.patch` changes hyprimate (https://github.com/JustinBacher/hyprimate, commit `183a8bf42e60930ecc4934f02ac0d29c6c47da44`, Apache-2.0) and quotes lines of it. The patch is offered under the same license. `kaiki anim build-hyprimate` downloads hyprimate itself and applies the patch on the user's machine.
+
 ## Original art
 
 `configs/moved/logos/yomi.png`, the Yomi fastfetch logo (a jiangshi with spirit flames), is an original drawing by lapisu made for KaikiDE and is covered by the project's MIT license. KaikiDE paints it in the active theme's accent color, like the other logos.

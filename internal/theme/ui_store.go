@@ -40,7 +40,17 @@ const (
 	uiFieldLayout      = "layout"
 	uiFieldCursor      = "cursor"
 	uiFieldCursorSize  = "cursor_size"
+	uiFieldLauncher    = "launcher"
 )
+
+// The launchers: rofi, and Eyes, the shell's own. A theme that names none has rofi.
+const (
+	LauncherRofi = "rofi"
+	LauncherEyes = "eyes"
+)
+
+// UILaunchers lists what the launcher key and the bar button can open.
+func UILaunchers() []string { return []string{LauncherRofi, LauncherEyes} }
 
 // UILayouts lists the shapes the shell draws a notification card in (the
 // stacks layout; talismans have one shape).
@@ -48,7 +58,7 @@ func UILayouts() []string { return []string{"glass", "ledger", "shrine"} }
 
 // UIFields lists the look fields a user can override per theme.
 func UIFields() []string {
-	return []string{uiFieldRadius, uiFieldBorderWidth, uiFieldGlow, uiFieldLayout, uiFieldCursor, uiFieldCursorSize}
+	return []string{uiFieldRadius, uiFieldBorderWidth, uiFieldGlow, uiFieldLayout, uiFieldCursor, uiFieldCursorSize, uiFieldLauncher}
 }
 
 // UIOverride is one theme's entry in ui.json and the patch of ApplyUI: a field
@@ -60,11 +70,15 @@ type UIOverride struct {
 	Layout        string   `json:"layout,omitempty"`
 	Cursor        string   `json:"cursor,omitempty"`
 	CursorSize    *int     `json:"cursor_size,omitempty"`
+	Launcher      string   `json:"launcher,omitempty"`
 }
 
 func (o UIOverride) empty() bool {
-	return o.Radius == nil && o.BorderWidth == nil && o.GlowIntensity == nil && o.Layout == "" && o.Cursor == "" && o.CursorSize == nil
+	return o == (UIOverride{})
 }
+
+// names is the fields that are one of a list.
+func (o UIOverride) names() [3]string { return [3]string{o.Layout, o.Cursor, o.Launcher} }
 
 // fields names what the override sets, in the order of UIFields.
 func (o UIOverride) fields() []string {
@@ -79,6 +93,7 @@ func (o UIOverride) fields() []string {
 		{uiFieldLayout, o.Layout != ""},
 		{uiFieldCursor, o.Cursor != ""},
 		{uiFieldCursorSize, o.CursorSize != nil},
+		{uiFieldLauncher, o.Launcher != ""},
 	} {
 		if f.set {
 			out = append(out, f.name)
@@ -102,6 +117,8 @@ func (o *UIOverride) drop(field string) {
 		o.Cursor = ""
 	case uiFieldCursorSize:
 		o.CursorSize = nil
+	case uiFieldLauncher:
+		o.Launcher = ""
 	}
 }
 
@@ -113,6 +130,7 @@ type UISettings struct {
 	Layout        string  `json:"layout"`
 	Cursor        string  `json:"cursor"`
 	CursorSize    int     `json:"cursor_size"`
+	Launcher      string  `json:"launcher"`
 }
 
 func uiSettingsOf(t ResolvedTheme) UISettings {
@@ -123,6 +141,7 @@ func uiSettingsOf(t ResolvedTheme) UISettings {
 		Layout:        t.UI.Layout,
 		Cursor:        t.Cursor,
 		CursorSize:    t.CursorSize,
+		Launcher:      t.UI.Launcher,
 	}
 }
 
@@ -201,6 +220,7 @@ func applyUIOverride(t ResolvedTheme, ov UIOverride) ResolvedTheme {
 		t.UI.GlowIntensity = *ov.GlowIntensity
 	}
 	t.UI.Layout = fallbackStr(ov.Layout, t.UI.Layout)
+	t.UI.Launcher = fallbackStr(ov.Launcher, t.UI.Launcher)
 	t.Cursor = fallbackStr(ov.Cursor, t.Cursor)
 	if ov.CursorSize != nil {
 		t.CursorSize = *ov.CursorSize
@@ -234,6 +254,9 @@ func validateUIOverride(ov UIOverride) error {
 func validateUINames(ov UIOverride) error {
 	if ov.Layout != "" && !slices.Contains(UILayouts(), ov.Layout) {
 		return fmt.Errorf("%w: unknown %s %q (one of %s)", ErrInvalidUI, uiFieldLayout, ov.Layout, strings.Join(UILayouts(), ", "))
+	}
+	if ov.Launcher != "" && !slices.Contains(UILaunchers(), ov.Launcher) {
+		return fmt.Errorf("%w: unknown %s %q (one of %s)", ErrInvalidUI, uiFieldLauncher, ov.Launcher, strings.Join(UILaunchers(), ", "))
 	}
 	// The name goes into Hyprland's and GTK's configs and is a directory name.
 	if ov.Cursor != "" && (!isSafeFilename(ov.Cursor) || strings.ContainsAny(ov.Cursor, " \t\r\n\"'")) {

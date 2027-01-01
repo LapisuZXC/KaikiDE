@@ -52,7 +52,8 @@ hyprimate keeps the effect of a window in motion through a config reload, and ev
 
 `kaiki anim build-hyprimate` runs without `sudo` inside `~/.local/share/kaiki/hyprimate/`:
 
-- builds the pinned upstream commit `anim.HyprimateRef`. `--ref=<commit|branch>` tries another one. To bump the pin, build and run the new commit live, then update the constant;
+- builds the pinned upstream commit `anim.HyprimateRef` with our patch, `internal/anim/patches/hyprimate.patch`. `--ref=<commit|branch>` tries another one, without the patch. To bump the pin, fit the patch to the new commit, build and run it live, then update the constant;
+- the patch does three things. A floating window opens with the effect; upstream leaves it to Hyprland. A window whose rule names an `animation` keeps that one. A window that fills the screen closes with the effect in every style: Hyprland counts 2 px around each window, and the styles that need the whole picture of it refused one that reached past the screen;
 - verifies the WASI SDK and Wasmtime archives against the pinned `anim.WASISDKSHA256` / `anim.WasmtimeSHA256`, so a replaced release asset aborts the build;
 - checks system tools (`git`, `cmake`, `make`, `c++`, `pkg-config hyprland`, `tar`);
 - downloads (strictly via an HTTPS GitHub allowlist with every redirect checked) and caches WASI SDK 25.0 and the Wasmtime 51 C API in `toolchain/`;
@@ -78,6 +79,6 @@ kaiki anim [--json] rebuild-hyprimate [--force] [--jobs=<N>] [--ref=<commit>]
 
 - **Installing.** The packages are embedded in the binary. `kaiki anim apply` writes the ones that differ to `~/.local/share/kaiki/effects/gaze/` and names them in `animations.lua` as `plugin.hyprimate.window.<event>.effect`. hyprimate shows no animation at all for a package it cannot read, so if they cannot be written the style renders as `swarm`; `kaiki anim apply` says why.
 - **Length.** Open takes 1.0 s and close 0.8 s at normal speed, and both follow `speed` and `intensity`. Move and resize have no length: they end when the window rests and the button is up.
-- **Floating windows.** hyprimate runs its open effect for tiled windows only. A floating window grows in with Hyprland's own `popin`, which the plugin reports as a resize, so the eyes of `resize` surround it.
+- **Floating windows** open as an eye too, with the plugin built by `kaiki anim build-hyprimate` (it has our patch, see above). With a plugin from before 0.7 they grow in with Hyprland's own `popin`, which the plugin reports as a resize, so the eyes of `resize` surround them.
 - **The pointer** is given once, when the event starts. Open and close stare at that point; move and resize carry it along with the window or with the edges being dragged.
 - **Changing it.** After editing `src/`, run `make effects` and commit the `.wasm` files with `src/sources.sha256`; a test fails when they are out of step. A new `anim.HyprimateRef` may change the package format: check all four events before moving the pin.

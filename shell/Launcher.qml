@@ -2,9 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import Quickshell.Wayland
 
-// The eye launcher, one of the two (`launcher` in desktop.json). `kaiki ui
+// The eye launcher, one of the two (`launcher` of the theme's look). `kaiki ui
 // launcher` opens it over the focused screen; kaikid lists the applications
 // (v1/launcher.list) and starts the chosen one by its id.
 Scope {
@@ -25,7 +24,7 @@ Scope {
     property bool tried: false
     // The scene stays loaded for whoever chose it: building it is what
     // would make the key feel slow.
-    readonly property bool preferred: !!(kaiki.desktopStatus && kaiki.desktopStatus.values.launcher === "eyes")
+    readonly property bool preferred: kaiki.uiLauncher === "eyes"
 
     function show() {
         let monitor = Hyprland.focusedMonitor, screens = Quickshell.screens;
@@ -36,6 +35,7 @@ Scope {
     }
 
     function hide() {
+        if (!open) return;
         launches++;
         awaiting = false;
         patience.stop();
@@ -66,6 +66,7 @@ Scope {
         tried = true;
         awaiting = hands;
         patience.restart();
+        holdFocus(false);
         kaiki.call("v1/launcher.launch", { id: app.id }, function(res, err) {
             if (turn !== launches || !open) {
                 // The launcher has left already, and a failure must not pass in silence.
@@ -74,11 +75,18 @@ Scope {
                 launches++;
                 awaiting = false;
                 patience.stop();
+                holdFocus(true);
                 scene.failed(app.name + " did not start: " + err.message);
             } else if (!hands) {
                 settle(null);
             }
         });
+    }
+
+    // The window rule keeps the keyboard here, whatever opens meanwhile. The window of a launch
+    // is to have it, and it comes up before the launcher has left.
+    function holdFocus(hold) {
+        Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "stay_focused", value = "' + (hold ? "unset" : "0") + '", window = "title:^KaikiDE launcher$" })');
     }
 
     function settle(goal) {
@@ -111,9 +119,17 @@ Scope {
 
     Connections {
         target: Hyprland
-        enabled: launcher.awaiting
+        enabled: launcher.open
         function onRawEvent(event) {
-            if (launcher.awaiting && event.name === "openwindow") launcher.follow("0x" + event.data.split(",")[0]);
+            if (event.name !== "openwindow") return;
+            let [address, , program, title] = event.data.split(",");
+            if (launcher.awaiting) launcher.follow("0x" + address);
+            // A plugin's panel is a process of its own: only its window tells of it.
+            else if (program === "org.quickshell" && title.startsWith("KaikiDE · ")) {
+                launcher.holdFocus(false);
+                Hyprland.dispatch('hl.dsp.focus({ window = "address:0x' + address + '" })');
+                launcher.hide();
+            }
         }
     }
 
@@ -138,48 +154,48 @@ Scope {
         id: loader
         active: launcher.preferred || launcher.open
 
-        PanelWindow {
-            id: win
-
+        Scope {
             readonly property alias scene: eyes
-            // While the application starts the keyboard is free for it.
-            readonly property bool choosing: launcher.open && eyes.phase === "open"
 
-            screen: launcher.screen
-            visible: launcher.open
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.namespace: "kaiki-launcher"
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: choosing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
+            // The blur behind the eyes: hyprimate does not animate a window that is blurred itself.
+            FloatingWindow {
+                id: veil
+                screen: launcher.screen
+                visible: launcher.open
+                color: "#03000000"
+                title: "KaikiDE launcher veil"
+                implicitWidth: win.implicitWidth
+                implicitHeight: win.implicitHeight
+                minimumSize: Qt.size(implicitWidth, implicitHeight)
+                maximumSize: Qt.size(implicitWidth, implicitHeight)
             }
 
-            HyprlandFocusGrab {
-                windows: [win]
-                // Not again after a launch that failed: the end of the grab
-                // that the launch gave up is heard of only then, and would
-                // close the launcher with its message.
-                active: win.choosing && !launcher.tried
-                onCleared: if (win.choosing && !launcher.tried) launcher.hide()
-            }
+            FloatingWindow {
+                id: win
 
-            LauncherScene {
-                id: eyes
-                anchors.fill: parent
-                kaiki: launcher.kaiki
-                shown: launcher.open
-                lines: launcher.lines
-                apps: launcher.apps
-                onShownChanged: if (shown) start()
-                onLaunched: function(app) { launcher.launch(app); }
+                screen: launcher.screen
+                // After its veil, to lie above it.
+                visible: launcher.open && veil.backingWindowVisible
+                color: "transparent"
+                title: "KaikiDE launcher"
+                implicitWidth: launcher.screen ? launcher.screen.width : 1920
+                implicitHeight: launcher.screen ? launcher.screen.height : 1080
+                // No minimumSize: an effect that shrinks the window as it opens (liquid) would
+                // have Hyprland grow it back, in the wrong place.
                 onClosed: launcher.hide()
-                Component.onCompleted: if (shown) start()
+
+                LauncherScene {
+                    id: eyes
+                    anchors.fill: parent
+                    kaiki: launcher.kaiki
+                    shown: launcher.open
+                    lines: launcher.lines
+                    apps: launcher.apps
+                    onShownChanged: if (shown) start()
+                    onLaunched: function(app) { launcher.launch(app); }
+                    onClosed: launcher.hide()
+                    Component.onCompleted: if (shown) start()
+                }
             }
         }
     }

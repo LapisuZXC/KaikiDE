@@ -17,14 +17,16 @@ import (
 	"time"
 
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
-	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/launcher"
 	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
 	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+	"github.com/LapisuZXC/KaikiDE/internal/theme"
 )
 
 // launcherPatience is how long the eyes may take to answer before rofi opens.
 const launcherPatience = 1500 * time.Millisecond
+
+var errOldKaikid = errors.New("the running kaikid has only rofi; restart it: systemctl --user restart kaikid")
 
 var errNoShell = errors.New("the shell is not running (kaiki-shell.service)")
 
@@ -59,7 +61,7 @@ list   the applications of the eye launcher in their order, by id. Those ids go
        into ~/.config/kaiki/launcher.json: first, hidden and marks
 marks  the names of the drawings an application can have there
 
-`+"`kaiki ui launcher` opens a launcher, `kaiki desktop set --launcher=rofi|eyes` picks it.\n")
+`+"`kaiki ui launcher` opens a launcher, `kaiki theme ui set --launcher=rofi|eyes` picks it for the theme.\n")
 }
 
 func runLauncher(_ context.Context, args []string, stdout, stderr io.Writer) int {
@@ -123,10 +125,25 @@ func printLauncherMarks(stdout io.Writer, asJSON bool) error {
 	return err
 }
 
-// runUILauncher opens the launcher the user chose. rofi stands in for the
+// chosenLauncher is the one of the theme in force. A theme that does not load
+// must not take the launcher along.
+func chosenLauncher() string {
+	svc := buildThemeService()
+	id, err := svc.CurrentID()
+	if err != nil {
+		return theme.LauncherRofi
+	}
+	t, err := svc.Load(id)
+	if err != nil {
+		return theme.LauncherRofi
+	}
+	return t.UI.Launcher
+}
+
+// runUILauncher opens the launcher of the theme, or the one the user chose for it. rofi stands in for the
 // eyes when nobody can draw them: a desktop must have a launcher.
 func runUILauncher(ctx context.Context, mode string, stderr io.Writer) int {
-	if mode == "pretty" || (mode == "auto" && buildDesktopService().Status().Values.Launcher == desktop.LauncherEyes) {
+	if mode == "pretty" || (mode == "auto" && chosenLauncher() == theme.LauncherEyes) {
 		err := callEyeLauncher(ctx)
 		if err == nil {
 			return 0
@@ -204,21 +221,17 @@ func opensRofi(text string) bool {
 
 var rofiCommand = regexp.MustCompile(`\brofi\b.* -show drun`)
 
-// blurLauncher renews an animations.lua from before the launcher: its rule to
-// blur what is behind the eyes is there.
-func (d *daemonRuntime) blurLauncher(ctx context.Context) {
+// renewLauncherRules renews an animations.lua from before the launcher had windows: without
+// their rules Hyprland would tile them. One that is not there yet comes with the theme.
+func (d *daemonRuntime) renewLauncherRules(ctx context.Context) {
 	d.animMu.Lock()
 	defer d.animMu.Unlock()
-	cfg, err := d.animSvc.LoadConfig()
-	if err != nil || !cfg.BlurEnabled {
-		return
-	}
-	raw, err := os.ReadFile(d.animSvc.OutputLuaPath()) //nolint:gosec // G703: KaikiDE's own cache directory.
-	if err != nil || bytes.Contains(raw, []byte(`"kaiki-launcher"`)) {
+	raw, err := os.ReadFile(d.animSvc.OutputLuaPath())
+	if err != nil || bytes.Contains(raw, []byte(`"kaiki-launcher-veil"`)) {
 		return
 	}
 	if _, err := d.animSvc.Apply(ctx, anim.ApplyOptions{}); err != nil {
-		slog.Warn("blur behind the launcher", "err", err)
+		slog.Warn("window rules of the launcher", "err", err)
 	}
 }
 

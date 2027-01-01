@@ -33,6 +33,33 @@ func withoutNews(t, other RawTheme) RawTheme {
 	if other.Reading == nil {
 		t.Reading = nil
 	}
+	if launcherOf(other) == "" {
+		t = withLauncher(t, "")
+	}
+	return t
+}
+
+func launcherOf(t RawTheme) string {
+	if t.UI == nil {
+		return ""
+	}
+	return t.UI.Launcher
+}
+
+// withLauncher is t with that launcher; the UI block it shares with others stays as it is.
+func withLauncher(t RawTheme, launcher string) RawTheme {
+	if launcherOf(t) == launcher {
+		return t
+	}
+	ui := UIConfig{}
+	if t.UI != nil {
+		ui = *t.UI
+	}
+	ui.Launcher = launcher
+	t.UI = &ui
+	if ui == (UIConfig{}) {
+		t.UI = nil
+	}
 	return t
 }
 
@@ -89,6 +116,9 @@ func (s *Service) updateTheme(ctx context.Context, stageRoot string, rep ImportR
 	}
 	if raw.Reading == nil {
 		raw.Reading = installed.Reading
+	}
+	if launcherOf(raw) == "" {
+		raw = withLauncher(raw, launcherOf(installed))
 	}
 	body, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {

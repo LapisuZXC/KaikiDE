@@ -50,6 +50,8 @@ Scope {
     property int uiBorderWidth: 1
     property real uiGlowIntensity: 0.16
     property string uiLayout: "glass"
+    // What the launcher key opens in this theme: rofi or eyes.
+    property string uiLauncher: "rofi"
     property string fontUI: "JetBrainsMono Nerd Font"
     property string fontMono: "JetBrainsMono Nerd Font"
     property string fontCJK: "Noto Sans CJK JP"
@@ -339,6 +341,7 @@ Scope {
                 if (res.ui.border_width !== undefined) uiBorderWidth = res.ui.border_width;
                 if (res.ui.glow_intensity !== undefined) uiGlowIntensity = res.ui.glow_intensity;
                 if (res.ui.layout) uiLayout = res.ui.layout;
+                uiLauncher = res.ui.launcher || "rofi";
             }
             if (res.clock) {
                 themeClock = {

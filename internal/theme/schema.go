@@ -30,6 +30,8 @@ type UIConfig struct {
 	BorderWidth   *int     `json:"border_width,omitempty"`
 	GlowIntensity *float64 `json:"glow_intensity,omitempty"`
 	Layout        string   `json:"layout,omitempty"`
+	// Launcher is what the launcher key opens in this theme: rofi or eyes.
+	Launcher string `json:"launcher,omitempty"`
 }
 
 // AnimConfig holds optional animation defaults bundled with a theme.
@@ -69,6 +71,7 @@ type ResolvedUI struct {
 	BorderWidth   int     `json:"border_width"`
 	GlowIntensity float64 `json:"glow_intensity"`
 	Layout        string  `json:"layout"`
+	Launcher      string  `json:"launcher"`
 }
 
 // RawTheme describes the raw JSON theme definition.

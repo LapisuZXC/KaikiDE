@@ -132,7 +132,7 @@ Font choices per theme ([`theme.md`](theme.md)). Set by the hub's Fonts section 
 
 ## `ui.json`
 
-The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, the notification card shape and cursor. Set by the hub's Desktop section (the card shape: by its Notifications section) and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
+The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, borders, glow, the notification card shape, cursor and launcher. Set by the hub's Desktop section (the card shape: by its Notifications section) and `kaiki theme ui set`; a change to the active theme reaches Hyprland, hyprlock, rofi, GTK and the panels at once. There are no global keys, and the file holds only what differs from the theme.
 
 | Key | Values | Default | Set by |
 |---|---|---|---|
@@ -143,6 +143,7 @@ The look per theme ([`theme.md`](theme.md#per-theme-look-uijson)): corners, bord
 | `layout` | `glass`, `ledger`, `shrine`: the shape of a notification card in the `stacks` layout ([`notifications.md`](notifications.md#layout)); talismans ignore it | the theme's `ui.layout`, else `glass` (`ledger` for a light theme) | hub, `--layout` |
 | `cursor` | an installed cursor theme | the theme's `cursor`, else `Bibata-Modern-Classic` | hub, `--cursor` |
 | `cursor_size` | `16` to `128` | the theme's `cursor_size`, else `24` | hub, `--cursor-size` |
+| `launcher` | `rofi`, `eyes`: what the bar button and `SUPER + A` open ([`launcher.md`](launcher.md)) | the theme's `ui.launcher`, else `rofi` | hub, `--launcher` |
 
 `explain` shows these as `ui.<key>`. A file that does not parse, or holds a value out of range, is not in effect at all: every theme wears its own look until it is fixed, and nothing overwrites it.
 
@@ -153,7 +154,6 @@ Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Se
 | Key | Values | Default | Set by |
 |---|---|---|---|
 | `style` | `kaiki`, `plain`: the look of the whole shell ([`desktop.md`](desktop.md#style)) | the style of the notification `layout` you chose, else `kaiki` | hub, `--style` |
-| `launcher` | `rofi`, `eyes`: what the bar button and `SUPER + A` open ([`launcher.md`](launcher.md)) | `rofi` | hub, `--launcher` |
 | `idle` | an object with `lock`, `dpms` and `suspend` | | |
 | `idle.lock` | `30` to `86400` seconds, or `0` for never: idle time before the session locks | `300` | hub, `--idle-lock` |
 | `idle.dpms` | as `idle.lock`: before the screens switch off | `330` | hub, `--idle-dpms` |
@@ -300,7 +300,7 @@ Your own themes ([`theme.md`](theme.md)). `label`, `colors.bg0` and `colors.acce
 | `colors` | `#rrggbb` by name: `bg0`, `bg1`, `bg2`, `border_in`, `fg0`, `fg1`, `muted`, `accent1`, `accent2`, `accent1_fg`, `ok`, `warn`, `err`, `info`, `purple` | all but `bg0` and `accent1` are derived |
 | `ansi` | 16 terminal colors | derived |
 | `clock` | `style`, `position`, `size` as in `overlay.json`, and `font` | `editorial`, `top-center`, `M` |
-| `ui` | `radius` (0 to 48), `border_width` (0 to 8), `glow_intensity` (0 to 1), `layout` (`glass`, `ledger`, `shrine`) | `12`, `1`, `0.16` and `glass`; `0` and `ledger` for a light theme |
+| `ui` | `radius` (0 to 48), `border_width` (0 to 8), `glow_intensity` (0 to 1), `layout` (`glass`, `ledger`, `shrine`), `launcher` (`rofi`, `eyes`) | `12`, `1`, `0.16`, `glass` and `rofi`; `0` and `ledger` for a light theme |
 | `anim` | `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `border_shimmer`, `blur_enabled` as in `anim.json` | none: `anim.json`'s defaults |
 | `fonts` | `ui`, `mono`, `cjk`, `size`, `fallback`, `packages` as in `fonts.json` | see `fonts.json` |
 | `fastfetch` | `logo` (a `.png` name), `width` (columns, at most 120), `tint` | no logo, `22`, `false` |

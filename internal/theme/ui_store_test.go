@@ -250,7 +250,7 @@ func TestUIStatusReadsHandEditsAndListsCursors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UIStatus: %v", err)
 	}
-	want := theme.UISettings{Radius: 3, BorderWidth: 1, GlowIntensity: 0.16, Layout: "glass", Cursor: "HandMade", CursorSize: 24}
+	want := theme.UISettings{Radius: 3, BorderWidth: 1, GlowIntensity: 0.16, Layout: "glass", Cursor: "HandMade", CursorSize: 24, Launcher: theme.LauncherRofi}
 	if st.Values != want || st.FileError != "" || st.File != env.uiFile {
 		t.Errorf("status = %+v, want values %+v from %s", st, want, env.uiFile)
 	}
@@ -364,7 +364,7 @@ func TestUIStatusNamesTheSourceOfEveryField(t *testing.T) {
 	fromKage := origin.Source{Layer: origin.Theme, Theme: "kage"}
 	want := origin.Sources{
 		"radius": fromKage, "border_width": fromKage, "glow_intensity": fromKage, "layout": fromKage,
-		"cursor": fromKage, "cursor_size": fromKage,
+		"cursor": fromKage, "cursor_size": fromKage, "launcher": {Layer: origin.Default},
 	}
 	if !reflect.DeepEqual(st.Sources, want) {
 		t.Errorf("sources = %+v, want %+v", st.Sources, want)

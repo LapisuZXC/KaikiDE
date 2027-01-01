@@ -215,6 +215,7 @@ func resolvedToRawTheme(r ResolvedTheme) RawTheme {
 			BorderWidth:   &bw,
 			GlowIntensity: &glow,
 			Layout:        r.UI.Layout,
+			Launcher:      r.UI.Launcher,
 		},
 		Anim: &animCfg,
 		Fonts: &FontConfig{

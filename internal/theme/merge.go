@@ -163,6 +163,7 @@ func mergeUIConfig(parent, child *UIConfig, flipped bool) *UIConfig {
 			out.GlowIntensity = cloneFloatPtr(parent.GlowIntensity)
 		}
 		out.Layout = parent.Layout
+		out.Launcher = parent.Launcher
 	}
 	if child != nil {
 		if child.Radius != nil {
@@ -175,6 +176,7 @@ func mergeUIConfig(parent, child *UIConfig, flipped bool) *UIConfig {
 			out.GlowIntensity = cloneFloatPtr(child.GlowIntensity)
 		}
 		out.Layout = fallbackStr(child.Layout, out.Layout)
+		out.Launcher = fallbackStr(child.Launcher, out.Launcher)
 	}
 	return &out
 }
