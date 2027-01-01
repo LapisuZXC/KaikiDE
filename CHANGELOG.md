@@ -4,6 +4,8 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **The window of fcitx5 follows the theme:** the list of words you choose from when typing Japanese or Chinese has the colors, the corners and the font of the theme, and changes with it at once. A theme you chose for fcitx5 yourself stays; `"fcitx5": false` in `targets.json` switches it off ([theme.md](docs/theme.md))
+
 ## 0.7.0
 
 - **A second launcher: the eyes.** Every application is an eye over your blurred desktop; all of them look at the one you choose, and with the `gaze` animation the chosen eye becomes the window it opens. Type to find, arrows or `Tab` to move, `Enter` to start. The launcher belongs to the theme (`ui.launcher`): Yomi has the eyes, the others rofi. A Yomi you already have gets them with `kaiki theme import https://github.com/LapisuZXC/kaiki-theme-base`, which `install.sh` runs too. Choose another for a theme under Desktop in the settings hub or with `kaiki theme ui set --launcher=eyes`. What comes first, what is hidden and what it says to you are in `~/.config/kaiki/launcher.json` ([launcher.md](docs/launcher.md))

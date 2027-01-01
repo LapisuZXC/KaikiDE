@@ -130,8 +130,8 @@ func TestApplyGracefulSkipOnCleanArchAndDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply dry-run failed: %v", err)
 	}
-	if !dry.DryRun || dry.ThemeID != "yomi" || dry.Failed != 0 || dry.Skipped != 21 {
-		t.Errorf("dry-run report = %+v, want all 19 skipped on clean arch", dry)
+	if !dry.DryRun || dry.ThemeID != "yomi" || dry.Failed != 0 || dry.Skipped != 22 {
+		t.Errorf("dry-run report = %+v, want all 22 skipped on clean arch", dry)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".cache", "kaiki", "state.json")); !os.IsNotExist(err) {
 		t.Errorf("dry-run must not write state.json")
@@ -166,8 +166,8 @@ func TestApplyAll18TargetsAndRuntimeInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply yomi failed: %v", err)
 	}
-	if rep.Failed != 0 || rep.Skipped != 3 || rep.Applied != 18 {
-		t.Fatalf("ApplyReport = %+v, want 18 applied, 3 skipped (login, telegram-restart, learnharness), 0 failed", rep)
+	if rep.Failed != 0 || rep.Skipped != 3 || rep.Applied != 19 {
+		t.Fatalf("ApplyReport = %+v, want 19 applied, 3 skipped (login, telegram-restart, learnharness), 0 failed", rep)
 	}
 
 	assertGTK3LiveWrapperInvariant(t, home, "yomi")

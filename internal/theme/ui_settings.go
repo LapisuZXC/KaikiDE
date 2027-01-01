@@ -272,6 +272,7 @@ func uiTargets() []target {
 		loginTarget{},
 		rofiTarget{},
 		gtkTarget{},
+		fcitx5Target{},
 	}
 }
 

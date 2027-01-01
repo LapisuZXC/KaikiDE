@@ -147,6 +147,7 @@ func templateFuncs() template.FuncMap {
 		"q":         quoteValue,
 		"hyprlang":  hyprlangValue,
 		"mixHex":    mixHex,
+		"add":       func(a, b int) int { return a + b },
 		"xmlEsc":    xmlEsc,
 	}
 }
