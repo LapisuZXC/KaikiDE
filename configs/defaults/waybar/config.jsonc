@@ -36,8 +36,8 @@
 
   "custom/launcher": {
     "format": "󰣇",
-    "tooltip-format": "Click: applications (rofi) · Right click: themes",
-    "on-click": "pkill rofi || rofi -show drun",
+    "tooltip-format": "Click: applications · Right click: themes",
+    "on-click": "kaiki ui launcher",
     "on-click-right": "kaiki ui theme"
   },
 

@@ -334,6 +334,7 @@ func normalizeTheme(id string, raw RawTheme) (ResolvedTheme, error) {
 		Fonts:            resolveFontConfig(raw.Fonts),
 		Fastfetch:        fastfetch,
 		Reading:          reading,
+		Oddities:         raw.Oddities != nil && *raw.Oddities,
 	}, nil
 }
 

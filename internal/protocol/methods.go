@@ -117,6 +117,12 @@ const (
 	MethodAppsClose   = "v1/apps.close"
 	MethodAppsSwitch  = "v1/apps.workspace"
 
+	// The eye launcher: the applications, starting one by its id, and where its
+	// window came up.
+	MethodLauncherList   = "v1/launcher.list"
+	MethodLauncherLaunch = "v1/launcher.launch"
+	MethodLauncherWindow = "v1/launcher.window"
+
 	// Pack plugins: every plugin folder with its state, bar cells and settings,
 	// and switching one or changing its settings.
 	MethodPluginsList = "v1/plugins.list"

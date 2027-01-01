@@ -134,7 +134,7 @@ func TestKeybindsHideCatalogCombosNotBoundLive(t *testing.T) {
 		luaBind(64, "T", "exec_cmd", 10),
 		luaBind(64, "E", "exec_cmd", 22),
 	})
-	for _, absent := range []string{"SUPER+RETURN", "SUPER+D", "SUPER+SHIFT+C"} {
+	for _, absent := range []string{"SUPER+RETURN", "SUPER+A", "SUPER+SHIFT+C"} {
 		if e, ok := byKeys[absent]; ok {
 			t.Errorf("catalog combo %s is not bound live but shown: %+v", absent, e)
 		}

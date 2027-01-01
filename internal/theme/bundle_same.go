@@ -27,9 +27,15 @@ func (s *Service) isInstalledTheme(id string, bundled RawTheme) bool {
 // isThemeUpdate reports whether the bundle has a newer version of an installed
 // theme that nobody edited.
 func (s *Service) isThemeUpdate(id string, bundled RawTheme) bool {
-	if bundled.Reading != nil {
-		// Installed before the theme had these colors, or by a KaikiDE without them.
-		before := bundled
+	// Installed before the theme had these fields, or by a KaikiDE without them.
+	before := bundled
+	if before.Oddities != nil {
+		before.Oddities = nil
+		if s.isInstalledTheme(id, before) {
+			return true
+		}
+	}
+	if before.Reading != nil {
 		before.Reading = nil
 		if s.isInstalledTheme(id, before) {
 			return true

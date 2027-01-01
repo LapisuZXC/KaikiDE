@@ -92,6 +92,9 @@ type RawTheme struct {
 	Fonts            *FontConfig       `json:"fonts,omitempty"`
 	Fastfetch        *FastfetchConfig  `json:"fastfetch,omitempty"`
 	Reading          *ReadingConfig    `json:"reading,omitempty"`
+	// Oddities lets the shell be a little wrong, such as an eye of the launcher
+	// that watches the user. Absent, a theme based on another takes its choice.
+	Oddities *bool `json:"oddities,omitempty"`
 }
 
 // ReadingConfig holds a theme's own colors (#rrggbb) for long texts with marked
@@ -152,6 +155,7 @@ type ResolvedTheme struct {
 	Fonts            ResolvedFonts   `json:"fonts"`
 	Fastfetch        FastfetchConfig `json:"fastfetch"`
 	Reading          *ReadingConfig  `json:"reading,omitempty"`
+	Oddities         bool            `json:"oddities,omitempty"`
 }
 
 // Summary holds compact theme metadata for lists, RPC, and CLI output.

@@ -17,7 +17,7 @@ import (
 )
 
 const desktopUsage = `Usage: kaiki desktop [--json] status
-       kaiki desktop [--json] set [--dry-run] [--style=kaiki|plain]
+       kaiki desktop [--json] set [--dry-run] [--style=kaiki|plain] [--launcher=rofi|eyes]
                                   [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
                                   [--osd-volume-step=<1-50>] [--osd-brightness-step=<1-50>] [--osd-timeout=<ms>]
                                   [--osd-show=on|off]
@@ -29,8 +29,9 @@ off and the machine suspends (30-86400 seconds, or off), how far one press of
 a volume or brightness key moves the level, whether a press shows
 the level on screen, and how long it stays there (300-10000 ms). The style is the look of the shell: kaiki, or plain
 without kanji marks, talismans and the shrine; while it is not set, a
-notification layout you chose decides it. "reset" with no field restores every default. Fields:
-style, idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
+notification layout you chose decides it. The launcher is what the bar button
+and SUPER + A open (kaiki ui launcher): rofi, or eyes, the one of KaikiDE. "reset" with no field restores every default. Fields:
+style, launcher, idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
 osd.timeout_ms, osd.show.
 
 The idle times are written to ~/.config/hypr/hypridle.conf. A hypridle.conf
@@ -179,6 +180,11 @@ func setDesktopWord(p *desktop.Patch, name, val string) (isWord bool, wants stri
 			return true, "one of " + strings.Join(desktop.Styles(), ", ")
 		}
 		p.Style = &val
+	case "--launcher":
+		if !slices.Contains(desktop.Launchers(), val) {
+			return true, "one of " + strings.Join(desktop.Launchers(), ", ")
+		}
+		p.Launcher = &val
 	case "--osd-show":
 		if val != "on" && val != "off" {
 			return true, "on or off"
@@ -272,6 +278,11 @@ func formatDesktopValues(w io.Writer, st desktop.Status) {
 		style += "  (from the notification layout in " + from + ")"
 	}
 	_, _ = fmt.Fprintf(w, "  %-20s %s\n", "style", style)
+	launcherNote := ""
+	if slices.Contains(st.Overridden, "launcher") {
+		launcherNote = fmt.Sprintf("  (default: %s)", st.Defaults.Launcher)
+	}
+	_, _ = fmt.Fprintf(w, "  %-20s %s%s\n", "launcher", st.Values.Launcher, launcherNote)
 	for _, r := range rows {
 		note := ""
 		if slices.Contains(st.Overridden, r.field) {

@@ -51,7 +51,7 @@ func desktopPart() Part {
 				"kaiki theme ui set [--radius=<n>] [--border-width=<n>] [--glow=<0-1>] [--cursor=<name>] [--cursor-size=<n>]",
 				"kaiki theme ui reset [field...]",
 				"kaiki desktop status",
-				"kaiki desktop set [--style=kaiki|plain] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>] [--osd-show=on|off]",
+				"kaiki desktop set [--style=kaiki|plain] [--launcher=rofi|eyes] [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>] [--osd-volume-step=<n>] [--osd-brightness-step=<n>] [--osd-timeout=<ms>] [--osd-show=on|off]",
 				"kaiki desktop reset [field...]",
 			}},
 		},

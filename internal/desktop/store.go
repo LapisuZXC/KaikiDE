@@ -63,7 +63,9 @@ type Status struct {
 	Hypridle HypridleStatus `json:"hypridle"`
 	// Styles lists what `style` takes.
 	Styles []string `json:"styles"`
-	File   string   `json:"file"`
+	// Launchers lists what `launcher` takes.
+	Launchers []string `json:"launchers"`
+	File      string   `json:"file"`
 	// FileError says why desktop.json is not in effect; Values are then the defaults.
 	FileError string `json:"file_error,omitempty"`
 }
@@ -155,6 +157,7 @@ func (s *Service) statusOf(p Patch) Status {
 	st := Status{
 		Values:     values,
 		Styles:     Styles(),
+		Launchers:  Launchers(),
 		Defaults:   Defaults(),
 		Overridden: p.names(),
 		Limits: Limits{
@@ -190,9 +193,11 @@ func (p Patch) sources(file string, idleManaged bool) origin.Sources {
 			out[f.name] = origin.Source{Layer: origin.Default}
 		}
 	}
-	out[showField] = origin.Source{Layer: origin.Default}
-	if p.OSD.Show != nil {
-		out[showField] = origin.Source{Layer: origin.User, File: file}
+	for name, set := range map[string]bool{showField: p.OSD.Show != nil, launcherField: p.Launcher != nil} {
+		out[name] = origin.Source{Layer: origin.Default}
+		if set {
+			out[name] = origin.Source{Layer: origin.User, File: file}
+		}
 	}
 	return out
 }

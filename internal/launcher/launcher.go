@@ -1,0 +1,283 @@
+// Package launcher serves the eye launcher: it reads the desktop entries, puts
+// them in an order that stays, gives each a mark, and starts one by its id.
+// The shell draws; it never sends a command line.
+package launcher
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/LapisuZXC/KaikiDE/internal/platform/hypripc"
+)
+
+var (
+	// ErrNoApp is an id no installed application has.
+	ErrNoApp = errors.New("no such application")
+	// ErrNoHyprland is a request only Hyprland can carry out.
+	ErrNoHyprland = errors.New("no connection to Hyprland")
+	// ErrNoWindow is a window that is not open, or not yet.
+	ErrNoWindow = errors.New("no such window")
+)
+
+// Hypr is the part of Hyprland's IPC the launcher needs.
+type Hypr interface {
+	Exec(ctx context.Context, cmd string) error
+	Clients(ctx context.Context) ([]hypripc.ClientInfo, error)
+}
+
+// Deps configures a Service.
+type Deps struct {
+	// DataDirs are the XDG data directories, the user's own first.
+	DataDirs []string
+	// ConfigFile is launcher.json.
+	ConfigFile string
+	// Locale is the locale of messages, such as "ru_RU.UTF-8".
+	Locale string
+	// Desktops are the names in $XDG_CURRENT_DESKTOP.
+	Desktops []string
+	// LookPath finds a program, for the entries that ask for one (TryExec).
+	LookPath func(string) (string, error)
+	// Hypr starts programs; nil when there is no Hyprland.
+	Hypr Hypr
+}
+
+// App is one application as the shell draws it.
+type App struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Words is what a search looks through besides the name, in lower case.
+	Words string `json:"words"`
+	Mark  Mark   `json:"mark"`
+}
+
+// List is everything the launcher shows.
+type List struct {
+	Apps  []App    `json:"apps"`
+	Lines []Branch `json:"lines"`
+	// Problem says why launcher.json is not in effect.
+	Problem string `json:"problem,omitempty"`
+}
+
+// Window is where a window is, in the layout of all screens.
+type Window struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// Workspace is the id of the one it came up on, which may be out of sight.
+	Workspace int `json:"workspace"`
+}
+
+// Service answers the launcher.
+type Service struct {
+	deps    Deps
+	catalog func() (catalog, error)
+}
+
+// New returns a Service over deps.
+func New(deps Deps) *Service {
+	return &Service{deps: deps, catalog: sync.OnceValues(newCatalog)}
+}
+
+// CheckConfig says what is wrong with launcher.json, if anything is.
+func (s *Service) CheckConfig() error {
+	known, err := s.catalog()
+	if err != nil {
+		return err
+	}
+	_, err = loadConfig(s.deps.ConfigFile, known.marks)
+	return err
+}
+
+// List returns the applications in their order. A broken launcher.json costs the user's
+// own order and is reported in Problem: the launcher must still open.
+func (s *Service) List() (List, error) {
+	known, err := s.catalog()
+	if err != nil {
+		return List{}, err
+	}
+	cfg, err := loadConfig(s.deps.ConfigFile, known.marks)
+	out := List{Apps: []App{}, Lines: cfg.Lines}
+	if err != nil {
+		out.Problem = err.Error()
+	}
+	if len(out.Lines) == 0 {
+		out.Lines = defaultLines()
+	}
+	entries := slices.DeleteFunc(s.entries(), func(e entry) bool { return slices.Contains(cfg.Hidden, e.id) })
+	known.order(entries, cfg.First)
+	for _, e := range entries {
+		name, _ := known.drawing(e)
+		mark := known.marks[name]
+		if own, ok := cfg.Marks[e.id]; ok {
+			if mark = own.mark; own.name != "" {
+				mark = known.marks[own.name]
+			}
+		}
+		out.Apps = append(out.Apps, App{ID: e.id, Name: e.name, Words: searchWords(e), Mark: mark})
+	}
+	return out, nil
+}
+
+// order puts the ids in first at the front and the rest by kind, then by name.
+// How often something is used plays no part: an eye is found by its place.
+func (c catalog) order(entries []entry, first []string) {
+	place := func(e entry) int {
+		if i := slices.Index(first, e.id); i >= 0 {
+			return i
+		}
+		_, rank := c.drawing(e)
+		return len(first) + rank
+	}
+	slices.SortStableFunc(entries, func(a, b entry) int {
+		if d := place(a) - place(b); d != 0 {
+			return d
+		}
+		if d := strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)); d != 0 {
+			return d
+		}
+		return strings.Compare(a.id, b.id)
+	})
+}
+
+func searchWords(e entry) string {
+	words := slices.Concat([]string{e.plain}, e.generic, e.keywords, []string{e.program()})
+	words = slices.DeleteFunc(words, func(w string) bool { return w == "" })
+	return strings.ToLower(strings.Join(words, "\n"))
+}
+
+// entries reads every application that can be shown. Of two entries with one
+// id the first directory wins, also when its entry hides the application.
+func (s *Service) entries() []entry {
+	var out []entry
+	seen := map[string]bool{}
+	locales := localeSuffixes(s.deps.Locale)
+	for _, dir := range s.deps.DataDirs {
+		// WalkDir does not enter a root that is a link, as one kept in a dotfiles repository is.
+		root, err := filepath.EvalSymlinks(filepath.Join(dir, "applications"))
+		if err != nil {
+			continue
+		}
+		for _, path := range desktopFiles(root) {
+			id := entryID(root, path)
+			if seen[id] {
+				continue
+			}
+			// An unreadable entry costs itself, not the launcher.
+			e, err := readEntry(path, id, locales)
+			if err != nil {
+				continue
+			}
+			seen[id] = true
+			if s.shown(e) {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
+func desktopFiles(root string) []string {
+	var out []string
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".desktop") {
+			out = append(out, path)
+		}
+		return nil // an unreadable folder costs itself
+	})
+	return out
+}
+
+// entryID is the desktop file ID: the path below applications/, with dashes.
+func entryID(root, path string) string {
+	rel := strings.TrimPrefix(strings.TrimPrefix(path, root), string(filepath.Separator))
+	return strings.TrimSuffix(strings.ReplaceAll(rel, string(filepath.Separator), "-"), ".desktop")
+}
+
+func readEntry(path, id string, locales []string) (entry, error) {
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return entry{}, err
+	}
+	defer func() { _ = f.Close() }()
+	return parseEntry(id, f, locales)
+}
+
+func (s *Service) shown(e entry) bool {
+	if !e.shownIn(s.deps.Desktops) {
+		return false
+	}
+	if e.tryExec == "" || s.deps.LookPath == nil {
+		return true
+	}
+	_, err := s.deps.LookPath(e.tryExec)
+	return err == nil
+}
+
+// Launch starts an installed application. Hyprland starts it, as it does for a
+// keybind, so that it outlives both kaikid and the shell.
+func (s *Service) Launch(ctx context.Context, id string) error {
+	if s.deps.Hypr == nil {
+		return ErrNoHyprland
+	}
+	entries := s.entries()
+	i := slices.IndexFunc(entries, func(e entry) bool { return e.id == id })
+	if i < 0 {
+		return fmt.Errorf("%w: %s", ErrNoApp, id)
+	}
+	return s.deps.Hypr.Exec(ctx, shellCommand(entries[i]))
+}
+
+// terminal is the one KaikiDE ships.
+const terminal = "kitty"
+
+// shellCommand is the entry as one line for the shell Hyprland runs it with.
+func shellCommand(e entry) string {
+	argv := e.argv
+	if e.terminal {
+		argv = append([]string{terminal}, argv...)
+	}
+	words := make([]string, len(argv))
+	for i, a := range argv {
+		words[i] = quote(a)
+	}
+	cmd := "exec " + strings.Join(words, " ")
+	if e.dir != "" {
+		cmd = "cd " + quote(e.dir) + " && " + cmd
+	}
+	return cmd
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+,-]+$`)
+
+func quote(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// Window says where a window is, so that the chosen eye can go there.
+func (s *Service) Window(ctx context.Context, address string) (Window, error) {
+	if s.deps.Hypr == nil {
+		return Window{}, ErrNoHyprland
+	}
+	clients, err := s.deps.Hypr.Clients(ctx)
+	if err != nil {
+		return Window{}, err
+	}
+	for _, c := range clients {
+		if c.Address == address {
+			return Window{X: c.At[0], Y: c.At[1], Width: c.Size[0], Height: c.Size[1], Workspace: c.Workspace.ID}, nil
+		}
+	}
+	return Window{}, fmt.Errorf("%w: %s", ErrNoWindow, address)
+}

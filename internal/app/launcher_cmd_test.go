@@ -1,0 +1,213 @@
+package app_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LapisuZXC/KaikiDE/internal/app"
+	"github.com/LapisuZXC/KaikiDE/internal/platform/ipc"
+	"github.com/LapisuZXC/KaikiDE/internal/protocol"
+)
+
+// installApps puts desktop entries, by id, where XDG_DATA_HOME looks.
+func installApps(t *testing.T, apps map[string]string) {
+	t.Helper()
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
+	t.Setenv("XDG_DATA_DIRS", filepath.Join(data, "none"))
+	dir := filepath.Join(data, "applications")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for id, body := range apps {
+		if err := os.WriteFile(filepath.Join(dir, id+".desktop"), []byte("[Desktop Entry]\nType=Application\n"+body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// noOpenRofi puts a rofi and a pkill that finds none on the PATH and returns
+// their log.
+func noOpenRofi(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	fakeBin(t, bin, "qs", log, "")
+	fakeBin(t, bin, "rofi", log, "")
+	script := "#!/bin/sh\necho \"pkill $*\" >> '" + log + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "pkill"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a program must be executable.
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	return log
+}
+
+// The setting decides, and the mode overrides it.
+func TestRunCLIUILauncher(t *testing.T) {
+	_, cfgDir := settingsDaemon(t)
+	log := noOpenRofi(t)
+	sub := subscribeOnOwnConn(t, cfgDir, protocol.TopicShell)
+	run := func(args ...string) string {
+		t.Helper()
+		mustRunCLIOK(t, slices.Concat([]string{"ui"}, args, []string{"launcher"})...)
+		raw, err := os.ReadFile(log) //nolint:gosec // G304: the path is the test's own temp file.
+		if err == nil {
+			_ = os.Remove(log)
+			return string(raw)
+		}
+		ev, err := sub.Next(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bytes.Buffer
+		if err := json.Compact(&got, ev.Data); err != nil {
+			t.Fatal(err)
+		}
+		return got.String()
+	}
+	const eyes, rofi = `{"target":"launcher","function":"toggle"}`, "pkill -x rofi\nrofi -show drun\n"
+	if got := run(); got != rofi {
+		t.Errorf("by default: %q, want rofi", got)
+	}
+	if got := run("--mode=pretty"); got != eyes {
+		t.Errorf("pretty: %q, want the eyes", got)
+	}
+	mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+	if got := run(); got != eyes {
+		t.Errorf("with the setting: %q, want the eyes", got)
+	}
+	if got := run("--mode=fast"); got != rofi {
+		t.Errorf("fast: %q, want rofi", got)
+	}
+}
+
+// Without kaikid, or without a shell, rofi stands in for the eyes.
+func TestRunCLIUILauncherFallsBackToRofi(t *testing.T) {
+	for name, withDaemon := range map[string]bool{"no kaikid": false, "no shell": true} {
+		t.Run(name, func(t *testing.T) {
+			if withDaemon {
+				settingsDaemon(t)
+			} else {
+				setupIsolatedEnv(t)
+			}
+			mustRunCLIOK(t, "desktop", "set", "--launcher=eyes")
+			log := noOpenRofi(t)
+			mustRunCLIOK(t, "ui", "launcher")
+			if raw, _ := os.ReadFile(log); string(raw) != "pkill -x rofi\nrofi -show drun\n" { //nolint:gosec // G304: the path is the test's own temp file.
+				t.Errorf("calls = %q, want rofi", raw)
+			}
+			if code, _, errOut := kaikiExit("ui", "--mode=pretty", "launcher"); code != 1 || !strings.Contains(errOut, "not running") {
+				t.Errorf("pretty: code %d, %q, want the reason", code, errOut)
+			}
+		})
+	}
+}
+
+func TestRunCLIUILauncherClosesAnOpenRofi(t *testing.T) {
+	setupIsolatedEnv(t)
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	fakeBin(t, bin, "pkill", log, "")
+	fakeBin(t, bin, "rofi", log, "")
+	t.Setenv("PATH", bin)
+	mustRunCLIOK(t, "ui", "launcher")
+	if raw, _ := os.ReadFile(log); string(raw) != "pkill -x rofi\n" { //nolint:gosec // G304: the path is the test's own temp file.
+		t.Errorf("calls = %q, want only pkill", raw)
+	}
+}
+
+func TestRunCLILauncherList(t *testing.T) {
+	cfg := filepath.Join(setupIsolatedEnv(t), "config", "kaiki")
+	installApps(t, map[string]string{"zed": "Name=Zed\nExec=zed\n", "browser": "Name=Browser\nExec=browser\nCategories=WebBrowser;\n"})
+
+	var stdout, stderr bytes.Buffer
+	if code := app.RunCLI(context.Background(), []string{"launcher", "list"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	if f := strings.Fields(stdout.String()); !slices.Equal(f, []string{"browser", "Browser", "zed", "Zed"}) {
+		t.Errorf("list = %q", stdout.String())
+	}
+
+	if err := os.MkdirAll(cfg, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(cfg, "launcher.json")
+	if err := os.WriteFile(file, []byte(`{"first": ["zed"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	if code := app.RunCLI(context.Background(), []string{"launcher", "--json", "list"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	var list struct {
+		Apps []struct {
+			ID   string `json:"id"`
+			Mark []int  `json:"mark"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &list); err != nil || len(list.Apps) != 2 || list.Apps[0].ID != "zed" || len(list.Apps[0].Mark) != 11 {
+		t.Errorf("list = %q, %v", stdout.String(), err)
+	}
+
+	if err := os.WriteFile(file, []byte(`{"first": `), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stderr.Reset()
+	if code := app.RunCLI(context.Background(), []string{"launcher", "list"}, &stdout, &stderr); code != 0 || !strings.Contains(stderr.String(), file) {
+		t.Errorf("a broken launcher.json: code = %d, stderr = %q, want it named", code, stderr.String())
+	}
+	if code := app.RunCLI(context.Background(), []string{"launcher", "nope"}, &stdout, &stderr); code != 2 {
+		t.Errorf("an unknown subcommand: code = %d, want 2", code)
+	}
+}
+
+func TestDaemonLauncher(t *testing.T) {
+	sockPath := setupTestDaemonSocket(t)
+	installApps(t, map[string]string{"browser": "Name=Browser\nExec=browser %U\nCategories=WebBrowser;\n"})
+	sent := startAppsFakeHypr(t, filepath.Dir(sockPath))
+	cancelD, doneD := startTestDaemon(t, sockPath)
+	defer func() {
+		cancelD()
+		<-doneD
+	}()
+	c, err := ipc.Dial(context.Background(), sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+
+	var list struct {
+		Apps []struct {
+			ID string `json:"id"`
+		} `json:"apps"`
+	}
+	mustCall(t, c, protocol.MethodLauncherList, nil, &list)
+	if len(list.Apps) != 1 || list.Apps[0].ID != "browser" {
+		t.Fatalf("apps = %+v", list.Apps)
+	}
+	mustCall(t, c, protocol.MethodLauncherLaunch, map[string]string{"id": "browser"}, nil)
+	if cmds := sent(); len(cmds) != 1 || !strings.Contains(cmds[0], "exec browser") {
+		t.Errorf("sent to Hyprland: %q", cmds)
+	}
+
+	// A request cannot bring a command of its own.
+	var rpcErr *protocol.RPCError
+	for method, params := range map[string]any{
+		protocol.MethodLauncherLaunch: map[string]string{"id": "rm -rf /", "exec": "rm -rf /"},
+		protocol.MethodLauncherWindow: map[string]string{"address": "0xdead"},
+	} {
+		if err := c.Call(context.Background(), method, params, nil); !errors.As(err, &rpcErr) || (rpcErr.Code != protocol.CodeNotFound && rpcErr.Code != protocol.CodeInvalidParams) {
+			t.Errorf("%s: err = %v, want a refusal", method, err)
+		}
+	}
+	if cmds := sent(); len(cmds) != 1 {
+		t.Errorf("sent to Hyprland after refusals: %q", cmds)
+	}
+}

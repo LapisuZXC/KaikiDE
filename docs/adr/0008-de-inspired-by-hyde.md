@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
   - **Amended by** [ADR-0010](0010-kaikid-notification-daemon.md): notifications are first-party since 0.3, with `kaikid` as the daemon. The bar and the launcher stay stock tools.
+  - **Amended by** [ADR-0016](0016-eye-launcher-beside-rofi.md): a first-party launcher is an option beside rofi, which stays the default.
 - **Date:** 2026-12-18
 - **Supersedes:** the product identity and priority order of [ADR-0004](0004-rice-first-priorities.md)
 - **Related:** [ADR-0003](0003-hyprimate-abi-fallback.md), [ADR-0005](0005-config-ownership-generated.md), [ADR-0007](0007-hyde-deploy-packs-lock-and-quickshell-overlays.md)

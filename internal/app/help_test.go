@@ -15,7 +15,7 @@ func TestHelpListsEveryCommandOnOneLine(t *testing.T) {
 
 	// Every command the dispatcher accepts, in the order help should list them.
 	kaikiCommands := []string{
-		"theme", "anim", "ui", "menu", "tui", "calendar", "pomodoro", "overlay",
+		"theme", "anim", "ui", "launcher", "menu", "tui", "calendar", "pomodoro", "overlay",
 		"waybar", "lang", "caffeine", "osd", "desktop", "notify", "sound", "assets", "deploy", "login", "wine", "pack", "plugin", "feature", "config", "diag", "version", "help",
 	}
 	var out, errOut bytes.Buffer

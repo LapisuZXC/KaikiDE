@@ -27,6 +27,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 | [`adr/0012-monitoring-is-a-development-tool.md`](adr/0012-monitoring-is-a-development-tool.md) | Metrics, traces and Grafana are for development, behind the build tag `monitor` and one command |
 | [`adr/0013-packs-have-receipts.md`](adr/0013-packs-have-receipts.md) | Every config pack leaves a receipt; a file has one owner; rollback keeps edits (amends 0007) |
 | [`adr/0014-base-themes-live-in-their-own-repository.md`](adr/0014-base-themes-live-in-their-own-repository.md) | The core has Kage alone; Yomi and Shiro come from `kaiki-theme-base`, and one in use survives the upgrade |
+| [`adr/0016-eye-launcher-beside-rofi.md`](adr/0016-eye-launcher-beside-rofi.md) | A first-party launcher is an option beside rofi |
 | [`adr/0015-wine-by-default.md`](adr/0015-wine-by-default.md) | Wine is installed by default, can be declined, and is not a dependency of the package |
 
 ## Modules
@@ -40,6 +41,7 @@ The docs explain **how** the system works and **why** key decisions were made. E
 - [`daemon.md`](daemon.md) — the `kaikid` daemon, adaptive scheduler, and streaming `kaiki waybar`
 - [`monitoring.md`](monitoring.md) — measuring `kaikid` while developing it: `make measure`, charts and traces in Grafana
 - [`power.md`](power.md) — the Waybar battery cup and caffeine mode (`kaiki caffeine`)
+- [`launcher.md`](launcher.md) — the eye launcher beside rofi: choosing it, its keys, and how it reads and starts applications (`kaiki ui launcher`)
 - [`apps.md`](apps.md) — the apps hub in place of the tray: background apps with their menus and open windows by workspace (`kaiki ui apps`)
 - [`lang.md`](lang.md) — the Waybar language button and dropdown: xkb layouts merged with fcitx5 input methods (`kaiki lang`)
 - [`notifications.md`](notifications.md) — kaikid as the notification daemon and the shell that draws it: talisman popups, the hub, Do Not Disturb, `kaiki notify` and the Waybar bell

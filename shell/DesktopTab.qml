@@ -25,14 +25,23 @@ SettingsSection {
         else tab.statusMessage("Nothing to reset: this is not your change", false);
     }
 
+    readonly property bool launcherChosen: system.ready && system.status.overridden.indexOf("launcher") >= 0
+
+    function resetLauncher() {
+        if (launcherChosen) system.reset(["launcher"], "launcher");
+        else tab.statusMessage("Nothing to reset: this is not your change", false);
+    }
+
     // R on a number is the number's own key (SettingStepper); what reaches
     // here is R on a choice, which names its field with `sourceKey`.
     function handleKey(event) {
         if (event.key !== Qt.Key_R) return false;
         for (var it = tab.Window.activeFocusItem; it && it !== tab; it = it.parent) {
-            if (it.sourceKey) {
-                if (it.sourceKey === "style") tab.resetStyle();
-                else look.reset(it.sourceKey);
+            const field = it.sourceKey;
+            if (field) {
+                if (field === "style") tab.resetStyle();
+                else if (field === "launcher") tab.resetLauncher();
+                else look.reset(field);
                 return true;
             }
         }
@@ -85,6 +94,31 @@ SettingsSection {
                         font.family: tab.kaiki.fontUI
                         font.pixelSize: 11
                     }
+                }
+            }
+
+            Column {
+                // A kaikid from before this setting has no list of launchers.
+                visible: system.ready && !!system.status.launchers
+                width: parent.width
+                spacing: 6
+
+                SettingHeading {
+                    kaiki: tab.kaiki
+                    title: "Launcher"
+                    note: "What the bar button and SUPER + A open"
+                    overridden: tab.launcherChosen
+                    resetLabel: "Defaults"
+                    resettable: tab.launcherChosen
+                    onResetRequested: tab.resetLauncher()
+                }
+                SettingChoice {
+                    width: parent.width
+                    kaiki: tab.kaiki
+                    options: [{ id: "rofi", label: "Rofi: a list" }, { id: "eyes", label: "Eyes: every application watches you" }]
+                    value: system.ready && system.status.values.launcher ? system.status.values.launcher : "rofi"
+                    sourceKey: "launcher"
+                    onPicked: function(id) { system.send({ launcher: id }, "Saving the launcher", "The launcher is " + (id === "eyes" ? "the eyes" : "rofi")); }
                 }
             }
 

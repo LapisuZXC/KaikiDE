@@ -41,6 +41,8 @@ Hotkeys call `kaiki ui <panel>`, which uses Quickshell in `auto`/`pretty` mode a
 
 kaikid is the notification daemon ([ADR-0010](adr/0010-kaikid-notification-daemon.md)): it owns `org.freedesktop.Notifications` through `internal/platform/dbus`, keeps the state in `internal/notify`, and pushes it to the shell over `kaiki.sock`; the shell only draws it. `internal/syshealth` finds failed systemd units and `.pacnew` files for the hub's System tab. See [`notifications.md`](notifications.md).
 
+`internal/launcher` reads the desktop entries for the eye launcher, orders them, gives each a mark and starts one by its id through Hyprland; the shell only draws them. See [`launcher.md`](launcher.md).
+
 `internal/apps` lists the open windows by workspace for the apps hub and focuses or closes only windows it lists; the hub reads the tray itself through Quickshell. See [`apps.md`](apps.md).
 
 `internal/sound` decides which desktop events make a sound and finds the file in the freedesktop sound theme; kaikid plays it for notifications, the volume keys, a theme switch, the pomodoro and `kaiki sound play`, and for hardware it watches itself: USB devices through the kernel's uevent socket (`internal/platform/uevent`), the charger and the battery through UPower on the system bus (`internal/platform/dbus`). The bundled theme is rendered offline by `tools/soundgen`. See [`sound.md`](sound.md).

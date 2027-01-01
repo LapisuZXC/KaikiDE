@@ -51,7 +51,7 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 		// Compatible live overrides keep curated action and update command.
 		{Modmask: 64, Key: "return", Dispatcher: "exec", Arg: "kitty --single-instance"},
 		{Modmask: 65, Key: "t", Dispatcher: "exec", Arg: "~/.local/bin/kaiki ui theme"},
-		{Modmask: 64, Key: "d", Dispatcher: "exec", Arg: "fuzzel"},
+		{Modmask: 64, Key: "a", Dispatcher: "exec", Arg: "fuzzel"},
 		// Incompatible live overrides must NOT keep stale catalog action or category.
 		{Modmask: 64, Key: "f", Dispatcher: "exec", Arg: "firefox"},
 		{Modmask: 64, Key: "e", Dispatcher: "exec", Arg: "obsidian"},
@@ -103,8 +103,8 @@ func TestKeybindsMergeLiveCleaningAndExclusions(t *testing.T) {
 	if e := byKeys["SUPER+SHIFT+T"]; e.Source != "merged" || e.Category != "configuration" || e.Command != "~/.local/bin/kaiki ui theme" {
 		t.Errorf("SUPER+SHIFT+T = %+v, want merged configuration bind", e)
 	}
-	if e := byKeys["SUPER+D"]; e.Source != "merged" || e.Category != "apps" || e.Command != "fuzzel" {
-		t.Errorf("SUPER+D = %+v, want merged launcher apps bind", e)
+	if e := byKeys["SUPER+A"]; e.Source != "merged" || e.Category != "apps" || e.Command != "fuzzel" {
+		t.Errorf("SUPER+A = %+v, want merged launcher apps bind", e)
 	}
 	if e := byKeys["SUPER+F"]; e.Source != "live" || e.Category != "apps" || e.Action != "firefox" || e.Command != "firefox" {
 		t.Errorf("SUPER+F = %+v, want live apps firefox (not stale fullscreen)", e)

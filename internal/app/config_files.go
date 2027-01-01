@@ -11,6 +11,7 @@ import (
 
 	"github.com/LapisuZXC/KaikiDE/internal/diag"
 	"github.com/LapisuZXC/KaikiDE/internal/feature"
+	"github.com/LapisuZXC/KaikiDE/internal/launcher"
 	"github.com/LapisuZXC/KaikiDE/internal/layout"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/theme"
@@ -92,6 +93,7 @@ func configFileChecks() map[string]func() error {
 			_, err := loadLangOrder()
 			return err
 		},
+		launcher.FileName: func() error { return newLauncherService(nil).CheckConfig() },
 		"notifications.json": func() error {
 			keys, err := readNotifySettings(notifySettingsPath())
 			if err != nil {
