@@ -15,13 +15,15 @@ SettingsSection {
     // The two halves name their fields differently ("radius", "idle.lock").
     sources: Object.assign({}, look.sources, system.sources)
 
-    readonly property bool styleChosen: system.ready && system.status.overridden.indexOf("style") >= 0
+    function chosen(field) { return system.ready && system.status.overridden.indexOf(field) >= 0; }
+    readonly property bool styleChosen: chosen("style")
+    readonly property bool launcherChosen: chosen("launcher")
     // Before there was a style the notification layout decided the look, and
     // it still does for whoever chose one and no style.
     readonly property bool styleDerived: !styleChosen && !!(system.sources.style && system.sources.style.layer === "user")
 
-    function resetStyle() {
-        if (styleChosen) system.reset(["style"], "style");
+    function resetChoice(field) {
+        if (chosen(field)) system.reset([field], field);
         else tab.statusMessage("Nothing to reset: this is not your change", false);
     }
 
@@ -30,9 +32,10 @@ SettingsSection {
     function handleKey(event) {
         if (event.key !== Qt.Key_R) return false;
         for (var it = tab.Window.activeFocusItem; it && it !== tab; it = it.parent) {
-            if (it.sourceKey) {
-                if (it.sourceKey === "style") tab.resetStyle();
-                else look.reset(it.sourceKey);
+            const field = it.sourceKey;
+            if (field) {
+                if (field === "style" || field === "launcher") tab.resetChoice(field);
+                else look.reset(field);
                 return true;
             }
         }
@@ -62,7 +65,7 @@ SettingsSection {
                     overridden: tab.styleChosen
                     resetLabel: "Defaults"
                     resettable: tab.styleChosen
-                    onResetRequested: tab.resetStyle()
+                    onResetRequested: tab.resetChoice("style")
                 }
                 Row {
                     spacing: 14
@@ -85,6 +88,42 @@ SettingsSection {
                         font.family: tab.kaiki.fontUI
                         font.pixelSize: 11
                     }
+                }
+            }
+
+            Column {
+                // A kaikid from before this setting has no list of launchers.
+                visible: system.ready && !!system.status.launchers
+                width: parent.width
+                spacing: 6
+
+                SettingHeading {
+                    kaiki: tab.kaiki
+                    title: "Launcher"
+                    note: "What the bar button and SUPER + A open"
+                    overridden: tab.launcherChosen
+                    resetLabel: "Defaults"
+                    resettable: tab.launcherChosen
+                    onResetRequested: tab.resetChoice("launcher")
+                }
+                SettingChoice {
+                    width: parent.width
+                    kaiki: tab.kaiki
+                    options: [{ id: "rofi", label: "Rofi: a list" }, { id: "eyes", label: "Eyes: every application is an eye" }]
+                    value: system.ready && system.status.values.launcher ? system.status.values.launcher : "rofi"
+                    sourceKey: "launcher"
+                    onPicked: function(id) { system.send({ launcher: id }, "Saving the launcher", "The launcher is " + (id === "eyes" ? "the eyes" : "rofi")); }
+                }
+                Text {
+                    readonly property var files: system.ready && system.status.rofi_in ? system.status.rofi_in : []
+                    visible: files.length > 0
+                    width: Math.min(parent.width, 780)
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: "Still opens rofi: " + files.join(", ") + ". Put kaiki ui launcher in place of its rofi command."
+                    color: tab.kaiki.warn
+                    font.family: tab.kaiki.fontUI
+                    font.pixelSize: 11
                 }
             }
 

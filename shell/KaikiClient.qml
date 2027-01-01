@@ -54,6 +54,8 @@ Scope {
     property string fontMono: "JetBrainsMono Nerd Font"
     property string fontCJK: "Noto Sans CJK JP"
     property int fontSize: 10
+    // The theme lets the shell be a little wrong (an eye that watches you).
+    property bool themeOddities: false
     property var themeClock: ({ style: "editorial", position: "top-center", size: "L", font: "" })
     property var themeAnim: ({})
 
@@ -353,6 +355,7 @@ Scope {
                 if (res.fonts.size !== undefined) fontSize = res.fonts.size;
             }
             themeAnim = res.anim || ({});
+            themeOddities = res.oddities === true;
         });
     }
 

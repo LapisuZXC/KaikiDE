@@ -59,6 +59,7 @@
     "info": "#93b0cc",
     "purple": "#b8a3db"
   },
+  "oddities": true,
   "reading": {
     "text": "#f4f2fa",
     "new": "#f5bfca",

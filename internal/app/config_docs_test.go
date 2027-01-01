@@ -11,6 +11,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/anim"
 	"github.com/LapisuZXC/KaikiDE/internal/desktop"
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
+	"github.com/LapisuZXC/KaikiDE/internal/launcher"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
 	"github.com/LapisuZXC/KaikiDE/internal/sound"
@@ -29,6 +30,8 @@ func documentedConfigs() map[string][]any {
 		"desktop.json": {desktop.Patch{}},
 		"sounds.json":  {sound.Config{}},
 		"lang.json":    {lang.Order{}},
+		// Its marks are read by a method of their own and checked by review.
+		"launcher.json": {launcher.Config{}},
 		// The per-app rules are read key by key and checked by review.
 		"notifications.json": {notify.Settings{}},
 		"theme.json":         {theme.Settings{}},

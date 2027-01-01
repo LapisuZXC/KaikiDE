@@ -39,7 +39,7 @@ shell/DesktopClockOverlay.qml unqualified modelData 1
 shell/DesktopSystem.qml block-scope-var-declaration i 1
 shell/DesktopSystem.qml block-scope-var-declaration v 1
 shell/DesktopTab.qml block-scope-var-declaration it 1
-shell/DesktopTab.qml missing-property sourceKey 3
+shell/DesktopTab.qml missing-property sourceKey 1
 shell/FilesTab.qml unqualified kaiki 1
 shell/FontFileRow.qml Quick.layout-positioning 22 2
 shell/FontsTab.qml Quick.layout-positioning 36 1
@@ -77,6 +77,8 @@ shell/LangMenu.qml import HyprlandFocusGrab 1
 shell/LangMenu.qml missing-property left 1
 shell/LangMenu.qml missing-property top 1
 shell/LangMenu.qml uncreatable-type PanelWindow 1
+shell/Launcher.qml import HyprlandFocusGrab 1
+shell/Launcher.qml uncreatable-type PanelWindow 1
 shell/NotificationBody.qml unqualified modelData 1
 shell/NotificationDrawer.qml Quick.layout-positioning 1 1
 shell/NotificationDrawer.qml missing-property bottom 1

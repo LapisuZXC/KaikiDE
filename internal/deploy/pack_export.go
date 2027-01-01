@@ -215,6 +215,7 @@ func (s *Service) exportWMEntries() []packExportEntry {
 		{"wm/overlay.json", filepath.Join(s.deps.ConfigDir, "kaiki", "overlay.json")},
 		{"wm/ui.json", filepath.Join(s.deps.ConfigDir, "kaiki", "ui.json")},
 		{"wm/desktop.json", filepath.Join(s.deps.ConfigDir, "kaiki", "desktop.json")},
+		{"wm/launcher.json", filepath.Join(s.deps.ConfigDir, "kaiki", "launcher.json")},
 		{"wm/notifications.json", filepath.Join(s.deps.ConfigDir, "kaiki", "notifications.json")},
 		{"wm/sounds.json", filepath.Join(s.deps.ConfigDir, "kaiki", "sounds.json")},
 		{"wm/hypridle.conf", s.hypridlePath()},

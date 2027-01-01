@@ -173,6 +173,10 @@ components:
   apps:
     in: apps
 
+  # The eye launcher: desktop entries in an order that stays, their marks, and starting one by its id.
+  launcher:
+    in: launcher
+
   # Interactive launcher menus (power, wifi, keybinds, clip) behind the Picker seam.
   menu:
     in: menu
@@ -255,6 +259,7 @@ deps:
       - sound
       - menu
       - apps
+      - launcher
       - lang
       - tui
       - deploy
@@ -315,6 +320,9 @@ deps:
     mayDependOn:
       - platformHyprIPC
   apps:
+    mayDependOn:
+      - platformHyprIPC
+  launcher:
     mayDependOn:
       - platformHyprIPC
   lang:

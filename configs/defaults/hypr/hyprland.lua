@@ -30,7 +30,7 @@ hl.monitor({
 })
 
 local terminal = "kitty"
-local launcher = "pkill rofi || rofi -show drun"
+local launcher = "kaiki ui launcher"
 local fileManager = "thunar"
 
 hl.on("hyprland.start", function()

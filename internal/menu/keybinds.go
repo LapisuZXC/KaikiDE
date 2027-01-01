@@ -295,7 +295,7 @@ func defaultKeybinds() []KeybindEntry {
 func curatedKeybinds() []KeybindEntry {
 	return []KeybindEntry{
 		{Keys: "SUPER+RETURN", Action: "Terminal (kitty)", Category: CategoryApps, Command: "kitty", Source: "catalog"},
-		{Keys: "SUPER+D", Action: "App launcher (rofi)", Category: CategoryApps, Command: "pkill rofi || rofi -show drun", Source: "catalog"},
+		{Keys: "SUPER+A", Action: "App launcher", Category: CategoryApps, Command: launcherCommand, Source: "catalog"},
 		{Keys: "SUPER+E", Action: "File manager (thunar)", Category: CategoryApps, Command: "thunar", Source: "catalog"},
 		{Keys: "SUPER+Q", Action: "Close active window", Category: CategoryWindows, Source: "catalog"},
 		{Keys: "SUPER+V", Action: "Toggle floating window", Category: CategoryWindows, Source: "catalog"},

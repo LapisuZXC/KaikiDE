@@ -153,6 +153,7 @@ Settings of the desktop that belong to no theme ([`desktop.md`](desktop.md)). Se
 | Key | Values | Default | Set by |
 |---|---|---|---|
 | `style` | `kaiki`, `plain`: the look of the whole shell ([`desktop.md`](desktop.md#style)) | the style of the notification `layout` you chose, else `kaiki` | hub, `--style` |
+| `launcher` | `rofi`, `eyes`: what the bar button and `SUPER + A` open ([`launcher.md`](launcher.md)) | `rofi` | hub, `--launcher` |
 | `idle` | an object with `lock`, `dpms` and `suspend` | | |
 | `idle.lock` | `30` to `86400` seconds, or `0` for never: idle time before the session locks | `300` | hub, `--idle-lock` |
 | `idle.dpms` | as `idle.lock`: before the screens switch off | `330` | hub, `--idle-dpms` |
@@ -229,6 +230,20 @@ Notifications ([`notifications.md`](notifications.md)). Set by the hub's Notific
 |---|---|---|---|
 | `order` | a list of language ids as `kaiki lang list` shows them, such as `xkb:ru` or `im:mozc` | Hyprland's layouts, then the input method's engines | `kaiki lang order` ([`lang.md`](lang.md)) |
 
+## `launcher.json`
+
+What the eye launcher shows ([`launcher.md`](launcher.md)). Edited by hand, and read each time the launcher opens; the ids are those of `kaiki launcher list`.
+
+| Key | Values | Default | Set by |
+|---|---|---|---|
+| `first` | a list of application ids, in the order they take the first places; the first one is the centre | `[]`: by kind, then by name | the file |
+| `hidden` | a list of application ids that are not shown | `[]` | the file |
+| `marks` | an application id with the name of a mark, or with eleven rows of eleven `.` and `#` | a mark of the application's own, else of its category | the file |
+| `lines` | the lines under the eyes: a list of `{weight, lines}` | the built-in ones | the file |
+| `weight` | how often a branch of `lines` is drawn, beside the others | `1` | the file |
+
+A file that does not parse, or names a mark there is not, is not in effect at all; the launcher then opens with its defaults and says so.
+
 ## `features.json`
 
 | Key | Values | Default | Set by |
@@ -289,6 +304,7 @@ Your own themes ([`theme.md`](theme.md)). `label`, `colors.bg0` and `colors.acce
 | `anim` | `engine`, `window_style`, `intensity`, `speed`, `drag_enabled`, `border_shimmer`, `blur_enabled` as in `anim.json` | none: `anim.json`'s defaults |
 | `fonts` | `ui`, `mono`, `cjk`, `size`, `fallback`, `packages` as in `fonts.json` | see `fonts.json` |
 | `fastfetch` | `logo` (a `.png` name), `width` (columns, at most 120), `tint` | no logo, `22`, `false` |
+| `oddities` | `true` or `false`: the shell may be a little wrong, such as an eye of the launcher that watches you | `false`, or the choice of the theme it `extends` |
 | `reading` | colors for long texts, each optional: `text`, `new`, `learning`, `note`, `due` ([theme.md](theme.md#structure-and-key-invariants)) | left out; the reading program derives them |
 
 ## Templates

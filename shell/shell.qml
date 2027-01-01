@@ -67,6 +67,10 @@ ShellRoot {
         kaiki: root.kaikiClient
     }
 
+    Launcher {
+        kaiki: root.kaikiClient
+    }
+
     LazyLoader {
         id: notifications
         active: root.slots.isOn("notifications")

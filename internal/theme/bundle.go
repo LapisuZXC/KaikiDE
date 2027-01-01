@@ -189,6 +189,10 @@ func resolvedToRawTheme(r ResolvedTheme) RawTheme {
 	sz := r.Fonts.Size
 	clk := r.Clock
 	animCfg := resolveAnimConfig(&r.Anim)
+	var oddities *bool
+	if r.Oddities {
+		oddities = &r.Oddities
+	}
 	return RawTheme{
 		ID:               r.ID,
 		Order:            &ord,
@@ -205,6 +209,7 @@ func resolvedToRawTheme(r ResolvedTheme) RawTheme {
 		ANSI:             slices.Clone(r.ANSI),
 		Clock:            &clk,
 		Reading:          r.Reading,
+		Oddities:         oddities,
 		UI: &UIConfig{
 			Radius:        &rad,
 			BorderWidth:   &bw,

@@ -202,9 +202,11 @@ func catalogMatchesLive(curated KeybindEntry, raw hypripc.Bind, liveCategory, li
 	}
 	switch curated.Category {
 	case CategoryApps:
+		if curated.Command == launcherCommand {
+			return isAppLauncher(liveCmd)
+		}
 		curBin := primaryExecutable(curated.Command)
-		liveBin := primaryExecutable(liveCmd)
-		return curBin != "" && (curBin == liveBin || (isAppLauncher(curBin) && isAppLauncher(liveBin)))
+		return curBin != "" && curBin == primaryExecutable(liveCmd)
 	case CategoryWindows:
 		return windowActionMatchesDispatcher(curated.Action, raw.Dispatcher)
 	case CategoryConfiguration:
@@ -247,8 +249,14 @@ func configTopic(text string) string {
 	}
 }
 
-func isAppLauncher(bin string) bool {
-	switch bin {
+// launcherCommand opens whichever launcher the user chose.
+const launcherCommand = "kaiki ui launcher"
+
+func isAppLauncher(cmd string) bool {
+	if cleanExecCommand(cmd) == launcherCommand {
+		return true
+	}
+	switch primaryExecutable(cmd) {
 	case "fuzzel", "rofi", "wofi", "walker", "tofi", "anyrun", "dmenu":
 		return true
 	default:

@@ -31,7 +31,7 @@ A graphical frontend for the `pretty` UI mode ([ADR-0004](adr/0004-rice-first-pr
 
 Based on a comparison of native Wayland launchers:
 
-- **`rofi`** is the default: a required dependency, bound to the app launcher key, and themed by `internal/theme`. `rofi` 2.0 in Arch `extra` runs natively on Wayland.
+- **`rofi`** is the default: a required dependency, opened by the launcher key and the bar button (`kaiki ui launcher`) unless the user chose the eye launcher ([`launcher.md`](launcher.md)), and themed by `internal/theme`. `rofi` 2.0 in Arch `extra` runs natively on Wayland.
 - **`fuzzel`** is optional and preferred by `DMenuPicker` when installed: packaged in Arch's official `extra` repo, fast start (~30–60 ms), no memory when idle, native `wp_fractional_scale_v1` (crisp at fractional scale), `fcitx5-mozc`, and a `--dmenu --index --password` mode.
 - **`wofi`** works through the same `DMenuPicker` too.
 - For `fuzzel` and `rofi`, the adapter uses index output (`--index` / `-format i`) to avoid collisions between entries with similar text or special characters.

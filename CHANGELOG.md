@@ -4,6 +4,10 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 ## Unreleased
 
+- **A second launcher: the eyes.** Every application is an eye over your blurred desktop; all of them look at the one you choose, and with the `gaze` animation the chosen eye becomes the window it opens. Type to find, arrows or `Tab` to move, `Enter` to start. rofi stays the default: choose the eyes under Desktop in the settings hub or with `kaiki desktop set --launcher=eyes`. What comes first, what is hidden and what it says to you are in `~/.config/kaiki/launcher.json` ([launcher.md](docs/launcher.md))
+- **The launcher key is now `SUPER + A`** in new installs, in place of `SUPER + D`, and opens the launcher you chose, as does the button on the bar. Your own Hyprland and Waybar files are not changed, so your old key stays: put `kaiki ui launcher` in place of `pkill rofi || rofi -show drun` in `~/.config/hypr/hyprland.lua` and `~/.config/waybar/config.jsonc`. `kaiki desktop` names the files that still open rofi. Restart kaikid and the shell after the upgrade: `systemctl --user restart kaikid kaiki-shell`
+- **A theme can allow oddities** (`oddities` in `theme.json`): one of the launcher's eyes then watches you
+
 ## 0.6.1
 
 - **A theme can bring colors for reading** (`reading` in `theme.json`): for text, new words, words being learned, furigana and words to review. Yomi has them; the reader of the Japanese pack uses them. Importing a theme again adds them to a copy you have not edited.

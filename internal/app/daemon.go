@@ -15,6 +15,7 @@ import (
 	"github.com/LapisuZXC/KaikiDE/internal/assets"
 	"github.com/LapisuZXC/KaikiDE/internal/calendar"
 	"github.com/LapisuZXC/KaikiDE/internal/lang"
+	"github.com/LapisuZXC/KaikiDE/internal/launcher"
 	"github.com/LapisuZXC/KaikiDE/internal/menu"
 	"github.com/LapisuZXC/KaikiDE/internal/notify"
 	"github.com/LapisuZXC/KaikiDE/internal/overlay"
@@ -48,6 +49,7 @@ type daemonRuntime struct {
 	calSettingsProblem string
 	menuSvc            *menu.Service
 	appsSvc            *apps.Service // nil without Hyprland
+	launcherSvc        *launcher.Service
 	langSvc            *lang.Service
 	overlayMgr         *overlay.Manager
 	notifySvc          *notify.Service
@@ -271,6 +273,7 @@ func newDaemonRuntime(sockPath string, sessionBus *dbus.Client, stderr io.Writer
 		calSvc:          buildCalendarService(notices),
 		menuSvc:         menu.NewService(menu.Deps{Runner: menuExecRunner{}, Hypr: hyprMenu, BindPlaces: readBindPlaces}),
 		appsSvc:         appsSvc,
+		launcherSvc:     newLauncherService(hyprClient),
 		langSvc:         newLangService(hyprClient, sessionBus),
 		overlayMgr:      overlayMgr,
 		notices:         notices,

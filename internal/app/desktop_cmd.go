@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,7 +18,7 @@ import (
 )
 
 const desktopUsage = `Usage: kaiki desktop [--json] status
-       kaiki desktop [--json] set [--dry-run] [--style=kaiki|plain]
+       kaiki desktop [--json] set [--dry-run] [--style=kaiki|plain] [--launcher=rofi|eyes]
                                   [--idle-lock=<sec|off>] [--idle-dpms=<sec|off>] [--idle-suspend=<sec|off>]
                                   [--osd-volume-step=<1-50>] [--osd-brightness-step=<1-50>] [--osd-timeout=<ms>]
                                   [--osd-show=on|off]
@@ -29,8 +30,9 @@ off and the machine suspends (30-86400 seconds, or off), how far one press of
 a volume or brightness key moves the level, whether a press shows
 the level on screen, and how long it stays there (300-10000 ms). The style is the look of the shell: kaiki, or plain
 without kanji marks, talismans and the shrine; while it is not set, a
-notification layout you chose decides it. "reset" with no field restores every default. Fields:
-style, idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
+notification layout you chose decides it. The launcher is what the bar button
+and SUPER + A open (kaiki ui launcher): rofi, or eyes, the one of KaikiDE. "reset" with no field restores every default. Fields:
+style, launcher, idle.lock, idle.dpms, idle.suspend, osd.volume_step, osd.brightness_step,
 osd.timeout_ms, osd.show.
 
 The idle times are written to ~/.config/hypr/hypridle.conf. A hypridle.conf
@@ -58,6 +60,9 @@ func desktopIdleTimeouts() hypridle.Timeouts {
 // the user's own hypridle.conf or template is listed, so the hub's Open
 // button asks `v1/config.open` for it and never names a path.
 func desktopStatus(st desktop.Status) desktop.Status {
+	if st.Values.Launcher == desktop.LauncherEyes {
+		st.RofiIn = filesOpeningRofi()
+	}
 	if st.Hypridle.ManagedBy == "" {
 		return st
 	}
@@ -112,18 +117,28 @@ func runDesktop(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if dryRun {
 		return previewDesktop(p, asJSON, stdout, stderr)
 	}
-	// Through kaikid when it runs: it serializes the writers of desktop.json
-	// and tells the shell, so the OSD and an open hub follow the change.
-	var st desktop.Status
-	used, err := tryDaemonCall(ctx, protocol.MethodDesktopSet, p, &st)
-	if !used {
-		st, err = setDesktop(ctx, p)
-	}
+	st, err := saveDesktop(ctx, p)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kaiki desktop: %v\n", err)
 		return 1
 	}
 	return writeOutput(stdout, stderr, asJSON, st, func(w io.Writer) { formatDesktopStatus(w, st) })
+}
+
+var errOldKaikid = errors.New("the running kaikid has only rofi; restart it: systemctl --user restart kaikid")
+
+// saveDesktop goes through kaikid when it runs: it serializes the writers of
+// desktop.json and tells the shell, so the OSD and an open hub follow the change.
+func saveDesktop(ctx context.Context, p desktopSetParams) (desktop.Status, error) {
+	var st desktop.Status
+	used, err := tryDaemonCall(ctx, protocol.MethodDesktopSet, p, &st)
+	if !used {
+		return setDesktop(ctx, p)
+	}
+	if err == nil && p.Launcher != nil && len(st.Launchers) == 0 {
+		return st, errOldKaikid // it passes over what it does not know
+	}
+	return st, err
 }
 
 func previewDesktop(p desktopSetParams, asJSON bool, stdout, stderr io.Writer) int {
@@ -179,6 +194,11 @@ func setDesktopWord(p *desktop.Patch, name, val string) (isWord bool, wants stri
 			return true, "one of " + strings.Join(desktop.Styles(), ", ")
 		}
 		p.Style = &val
+	case "--launcher":
+		if !slices.Contains(desktop.Launchers(), val) {
+			return true, "one of " + strings.Join(desktop.Launchers(), ", ")
+		}
+		p.Launcher = &val
 	case "--osd-show":
 		if val != "on" && val != "off" {
 			return true, "on or off"
@@ -272,6 +292,11 @@ func formatDesktopValues(w io.Writer, st desktop.Status) {
 		style += "  (from the notification layout in " + from + ")"
 	}
 	_, _ = fmt.Fprintf(w, "  %-20s %s\n", "style", style)
+	launcherNote := ""
+	if slices.Contains(st.Overridden, "launcher") {
+		launcherNote = fmt.Sprintf("  (default: %s)", st.Defaults.Launcher)
+	}
+	_, _ = fmt.Fprintf(w, "  %-20s %s%s\n", "launcher", st.Values.Launcher, launcherNote)
 	for _, r := range rows {
 		note := ""
 		if slices.Contains(st.Overridden, r.field) {
@@ -293,6 +318,9 @@ func formatDesktopStatus(w io.Writer, st desktop.Status) {
 	}
 	if st.Hypridle.Backup != "" {
 		_, _ = fmt.Fprintf(w, "Kept your previous hypridle.conf as %s\n", st.Hypridle.Backup)
+	}
+	if len(st.RofiIn) > 0 {
+		_, _ = fmt.Fprintf(w, "Still opens rofi: %s. Put `kaiki ui launcher` in place of its rofi command.\n", strings.Join(st.RofiIn, ", "))
 	}
 	if st.FileError != "" {
 		_, _ = fmt.Fprintf(w, "Not in effect: %s\n", st.FileError)
@@ -321,6 +349,9 @@ func (d *daemonRuntime) registerDesktopHandlers() {
 		d.styleSent = styleKey(st)
 		// A notification layout that follows the style changed with it.
 		d.publishNotifySettings()
+		if p.Launcher != nil && st.Values.Launcher == desktop.LauncherEyes {
+			d.blurLauncher(ctx)
+		}
 		return st, nil
 	})
 }

@@ -76,9 +76,10 @@ func TestStatusWithoutAFileIsTheDefaults(t *testing.T) {
 
 	st := e.svc.Status()
 	want := desktop.Settings{
-		Style: "kaiki",
-		Idle:  desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
-		OSD:   desktop.OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
+		Style:    "kaiki",
+		Launcher: "rofi",
+		Idle:     desktop.Idle{Lock: 300, DPMS: 330, Suspend: 900},
+		OSD:      desktop.OSD{Show: true, VolumeStep: 5, BrightnessStep: 10, TimeoutMS: 1500},
 	}
 	if st.Values != want || st.Defaults != want || len(st.Overridden) != 0 || st.FileError != "" || st.File != e.file {
 		t.Errorf("status = %+v, want the defaults from %s", st, e.file)
@@ -123,9 +124,10 @@ func TestSetMergesPatchesAndWritesHypridle(t *testing.T) {
 	mustSet(desktop.Patch{Idle: desktop.IdlePatch{Lock: intPtr(600)}})
 	st := mustSet(desktop.Patch{Idle: desktop.IdlePatch{Suspend: intPtr(0)}})
 	want := desktop.Settings{
-		Style: "kaiki",
-		Idle:  desktop.Idle{Lock: 600, DPMS: 330, Suspend: 0},
-		OSD:   desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
+		Style:    "kaiki",
+		Launcher: "rofi",
+		Idle:     desktop.Idle{Lock: 600, DPMS: 330, Suspend: 0},
+		OSD:      desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 10, TimeoutMS: 3000},
 	}
 	if st.Values != want || !slices.Equal(st.Overridden, []string{"idle.lock", "idle.suspend", "osd.volume_step", "osd.timeout_ms"}) {
 		t.Errorf("after four patches = %+v (overridden %v), want %+v", st.Values, st.Overridden, want)
@@ -363,14 +365,14 @@ func TestStatusNamesTheSourceOfEveryField(t *testing.T) {
 	mine, def := origin.Source{Layer: origin.User, File: e.file}, origin.Source{Layer: origin.Default}
 	want := origin.Sources{
 		"style": def, "idle.lock": mine, "idle.dpms": def, "idle.suspend": def,
-		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def,
+		"osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def, "launcher": def,
 	}
 	if !reflect.DeepEqual(st.Sources, want) {
 		t.Errorf("sources = %+v, want %+v", st.Sources, want)
 	}
 
 	write(t, e.hypridle, "listener {\n    timeout = 42\n}\n")
-	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def}
+	want = origin.Sources{"style": def, "osd.volume_step": mine, "osd.brightness_step": def, "osd.timeout_ms": def, "osd.show": def, "launcher": def}
 	if got := e.svc.Status().Sources; !reflect.DeepEqual(got, want) {
 		t.Errorf("sources with the user's hypridle.conf = %+v, want %+v", got, want)
 	}
@@ -403,9 +405,10 @@ func TestConcurrentWritersKeepEachOthersFields(t *testing.T) {
 	}
 	st := e.svc.Status()
 	want := desktop.Settings{
-		Style: "kaiki",
-		Idle:  desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
-		OSD:   desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
+		Style:    "kaiki",
+		Launcher: "rofi",
+		Idle:     desktop.Idle{Lock: 600, DPMS: 700, Suspend: 1800},
+		OSD:      desktop.OSD{Show: true, VolumeStep: 2, BrightnessStep: 3, TimeoutMS: 4000},
 	}
 	if st.Values != want {
 		t.Errorf("after six writers = %+v, want every field", st.Values)
@@ -536,5 +539,41 @@ func TestShowIsKeptOnlyWhenOff(t *testing.T) {
 	}
 	if st, err = e.svc.Set(context.Background(), desktop.Patch{}, []string{"osd.show"}); err != nil || !st.Values.OSD.Show {
 		t.Errorf("reset = %+v %v", st, err)
+	}
+}
+
+func TestLauncherIsChosenAndReset(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	svc := desktop.New(desktop.Deps{ConfigDir: dir})
+	if got := svc.Status(); got.Values.Launcher != "rofi" || !slices.Equal(got.Launchers, []string{"rofi", "eyes"}) {
+		t.Fatalf("without a file: launcher %q of %v, want rofi of [rofi eyes]", got.Values.Launcher, got.Launchers)
+	}
+
+	eyes := "eyes"
+	st, err := svc.Set(context.Background(), desktop.Patch{Launcher: &eyes}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Values.Launcher != "eyes" || !slices.Contains(st.Overridden, "launcher") || st.Sources["launcher"].Layer != origin.User {
+		t.Errorf("after choosing eyes: %q, overridden %v, source %+v", st.Values.Launcher, st.Overridden, st.Sources["launcher"])
+	}
+
+	// The default is not stored, whichever way one returns to it.
+	rofi := "rofi"
+	if st, err = svc.Set(context.Background(), desktop.Patch{Launcher: &rofi}, nil); err != nil || slices.Contains(st.Overridden, "launcher") {
+		t.Errorf("after choosing rofi: overridden %v, err %v", st.Overridden, err)
+	}
+	if _, err = svc.Set(context.Background(), desktop.Patch{Launcher: &eyes}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = svc.Set(context.Background(), desktop.Patch{}, []string{"launcher"}); err != nil || st.Values.Launcher != "rofi" {
+		t.Errorf("after a reset: %q, err %v", st.Values.Launcher, err)
+	}
+
+	wofi := "wofi"
+	if _, err = svc.Set(context.Background(), desktop.Patch{Launcher: &wofi}, nil); !errors.Is(err, desktop.ErrInvalidValue) {
+		t.Errorf("an unknown launcher: err %v, want ErrInvalidValue", err)
 	}
 }

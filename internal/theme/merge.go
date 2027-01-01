@@ -129,6 +129,9 @@ func applyChildScalars(merged *RawTheme, id string, child RawTheme, flipped bool
 	if child.Reading != nil || len(child.Colors) > 0 {
 		merged.Reading = child.Reading
 	}
+	if child.Oddities != nil {
+		merged.Oddities = child.Oddities
+	}
 }
 
 func mergeClockConfig(parent, child *ClockConfig) *ClockConfig {

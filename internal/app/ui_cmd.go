@@ -47,6 +47,8 @@ func showUI(ctx context.Context, req uiRequest, stdout, stderr io.Writer) int {
 		return runUILang(ctx, req.mode, stdout, stderr)
 	case "apps":
 		return runUIApps(ctx, req.mode, stderr)
+	case "launcher":
+		return runUILauncher(ctx, req.mode, stderr)
 	case "settings":
 		return runUISettings(ctx, req, stdout, stderr)
 	}
@@ -105,10 +107,10 @@ func isPluginPanel(req uiRequest) bool {
 }
 
 // isValidUIPanel accepts the windows and overlays of the parts, the language
-// menu and the settings hub's older name.
+// menu, the launcher and the settings hub's older name.
 func isValidUIPanel(panel string) bool {
 	switch panel {
-	case "wallpaper", "lang":
+	case "wallpaper", "lang", "launcher":
 		return true
 	}
 	return slices.ContainsFunc(feature.Registry(), func(p feature.Part) bool {
@@ -145,7 +147,7 @@ func findQuickshellBin() (string, error) {
 }
 
 func printUIUsage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|settings [section]|theme|keybinds|clip|lang|apps|plugin:<name>>")
+	_, _ = fmt.Fprintln(w, "Usage: kaiki ui [--mode=auto|pretty|fast] <calendar|settings [section]|theme|keybinds|clip|lang|apps|launcher|plugin:<name>>")
 	_, _ = fmt.Fprintf(w, "Settings sections: %s. `kaiki ui wallpaper` is `kaiki ui settings wallpapers`.\n", strings.Join(uiSettingsSectionIDs(), ", "))
 }
 
