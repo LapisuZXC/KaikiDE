@@ -74,6 +74,15 @@ func mergeINI(existing string, updates []iniSection) string {
 	return strings.Join(out, "\n") + "\n"
 }
 
+// joinINISections is the inverse of parseINISections.
+func joinINISections(docs []iniDocSection) string {
+	var out []string
+	for _, doc := range docs {
+		out = append(out, doc.lines...)
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
 func parseINISections(raw string) []iniDocSection {
 	if raw == "" {
 		return nil

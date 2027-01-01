@@ -503,6 +503,7 @@ func fontTargets() []target {
 		gtkTarget{},
 		qtTarget{},
 		fontconfigTarget{},
+		fcitx5Target{},
 		obsidianTarget{},
 		readersTarget{},
 		learnHarnessTarget{},

@@ -39,8 +39,8 @@ func TestApplyPartialFailurePreservesSiblingsAndCorruptObsidian(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply returned fatal error on partial target failure: %v", err)
 	}
-	if rep.Failed != 2 || rep.Applied != 16 {
-		t.Fatalf("ApplyReport = %+v, want 2 failed (hyprland, obsidian) and 16 applied", rep)
+	if rep.Failed != 2 || rep.Applied != 17 {
+		t.Fatalf("ApplyReport = %+v, want 2 failed (hyprland, obsidian) and 17 applied", rep)
 	}
 	if got := readFileStr(t, apPath); got != corruptContent {
 		t.Errorf("corrupt appearance.json was overwritten: got %q, want original %q", got, corruptContent)

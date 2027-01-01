@@ -260,6 +260,7 @@ func allTargets() []target {
 		gtkTarget{},
 		qtTarget{},
 		fontconfigTarget{},
+		fcitx5Target{},
 		obsidianTarget{},
 		firefoxTarget{},
 		chromiumTarget{},
