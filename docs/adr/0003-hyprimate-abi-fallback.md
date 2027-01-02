@@ -18,7 +18,7 @@ Keep `hyprimate` as the **default first-class engine in the `base` profile**, an
 1. **Reproducible build:** `kaiki anim build-hyprimate`, offered by the installer (`scripts/install.sh`), builds a pinned upstream commit, fetches and caches WASI SDK + Wasmtime C API in user space (`~/.local/share/kaiki/hyprimate/`), builds `hyprimate.so` against the installed Hyprland headers, and writes an ABI stamp (`abi.json`: Hyprland version, commit, `abi_hash` from `Hyprland --version`, build hash, timestamp).
 2. **Automatic ABI fallback & Lua gate:** before loading the plugin, `internal/anim` resolves symlinks on `hyprimate.so` and compares the running `hyprland` `abiHash` (which encodes shared library versions like `hyprgraphics` as well as tag/commit) with `abi.json`.
    - Versions and `abiHash` match → generate `animations.lua` with `hyprimate` and all required invariants, gating `plugin.hyprimate.*` and `no_blur` behind `hl.get_loaded_plugins()` so an unloaded plugin never causes `unknown config key` errors at startup; if live `PluginLoad` fails anyway, `Apply` rolls back `animations.lua` to native curves and reloads.
-   - Plugin missing or ABI drifted after `pacman -Syu` → `anim` **does not break the session**: it generates native Hyprland bezier curves and sends a SwayNC notification suggesting `kaiki anim rebuild-hyprimate`.
+   - Plugin missing or ABI drifted after `pacman -Syu` → `anim` **does not break the session**: it generates native Hyprland bezier curves and sends a desktop notification suggesting `kaiki anim rebuild-hyprimate`.
 
 ## Rejected alternatives
 

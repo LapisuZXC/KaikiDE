@@ -54,7 +54,7 @@ func TestRunCLIOverlayRemovedWatermarkCommands(t *testing.T) {
 	} {
 		var stdout, stderr bytes.Buffer
 		code := app.RunCLI(context.Background(), args, &stdout, &stderr)
-		if code != 2 || !strings.Contains(stderr.String(), "removed in 0.5, see CHANGELOG") || stdout.Len() != 0 {
+		if code != 2 || !strings.Contains(stderr.String(), "removed in 0.3, see CHANGELOG") || stdout.Len() != 0 {
 			t.Errorf("RunCLI(%v) = code %d, out %q, err %q; want 2 and the removal note", args, code, stdout.String(), stderr.String())
 		}
 	}

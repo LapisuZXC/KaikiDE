@@ -67,7 +67,7 @@ A theme sets its corner radius, border width, glow, notification card shape and 
 
 ```sh
 kaiki theme [--json] ui [status] [--theme=<id>]
-kaiki theme [--json] ui set [--theme=<id>] [--radius=<0-48>] [--border-width=<0-8>] [--glow=<0-1>] [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<16-128>]
+kaiki theme [--json] ui set [--theme=<id>] [--radius=<0-48>] [--border-width=<0-8>] [--glow=<0-1>] [--layout=glass|ledger|shrine] [--cursor=<name>] [--cursor-size=<16-128>] [--launcher=rofi|eyes]
 kaiki theme [--json] ui reset [--theme=<id>] [field...]   # no field: the whole theme
 ```
 

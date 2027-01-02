@@ -26,7 +26,7 @@ The core's own are in `internal/deploy/core_packages.go` and `packaging/PKGBUILD
 |---|---|
 | `kaiki-theme-base` | none |
 | `kaiki-theme-extra` | none: a theme brings its font and cursor along or uses one of the core's |
-| `kaiki-extra`: `jp` | `fcitx5-im`, `fcitx5-mozc`, `tesseract`, `tesseract-data-jpn`, `tesseract-data-jpn_vert`, `jq`, `foliate`, `mcomix` (AUR); optional `tesseract-data-eng` |
+| `kaiki-extra`: `jp` | `fcitx5-im`, `fcitx5-mozc`, `jq`, `mcomix` (AUR). Screen OCR and the light novel reader are programs of their own, `kaiki-ocr` and `kaiki-reader`, built from that repository |
 | `kaiki-extra`: `nvim` | `ripgrep`, `fd`, `lazygit`, `tree-sitter-cli` |
 
 ## What a change here can break there

@@ -30,7 +30,7 @@ pacman and the dotfile managers that remove cleanly solve this the same way: a f
     - A `config/<dir>` moves to the new version whole or not at all, since its files depend on each other. If the pack did not change it, the user's edits need no decision.
     - The receipt then holds the hash of the version held back, so the file still counts as edited in a later upgrade, a removal and a rollback. While an apply is pending it also holds the hashes being replaced, so a run cut short does not turn the pack's older file into an edit.
     - Taking the pack's version is explicit, `--replace-edited` or `--replace-config`, and keeps the user's.
-11. **Boundaries.** `internal/receipt` reads and writes records and knows nothing of packs' contents. `internal/deploy` plans and executes. Reloading Hyprland stays in `internal/app`.
+12. **Boundaries.** `internal/receipt` reads and writes records and knows nothing of packs' contents. `internal/deploy` plans and executes. Reloading Hyprland stays in `internal/app`.
 
 ## Consequences
 

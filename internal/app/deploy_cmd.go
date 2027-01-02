@@ -60,7 +60,7 @@ func runDeploy(ctx context.Context, args []string, in Input, stdout, stderr io.W
 	case "apply":
 		return runDeployApply(ctx, svc, args[1:], in, asJSON, stdout, stderr)
 	case "pack":
-		// Removed in 0.5 and not forwarded: it applied a pack without the plan
+		// Removed in 0.3 and not forwarded: it applied a pack without the plan
 		// and the question, and a silent alias would keep scripts doing that.
 		_, _ = fmt.Fprintln(stderr, "`kaiki deploy pack` was removed; use `kaiki pack apply <path>`")
 		return 2
