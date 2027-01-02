@@ -366,9 +366,17 @@ func (r *fileRestorer) restore(entry BackupEntry) error {
 		r.skip(entry, why+r.saved.hint(entry.TargetPath))
 		return nil
 	}
+	if done, err := r.undoEditedRc(entry, before); done || err != nil {
+		return err
+	}
 	if err := r.dropRenamed(entry, before); err != nil {
 		return err
 	}
+	return r.putBack(entry, before)
+}
+
+// putBack restores the file of entry byte for byte.
+func (r *fileRestorer) putBack(entry BackupEntry, before fileVersion) error {
 	act, err := restoreEntry(r.snapDir, entry, r.rep.DryRun)
 	r.rep.Actions = append(r.rep.Actions, act)
 	if err == nil && entry.KaikiWrote && !r.rep.DryRun {

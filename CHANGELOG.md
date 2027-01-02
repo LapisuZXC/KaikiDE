@@ -6,6 +6,7 @@ All notable changes are recorded here. `0.1.0` is the first tagged release; the 
 
 - **The window of fcitx5 follows the theme:** the list of words you choose from when typing Japanese or Chinese has the colors, the corners and the font of the theme, and changes with it at once. A theme you chose for fcitx5 yourself stays; `"fcitx5": false` in `targets.json` switches it off ([theme.md](docs/theme.md))
 - **zsh and fish next to bash:** `kaiki deploy apply --with-shell` sets up your login shell with the Starship prompt, Neovim as the editor and the fastfetch greeting; `--with-shell=bash,zsh,fish` names the shells. In zsh it also turns on completion and uses `zsh-autosuggestions` and `zsh-syntax-highlighting` when they are installed. The installer asks about the shell you have. No shell is installed and your login shell is not changed ([deploy.md](docs/deploy.md))
+- **`kaiki deploy rollback` keeps the lines you added to `~/.bashrc` and `~/.bash_profile`** after the install. Without `--all` it put the whole file back as it was, or deleted one KaikiDE had created, and your lines were lost
 
 ## 0.7.0
 
