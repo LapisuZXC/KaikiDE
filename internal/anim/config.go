@@ -241,7 +241,7 @@ type CommandRunner interface {
 	Run(ctx context.Context, name string, args ...string) (stdout, stderr string, err error)
 }
 
-// Notifier sends optional SwayNC fallback alerts after Hyprland updates.
+// Notifier sends optional desktop alerts about the fallback after Hyprland updates.
 type Notifier interface {
 	Notify(ctx context.Context, title, body string) error
 }

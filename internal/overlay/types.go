@@ -296,7 +296,7 @@ func loadConfigFile(path string) (Config, error) {
 // key is not KaikiDE's to remove.
 type fileKeys struct {
 	Config
-	// The watermark left the core in 0.5.
+	// The watermark left the core in 0.3.
 	ActivateLinux json.RawMessage `json:"activate_linux,omitempty"`
 }
 

@@ -284,7 +284,7 @@ func TestManagerNamesFileWithInvalidValue(t *testing.T) {
 	}
 }
 
-// The watermark left the core in 0.5. A file from before still has its block:
+// The watermark left the core in 0.3. A file from before still has its block:
 // it loads whatever the block holds, and the next write leaves the block out.
 func TestManagerIgnoresAndDropsRemovedWatermarkBlock(t *testing.T) {
 	t.Parallel()

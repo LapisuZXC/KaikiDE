@@ -218,12 +218,12 @@ func (s *Service) applyGeneratedFiles(profiles []string, dryRun bool, rep *Apply
 
 	if hasProfile(profiles, ProfileExtras) {
 		// The profile's one file, extras.json, flagged the removed watermark
-		// and was never read. The name stays accepted for one release so an
+		// and was never read. The name stays accepted so an
 		// install script that passes it keeps working.
 		rep.Actions = append(rep.Actions, ActionResult{
 			Name:   "extras-profile",
 			Status: "skipped",
-			Detail: "deprecated: the extras profile does nothing since 0.5 and its name will be removed",
+			Detail: "deprecated: the extras profile does nothing since 0.3, leave it out",
 		})
 	}
 	return nil

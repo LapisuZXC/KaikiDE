@@ -110,7 +110,7 @@ func runOverlayClockSet(ctx context.Context, mgr *overlay.Manager, args []string
 // keep failing by name for a release, so a keybind or script that still calls
 // one says what happened instead of "unknown subcommand".
 func overlayWatermarkRemoved(stderr io.Writer) int {
-	_, _ = fmt.Fprintln(stderr, "kaiki overlay: the Activate Linux watermark was removed in 0.5, see CHANGELOG")
+	_, _ = fmt.Fprintln(stderr, "kaiki overlay: the Activate Linux watermark was removed in 0.3, see CHANGELOG")
 	return 2
 }
 
